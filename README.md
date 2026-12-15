@@ -27,13 +27,19 @@ On touch, tap **Jump** on foot or drag the left stick to move. Push to the rim t
 
 Open **Map → Places** for 146 café, ski shop and hotel doors across the nine bases. Use **Pin** for directions or travel to the pavement. Press **E** by the brass lanterns to enter. Walk up to the counter for espresso or a pass, or to the fireplace to choose the time of day. **F** takes you outside. At a mountain hut, walk past the left side of the terrace tables to the arch. The names and interiors are fictional. Each venue shares one of three layouts, with a view rendered from its own threshold on entry and when the light changes.
 
-Guests carry gear across long flats and in the lift queue. They can coast through a short flat stretch if they have enough speed. They stop to change gear when a sustained downhill starts or ends.
+Guests carry gear across long flats. They can coast through a short flat stretch if they have enough speed. They stop to change gear when a sustained downhill starts or ends.
 
 ### Queues and time of day
 
-**L** lists nearby stations with estimated waits. The list and map take you to the entrance. You can also walk there. Press **E** to join the queue and **E** again at the reader to scan your day pass. The line advances automatically. If you miss a departure, stay at the reader and scan for the next one. **F** leaves the line before loading starts. **W** speeds up the wait and the ride. After boarding, **E** skips to the far end.
+**L** lists nearby stations with estimated waits. The list and map take you to the entrance. You can also walk there. Press **E** to join the queue and **E** again at the reader to scan your day pass. The line advances automatically. Skiers keep both skis on for open lifts. From the moment you join, the front boot stays bound and the loose boot pushes you forward. You board enclosed cabins on foot. If you miss a departure, stay at the reader and scan for the next one. **F** leaves the line before loading starts. **W** speeds up the wait and the ride. After boarding, **E** skips to the far end.
 
 Click the clock or press **T** to choose a time. The simulated lift day runs from 08:00 to 16:30. Compare the first riders at 08:00 with the morning rush at 10:00 and the afternoon rush at 14:30. Scanned riders can finish boarding after closing. Choose an earlier hour to advance to the following day, refresh the €150 wallet and expire the previous pass. Pausing freezes the simulation. Settings let you change the default 12× clock rate or freeze the light and time of day while the lifts keep moving.
+
+### Spins and wipeouts
+
+Land a 180 in either direction to ride **Switch**. The yellow tip now trails behind you. A second half turn brings it back to the front. A 360 keeps your current stance. Watch the speed display to see when you’re riding switch.
+
+A glancing hit can redirect you. Hard hits with other guests, tree trunks, rocks or solid structures cause a wipeout. You’ll lose momentum and get up automatically after about two to three seconds. A skier can lose both skis, while snowboarders stay strapped in.
 
 ### Reading the slope
 

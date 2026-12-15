@@ -14,9 +14,13 @@ import {
   occupant,
   smooth,
   isChair,
+  slidesIn,
+  alignGlide,
+  place,
   blendPose,
 } from './lift-system.js'
-import { avoid, slideTree, clearRange } from './contacts.js'
+import { avoid, slideTree, clearRange, sweepContact } from './contacts.js'
+import { boardRotation, landSpin, impactSpeed, wipeout, fallStep } from './riding.js'
 import { loadCitRoc } from './lift-hall.js'
 import { createView } from './render.js'
 import { effects } from './effects.js'
@@ -111,6 +115,7 @@ export async function createGame(a, prefs, ui) {
   const fx = effects(view, a, prefs, world, deck)
   view.terrain.walkHeight = deck.height
   const hop = footJump()
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
   const stick = thumbstick($('#touch'), ui.paused)
   let body = motion(0),
     pin = null,
@@ -133,7 +138,7 @@ export async function createGame(a, prefs, ui) {
     step = 0,
     charge = 0,
     air = 0,
-    spin = 0,
+    fall = null,
     grab = 0
   let run = null,
     ride = null,
@@ -182,6 +187,10 @@ export async function createGame(a, prefs, ui) {
     air,
     edge,
     slip: body.slip,
+    switch: body.switch,
+    spin: body.spin,
+    boardRotation: boardRotation(body),
+    wipeout: fall && { kind: fall.kind, age: fall.age, impact: fall.impact },
     height: deck.height(...p),
     camYaw: camYaw + viewOffset,
     lookUp,
@@ -194,6 +203,7 @@ export async function createGame(a, prefs, ui) {
     lift: ride?.l.name ?? queue?.st.l.name,
     departure: queue?.r.seq ?? ride?.seq,
     scanned: !!queue?.scanned,
+    liftBoard: view.liftBoard,
     wait: queue ? queue.r.at - clock.now : null,
     passengers: (queue?.r ?? ride)?.seats.map((g) => g.outfit),
     direction: ride?.dir,
@@ -245,7 +255,9 @@ export async function createGame(a, prefs, ui) {
     p = [...q]
     yaw = camYaw = r
     body = motion(r)
-    speed = tilt = turn = edge = spin = air = grab = offset = viewOffset = lookUp = 0
+    fall = null
+    fx.wipeout.clear()
+    speed = tilt = turn = edge = air = grab = offset = viewOffset = lookUp = 0
     cameraDistance = cameraSlope = lookDelay = 0
     free = false
     ride = queue = nearGate = null
@@ -458,8 +470,10 @@ export async function createGame(a, prefs, ui) {
     if (!pass) return board(st.l, st.dir)
     const { last } = queueAt(st, clock.now, clock.hour)
     const r = st.l.ops.departure(last, st.dir, clock.hour)
-    const start = { x: p[0], z: p[1], y: deck.height(...p) + 0.05, yaw }
-    reset('queue', p, st.yaw)
+    const entry = { x: p[0], z: p[1], y: deck.height(...p) + 0.05, yaw: slidesIn(r) ? st.yaw : yaw }
+    const start = slidesIn(r) ? place(entry, 0, -0.47) : entry
+    reset('queue', [start.x, start.z], st.yaw)
+    step = 0
     queue = { st, r, start, at: clock.now, ready: false, scanned: false, pose: start }
     if (pin && distance(pin.p, st.center) < 1) pin = null
   }
@@ -482,7 +496,11 @@ export async function createGame(a, prefs, ui) {
     if (!queue.scanned && t >= -gateLead - 1.28) {
       // A missed scan leaves the player at the reader. Other lanes
       // continue boarding, and the following carrier becomes available.
-      queue.r = op.departure(queue.r.seq + (st.l.surface ? 2 : 1), st.dir, clock.hour)
+      queue.r = op.departure(
+        queue.r.seq + (st.l.surface || st.l.type === 'mixed_lift' ? 2 : 1),
+        st.dir,
+        clock.hour,
+      )
       t = clock.now - queue.r.at
       queue.held = true
     }
@@ -501,10 +519,14 @@ export async function createGame(a, prefs, ui) {
       Math.max(1.2, distance([start.x, start.z], [target.x, target.z]) / 1.65),
     ))
     const q = blendPose(start, target, smooth(0, duration, age))
+    const gliding = slidesIn(queue.r)
+    if (gliding) alignGlide(st, q, t)
     const d = distance(p, [q.x, q.z])
-    if (Math.floor(step / Math.PI) !== Math.floor((step + d * 4.46) / Math.PI) && !down('w', 'arrowup'))
+    const stride = gliding ? Math.PI * 2 : Math.PI
+    const progress = d * (gliding ? 3.22 : 4.46)
+    if (Math.floor(step / stride) !== Math.floor((step + progress) / stride) && !down('w', 'arrowup'))
       sound.step(false)
-    step += d * 4.46
+    step += progress
     speed = mix(speed, Math.min(2.6, d / tick), 0.16)
     queue.ready = age >= duration && (queue.held || waitPosition(st, -t) >= gateV - 0.01)
     queue.pose = q
@@ -930,7 +952,7 @@ export async function createGame(a, prefs, ui) {
     }
   }
   function switchRun() {
-    if (!branch) return
+    if (fall || !branch) return
     chosen = chosen ? null : branch
     nextHUD = 0
   }
@@ -954,6 +976,7 @@ export async function createGame(a, prefs, ui) {
       viewOffset = lookUp = 0
       return
     }
+    if (fall && k !== 'r') return
     if (k === 'e' && !air) use()
     if (k === 'l' && mode === 'walk' && !air) liftList()
     if (k === 'c' && mode === 'walk' && !air) drive()
@@ -1053,21 +1076,76 @@ export async function createGame(a, prefs, ui) {
       }
     })
   const footprint = (obj, w, d) => [obj.position.x, obj.position.z, w, d, obj.rotation.y]
-  function contacts(dt) {
-    const previous = p
-    const x = p[0] + body.vx * dt,
-      z = p[1] + body.vz * dt
-    p = [x, z]
+  function crash(hit, impact) {
+    fall = wipeout(body, hit, impact)
+    fx.wipeout.burst(p, yaw, impact, fall.kind)
+    sound.crash(impact)
+    pendingJump = false
+    speed = charge = grab = edge = 0
+    nextHUD = 0
+    interact = ''
+    $('#toast').classList.remove('show')
+  }
+  function solids() {
     const booth = footprint(counter, 4.1, 3.06),
       car = footprint(vehicle, 2.07, 4.4)
-    avoid(p, world.solids, view.trunks, [booth, car, ...deck.boxes, ...world.lanes])
+    avoid(p, world.solids, view.trunks, [booth, car, ...deck.boxes, ...world.lanes], air)
     for (const [x, z, , radius] of a.towers) slideTree(p, [x, z, radius + 0.35])
-    if (mode === 'walk') for (const person of fx.locals) slideTree(p, person.contact)
-    const impact = deflect(body, p[0] - x, p[1] - z)
-    if (impact > 6 && mode === 'ride') sound.land()
+    if (counter.visible) for (const { contact } of counter.userData.guests) slideTree(p, contact)
+    if (air < 1.6) for (const boots of world.traffic.platform) slideTree(p, boots)
+  }
+  function contacts(dt) {
+    const previous = p
+    p = [p[0] + body.vx * dt, p[1] + body.vz * dt]
+    const hit = sweepContact(previous, p, view.trunks, fx.bodies, air, dt, time - dt)
+    if (hit) {
+      const { nx, nz } = hit
+      const impact = impactSpeed(body, hit)
+      p = [hit.x, hit.z]
+      if (mode === 'ride' && impact >= 4.2) {
+        crash(hit, impact)
+        return 0
+      }
+      // Slide the rest of this tick along the moving contact, without
+      // inheriting a passing skier's speed on the next tick.
+      const remaining = (1 - hit.t) * dt
+      p[0] += (body.vx + nx * impact) * remaining
+      p[1] += (body.vz + nz * impact) * remaining
+      deflect(body, nx, nz)
+    }
+    const [x, z] = p
+    solids()
+    const dx = p[0] - x,
+      dz = p[1] - z
+    const depth = Math.hypot(dx, dz)
+    if (depth > 1e-6) {
+      const wall = { kind: 'obstacle', nx: dx / depth, nz: dz / depth }
+      const impact = impactSpeed(body, wall)
+      if (mode === 'ride' && impact >= 4.2) {
+        crash(wall, impact)
+        return 0
+      }
+      deflect(body, dx, dz)
+    }
+    const [u, v] = p
+    if (avoid(p, world.flexible, [], [])) deflect(body, p[0] - u, p[1] - v)
     speed = mode === 'ride' ? body.groundSpeed : body.speed
     yaw = body.yaw
     return distance(previous, p)
+  }
+  function recover(dt) {
+    const done = fallStep(fall, dt)
+    p[0] += fall.vx * dt
+    p[1] += fall.vz * dt
+    solids()
+    air = Math.max(0, air - dt * (3.7 + fall.age * 9.81))
+    body.skidAngle *= Math.exp(-dt * 3)
+    body.slip *= Math.exp(-dt * 3)
+    body.compression = mix(body.compression, fall.tilt, ease(13, dt))
+    if (done) {
+      fall = null
+      nextHUD = 0
+    }
   }
   function advanceClock(dt, rate) {
     const wasOpen = clock.open,
@@ -1108,6 +1186,7 @@ export async function createGame(a, prefs, ui) {
     }
     const scale = Number(prefs.clockRate)
     advanceClock(dt * rate, scale ? (rate - 1 + scale) / rate : 0)
+    if (fall) return recover(dt)
     turn = mix(turn, left, ease(9, dt))
     if (room) {
       camYaw += (+down('arrowleft') - down('arrowright')) * dt * 2.2
@@ -1191,12 +1270,13 @@ export async function createGame(a, prefs, ui) {
         if (pendingJump) {
           launch(body, slope, charge, surface)
           pendingJump = false
-          charge = spin = grab = 0
+          charge = body.spin = grab = 0
         } else if (!charge && body.speed >= 8 && oldHeight === H(...p)) crest(body, H, p, oldHeight, dt)
       }
       contacts(dt)
+      if (fall) return
       if (body.lift) {
-        if (!body.coastingAir) spin += left * dt * 5.9
+        if (!body.coastingAir) body.spin += left * dt * 5.9
         body.edge *= Math.exp(-dt * 5)
         body.slip *= Math.exp(-dt * 8)
         if (!body.coastingAir && down('q')) grab = 1
@@ -1205,18 +1285,19 @@ export async function createGame(a, prefs, ui) {
           sound.land(body.impact)
           nextLanding = time + (body.coastingAir ? 0.17 : 0.33)
           if (!body.coastingAir) {
-            const degrees = Math.round(Math.abs(spin) / Math.PI) * 180
+            const degrees = landSpin(body)
             const points = 50 + degrees + (grab ? 150 : 0)
             score += points
             toast(
               (grab ? (grab === 1 ? 'Indy' : 'Melon') : 'Ollie') +
                 (degrees ? ' · ' + degrees + '°' : '') +
+                (body.switch ? ' · Switch' : '') +
                 ' · +' +
                 points,
             )
           }
           body.coastingAir = false
-          spin = grab = 0
+          grab = 0
         }
       }
       speed = body.groundSpeed
@@ -1367,6 +1448,16 @@ export async function createGame(a, prefs, ui) {
           prompt = 'Rest by the fire'
         }
       } else sub = 'F · Leave ' + safe(room.door.name)
+    } else if (fall) {
+      const obstacle = {
+        tree: 'Tree',
+        rock: 'Rock',
+        ski: 'Skier',
+        board: 'Snowboarder',
+        walk: 'Pedestrian',
+        obstacle: 'Obstacle',
+      }
+      sub = fall.age < fall.rise ? 'Wipeout · ' + obstacle[fall.kind] : 'Getting up'
     } else if (walking || riding) {
       nearGate = world.stations.find(
         (st) => distance(p, st.entrance) < 3.45 || (queueDistance(st, p) < 1.89 && st.local(p)[1] < gateV),
@@ -1514,7 +1605,7 @@ export async function createGame(a, prefs, ui) {
     }
     $('#gauge').innerHTML =
       mode === 'drive' || riding
-        ? `<strong>${Math.round(speed * 3.6)}</strong> km/h${riding ? `<small>${pitch()}° · ${surface.kind}</small>` : ''}${charge ? '<progress value="' + charge + '" max=".75"></progress>' : ''}`
+        ? `<strong>${Math.round(speed * 3.6)}</strong> km/h${riding ? `<small>${pitch()}° · ${surface.kind}${body.switch ? ' · Switch' : ''}</small>` : ''}${charge ? '<progress value="' + charge + '" max=".75"></progress>' : ''}`
         : ''
     ui.drawRadar(a, pos())
   }
@@ -1538,7 +1629,8 @@ export async function createGame(a, prefs, ui) {
     const t = departure ? clock.now - departure.at : 0
     const chair = departure && isChair(departure.type)
     const gondola = departure?.type === 'gondola'
-    const loading = queue && (chair ? t >= -1.27 : gondola ? t >= -1.35 : false)
+    const gliding = queue && slidesIn(departure)
+    const loading = queue && (gliding || (gondola && t >= -1.35))
     const seated = loading || (lift && (chair || gondola))
     const tram = lift && ride.l.tram
     const carpet = lift && ride.l.carpet
@@ -1557,12 +1649,9 @@ export async function createGame(a, prefs, ui) {
       ? 1 - smooth(0, 0.64, t) + smooth(-0.66, 0, t - departure.l.ops.trip)
       : gondola
         ? 1 - smooth(-1.35, -0.23, t)
-        : 0
-    if (queue && !loading && chair) {
-      const offset = 0.47 * smooth(-3.1, -1.27, t)
-      player.x += Math.sin(yaw) * offset
-      player.z += Math.cos(yaw) * offset
-    }
+        : gliding
+          ? 1
+          : 0
     const slope = fallLine(deck.height, p, 0.83)
     const grade = slope.dx * Math.sin(rot) + slope.dz * Math.cos(rot)
     const across = slope.dz * Math.sin(rot) - slope.dx * Math.cos(rot)
@@ -1593,6 +1682,7 @@ export async function createGame(a, prefs, ui) {
               0.58 * clamp((Math.min(ride.s, ride.l.len - ride.s) - 6) / 19) +
               (panorama ? 0.84 + 0.83 * Math.sin(t * 0.104) : 0)
             : 0)
+    const pullback = fall && !reducedMotion.matches ? fall.tilt * (0.46 + 0.42 * fall.force) : 0
     const desired =
       (prefs.camera === 'Wide' ? 1.52 : 1) *
       (car
@@ -1613,7 +1703,8 @@ export async function createGame(a, prefs, ui) {
                   ? 2.65
                   : walk
                     ? 4.1
-                    : 3.98 + 0.22 * clamp(speed / 25))
+                    : 3.98 + 0.22 * clamp(speed / 25) + pullback)
+    const shoulder = riding ? Math.min(0.56, view.camera.aspect * 0.415) : 0
     let range = desired
     if (walk || riding) {
       const walls = [
@@ -1622,7 +1713,7 @@ export async function createGame(a, prefs, ui) {
         ...deck.boxes.slice(0, 1),
         ...world.barriers,
       ]
-      range = clearRange(p, r, clearRange(p, r, desired, world.solids), walls)
+      range = clearRange(p, r, clearRange(p, r, desired, world.solids), walls, view.trunks, shoulder)
       cameraDistance =
         !cameraDistance || cameraDistance > range ? range : mix(cameraDistance, range, ease(6, dt))
       range = Math.max(0.19, cameraDistance)
@@ -1661,7 +1752,11 @@ export async function createGame(a, prefs, ui) {
         p[1],
       )
     if (riding) {
-      const framing = Math.min(0.56, view.camera.aspect * 0.415) * clamp(range / 3)
+      if (fall) {
+        aim.y -= fall.tilt * mix(0.35, 0.74, smooth(0.48, 1.2, fall.age))
+        cam.y += pullback * 0.55
+      }
+      const framing = shoulder * clamp(range / 3)
       const dx = Math.cos(r) * framing,
         dz = -Math.sin(r) * framing
       aim.x -= dx
@@ -1676,7 +1771,7 @@ export async function createGame(a, prefs, ui) {
       cam.set(eye[0], h + air + (car ? 2.44 : tram ? 1.57 : lift ? 1.32 : 1.58), eye[1])
       aim.set(x, cam.y + lookUp * 9 - (riding ? cameraSlope * 8 : lift ? -1.18 : car ? 0.46 : 0.79), z)
     }
-    const lens = 56 + (riding ? clamp(speed / 28) * 7.5 : walk ? clamp(speed - 3) * 2.5 : 0)
+    const lens = 56 + (riding ? clamp(speed / 28) * 7.5 + pullback * 7 : walk ? clamp(speed - 3) * 2.5 : 0)
     if (Math.abs(lens - view.camera.fov) > 0.02) {
       view.camera.fov = mix(view.camera.fov, lens, ease(4, dt))
       view.camera.updateProjectionMatrix()
@@ -1692,13 +1787,14 @@ export async function createGame(a, prefs, ui) {
       speed,
       edge,
       air,
-      body.slip,
+      body.slip + body.skidAngle,
       surface.groomed >= 0.5,
       clock.open,
       clock.hour,
       surface,
     )
-    if ((walk || riding) && teacherDistance < 19 && time - lastSpeech > 9) say('school')
+    fx.wipeout.update(dt)
+    if (!fall && (walk || riding) && teacherDistance < 19 && time - lastSpeech > 9) say('school')
     const kind = seated
       ? 'seat'
       : walk || queue || tram
@@ -1717,9 +1813,9 @@ export async function createGame(a, prefs, ui) {
       walk || queue ? step : time * 3,
       walk || queue ? clamp(speed * 0.25) : riding ? clamp(speed / 12) : tram ? 0 : 0.6,
       sitting ? Math.sin(Math.PI * clamp((time - foodTime) / 1.18)) : grab,
-      tilt,
-      spin,
-      crossSlope,
+      gliding ? (queue.pose.pitch ?? 0) : tilt,
+      boardRotation(body),
+      gliding ? (queue.pose.roll ?? 0) : crossSlope,
       !!(lift || loading),
       edge,
       body.slip,
@@ -1727,10 +1823,11 @@ export async function createGame(a, prefs, ui) {
       time,
       rise,
       tap,
-      !!(seated && chair),
-      queue && chair ? smooth(-3.1, -1.27, t) : 0,
+      !!(gliding || (seated && chair)),
+      gliding ? 1 - smooth(-2.45, -1.1, t) : 0,
       walk ? air : 0,
       walk ? hop.bend : 0,
+      fall,
     )
     if (time >= nextHUD) {
       hud(surface)

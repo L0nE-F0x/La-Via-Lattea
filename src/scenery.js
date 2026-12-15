@@ -157,11 +157,14 @@ export function scenery(view, a, snow) {
   }
   markings.bake(scene)
   const edgePosts = new Batch()
+  const roadside = [],
+    flexible = []
   for (let d = 0; d < road.len; d += 35) {
     const r = bearing(at(road, d), at(road, d + 2))
     for (const s of [-1, 1]) {
       const [x, z] = point(at(road, d), r + 1.57, 5.13 * s),
         y = H(x, z)
+      roadside.push([x, z, 0.108, 0.136, r])
       edgePosts.box(white, x, y + 0.44, z, 0.108, 1.12, 0.136, 0, r)
       edgePosts.box(navy, x, y + 0.875, z, 0.115, 0.236, 0.143, 0, r)
       edgePosts.box(red, x, y + 0.875, z, 0.083, 0.1, 0.152, 0, r)
@@ -257,6 +260,12 @@ export function scenery(view, a, snow) {
   function tracks(p) {
     if (Math.hypot(p[0] - rx, p[1] - rz) < 100) return
     ;[rx, rz] = p
+    // Flexible markers should give the rider a nudge without the impact
+    // of a steel lift support. Refresh them with their visible posts.
+    flexible.length = 0
+    for (const post of roadside) {
+      if ((post[0] - rx) ** 2 + (post[1] - rz) ** 2 < 125 ** 2) flexible.push(post)
+    }
     disposeGroup(nearby)
     const b = new Batch()
     const faces = new Batch(),
@@ -281,6 +290,7 @@ export function scenery(view, a, snow) {
           if (snow?.contains(x, z, 1)) continue
           if (lines.stations.some((st) => distance(st.center, [x, z]) < 11 || distance(st.lane, [x, z]) < 7))
             continue
+          if ((x - rx) ** 2 + (z - rz) ** 2 < 125 ** 2) flexible.push([x, z, 0.104, 0.104, rot])
           b.line(c, x, y - 0.46, z, x, y + 2.1, z, 0.052).line(white, x, y + 1.61, z, x, y + 1.89, z, 0.059)
           if (sign === 1 || j % 104 === 0) b.line(c, x, y - 0.15, z, x, y + 1, z, 0.17)
           if (j % 156 === 52 && sign === (j % 312 === 52 ? 1 : -1))
@@ -308,6 +318,7 @@ export function scenery(view, a, snow) {
   return {
     update,
     solids,
+    flexible,
     lanes,
     barriers,
     stations: lines.stations,

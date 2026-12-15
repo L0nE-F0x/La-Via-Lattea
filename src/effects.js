@@ -1,6 +1,7 @@
 import { crowd } from './crowd.js'
 import { groomedSnow, deepSnow } from './snow-surface.js'
 import { powderSpray } from './powder.js'
+import { wipeoutEffects } from './wipeout-effects.js'
 
 export function effects(view, a, prefs, world) {
   const guests = crowd(view, a, prefs, world)
@@ -29,5 +30,7 @@ export function effects(view, a, prefs, world) {
   }
   update.footfall = tracks.footfall
   update.locals = guests.locals
+  update.bodies = guests.bodies
+  update.wipeout = wipeoutEffects(view.scene, view.terrain, view.camera)
   return update
 }

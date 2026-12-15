@@ -6,7 +6,7 @@ import { darkness } from './daylight.js'
 // Integrate a small, turbulent sphere of suspended powder along the view
 // ray. Reuse that optical depth for each billow instead of raymarching
 // each particle on the GPU. The denser core scatters less skylight.
-function cloudMap() {
+export function cloudMap() {
   const n = 128,
     pixels = new Uint8Array(n * n * 4)
   const rng = random(1161628)
@@ -52,7 +52,7 @@ function cloudMap() {
   return map
 }
 
-function particles(scene, geometry, capacity, map = null) {
+export function particles(scene, geometry, capacity, map = null) {
   const color = new T.InstancedBufferAttribute(new Float32Array(capacity * 4), 4)
   color.setUsage(T.DynamicDrawUsage)
   geometry.setAttribute('color', color)

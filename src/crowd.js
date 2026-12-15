@@ -9,7 +9,9 @@ import { equipWalker, packProxy } from './travelling-gear.js'
 import { distance, nearRoutes } from './routes.js'
 import { demand } from './resort.js'
 import { residents } from './residents.js'
-import { obstacleIndex, afterLift, course, advance, sampleJourney } from './slope-traffic.js'
+import { obstacleIndex, afterLift, course, sampleJourney } from './slope-traffic.js'
+import { advanceCourse, applyImpact, delayJourney, publishBody } from './guest-contacts.js'
+import { recoverGuest } from './guest-fall.js'
 
 // Batch distant people by outfit. Never replace a skier with a different
 // guest when the animated model budget is reached.
@@ -109,8 +111,10 @@ function performers(scene, H, prefs) {
       const walk = g.kind === 'walk' || q.walk
       const group = collection(g, carry),
         { far, models } = group
-      const full = d < (g.full ? 50 : 43) && (used < budget || d < 4.1)
-      if (full && group.used === models.length && (created < 1 || d < 4.1) && models.length < 4) {
+      // A prone guest needs the articulated model until they stand up.
+      const down = g.fall && !g.fall.upright
+      const full = down || (d < (g.full ? 50 : 43) && (used < budget || d < 4.1))
+      if (full && group.used === models.length && (down || ((created < 1 || d < 4.1) && models.length < 4))) {
         add(group, g, carry)
         created++
       }
@@ -147,7 +151,8 @@ function performers(scene, H, prefs) {
         { pitch, roll },
       )
       actor.carry?.(q.carry)
-      if (g.local) locals.push({ ...actor, contact: g.contact, name: g.name, id: g.id })
+      recoverGuest(actor, walk ? 'walk' : g.kind, g.fall, pitch, roll)
+      if (g.local && !down) locals.push({ ...actor, contact: g.contact, name: g.name, id: g.id })
     }
     for (const { far, used, models } of batches.values()) {
       far.visible = far.count > 0
@@ -166,9 +171,12 @@ export function crowd({ scene, terrain, trunks, camera }, a, prefs, world) {
     after = []
   const roster = new Map(),
     locals = [],
+    bodies = [],
     visitors = []
   const forward = V()
   let observer,
+    now,
+    previous,
     center = [Infinity, Infinity],
     active = [],
     tracks = []
@@ -180,15 +188,17 @@ export function crowd({ scene, terrain, trunks, camera }, a, prefs, world) {
     return d < 38 || (d < 419 && dx * forward.x + dz * forward.z > -d * 0.22)
   }
   function emit(g, q) {
+    if (g.fall) applyImpact(g, q, now)
     const d = Math.hypot(observer[0] - q.x, observer[1] - q.z)
     if (g.kind !== 'walk') {
-      const current = !q.walk && d <= 18 && q.speed > 0.55 ? [q.x, q.z] : null
+      const current = !q.walk && (!g.fall || g.fall.upright) && d <= 18 && q.speed > 0.55 ? [q.x, q.z] : null
       if (g.lastTrack && current && distance(g.lastTrack, current) < 2.45)
         terrain.shade.tracks.skier(g.lastTrack, current, q.yaw, g.kind === 'ski')
       g.lastTrack = current
     }
     if (d > (g.kind === 'walk' ? 151 : 412)) return
-    if (g.teacher) teacher = Math.min(teacher, d)
+    if (d <= 22) bodies.push(publishBody(g, q, now, previous))
+    if (g.teacher && (!g.fall || g.fall.upright)) teacher = Math.min(teacher, d)
     visitors.push({ g, q, d, priority: d * (g.full ? 0.77 : 1) })
   }
   world.traffic.arrival = (guest, q, skis, age, carried) => {
@@ -197,9 +207,11 @@ export function crowd({ scene, terrain, trunks, camera }, a, prefs, world) {
 
   function update(p, yaw, mode, t, speed, open, hour) {
     teacher = Infinity
+    previous = now
+    now = t
     observer = p
     camera.getWorldDirection(forward)
-    visitors.length = locals.length = 0
+    visitors.length = locals.length = bodies.length = 0
     if (world.counter.visible) locals.push(...world.counter.userData.guests)
     if (distance(p, center) > 55) {
       center = [...p]
@@ -212,7 +224,7 @@ export function crowd({ scene, terrain, trunks, camera }, a, prefs, world) {
       tracks = active.flatMap((item) => item.tracks)
     }
     const level = open ? demand(hour) : 0
-    for (const run of active) for (const entry of run.roster) advance(entry, t, level, observed, emit)
+    for (const run of active) for (const entry of run.roster) advanceCourse(entry, t, level, observed, emit)
     for (const { guest, q, skis, age, carried } of incoming) {
       const seed = guest.outfit + Math.trunc(t * 7)
       const track = afterLift(q, skis && !carried, seed, tracks, H, free)
@@ -227,10 +239,11 @@ export function crowd({ scene, terrain, trunks, camera }, a, prefs, world) {
     }
     incoming.length = 0
     for (let i = after.length - 1; i >= 0; i--) {
-      const g = after[i],
-        age = t - g.started
+      const g = after[i]
+      if (g.fall) delayJourney(g, t)
+      const age = t - g.started
       const pose = sampleJourney(g.track, age)
-      if (age > g.track.duration + 7) {
+      if (!g.fall && age > g.track.duration + 7) {
         if (!observed(g.track.path.at(-1).p)) {
           after.splice(i, 1)
           continue
@@ -254,5 +267,5 @@ export function crowd({ scene, terrain, trunks, camera }, a, prefs, world) {
     render(visitors, locals, t)
     return teacher
   }
-  return { update, locals }
+  return { update, locals, bodies }
 }

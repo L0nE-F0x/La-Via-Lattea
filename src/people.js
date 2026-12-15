@@ -25,8 +25,7 @@ import {
 export { board }
 
 const front = bindingSide[0]
-const leadX = -0.163,
-  platformYaw = -0.74
+const leadX = -0.163
 const palm = V(0.218, 0.068, 0)
 const boardNormal = V(0, 0, 1)
 
@@ -107,32 +106,6 @@ function footKey(cycle, phase, channel) {
 const easePose = (f, a, b) => {
   const u = clamp((f - a) / (b - a))
   return u * u * (3 - 2 * u)
-}
-
-// Lower the board alongside the lead foot. Swing the tail behind the
-// free boot before sliding the deck under the raised sole. Coordinates
-// are in the walker’s frame, relative to the sole.
-const placement = [
-  [-0.377, 0.629, 0.039, -0.134, -0.172, Math.PI / 2],
-  [-0.414, 0.564, 0.062, -0.126, -0.169, 1.43],
-  [-0.484, 0.399, 0.068, -0.092, -0.286, 1.162],
-  [-0.509, 0.246, 0.022, -0.064, -0.475, 0.748],
-  [-0.549, 0.114, -0.159, -0.021, -0.681, 0.405],
-  [-0.436, 0.03, -0.396, 0, platformYaw, 0.102],
-  [-0.218, 0.005, -0.332, 0, platformYaw, 0],
-]
-function putDown(m, f) {
-  f = Math.min(1, f / 0.84)
-  const n = placement.length,
-    i = Math.floor(n * f)
-  balanceBoard(m, 0)
-  m.position.z -= 0.47
-  if (i === n) return
-  const a = placement[i]
-  const b = placement[i + 1] || [m.position.x, 0, m.position.z, 0, m.rotation.y, 0]
-  const k = (j) => mix(a[j], b[j], n * f - i)
-  m.position.set(k(0), k(1), k(2))
-  m.rotation.set(k(3), k(4), k(5), 'YXZ')
 }
 
 export function guestScale(frame, id, scale = 1) {
@@ -265,9 +238,10 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0) {
     speaking = false,
     stand = 0,
     scan = 0,
-    equip = 0,
+    glide = false,
     jump = 0,
     landing = 0,
+    lead = 1,
   ) {
     express?.(clock, speaking)
     const rise = sit ? clamp(stand) : 0
@@ -275,9 +249,7 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0) {
     const deck = sit && root.children.find((m) => m.userData.liftBoard && m.visible)
     const boarding = lift || rise > 0 || !!deck
     const tap = walking || rise ? clamp(scan) : 0
-    const place = carry ? clamp(equip) : 0
-    const descend = easePose(place, 0.005, 0.458) * (1 - easePose(place, 0.63, 1))
-    const turnBack = rise * (index ? easePose(clock, -2.4, -1.1) : 1)
+    const turnBack = rise * (index ? easePose(clock, -2.4, -1.1) : 1 - glide)
     const dt = clock - lastTime
     if (deck) {
       // The bench moves off a short platform before the tail can swing down.
@@ -302,9 +274,15 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0) {
       speed = clamp(pace)
     const tuck = walking ? easePose(jump, 0, 0.48) : 0
     const moving =
-      (walking ? 1 - easePose(place, 0, 0.23) : rise && !deck ? easePose(rise, 0.67, 1) : 0) *
-      clamp((pace - 0.11) / 0.26)
-    const jog = walking ? clamp((pace - 0.4) / 0.6) * (1 - easePose(place, 0, 0.23)) : 0
+      (walking ? 1 : rise && !deck && !glide ? easePose(rise, 0.67, 1) : 0) * clamp((pace - 0.11) / 0.26)
+    const jog = walking ? clamp((pace - 0.4) / 0.6) : 0
+    // Each push is driven by distance. Load the front leg, drive the
+    // loose boot backwards beside the board, then lift it to recover.
+    const slide = glide * rise * clamp(pace / 0.32) * (1 - tap)
+    const skate = deck ? slide : 0
+    const stroke = (t / (2 * Math.PI)) % 1
+    const reach = skate * (easePose(stroke, 0, 0.3) - easePose(stroke, 0.34, 0.85))
+    const recovery = skate * Math.sin(Math.PI * clamp((stroke - 0.29) / 0.59))
     const sway = Math.sin(t - 0.41) * moving
     const idle = Math.cos(clock * 1.83 + index * 3.17)
     const breathe = idle * 0.005
@@ -314,8 +292,8 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0) {
     const look = 0.24 * Math.sin(clock * 0.86 + index)
     const stepWave = Math.cos(2 * t - 0.36)
     const bob = moving * mix(-0.013 * stepWave, -0.042 * Math.cos(2 * t - 1.34), jog)
-    const pitch = (footing.pitch || 0) * (1 - place),
-      roll = (footing.roll || 0) * (1 - place)
+    const pitch = footing.pitch || 0,
+      roll = footing.roll || 0
     let h = 0.94 + bob - jog * 0.038 - Math.abs(Math.sin(pitch)) * 0.166,
       x = 0.023 * sway,
       z = -0.018
@@ -334,10 +312,10 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0) {
         push * 0.089 -
         load * (0.099 + 0.022 * Math.abs(hold)) -
         Math.abs(slip) * 0.032
-      x = -0.024 - 0.028 * speed + 0.043 * load + 0.061 * edge
+      x = lead * (-0.024 - 0.028 * speed + 0.043 * load) + 0.061 * edge
       z = -0.119 - 0.059 * speed - 0.044 * edge - 0.069 * load
       lean = 0.265 + 0.178 * speed + 0.087 * push + 0.335 * load + 0.08 * Math.abs(hold)
-      yaw = -0.787 - 0.162 * edge + 0.166 * hold - 0.174 * slip
+      yaw = -0.787 * lead - 0.162 * edge + 0.166 * hold - 0.174 * slip
       bank = 0.009 - 0.146 * edge - 0.118 * hold
     } else if (sit) {
       // Keep both boots under the load line. The pelvis goes back first,
@@ -348,6 +326,13 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0) {
       lean = boarding ? 0.071 + 0.05 * rise + 0.43 * crouch : 0.191 + 0.094 * grab
       yaw = shift + 0.245 * turnBack * (1 - tap)
       bank = weight
+      if (glide) {
+        h -= 0.048 * slide + 0.036 * reach
+        lean += 0.12 * slide
+        x += deck ? -0.074 * skate : 0.028 * Math.sin(t) * slide
+        yaw += deck ? 0.22 * rise * glide - 0.28 * reach : 0.066 * Math.cos(t) * slide
+        z -= 0.063 * reach
+      }
       if (bareHead) {
         bareHead.visible = !boarding
         helmet.visible = boarding
@@ -361,16 +346,6 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0) {
       yaw = -edge * 0.178
       bank = 0.24 * edge
     }
-    if (place) {
-      const riseUp = easePose(place, 0.69, 1)
-      x = mix(x, -0.022, place) - 0.086 * descend
-      z = mix(z, -0.045, place) - 0.072 * descend
-      h = mix(h, 0.945, place) - 0.316 * descend
-      lean = mix(lean, 0.121, place) + 0.942 * descend
-      yaw = mix(yaw, 0.245 + shift, riseUp) + (place - 0.34) * 0.73 * descend
-      bank = mix(bank, weight, riseUp) - 0.087 * descend
-      putDown(carry, place)
-    }
     if (walking) {
       h -= 0.09 * tuck + 0.148 * landing
       lean += 0.18 * tuck + 0.22 * landing
@@ -381,21 +356,23 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0) {
     hips.position.set(x, h - 0.021, z)
     // Counter-rotate about the weight-bearing leg, independent of
     // the shoulders. Boots remain constrained in the stance frame.
-    hips.rotation.y = walking ? -yaw * 0.69 * (1 - place) : riding ? -0.23 - 0.119 * edge - 0.1 * slip : 0
+    hips.rotation.y = walking
+      ? -yaw * 0.69
+      : riding
+        ? -0.23 * lead - 0.119 * edge - 0.1 * slip
+        : deck
+          ? 0.36 * rise
+          : 0
     hips.rotation.z = riding ? -0.075 * edge : 0.047 * sway
     torso.position.set(x, h + breathe, z)
     torso.rotation.set(lean, yaw, bank, 'YXZ')
     const glance = Math.sin(clock * (0.54 + 0.029 * index) + index) * (0.2 - 0.125 * moving)
     neck.rotation.set(
       -lean * 0.83 + 0.022 * idle,
-      riding ? -0.71 - 0.05 * edge - 0.132 * slip : sit ? look - yaw + 1.07 * turnBack : glance - yaw,
+      riding ? -0.71 * lead - 0.05 * edge - 0.132 * slip : sit ? look - yaw + 1.07 * turnBack : glance - yaw,
       -0.67 * bank + (riding ? 0.132 * edge : 0),
       'XYZ',
     )
-    if (place) {
-      neck.rotation.x += 0.58 * descend
-      neck.rotation.y = mix(neck.rotation.y, look - yaw + 1.07, easePose(place, 0.69, 1))
-    }
     neck.rotation.x += 0.37 * tap
     neck.rotation.y = mix(neck.rotation.y, 0.47, tap)
 
@@ -432,9 +409,10 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0) {
             foot.y = front.y
             toe = deck.rotation.y + Math.PI / 2 + front.yaw
           } else {
-            foot.z += 0.09
-            foot.y = (1 - rise) * 0.039
-            toePitch = (1 - rise) * 0.152
+            foot.x += 0.038 * skate + 0.024 * recovery
+            foot.z += 0.09 - 0.54 * reach
+            foot.y = (1 - rise) * 0.039 + 0.136 * recovery
+            toePitch = (1 - rise) * 0.152 + 0.32 * recovery
           }
         }
       } else if (walking) {
@@ -448,15 +426,6 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0) {
           foot.z = mix(foot.z, s * 0.15 - 0.026, tuck)
           foot.y = mix(foot.y, 0.127 - s * 0.056, tuck)
           toePitch = mix(toePitch, 0.226 - s * 0.14, tuck)
-        }
-        if (place) {
-          const bind = easePose(place, 0.55, 1)
-          foot.x = mix(foot.x, -leadX * s, easePose(place, 0, 0.58))
-          foot.z = mix(foot.z, s < 0 ? 0 : 0.09, easePose(place, 0, 0.68))
-          foot.y = mix(foot.y, 0, easePose(place, 0, 0.37))
-          toePitch *= 1 - easePose(place, 0, 0.37)
-          toe = mix(toe, s < 0 ? Math.PI / 2 + platformYaw + front.yaw : 0, easePose(place, 0.54, 0.83))
-          if (s < 0) foot.y += front.y * bind + 0.278 * Math.sin(Math.PI * bind)
         }
       }
       shoe.position.copy(foot)
@@ -500,6 +469,8 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0) {
           0.317 + 0.242 * rise + 0.246 * crouch,
         )
         if (index && s === (index % 2 ? 1 : -1)) wrist.add(V(-0.082 * s * grab, 0.367 * grab, -0.052 * grab))
+        wrist.x += s * slide * 0.073
+        wrist.z += slide * 0.084 + s * (0.204 * reach - 0.079 * skate)
         wrist.z -= stride * 0.227
         wrist.y += 0.063 * stride * stride
         if (boarding) {
@@ -538,22 +509,9 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0) {
           pole.lerp(V(s * 0.3, -0.87, -0.21), gesture)
         }
         if (carry && s < 0) {
-          if (!place) {
-            carry.position.set(-0.377, h - 0.311, 0.039 - 0.056 * stride)
-            carry.rotation.set(-0.134 + 0.052 * stride, -0.172, Math.PI / 2, 'YXZ')
-          }
-          wrist.copy(palm)
-          wrist.z += 0.138 * easePose(place, 0.19, 0.47)
-          wrist.applyQuaternion(carry.quaternion).add(carry.position)
-          if (place) {
-            wrist.lerp(V(-0.276, 0.47, 0.311), easePose(place, 0.442, 0.655))
-            wrist.lerp(V(-0.296, 0.794, 0.089), easePose(place, 0.65, 1))
-            delta.subVectors(wrist, anchor).clampLength(0.07, 0.614)
-            wrist.copy(anchor).add(delta)
-          }
-        } else if (place) {
-          wrist.lerp(V(0.296, 0.794, 0.089), place)
-          wrist.add(V(0.181 * descend, 0.125 * descend, -0.21 * descend))
+          carry.position.set(-0.377, h - 0.311, 0.039 - 0.056 * stride)
+          carry.rotation.set(-0.134 + 0.052 * stride, -0.172, Math.PI / 2, 'YXZ')
+          wrist.copy(palm).applyQuaternion(carry.quaternion).add(carry.position)
         }
       }
       if (tap && s > 0) {
@@ -580,11 +538,8 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0) {
       else if (riding) hand.rotation.set(-0.254 + 0.174 * edge, 0.285 * s, s * 0.414)
       else hand.rotation.set(carry && s < 0 ? -0.036 : -0.245 + stride * 0.33 - 0.519 * jog, 0, 0.054 * s)
       if (carry && s < 0) {
-        const release = easePose(place, 0.32, 0.54)
-        const rest = hand.quaternion.clone()
         hand.quaternion.copy(carry.quaternion)
         hand.rotateOnAxis(boardNormal, -Math.PI / 2)
-        hand.quaternion.slerp(rest, release)
       }
       if (tap && s > 0)
         hand.rotation.set(
@@ -597,15 +552,14 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0) {
   }
   pose()
   lastTime = undefined
-  if (setting === 'sample') return { root, pose, frame, torso, hips, limbs, helmet }
-  return { root, pose }
+  return { root, pose, frame, torso, hips, limbs, helmet }
 }
 
 // Anchor the front binding to the same point as the planted boot. While
 // settling, the snowboard swings across the chair and its tail drops.
 function balanceBoard(m, drop = 1, time = 0) {
   const swing = 0.018 * Math.sin(1.73 * time)
-  m.rotation.set((-0.178 + swing) * drop, mix(platformYaw, -0.82 + 2 * swing, drop), 0, 'YXZ')
+  m.rotation.set((-0.178 + swing) * drop, (-0.82 + 2 * swing) * drop, 0, 'YXZ')
   m.position.set(leadX, front.y, 0.47).sub(V().copy(front).applyQuaternion(m.quaternion))
 }
 

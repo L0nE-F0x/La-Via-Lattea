@@ -1,7 +1,18 @@
 import * as T from 'three/webgpu'
+import { playerRadius } from './contacts.js'
 import { forest, nearStructure } from './forest.js'
 import { conifer, trunk } from './conifers.js'
-import { positionWorld, texture, vec2, vec3 } from 'three/tsl'
+import {
+  cameraPosition,
+  interleavedGradientNoise,
+  positionGeometry,
+  positionWorld,
+  screenCoordinate,
+  texture,
+  uniform,
+  vec2,
+  vec3,
+} from 'three/tsl'
 import { Batch, V, random, clamp } from './geometry.js'
 
 // A low bank at a tree well, or an exposed slab with a cornice hanging
@@ -78,9 +89,24 @@ export function woodland(scene, terrain, houses = [], contacts = []) {
   stoneMat.colorNode = vec3(crust.g.sub(0.5).mul(0.43).add(crust.r.sub(0.5).mul(0.31)).add(0.93))
   const banks = instanced(snowbank(9311, false), stoneMat, 240, true)
   const rocks = instanced(snowbank(675, true), stoneMat, 480, true)
+  rocks.geometry.computeBoundingBox()
+  const rockTop = rocks.geometry.boundingBox.max.y
   const up = V(0, 1, 0),
     normal = V()
-  const trees = ['spruce', 'snowy', 'larch'].map((species) => conifer(instanced, species, small, stoneMat))
+  // Low boughs can pass between a falling rider and the lens even when
+  // both are clear of the trunk. Feather a narrow view through those leaves.
+  const focus = uniform(V())
+  const shape = vec3(1, 0.65, 1)
+  const boom = cameraPosition.sub(focus).mul(shape)
+  const offset = positionWorld.sub(focus).mul(shape)
+  const along = offset.dot(boom).div(boom.dot(boom).max(0.01)).clamp()
+  const distance = offset.sub(boom.mul(along)).length()
+  const edge = interleavedGradientNoise(screenCoordinate.xy).mul(0.22)
+  const visible = distance.greaterThan(edge.add(0.85).sub(along.mul(0.47)))
+  const branchMat = stoneMat.clone()
+  branchMat.maskNode = visible
+  const trees = ['spruce', 'snowy', 'larch'].map((species) => conifer(instanced, species, small, branchMat))
+  for (const { close } of trees) close.material.maskNode = visible
   const obj = new T.Object3D(),
     tint = new T.Color()
   let px = 1e6,
@@ -109,8 +135,10 @@ export function woodland(scene, terrain, houses = [], contacts = []) {
           const scale = 12 / (box.max.y - box.min.y)
           if (!Number.isFinite(scale)) return
           geometry.translate(0, -box.min.y, 0).scale(scale, scale, scale)
-          type.detail = instanced(geometry, mesh.material, small ? 12 : 24, true)
-          if (mesh.material.map) mesh.material.map.anisotropy = 4
+          const material = new T.MeshStandardNodeMaterial().copy(mesh.material)
+          material.maskNode = visible.or(positionGeometry.xz.length().lessThan(0.42))
+          type.detail = instanced(geometry, material, small ? 12 : 24, true)
+          if (material.map) material.map.anisotropy = 4
           type.detail.name = mesh.name
           type.detail.setColorAt(0, new T.Color())
           type.detail.count = 0
@@ -121,7 +149,8 @@ export function woodland(scene, terrain, houses = [], contacts = []) {
   }
   const lastLight = V()
   const step = small ? 13 : 18
-  return (x, z) => {
+  return (x, z, y = height(x, z)) => {
+    focus.value.set(x, y + 0.96, z)
     const light = shade.direction.value
     // Reuse the far shadow atlas while the sky moves. Only the close
     // shadow map follows the sun exactly between these updates.
@@ -151,11 +180,30 @@ export function woodland(scene, terrain, houses = [], contacts = []) {
       mesh.setMatrixAt(mesh.count++, obj.matrix)
       return true
     }
-    visit(x, z, plant, (X, Z, h, d2, seed, size) => {
+    // On bare ridges more rocks can be visible than fit in the instance
+    // buffer. Fill it from the rider outwards so close rocks stay solid.
+    const slabs = []
+    visit(x, z, plant, (...slab) => slabs.push(slab))
+    slabs.sort((a, b) => a[3] - b[3])
+    for (const [X, Z, h, d2, seed, size] of slabs) {
       const rng = random(seed)
-      if (placeBank(rocks, X, Z, h, size, rng() * 6.28, 0.45 + rng() * 0.79) && d2 < 45 ** 2)
-        contacts.push([X, Z, 0.26 + 0.86 * size])
-    })
+      const angle = rng() * 6.28,
+        thickness = 0.45 + rng() * 0.79
+      if (!placeBank(rocks, X, Z, h, size, angle, thickness)) break
+      if (d2 >= 45 ** 2) continue
+      // The two exposed lobes share the same rotation as the mesh. Vertical
+      // clearance above the tilted snow plane is measured in world metres.
+      const rise = (size * thickness) / normal.y
+      const m = obj.matrix.elements
+      contacts.push([X, Z, playerRadius + 0.93 * size, 'rock', rockTop * rise])
+      contacts.push([
+        X + 0.61 * m[0] - 0.41 * m[8],
+        Z + 0.61 * m[2] - 0.41 * m[10],
+        playerRadius + 0.52 * size,
+        'rock',
+        0.46 * rise,
+      ])
+    }
     function plant(X, Z, h, d2, seed, k) {
       const rng = random(seed)
       const species = rng()
@@ -167,15 +215,19 @@ export function woodland(scene, terrain, houses = [], contacts = []) {
         close && detail && k > 0.66 && (seed >>> 0) % 5 === 0 && detail.count < detail.instanceMatrix.count
       let m = detailed
         ? detail
-        : close && type.close.count < type.close.instanceMatrix.count
+        : close &&
+            type.close.count < type.close.instanceMatrix.count &&
+            trunks.count < trunks.instanceMatrix.count
           ? type.close
           : type.far
       if (m.count >= m.instanceMatrix.count) {
         m = trees.find(({ far }) => far.count < far.instanceMatrix.count)?.far
         if (!m) return
       }
-      if (d2 < 45 ** 2) contacts.push([X, Z, 0.33 + 0.21 * k])
       const breadth = 0.79 + rng() * 0.49
+      // Root flare reaches about 32 cm at the snow line on both the
+      // sculpted and procedural trees. Keep this independent of LOD.
+      if (d2 < 45 ** 2) contacts.push([X, Z, playerRadius + 0.32 * k * breadth, 'tree', 11.51 * k])
       // Rotate around Y and shear the crown slightly in the wind.
       // Compose directly for the tens of thousands of distant trees.
       const leanX = (rng() - 0.5) * 0.088 * k,
@@ -190,8 +242,7 @@ export function woodland(scene, terrain, houses = [], contacts = []) {
         tint.setRGB(shadeK * (0.91 + rng() * 0.15), shadeK, shadeK * (0.89 + rng() * 0.19)),
       )
       m.setMatrixAt(m.count++, obj.matrix)
-      if (m === type.close && trunks.count < trunks.instanceMatrix.count)
-        trunks.setMatrixAt(trunks.count++, obj.matrix)
+      if (m === type.close) trunks.setMatrixAt(trunks.count++, obj.matrix)
       if (
         !detailed &&
         d2 < (small ? 15 : 22) ** 2 &&

@@ -5,6 +5,7 @@ import { bloom } from 'three/addons/tsl/display/BloomNode.js'
 import { mountains } from './terrain.js'
 import { woodland } from './woods.js'
 import { person, liftBoard } from './people.js'
+import { braceFall } from './guest-fall.js'
 
 function film(renderer, scene, camera) {
   const pipeline = new T.RenderPipeline(renderer)
@@ -117,24 +118,28 @@ export async function createView(prefs, houses) {
     stand = 0,
     scan = 0,
     showBoard = lift,
-    equip = 0,
+    glide = 0,
     jump = 0,
     landing = 0,
+    fall = null,
   ) {
     board.visible = showBoard
     if (!ready) return
     terrain.move(p.x, p.z)
     terrain.focus(p, kind, rot)
-    trees(p.x, p.z)
+    trees(p.x, p.z, p.y)
     camera.position.copy(cam)
     camera.lookAt(aim)
     for (const [k, a] of Object.entries(actors)) {
       a.root.visible = k === kind && (prefs.camera !== 'First person' || (kind === 'seat' && !lift))
       if (a.root.visible) {
         a.root.position.copy(p)
-        a.root.rotation.set(tilt, rot + spin, roll, 'YXZ')
+        a.root.rotation.set(tilt, rot, roll, 'YXZ')
+        if (spin) a.root.rotateY(spin)
+        // Look over the new leading shoulder. The boots stay bound.
+        const lead = Math.cos(spin)
         a.pose(
-          -edge * 0.7,
+          -edge * 0.7 * lead,
           t,
           pace,
           grab,
@@ -146,10 +151,21 @@ export async function createView(prefs, houses) {
           false,
           stand,
           scan,
-          equip,
+          glide,
           jump,
           landing,
+          lead,
         )
+        if (fall) {
+          const { age, side, rise, duration, tilt } = fall
+          braceFall(a, k, age, side, rise, duration)
+          const angle = side * tilt * (1.46 + 0.13 * Math.sin(age * 13) * Math.exp(-age * 2))
+          a.root.translateX(0.63 * Math.sin(angle))
+          a.root.translateY(
+            (side === 1 ? 0.24 : 0.19) * Math.abs(Math.sin(angle)) + 0.11 * Math.sin(tilt * Math.PI),
+          )
+          a.root.rotateZ(angle)
+        }
       }
     }
     if (pipeline && prefs.quality === 'High') pipeline.render()
@@ -160,6 +176,9 @@ export async function createView(prefs, houses) {
     terrain,
     trunks,
     camera,
+    get liftBoard() {
+      return board.visible && actors.seat.root.visible
+    },
     draw,
     drawInterior(room, hour) {
       if (!ready) return

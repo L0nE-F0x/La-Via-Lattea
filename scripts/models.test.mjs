@@ -67,27 +67,30 @@ test('the day pass meets the reader for the player and different guest heights',
     }
 })
 
-test('the same lead boot stays attached from placement through pickup, swing and unloading', () => {
-  const walk = person('walk'),
-    seat = person('seat')
+test('the board glides straight, one boot pushes and the other stays bound through the ride', () => {
+  const seat = person('seat')
   const deck = liftBoard()
   seat.root.add(deck)
-  walk.root.position.z = 0.47
-  for (let i = 0; i <= 60; i++) {
-    walk.pose(0, 0, 0, 0, 0, 0, 0, false, {}, false, 0, 0, i / 60)
-    walk.root.updateMatrixWorld()
-    walk.root.traverse((m) => assert(m.matrixWorld.elements.every(Number.isFinite)))
-    const free = position(walk, 'RearBoot')
-    const local = part(walk, 'Snowboard').worldToLocal(free)
-    // The board must pass behind the loose foot, never through it.
-    assert(Math.abs(local.x) > 0.175 || Math.abs(local.z) > 0.85 || Math.abs(local.y) > 0.22)
+  let low = Infinity,
+    high = -Infinity,
+    lift = 0
+  for (let i = 0; i <= 120; i++) {
+    seat.pose(0, (i * Math.PI) / 30, 0.42, 0, 0, 0, i / 60, true, {}, false, 1, 0, 1)
+    checkBinding(seat, 0)
+    const free = position(seat, 'RearBoot')
+    assert(deck.worldToLocal(free.clone()).x > 0.23)
+    near(deck.rotation.y, 0)
+    low = Math.min(low, free.z)
+    high = Math.max(high, free.z)
+    lift = Math.max(lift, free.y)
   }
-  checkBinding(walk, 0)
-  seat.pose(0, 0, 0, 0, 0, 0, 0, true, {}, false, 1)
-  for (const name of ['LeadBoot', 'RearBoot', 'Snowboard', 'PassGlove', 'CarryGlove']) {
-    near(position(walk, name).distanceTo(position(seat, name)), 0)
+  assert(high - low > 0.5 && lift > 0.1)
+  for (const scan of [0, 0.45, 1, 0]) {
+    seat.pose(0, 3.4, 0, 0, 0, 0, 0, true, {}, false, 1, scan, 1)
+    checkBinding(seat, 0)
+    near(position(seat, 'RearBoot').y, 0)
+    near(position(seat, 'RearBoot').z, 0.56)
   }
-  near(rotation(deck).angleTo(rotation(part(walk, 'Snowboard'))), 0)
   for (let i = 0; i <= 180; i++) {
     const stand = Math.max(0, 1 - i / 30, (i - 150) / 30)
     seat.pose(0, 0, 0, 0, 0, 0, i / 60, true, {}, false, stand)

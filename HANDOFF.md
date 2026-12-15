@@ -1,8 +1,19 @@
-# Via Lattea handoff · 15 December 2026
+# Via Lattea handoff · 16 December 2026
 
 ## Publishing every checkpoint
 
 Commit each completed checkpoint and push it to [GitHub main](https://github.com/L0nE-F0x/La-Via-Lattea/tree/main). Netlify automatically deploys that branch. Confirm the live deploy matches the commit and verify the production links before handing it over. The owner plays exclusively on Netlify.
+
+## Checkpoint 11 · Lift lines, switch riding and collisions
+
+[Play on Netlify](https://la-via-lattea.netlify.app/) · [Eight gameplay captures](https://la-via-lattea.netlify.app/progress/#checkpoint-11) · [Share image](https://la-via-lattea.netlify.app/art/via-lattea-11.jpg)
+
+- **Cit Roc.** Join with E. The front boot stays in its binding from the entrance through the scan and the ride. The free boot pushes beside the deck. Skiers keep both boots planted. The same rule applies at other chair and tow queues. Enclosed cabins board on foot. At a mixed terminal, a missed scan now waits for another carrier of the same type.
+- **Standard.** Hold and release Space, then use A or D to spin. A 180 changes the leading foot and a 360 keeps it. Check the yellow tip and the Switch indicator. The landing preserves the board angle and the remaining skid costs speed. The board rotates around the slope normal independently of the direction of travel.
+- **Piste 2001.** Glancing contact redirects the player. A direct closing speed of 4.2 m/s or more knocks the rider down for roughly two to three seconds. Trunks and rocks use rounded collision shapes. Near piste guests have moving contacts and a timed fall and recovery. The skier's blades disappear while the two released skis tumble. Gloves and the hat are temporary props. Snowboards remain attached. The simulation uses animated falls and approximates the bounce and slide. Very close branches can still enter the view.
+- **Sharing.** The game, gallery and credits have static Open Graph and large image card metadata. The 1200 × 630 JPEG uses a close game camera on Kandahar Agnelli and the game's type and logo. Version the image URL again when replacing it. If the production domain moves, update the absolute URLs on all three pages.
+- **Checks.** 96 automated tests passed. WebGPU and WebGL 2 passed the desktop and emulated touch trips. Separate runs staged contact with live slope traffic and trees, and checked the two half turns and the full turn on Standard. Physical devices and delivery inside a real WhatsApp conversation remain unverified.
+- **Assets.** This checkpoint used existing models and no new Meshy credits. The approved allowance is spent.
 
 ## Checkpoint 10 · Through the woods and into town
 

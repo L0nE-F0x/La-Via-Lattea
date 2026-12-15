@@ -13,6 +13,7 @@ export function smooth(a, b, x) {
   return t * t * (3 - 2 * t)
 }
 export const isChair = (type) => type === 'chair_lift' || type === 'six'
+export const slidesIn = (r) => isChair(r.type) || !!r.l.surface
 
 // A carrier is identified by its departure index on the closed rope. A
 // dispatch keeps its passengers through the approach, trip and unloading.
@@ -242,12 +243,30 @@ export function blendPose(a, b, f) {
     yaw: a.yaw + wrap(b.yaw - a.yaw) * f,
   }
 }
+// Sample the snow in the direction of the skis, including the curved
+// approach. The boarding apron flattens out at the carrier floor.
+export function alignGlide(st, q, t) {
+  const blend = smooth(-3.8, -5.2, t)
+  if (!blend) return q
+  const height = (x, z) => {
+    const probe = place(q, x, z)
+    return st.height(...st.local([probe.x, probe.z]))
+  }
+  const pitch = Math.atan2(height(0, -0.32) - height(0, 1.2), 1.52)
+  const roll = Math.atan2(height(0.33, 0.45) - height(-0.33, 0.45), 0.66)
+  q.pitch = clamp(pitch, -0.32, 0.32) * blend
+  q.roll = clamp(roll, -0.24, 0.24) * blend
+  return q
+}
 // A group shuffles forwards one row at a time. The gate releases them
 // after the previous carrier clears. They follow a curved path to the
 // line, face uphill, and flex as the next bench meets the backs of the legs.
 export function approach(st, r, lane, t, extra = 0) {
   const u0 = st.rail + lane * 1.23
-  const z0 = waitPosition(st, -t) - extra
+  // Mixed terminals share one reader between the standing chair rig
+  // (feet 47 cm ahead of its pivot) and the player walking to a cabin.
+  const cabinOffset = !lane && st.l.type === 'mixed_lift' && r.type === 'gondola' ? 0.47 : 0
+  const z0 = waitPosition(st, -t) - extra + cabinOffset
   const walk = smooth(-release, -4.95, t)
   const cabin = r.l.tram || r.type === 'gondola'
   const across = smooth(-6.4, cabin ? -4 : -2.54, t)

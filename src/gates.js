@@ -1,6 +1,6 @@
 import * as T from 'three/webgpu'
 import { group, Batch, label, mesh, mix } from './geometry.js'
-import { gateV, queueAt, release, smooth } from './lift-system.js'
+import { gateV, isChair, queueAt, release, smooth } from './lift-system.js'
 
 const ink = 0x18273a,
   steel = 0x8494a1,
@@ -157,7 +157,7 @@ export function gate(parent, st) {
   for (const lane of [-1, 0, 1]) {
     const x = rail + lane * 1.23 + 0.512,
       h = y(x, gateV),
-      z = gateV + (lane ? 0.82 : 0.35)
+      z = gateV + ((lane && !l.tram) || isChair(l.type) || l.surface || l.type === 'mixed_lift' ? 0.82 : 0.35)
     b.box(ink, x, h + 0.54, z, 0.16, 1.33, 0.33)
       .box(silver, x, h + 0.47, z, 0.18, 1.02, 0.35)
       .box(orange, x, h + 1.105, z, 0.219, 0.417, 0.417)

@@ -19,6 +19,7 @@ function part(owner, key, build) {
 export function skiPair(owner, outfit) {
   return [-1, 1].map((side) => {
     const pivot = group(owner, side * 0.163, -0.041, 0.451)
+    pivot.name = side < 0 ? 'LeadSki' : 'RearSki'
     const ski = part(pivot, 'ski' + outfit, (b) =>
       b
         .box(outfits[outfit], 0, 0.024, 0, 0.108, 0.036, 1.52)

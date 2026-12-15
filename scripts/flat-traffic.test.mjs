@@ -76,7 +76,7 @@ test('the Sestriere golf plateau is pedestrian terrain for all lines through its
   }
 })
 
-test('near lift queues carry their skis until the boarding platform and leave on foot at closing', () => {
+test('chairlift guests are on both skis from the back of the queue through pickup, then walk away at closing', () => {
   const objects = [],
     departed = []
   const people = passengers(
@@ -101,11 +101,21 @@ test('near lift queues carry their skis until the boarding platform and leave on
     return objects.filter((o) => !o.isInstancedMesh && o.visible)
   }
   const now = l.ops.start(11, 1)
-  const queue = frame(now - 4, true)
-  assert(queue.length > 1)
-  assert(queue.every((o) => o.getObjectByName('Pack-ski')))
-  const atPlatform = frame(now - 0.5, true)
-  assert(atPlatform.some((o) => !o.getObjectByName('Pack-ski')))
+  for (const offset of [19, 13, 9, 8.4, 6, 4, 0.5]) {
+    const queue = frame(now - offset, true)
+    assert(queue.length > 1)
+    for (const actor of queue) {
+      assert(!actor.getObjectByName('Pack-ski'))
+      for (const foot of ['Lead', 'Rear']) {
+        const ski = actor.getObjectByName(foot + 'Ski')
+        const boot = actor.getObjectByName(foot + 'Boot')
+        assert(ski && boot)
+        assert(Math.abs(ski.position.x - boot.position.x) < 1e-5)
+        assert(Math.abs(ski.position.z - boot.position.z) < 0.025)
+        assert.equal(boot.position.y, 0)
+      }
+    }
+  }
   l.ops.close(now - 0.4)
   frame(now - 0.4, false)
   frame(now + 17, false)

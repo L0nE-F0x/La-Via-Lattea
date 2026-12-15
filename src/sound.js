@@ -80,6 +80,29 @@ export const sound = {
       clip.play().catch(() => {})
     }
   },
+  crash(impact) {
+    this.land(impact)
+    if (!this.enabled || !ctx || ctx.state !== 'running') return
+    // The contact thump and two short binding clacks share one onset.
+    const force = Math.min(1, impact / 20)
+    for (const [delay, hz, length, volume] of [
+      [0, 124, 0.35, 0.34],
+      [0.055, 1140, 0.064, 0.072],
+      [0.14, 786, 0.09, 0.048],
+    ]) {
+      const t = ctx.currentTime + delay
+      const tone = ctx.createOscillator()
+      const gain = ctx.createGain()
+      tone.type = delay ? 'triangle' : 'sine'
+      tone.frequency.setValueAtTime(hz, t)
+      tone.frequency.exponentialRampToValueAtTime(hz * 0.28, t + length)
+      gain.gain.setValueAtTime(volume * (0.55 + force), t)
+      gain.gain.exponentialRampToValueAtTime(0.00001, t + length)
+      tone.connect(gain).connect(ctx.destination)
+      tone.start(t)
+      tone.stop(t + length)
+    }
+  },
   speak(key, fr, active) {
     if (active && this.enabled) {
       voice?.pause()

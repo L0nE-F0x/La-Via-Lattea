@@ -50,6 +50,10 @@ async function play(mobile) {
     const interact = () => (mobile ? act('interact') : press('e'))
     await interact()
     await until('mode', 'queue')
+    if (label === 'cit') {
+      await until('liftBoard', true)
+      await shot('citQueue')
+    }
     const hurry = async (field) => {
       const fast = page.locator('#touch [data-key="w"]')
       const button = mobile ? await fast.boundingBox() : null
@@ -70,6 +74,8 @@ async function play(mobile) {
     }
     await hurry('scan')
     assert.equal((await state()).scanned, false)
+    const boardAtReader = (await state()).liftBoard
+    if (label === 'cit') assert(boardAtReader)
     await interact()
     await until('scanned', true)
     const row = await state()
@@ -80,6 +86,7 @@ async function play(mobile) {
     await hurry('skip')
     const seated = await state()
     assert.equal(seated.mode, 'lift')
+    assert.equal(seated.liftBoard, boardAtReader)
     assert.equal(seated.departure, row.departure)
     assert.deepEqual(seated.passengers, row.passengers)
   }

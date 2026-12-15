@@ -6,7 +6,18 @@ import { guestScale, person } from './people.js'
 import { outfits, trousers, yokes } from './snowgear.js'
 import { equipWalker, packProxy, skiPair } from './travelling-gear.js'
 import { distantHead } from './portraits.js'
-import { isChair, approach, smooth, occupant, place, blendPose, queueAt, release } from './lift-system.js'
+import {
+  isChair,
+  slidesIn,
+  alignGlide,
+  approach,
+  smooth,
+  occupant,
+  place,
+  blendPose,
+  queueAt,
+  release,
+} from './lift-system.js'
 
 // Retain the same jacket, equipment and lane from the back of the queue
 // all the way through unloading. Separate pools are purely a change in LOD.
@@ -50,6 +61,7 @@ export function passengers(scene, H, traffic = {}) {
   const pool = new Map(),
     temp = new T.Object3D()
   let observer
+  const platform = (traffic.platform = [])
   const gait = new WeakMap()
   function show(q, r, g, t, stand, scan = 0, visibility = 1, carry) {
     if (!visibility) return
@@ -57,10 +69,16 @@ export function passengers(scene, H, traffic = {}) {
     if (d > 400) return
     const { outfit } = g,
       carrying = carry !== undefined,
-      skis = !carrying && (isChair(r.type) || r.l.surface)
-    // Standing seat rigs put the boots 47 cm ahead of their root. Match
-    // them with the walking rig at the pass reader and on the platform.
+      skis = !carrying && slidesIn(r)
+    // At closing, match the departing walker to the standing boots.
     if (carrying) q = place(q, 0, 0.47)
+    // Cover the short stretch between the fence and the independent
+    // piste traffic. Never block the snow underneath a passing chair.
+    if (d < 10 && stand > 0.5 && (t < 0 || t >= r.l.ops.trip) && visibility > 0.5) {
+      const boots = carrying || r.l.tram ? q : place(q, 0, 0.47)
+      if (Math.abs(boots.y - H(boots.x, boots.z)) < 1.25)
+        platform.push([boots.x, boots.z, skis ? 0.85 : 0.75])
+    }
     // The distant cabins have opaque windows. Keep pedestrians visible
     // outside them, including the walk to and from each platform.
     if (d > 48 && !skis && t >= 0 && t < r.l.ops.trip) return
@@ -97,7 +115,7 @@ export function passengers(scene, H, traffic = {}) {
       temp.position.set(q.x, q.y, q.z)
       if (r.l.tram || carrying) guestScale(temp, outfit)
       else temp.scale.setScalar(1)
-      temp.rotation.set(q.pitch ?? 0, q.yaw, 0, 'YXZ')
+      temp.rotation.set(q.pitch ?? 0, q.yaw, q.roll ?? 0, 'YXZ')
       temp.updateMatrix()
       batch.geometry.attributes.visibility.setX(batch.count, visibility)
       batch.setMatrixAt(batch.count++, temp.matrix)
@@ -114,12 +132,12 @@ export function passengers(scene, H, traffic = {}) {
       pace = 0
     // The queue advances in short bursts. Measure actual progress per
     // guest, so boots come to rest when a row waits for its turn.
-    if (!skis && stand > 0 && (t < 0 || t >= r.l.ops.trip)) {
+    if (stand > 0 && (t < 0 || t >= r.l.ops.trip)) {
       const previous = gait.get(g)
       phase = previous?.phase ?? outfit
       if (previous && t > previous.t && t - previous.t < 0.5) {
         const moved = Math.hypot(q.x - previous.x, q.z - previous.z)
-        phase += moved * 4.76
+        phase += moved * (skis ? 2.9 : 4.76)
         pace = clamp((0.25 * moved) / (t - previous.t), 0, 0.7)
       }
       gait.set(g, { x: q.x, z: q.z, t, phase })
@@ -127,7 +145,7 @@ export function passengers(scene, H, traffic = {}) {
     actor.carry?.(carry)
     root.visible = true
     root.position.set(q.x, q.y, q.z)
-    root.rotation.set(carrying ? 0 : (q.pitch ?? 0), q.yaw, 0, 'YXZ')
+    root.rotation.set(carrying ? 0 : (q.pitch ?? 0), q.yaw, carrying ? 0 : (q.roll ?? 0), 'YXZ')
     pose(
       0,
       phase,
@@ -141,10 +159,12 @@ export function passengers(scene, H, traffic = {}) {
       false,
       stand,
       scan,
+      skis,
     )
   }
   function begin(p) {
     observer = p
+    platform.length = 0
     for (const group of pool.values()) {
       group.used = 0
       if (group.far) group.far.count = 0
@@ -206,20 +226,12 @@ export function passengers(scene, H, traffic = {}) {
       const incoming = smooth(0, 1, (-t - release) / op.spacing - arrivals.get(r) + 1)
       for (const g of r.seats) {
         const q = approach(st, r, g.lane, t, incoming * 15)
-        if (isChair(r.type) && t < -4) {
-          const sample = place(q, 0, 0.84)
-          const [u, v] = st.local([sample.x, sample.z])
-          const pitch = Math.atan2(q.y - st.height(u, v), 0.84)
-          q.pitch = clamp(pitch, -0.23, 0.23) * smooth(-4, -5.6, t)
-          q.y += 0.028 * smooth(-4, -5, t)
-        }
+        if (slidesIn(r)) alignGlide(st, q, t)
         const scan = smooth(-1.22, -0.54, t + release) * (1 - smooth(0.02, 0.55, t + release))
         const stand = r.type === 'gondola' ? 1 - smooth(-1.25, -0.22, t - 0.8 * g.lane) : 1
         const visibility = smooth(1, 0.83, incoming)
         if (clock.open && t < -release && visibility > 0) rows.push({ start: q, r, g, visibility })
-        // Wait until the pickup line to step into the skis.
-        const carry = (isChair(r.type) || l.surface) && t < -1.1 ? 1 - smooth(-2.54, -1.1, t) : undefined
-        show(q, r, g, t, stand, scan, visibility, carry)
+        show(q, r, g, t, stand, scan, visibility)
       }
     }
   }

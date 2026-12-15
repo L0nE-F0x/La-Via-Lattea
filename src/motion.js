@@ -30,6 +30,9 @@ export function motion(yaw, speed = 0) {
     chatter: 0,
     impact: 0,
     slip: 0,
+    switch: false,
+    spin: 0,
+    skidAngle: 0,
     skid: 1,
     compression: 0,
     lift: 0,
@@ -95,6 +98,7 @@ export function rideStep(m, dt, slope, steer, tuck, brake, surface) {
   const initial = dx * Math.sin(m.yaw) + dz * Math.cos(m.yaw)
   const metric = Math.hypot(1, initial)
   const speed = m.speed * (m.metric || metric)
+  m.skidAngle *= Math.exp(-dt * (5 + 4 * grip))
   const tracking = clamp(speed / 3.8)
   const input = clamp(steer, -1, 1)
   m.edge = mix(m.edge, input, ease(input ? 9.1 - powder * 2.2 : 12, dt))
@@ -151,7 +155,7 @@ export function rideStep(m, dt, slope, steer, tuck, brake, surface) {
   // pitch increases. Powder gives way under that edge but piles up in front.
   const dig = 0.45 * clamp(grade / stretch)
   const scrape = stop * (normalLoad * (0.93 - 0.12 * powder - 0.055 * roughness) + g * dig)
-  const loss = base + air + plough + carve + scrape
+  const loss = base + air + plough + carve + scrape + speed * 1.9 * Math.sin(m.skidAngle) ** 2
   const next = Math.max(0, Math.hypot(along, lateral) - loss * dt)
   const yaw = next ? m.yaw + wrap(heading - m.yaw) : m.yaw + turn
   groundVelocity(m, yaw, next, dx, dz)
