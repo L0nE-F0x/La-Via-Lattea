@@ -1,0 +1,608 @@
+import * as T from 'three/webgpu'
+import { attribute, cameraPosition, mix, normalWorldGeometry, positionWorld, texture, vec3 } from 'three/tsl'
+import { Batch, group, mesh, random } from './geometry.js'
+import { point } from './routes.js'
+import { Craft, grain, powder, sheet, stone } from './craft.js'
+import { rubbleWall, wall } from './stonework.js'
+import { icicle } from './facade.js'
+import { darkness } from './daylight.js'
+
+// All machine-floor details are in the cable frame. The four piers are
+// fitted to the ground independently, keeping both carrier lanes open.
+const larch = 0xba8150,
+  pine = 0xcb925e,
+  aged = 0x946240,
+  oak = 0x70432c,
+  end = 0x492f26
+const ink = 0x1b2631,
+  iron = 0x3e4b57,
+  metal = 0x859098,
+  silver = 0xc4cbd2,
+  snow = 0xf7faff
+const signs = new WeakMap()
+const templates = new Map()
+const sides = [-1, 1]
+const enamel = new T.MeshPhongMaterial({ vertexColors: true, shininess: 42, specular: 0x404753 })
+const bulbs = new T.MeshBasicNodeMaterial()
+bulbs.colorNode = attribute('color', 'vec3').mul(darkness.mul(1.4).add(1.15))
+
+// A snowline in the reflection at eye level. Looking up through the glazing,
+// the roof beams and the lit drive room are visible behind the reflected sky.
+function windows() {
+  const m = new T.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide })
+  const ray = positionWorld.sub(cameraPosition).normalize().reflect(normalWorldGeometry)
+  const horizon = texture(grain, ray.xz.mul(1.74)).b.sub(0.48).mul(0.39).add(0.105)
+  const peaks = mix(
+    vec3(0.03, 0.052, 0.083),
+    vec3(0.22, 0.34, 0.57),
+    ray.y.sub(horizon).smoothstep(-0.03, 0.01),
+  )
+  const sky = mix(peaks, vec3(0.016, 0.071, 0.2), ray.y.smoothstep(0.12, 0.46))
+  m.colorNode = sky.mul(darkness.mul(-0.91).add(1))
+  const grazing = ray.dot(normalWorldGeometry).abs().oneMinus()
+  m.opacityNode = grazing.pow(2).mul(0.47).add(0.36).mul(darkness.mul(-0.46).add(1))
+  return m
+}
+const glass = windows()
+
+function sign(l) {
+  if (signs.has(l)) return signs.get(l)
+  const canvas = document.createElement('canvas')
+  canvas.width = 1024
+  canvas.height = 172
+  const c = canvas.getContext('2d')
+  const paint = c.createLinearGradient(0, 0, 0, 172)
+  const blue = l.tram || l.type === 'mixed_lift'
+  paint.addColorStop(0, blue ? '#143952' : '#701c17')
+  paint.addColorStop(0.32, blue ? '#246599' : '#b1271d')
+  paint.addColorStop(1, blue ? '#174a78' : '#8e170e')
+  c.fillStyle = paint
+  c.fillRect(0, 0, 1024, 172)
+  c.strokeStyle = '#fff1d3c0'
+  c.lineWidth = 2
+  c.strokeRect(10, 10, 1004, 152)
+  c.fillStyle = '#fff9e6'
+  // A small lift pictogram set apart from the name.
+  c.save()
+  c.translate(37, 29)
+  c.strokeStyle = c.fillStyle
+  c.lineWidth = 8
+  c.lineJoin = 'round'
+  c.lineCap = 'round'
+  c.beginPath()
+  c.moveTo(0, 27)
+  c.lineTo(95, 7)
+  c.moveTo(48, 18)
+  c.lineTo(48, 47)
+  if (l.type === 'chair_lift') {
+    c.moveTo(9, 80)
+    c.lineTo(9, 63)
+    c.quadraticCurveTo(9, 47, 26, 47)
+    c.lineTo(70, 47)
+    c.quadraticCurveTo(87, 47, 87, 63)
+    c.lineTo(87, 80)
+    c.moveTo(5, 94)
+    c.lineTo(91, 94)
+  } else {
+    c.roundRect(10, 47, 76, 56, 10)
+    c.moveTo(10, 81)
+    c.lineTo(86, 81)
+    c.moveTo(48, 47)
+    c.lineTo(48, 81)
+  }
+  c.stroke()
+  c.restore()
+  c.fillRect(163, 29, 2, 114)
+  c.textAlign = 'center'
+  c.textBaseline = 'middle'
+  c.font = '700 114px "Barlow Condensed",sans-serif'
+  c.fillText(l.name.toUpperCase(), 582, 81, 762)
+  const map = new T.CanvasTexture(canvas)
+  map.colorSpace = T.SRGBColorSpace
+  map.anisotropy = 4
+  const material = new T.MeshBasicNodeMaterial()
+  material.colorNode = texture(map).rgb.mul(darkness.mul(-0.22).add(1))
+  signs.set(l, material)
+  return material
+}
+
+function pier() {
+  const masonry = new Craft(1303)
+  masonry.box(0x70675e, 0, 0.36, 0, 0.56, 1.96, 0.56)
+  for (const s of sides) {
+    for (const face of [wall([0, 0, s * 0.28], [s, 0, 0]), wall([s * 0.28, 0, 0], [0, 0, -s])])
+      rubbleWall(masonry, face, [-0.28, 0.28], [-0.23, 1.32], { size: 0.283, depth: 0.034 })
+  }
+  masonry.box(0x81776b, 0, 1.35, 0, 0.665, 0.105, 0.665)
+  masonry.box(0xc7baa5, 0, 1.41, 0, 0.621, 0.036, 0.621)
+  return masonry
+}
+
+function supports(parent, l, node, H, x, y, detail, b) {
+  const posts = detail ? new Craft() : b
+  for (const s of sides)
+    for (const j of sides) {
+      const u = s * x,
+        z = j * 3.5
+      const p = point(point(node.p, node.yaw, z), node.yaw + Math.PI / 2, u)
+      const low = H(...p) - node.ground
+      posts.box(aged, u, (low + y + 0.83) / 2, z, 0.46, Math.max(0.1, y - low - 0.47), 0.46)
+      if (!detail) {
+        b.box(0x8f8275, u, low + 0.31, z, 0.6, 2.18, 0.6)
+        b.line(aged, u, y - 1.35, z, u - s * 1.46, y + 0.37, z, 0.15, 0.15, 5)
+        continue
+      }
+      if (!templates.has('pier')) {
+        const g = pier().geom()
+        g.userData.shared = true
+        templates.set('pier', g)
+      }
+      mesh(templates.get('pier'), stone, parent, u, low, z).rotation.y = ((s + j * 2) * Math.PI) / 2
+      b.box(ink, u, low + 1.46, z, 0.545, 0.07, 0.545)
+      b.box(iron, u, low + 1.61, z, 0.48, 0.27, 0.481)
+      for (const t of sides) {
+        b.line(
+          silver,
+          u + t * 0.132,
+          low + 1.61,
+          z - 0.255,
+          u + t * 0.132,
+          low + 1.61,
+          z + 0.255,
+          0.031,
+          0.031,
+          6,
+        )
+        b.line(
+          silver,
+          u - 0.255,
+          low + 1.6,
+          z + t * 0.13,
+          u + 0.255,
+          low + 1.6,
+          z + t * 0.13,
+          0.031,
+          0.031,
+          6,
+        )
+      }
+    }
+  if (detail) posts.bake(parent)
+}
+
+function framing(wood, b, lamps, x) {
+  for (const s of sides) {
+    const u = s * x
+    wood.box(aged, u, 0.35, 0, 0.52, 0.85, 10.58)
+    wood.box(oak, u, 0.039, 0, 0.59, 0.19, 10.68)
+    wood.box(larch, u, 0.728, 0, 0.66, 0.156, 10.69)
+    for (const i of [-1, 0, 1]) {
+      const c = i * 2.54
+      b.box(ink, u + s * 0.275, 0.389, c, 0.043, 0.393, 1.694)
+      for (let j = 0; j < 5; j++)
+        b.box(iron, u + s * 0.315, 0.249 + j * 0.07, c, 0.06, 0.029, 1.583, 0, 0, -s * 0.38)
+    }
+    for (const j of sides) {
+      const z = j * 3.5
+      b.box(iron, u, 0.338, j * 5.051, 0.562, 0.647, 0.118)
+      for (const h of [0.212, 0.53])
+        b.line(silver, u + s * 0.275, h, j * 5.051, u + s * 0.305, h, j * 5.051, 0.037, 0.037, 6)
+      // Through-bolted knee braces with straps against both faces of the post.
+      wood.box(larch, u - s * 0.689, -0.51, z, 2.26, 0.327, 0.305, 0, 0, -s * 0.857)
+      wood.box(aged, u, -0.51, z - j * 0.789, 0.3, 0.303, 2.39, j * 0.799)
+      for (const h of [-1.282, -1.49]) {
+        b.box(iron, u, h, z, 0.486, 0.118, 0.491)
+        for (const k of sides) {
+          b.line(metal, u + k * 0.155, h, z - 0.277, u + k * 0.155, h, z + 0.277, 0.026, 0.026, 6)
+          b.line(metal, u - 0.274, h, z + k * 0.155, u + 0.274, h, z + k * 0.155, 0.026, 0.026, 6)
+        }
+      }
+      // Lamp position matches the pooled lights in daylight.js.
+      const a = s * (x - 0.45),
+        c = j * 3.95
+      b.box(iron, u, -0.305, c, 0.162, 0.66, 0.11)
+      b.box(iron, (a + u) / 2, -0.334, c, 0.54, 0.07, 0.086)
+      b.line(ink, a, -0.445, c, a, -0.327, c, 0.24, 0.116, 12)
+      b.line(metal, a, -0.47, c, a, -0.444, c, 0.263, 0.263, 12)
+      lamps.line(0xffd385, a, -0.665, c, a, -0.47, c, 0.123, 0.169, 12)
+      b.line(ink, a, -0.692, c, a, -0.659, c, 0.15, 0.15, 12)
+      for (let k = 0; k < 6; k++) {
+        const dx = Math.sin(k * 1.047),
+          dz = Math.cos(k * 1.047)
+        b.line(
+          iron,
+          a + dx * 0.139,
+          -0.663,
+          c + dz * 0.139,
+          a + dx * 0.179,
+          -0.464,
+          c + dz * 0.179,
+          0.01,
+          0.01,
+          5,
+        )
+      }
+    }
+  }
+}
+
+function driveRoom(wood, b, lamps, panes, x, ridge, slope) {
+  const half = x - 0.23
+  b.box(iron, 0, 0.616, 0, x * 2, 0.206, 9.09)
+  b.box(ink, 0, 0.519, 0, x * 2 - 0.1, 0.062, 8.91)
+  b.line(metal, 0, 0.083, 0, 0, 0.61, 0, 0.32)
+  // The drive, belt guards and controller cabinets inside the glazed gable.
+  b.box(ink, 0, 1.049, 0, 4.7, 0.68, 5.3)
+  b.line(iron, 0, 1.367, -2.71, 0, 1.367, 2.71, 0.73, 0.73, 20)
+  for (const s of sides) {
+    b.line(metal, 0, 1.367, s * 2.69, 0, 1.367, s * 2.74, 0.614, 0.614, 20)
+    b.line(iron, 0, 1.367, s * 2.64, 0, 1.367, s * 2.82, 0.37, 0.37, 20)
+    b.box(0x814533, s * 1.629, 1.315, 0, 1.01, 0.633, 4.53)
+    b.box(iron, s * half, 1.234, 0, 0.201, 0.814, 9.26)
+    for (let i = -5; i <= 5; i++) {
+      const z = 0.875 * i
+      if (Math.abs(i) > 1) b.box(iron, 0, 0.414, z, 2 * x, 0.149, 0.149)
+      b.box(iron, s * 3.23, 0.357, z, 0.11, 0.232, 0.716)
+      b.box(metal, s * 3.23, 0.258, z, 0.225, 0.041, 0.779)
+    }
+    b.box(ink, s * (x - 0.65), 0.302, 0, 0.29, 0.416, 8.88)
+    for (const j of sides) {
+      b.box(iron, s * (x - 0.94), 0.248, j * 2, 0.28, 0.18, 2.34)
+      lamps.box(0xffe3a6, s * (x - 0.94), 0.144, j * 2, 0.205, 0.043, 2.27)
+    }
+    for (const z of [-3.75, 0, 3.75]) {
+      wood.box(oak, s * (x - 0.21), 1.56, z, 0.26, 1.7, 0.244)
+      wood.box(
+        aged,
+        s * half * 0.5,
+        ridge - 0.68 - half * 0.5 * slope,
+        z,
+        half * Math.hypot(1, slope),
+        0.22,
+        0.243,
+        0,
+        0,
+        -s * Math.atan(slope),
+      )
+    }
+    // Horizontal lights behind the panes, set back from the mullions.
+    b.box(ink, 0, 1.89, s * 3.64, half * 1.62, 0.116, 0.12)
+    for (const j of [-1, 0, 1])
+      lamps.box(0xffc064, j * half * 0.51, 1.865, s * 3.72, half * 0.42, 0.068, 0.064)
+    wood.box(aged, 0, 0.698, s * 4.597, 2 * x + 0.37, 0.803, 0.378)
+    for (let k = 0; k < 5; k++)
+      wood.box([oak, aged, larch, aged, pine][k], 0, 0.402 + k * 0.155, s * 4.8, 2 * x + 0.289, 0.146, 0.061)
+    b.box(ink, 0, 0.281, s * 4.553, 2 * x + 0.49, 0.116, 0.625)
+    b.box(iron, 0, 1.103, s * 4.628, 2 * x + 0.385, 0.083, 0.508)
+    const top = (u) => ridge - 0.454 - Math.abs(u) * slope
+    sheet(panes, 2, 1, (i, k) => [(i - 1) * half, k ? top((i - 1) * half) : 1.092, s * 4.468], snow)
+    for (let i = -5; i <= 5; i++) {
+      const u = (half * i) / 5,
+        h = top(u) - 1.09
+      b.box(ink, u, 1.09 + h * 0.5, s * 4.521, 0.076, h, 0.142)
+      b.box(metal, u, 1.09 + h * 0.5, s * 4.594, 0.033, h, 0.026)
+    }
+    for (const k of [1.58, 2.29, 2.945]) {
+      const reach = Math.min(half, (top(0) - k) / slope)
+      if (reach > 0.2) b.box(iron, 0, k, s * 4.51, 2 * reach, 0.054, 0.078)
+    }
+    wood.box(larch, 0, 2.218, s * 4.64, 0.213, 2.396, 0.23)
+    for (const j of sides) {
+      const u = j * half * 0.733
+      const height = top(u) - 1.02
+      wood.box(aged, u, 1.06 + height * 0.5, s * 4.64, 0.212, height, 0.235)
+      const lift = top(u - j * 0.98) - 1.14
+      wood.box(
+        larch,
+        u - j * 0.49,
+        1.14 + lift / 2,
+        s * 4.636,
+        Math.hypot(lift, 0.98) + 0.08,
+        0.155,
+        0.203,
+        0,
+        0,
+        -j * Math.atan2(lift, 0.98),
+      )
+      b.box(iron, u, 1.223, s * 4.648, 0.235, 0.216, 0.266)
+      // Fixed louvres at each end, more transparent bays through the middle.
+      for (let k = 0; k < 6; k++) {
+        const h = top(j * half) - 1.02 + 0.194 * k * slope
+        wood.box(k % 2 ? aged : pine, j * (half - k * 0.194), 1.02 + h / 2, s * 4.649, 0.105, h, 0.26)
+      }
+    }
+    sheet(panes, 1, 1, (i, j) => [s * (x + 0.115), i ? top(half) : 0.82, (j - 0.5) * 8.94], snow)
+    for (let i = -5; i <= 5; i++) {
+      const z = i * 0.89,
+        h = top(half) - 0.76
+      b.box(iron, s * (x + 0.176), 0.79 + h * 0.5, z, 0.155, h, 0.081)
+      if (i % 2 === 0) wood.box(aged, s * (x + 0.274), 0.79 + h * 0.5, z, 0.221, h, 0.162)
+    }
+    b.box(iron, s * (x + 0.176), 1.22, 0, 0.117, 0.056, 9.019)
+    // Steel sign hanger with a dark reveal, caps and bolt heads.
+    b.box(ink, 0, 0.782, s * 4.907, 5.511, 1.006, 0.254)
+    b.box(0xbcc1bc, 0, 0.782, s * 5.047, 5.412, 0.932, 0.051)
+    b.box(iron, 0, 1.31, s * 4.966, 5.608, 0.079, 0.391)
+    for (const j of sides) {
+      b.box(ink, j * 2.688, 0.782, s * 5.074, 0.042, 0.943, 0.048)
+      for (const h of [0.414, 1.155])
+        b.line(silver, j * 2.675, h, s * 5.079, j * 2.675, h, s * 5.112, 0.028, 0.028, 6)
+    }
+    lamps.box(0xffd899, 0, 1.259, s * 5.126, 5.338, 0.036, 0.059)
+  }
+}
+
+// A continuous cornice, curved across both eaves and the rake edges. The
+// windward border hangs just below the flashing with thin icicles on it.
+function winterRoof(wood, b, pack, x, ridge, slope) {
+  const rng = random(508)
+  const reach = x + 1.26,
+    angle = Math.atan(slope)
+  const narrow = Math.hypot(1, slope)
+  const at = (u) => ridge - slope * Math.abs(u)
+  wood.box(oak, 0, ridge - 0.499, 0, 0.4, 0.432, 11.94)
+  for (const s of sides) {
+    b.box(ink, (s * reach) / 2, at(reach / 2), 0, reach * narrow, 0.093, 11.67, 0, 0, -s * angle)
+    wood.box(end, (s * reach) / 2, at(reach / 2) - 0.137, 0, reach * narrow, 0.201, 11.582, 0, 0, -s * angle)
+    for (let i = 0; i < 21; i++) {
+      const u = (reach * (i + 0.5)) / 21
+      wood.box(
+        i % 3 ? aged : larch,
+        s * u,
+        at(u) - 0.248,
+        0,
+        (reach * narrow) / 21 - 0.012,
+        0.068,
+        11.567,
+        0,
+        0,
+        -s * angle,
+      )
+    }
+    for (let i = -6; i <= 6; i++)
+      wood.box(
+        aged,
+        (s * reach) / 2,
+        at(reach / 2) - 0.376,
+        0.888 * i,
+        reach * narrow - 0.08,
+        0.219,
+        0.168,
+        0,
+        0,
+        -s * angle,
+      )
+    for (const j of sides) {
+      wood.box(
+        aged,
+        (s * reach) / 2,
+        at(reach / 2) - 0.24,
+        j * 5.747,
+        reach * narrow,
+        0.389,
+        0.194,
+        0,
+        0,
+        -s * angle,
+      )
+      wood.box(
+        pine,
+        (s * reach) / 2,
+        at(reach / 2) - 0.14,
+        j * 5.838,
+        reach * narrow,
+        0.147,
+        0.104,
+        0,
+        0,
+        -s * angle,
+      )
+      wood.box(
+        oak,
+        (s * reach) / 2,
+        at(reach / 2) - 0.377,
+        j * 5.851,
+        reach * narrow,
+        0.064,
+        0.046,
+        0,
+        0,
+        -s * angle,
+      )
+      b.box(
+        iron,
+        (s * reach) / 2,
+        at(reach / 2) - 0.017,
+        j * 5.872,
+        reach * narrow,
+        0.093,
+        0.071,
+        0,
+        0,
+        -s * angle,
+      )
+      for (let i = 0; i < 32; i++)
+        if (rng() > 0.61) {
+          const u = (reach * (i + rng())) / 32
+          icicle(pack, s * u, at(u) - 0.032, j * 5.949, 0.089 + rng() ** 3 * 0.316, 0.011 + rng() * 0.014)
+        }
+    }
+    wood.box(larch, s * x, at(x) - 0.504, 0, 0.375, 0.39, 11.95)
+    wood.box(larch, s * x * 0.539, at(x * 0.539) - 0.539, 0, 0.262, 0.265, 11.94)
+    wood.box(oak, s * (reach - 0.063), at(reach) - 0.15, 0, 0.116, 0.319, 11.65)
+    b.line(
+      iron,
+      s * (reach + 0.016),
+      at(reach) - 0.16,
+      -5.799,
+      s * (reach + 0.016),
+      at(reach) - 0.16,
+      5.799,
+      0.094,
+    )
+    for (let k = -5; k <= 5; k++) {
+      b.box(ink, s * reach, at(reach) - 0.159, k, 0.27, 0.245, 0.054)
+      const u = s * (reach - 0.545)
+      b.line(iron, u, at(u) + 0.015, k, u, at(u) + 0.648, k, 0.036, 0.036, 6)
+    }
+    for (const h of [0.487, 0.645]) {
+      const u = s * (reach - 0.545)
+      b.line(metal, u, at(u) + h, -5.31, u, at(u) + h, 5.31, 0.032, 0.032, 7)
+    }
+    for (let i = -43; i < 44; i++)
+      if (rng() > 0.64)
+        icicle(
+          pack,
+          s * (reach + 0.075),
+          at(reach) - 0.156,
+          i * 0.132,
+          0.116 + rng() ** 2 * 0.434,
+          0.011 + rng() * 0.017,
+        )
+  }
+  const ax = (i, n, width) => {
+    const d = Math.min(i, n - i)
+    const sign = i < n / 2 ? -1 : 1
+    return d < 2 ? sign * (width + [0.105, 0.167][d]) : ((i * 2 - n) / (n - 4)) * width
+  }
+  sheet(
+    pack,
+    52,
+    46,
+    (i, j) => {
+      const u = ax(i, 52, reach),
+        z = ax(j, 46, 5.831)
+      const edge = Math.min(i, j, 52 - i, 46 - j)
+      const lip = [-0.062, 0.102, 0.241, 0.303][Math.min(edge, 3)]
+      const gust = 0.054 * Math.sin(u * 2.61 - z * 0.74) + 0.03 * Math.cos(u * 0.53 + z * 3.4) + rng() * 0.039
+      const drift = 0.119 * Math.sin(z * 1.56 + u * 0.085) ** 2 * Math.sin(u * 0.66) ** 2
+      return [u + gust * 0.33, at(u) + lip + gust + drift * Math.min(edge * 0.4, 1), z + gust * 0.3]
+    },
+    snow,
+  )
+}
+
+function hall(x) {
+  const hall = group()
+  const wood = new Craft(74),
+    pack = new Craft(9),
+    b = new Batch(),
+    lamps = new Batch(),
+    panes = new Batch()
+  const ridge = 3.847,
+    slope = 1.469 / x
+  framing(wood, b, lamps, x)
+  driveRoom(wood, b, lamps, panes, x, ridge, slope)
+  winterRoof(wood, b, pack, x, ridge, slope)
+  wood.bake(hall)
+  pack.bake(hall, powder)
+  mesh(b.geom(), enamel, hall)
+  mesh(lamps.geom(), bulbs, hall).castShadow = false
+  mesh(panes.geom(), glass, hall).castShadow = false
+  hall.traverse((m) => {
+    if (m.geometry) m.geometry.userData.shared = true
+  })
+  return hall
+}
+
+function bullwheel(radius) {
+  const b = new Batch(),
+    count = 48
+  const ring = (r, y, h, w, tint) => {
+    for (let i = 0; i < count; i++) {
+      const a = (i / count) * Math.PI * 2
+      b.box(tint, Math.sin(a) * r, y, Math.cos(a) * r, r * 2 * Math.tan(Math.PI / count) + 0.01, h, w, 0, a)
+    }
+  }
+  ring(radius - 0.188, 0.027, 0.23, 0.294, ink)
+  ring(radius - 0.21, -0.074, 0.077, 0.234, 0xaf492a)
+  ring(radius - 0.32, -0.112, 0.041, 0.04, silver)
+  b.line(iron, 0, -0.217, 0, 0, 0.297, 0, 0.562, 0.631, 24)
+  b.line(0xc75227, 0, -0.246, 0, 0, -0.21, 0, 0.576, 0.576, 24)
+  b.line(metal, 0, -0.308, 0, 0, -0.241, 0, 0.245, 0.254, 24)
+  for (let i = 0; i < 12; i++) {
+    const a = (i * Math.PI) / 6,
+      s = Math.sin(a),
+      c = Math.cos(a),
+      r = radius * 0.545
+    b.box(iron, s * r, 0.014, c * r, 0.093, 0.237, radius - 0.72, 0, a)
+    b.box(metal, s * r, -0.106, c * r, 0.163, 0.043, radius - 0.72, 0, a)
+    b.line(ink, s * 0.462, -0.269, c * 0.462, s * 0.462, -0.238, c * 0.462, 0.042, 0.042, 6)
+  }
+  const g = b.geom()
+  g.userData.shared = true
+  return g
+}
+
+function distant(b, x, y) {
+  const slope = 1.469 / x,
+    half = x + 1.26
+  b.box(aged, 0, y + 0.749, 0, 2 * x + 0.67, 0.745, 9.48)
+  b.box(0x324658, 0, y + 1.659, 0, 2 * x + 0.222, 1.118, 8.98)
+  b.box(0x324658, 0, y + 2.439, 0, 1.33 * x, 0.755, 8.98)
+  b.box(oak, 0, y + 2.979, 0, 0.765 * x, 0.451, 8.98)
+  for (const s of sides) {
+    for (const [h, c] of [
+      [-0.235, aged],
+      [0.17, snow],
+    ])
+      b.box(
+        c,
+        (s * half) / 2,
+        y + 3.847 + h - (slope * half) / 2,
+        0,
+        half * Math.hypot(1, slope),
+        0.427,
+        11.68,
+        0,
+        0,
+        -s * Math.atan(slope),
+      )
+    b.box(0xa92d19, 0, y + 0.782, s * 4.927, 5.428, 0.967, 0.464)
+  }
+}
+
+export function terminal(parent, b, l, node, H, detail) {
+  const y = node.h - node.ground + (l.tram ? 1.18 : 0),
+    x = l.tram ? 3.4 : 5.05
+  supports(parent, l, node, H, x, y, detail, b)
+  if (!detail) return distant(b, x, y)
+  // Rebuilding lift scenery as a player travels only refits the four posts.
+  // All detailed geometry above the passenger lanes is shared between lifts.
+  if (!templates.has(x)) templates.set(x, hall(x))
+  const roof = templates.get(x).clone()
+  roof.position.y = y
+  parent.add(roof)
+  for (const s of sides) {
+    const face = mesh(new T.PlaneGeometry(5.31, 0.894), sign(l), parent, 0, y + 0.782, s * 5.081)
+    face.rotation.y = s < 0 ? Math.PI : 0
+    face.castShadow = false
+  }
+  if (node.s) {
+    const top = y + 5.947
+    b.line(iron, 0, y + 3.719, -2, 0, top, -2, 0.042)
+    for (let j = 0; j < 6; j++)
+      b.line(
+        j % 2 ? snow : 0xe33213,
+        j * 0.341,
+        top - 0.051 - j * 0.059,
+        -2,
+        (j + 1) * 0.341,
+        top - 0.11 - j * 0.059,
+        -2,
+        0.298 - j * 0.032,
+        0.266 - j * 0.032,
+      )
+  }
+  if (l.tram) {
+    const far = node.s ? 4.21 : -4.21
+    b.box(iron, 0, y - 0.542, far, 1.56, 2.227, 0.51)
+    for (const s of sides) {
+      b.line(ink, s * 0.333, y - 1.18, 0, s * 0.333, y - 1.18, far, 0.057)
+      b.box(metal, s * 0.333, y - 1.18, far, 0.266, 0.24, 0.644)
+    }
+    return
+  }
+  if (!templates.has('wheel')) templates.set('wheel', bullwheel(l.gauge))
+  return mesh(templates.get('wheel'), enamel, parent, 0, y, 0)
+}

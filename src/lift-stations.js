@@ -1,0 +1,172 @@
+import * as T from 'three/webgpu'
+import { attribute, uniform, vec3 } from 'three/tsl'
+import { terminal } from './lift-hall.js'
+import { group, Batch, mesh, V } from './geometry.js'
+import { bearing, point, at, distance } from './routes.js'
+import { glazing } from './lift-carriers.js'
+
+const steel = 0x8e9fac,
+  silver = 0xdce2f2,
+  iron = 0x415367,
+  dark = 0x233146,
+  yellow = 0xffb324,
+  red = 0xe33213,
+  snow = 0xf8faff
+const yawQ = (yaw) => new T.Quaternion().setFromAxisAngle(V(0, 1, 0), yaw)
+
+function support(b, l, node, detail) {
+  const y = node.h - node.ground,
+    light = l.surface
+  const half = l.gauge
+  if (l.tram) {
+    for (const i of [-1, 1])
+      for (const j of [-1, 1]) {
+        b.line(steel, i * 1.16, -1, j * 1.16, i * 0.96, y + 0.25, j * 0.96, 0.115)
+        const n = Math.ceil(y / 4)
+        for (let k = 0; k < n; k++) {
+          const u = 1.16 - (0.2 * k) / n,
+            v = 1.16 - (0.2 * (k + 1)) / n
+          b.line(iron, i * u, (k * y) / n, j * u, -i * v, ((k + 1) * y) / n, j * v, 0.052)
+          b.line(iron, i * u, (k * y) / n, j * u, i * v, ((k + 1) * y) / n, -j * v, 0.052)
+        }
+      }
+    b.box(iron, 0, y + 0.28, 0, 2.4, 0.234, 2.3)
+    for (const side of [-1, 1]) {
+      b.line(steel, -0.95, y - 1, side * 0.95, -1.43, y + 1.24, side * 0.95, 0.16)
+      b.line(iron, 0.95, y + 0.31, side * 0.95, -1.43, y + 1.24, side * 0.95, 0.11)
+      b.box(steel, -node.offset * 0.5, y + 1.24, side * 0.95, node.offset + 1.61, 0.231, 0.193)
+      b.box(iron, -node.offset + 0.82 * side, y + 0.54, 0, 0.14, 1.45, 0.31)
+      b.box(steel, -node.offset + 0.64 * side, y - 0.15, 0, 0.61, 0.185, 1.862)
+    }
+    return
+  }
+  const size = light ? 0.57 : 1
+  b.line(steel, 0, -0.45, 0, 0, y + 0.4, 0, 0.392 * size, 0.253 * size, 10)
+  b.box(iron, 0, y + 0.137, 0, 2 * half + 0.38, 0.258, 0.42)
+  b.box(0x969590, 0, -0.167, 0, 1.22 * size, 1.89, 1.22 * size)
+  b.line(light ? yellow : red, 0, 0.2, 0, 0, 1.786, 0, 0.519 * size)
+  if (detail) {
+    b.line(iron, 0, y - 1.791, 0, 0, y - 1.661, 0, 0.343 * size)
+    for (const k of [-1, 1]) b.line(iron, k * 0.187, 1.77, -0.45, k * 0.187, y + 1, -0.45, 0.025)
+    for (let j = 1.91; j <= y + 0.99; j += 0.345) b.box(steel, 0, j, -0.45, 0.421, 0.034, 0.037)
+    for (const k of [0.57, 1.03]) b.box(steel, 0, y + k, 0, 2 * half, 0.042, 0.046)
+  }
+  if (light && node.end) {
+    b.line(iron, 0, y - 0.05, 0, 0, y + 0.22, 0, half, half, 24)
+    b.line(red, 0, y + 0.2, 0, 0, y + 0.6, 0, half + 0.28, half + 0.28, 24)
+    b.line(snow, 0, y + 0.58, 0, 0, y + 0.72, 0, half + 0.295, half + 0.295, 24)
+    return
+  }
+  for (const side of [-1, 1]) {
+    const x = side * half
+    b.box(iron, x - side * 0.191, y - 0.217, 0, 0.11, 0.129, light ? 1.45 : 2.435)
+    b.line(iron, 0, y - 1.002, 0, x * 0.81, y + 0.07, 0, 0.072)
+    if (!detail) continue
+    b.line(steel, x, y + 0.22, 0, x, y + 1.051, 0, 0.042)
+    b.box(steel, x - side * 0.204, y - 0.04, 0, 0.171, 0.421, 0.382)
+    for (const j of light ? [-1, 0, 1] : [-2, -1, 0, 1, 2]) {
+      b.line(dark, x - 0.108, y - 0.231, j * 0.461, x + 0.108, y - 0.231, j * 0.461, 0.207)
+      b.line(steel, x - 0.129, y - 0.231, j * 0.461, x + 0.129, y - 0.231, j * 0.461, 0.154)
+      b.line(iron, x - 0.149, y - 0.231, j * 0.461, x + 0.149, y - 0.231, j * 0.461, 0.057)
+    }
+  }
+}
+
+function carpet(parent, l, H, ribbon, belt, glass) {
+  parent.add(ribbon(l, 2.53, belt, H, 1.375, 0.224))
+  const yaw = bearing(l.p[0], l.p.at(-1))
+  const [x, z] = l.p[0],
+    base = H(x, z)
+  const b = new Batch(),
+    positions = [],
+    indices = []
+  const n = Math.ceil(l.len / 3.51)
+  const arc = [[-1.25, 0.627]]
+  for (let j = 0; j <= 12; j++)
+    arc.push([-1.25 * Math.cos((j * Math.PI) / 12), 1.61 + 1.25 * Math.sin((j * Math.PI) / 12)])
+  arc.push([1.25, 0.627])
+  let last
+  for (let i = 0; i <= n; i++) {
+    const s = (l.len * i) / n,
+      h = H(...at(l, s)) - base
+    let prev
+    for (let j = 0; j < arc.length; j++) {
+      const q = [arc[j][0], arc[j][1] + h, s],
+        k = positions.length / 3
+      positions.push(...q)
+      if (prev)
+        b.line(
+          i === 0 || i === n ? silver : steel,
+          ...prev,
+          ...q,
+          i === 0 || i === n ? 0.069 : 0.043,
+          undefined,
+          6,
+        )
+      if (i && j) indices.push(k - arc.length - 1, k - 1, k, k - arc.length - 1, k, k - arc.length)
+      prev = q
+    }
+    if (last)
+      for (const x of [-1.25, 1.25]) {
+        b.line(0x165bb6, x, last.h + 0.369, last.s, x, h + 0.369, s, 0.283, 0.283, 6)
+        b.line(snow, x, last.h + 0.628, last.s, x, h + 0.628, s, 0.071, 0.071, 6)
+      }
+    last = { h, s }
+  }
+  const g = new T.BufferGeometry()
+  g.setAttribute('position', new T.Float32BufferAttribute(positions, 3))
+  g.setIndex(indices)
+  g.computeVertexNormals()
+  const tunnel = group(parent, x, base, z)
+  tunnel.rotation.y = yaw
+  mesh(g, glass, tunnel).castShadow = false
+  b.bake(tunnel)
+}
+export function stations(parent, H, ribbon) {
+  const glass = glazing(),
+    belt = new T.MeshLambertNodeMaterial({ side: T.DoubleSide })
+  const offset = uniform(0)
+  const wheels = []
+  const tread = attribute('trailS', 'float').sub(offset).mul(59).sin().smoothstep(-0.88, -0.61)
+  belt.colorNode = vec3(0.034, 0.047, 0.061).mul(tread.mul(0.61).add(0.39))
+  function build(l, p, b) {
+    if (l.carpet) return carpet(parent, l, H, ribbon, belt, glass)
+    for (const node of l.poles) {
+      const d = distance(p, node.p)
+      if (d > 890) continue
+      const detail = d < 270
+      const part = new Batch()
+      if (node.end && !l.surface) {
+        const station = group(parent, node.p[0], node.ground, node.p[1])
+        station.rotation.y = node.yaw
+        const rotor = terminal(station, part, l, node, H, detail)
+        if (rotor) wheels.push({ rotor, l })
+        part.bake(station)
+      } else {
+        support(part, l, node, detail)
+        b.add(part.geom(), 0xffffff, node.base[0], node.ground, node.base[1], 1, 1, 1, yawQ(node.yaw))
+      }
+    }
+    for (let i = 1; i < l.rope.length; i++) {
+      const a = l.rope[i - 1],
+        c = l.rope[i]
+      if (distance(p, a.p) > 875) continue
+      for (const sign of [-1, 1]) {
+        const v = sign * (l.tram ? 0.333 : l.gauge)
+        const [x, z] = point(a.p, a.yaw + Math.PI / 2, v),
+          [X, Z] = point(c.p, c.yaw + Math.PI / 2, v)
+        b.line(dark, x, a.h, z, X, c.h, Z, l.tram ? 0.057 : 0.038, undefined, 5)
+      }
+    }
+  }
+  return {
+    build,
+    clear() {
+      wheels.length = 0
+    },
+    move(time) {
+      offset.value = time * 2
+      for (const { rotor, l } of wheels) rotor.rotation.y = -(time * l.ops.fast) / l.gauge
+    },
+  }
+}

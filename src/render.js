@@ -5,7 +5,6 @@ import { bloom } from 'three/addons/tsl/display/BloomNode.js'
 import { mountains } from './terrain.js'
 import { woodland } from './woods.js'
 import { person, liftBoard } from './people.js'
-import { V } from './geometry.js'
 
 function film(renderer, scene, camera) {
   const pipeline = new T.RenderPipeline(renderer)
@@ -83,15 +82,47 @@ export async function createView(prefs, houses) {
     renderer.setSize(innerWidth, innerHeight)
     camera.aspect = innerWidth / innerHeight
     camera.updateProjectionMatrix()
-    terrain.weather(prefs.weather)
+    terrain.weather(prefs.weather, renderer.shadowMap.enabled)
   }
   addEventListener('resize', configure)
   configure()
-  function draw(p, kind, aim, cam, rot, t, pace, grab, tilt, spin, roll, lift = false, edge = 0) {
-    board.visible = lift
+  // In walk mode the body stays upright. Give the boots the gradient in the
+  // local forward/right axes instead of rotating the whole person on a slope.
+  function footing(p, yaw) {
+    const x = Math.sin(yaw) * 0.5,
+      z = Math.cos(yaw) * 0.5,
+      h = terrain.walkHeight ?? terrain.height
+    return {
+      pitch: Math.atan(h(p.x - x, p.z - z) - h(p.x + x, p.z + z)),
+      roll: Math.atan(h(p.x + z, p.z - x) - h(p.x - z, p.z + x)),
+    }
+  }
+  function draw(
+    p,
+    kind,
+    aim,
+    cam,
+    rot,
+    t,
+    pace,
+    grab,
+    tilt,
+    spin,
+    roll,
+    lift = false,
+    edge = 0,
+    slip = 0,
+    compression = 0,
+    clock = t,
+    stand = 0,
+    scan = 0,
+    showBoard = lift,
+    equip = 0,
+  ) {
+    board.visible = showBoard
     if (!ready) return
     terrain.move(p.x, p.z)
-    terrain.focus(p, kind, rot, edge)
+    terrain.focus(p, kind, rot)
     trees(p.x, p.z)
     camera.position.copy(cam)
     camera.lookAt(aim)
@@ -100,7 +131,21 @@ export async function createView(prefs, houses) {
       if (a.root.visible) {
         a.root.position.copy(p)
         a.root.rotation.set(tilt, rot + spin, roll, 'YXZ')
-        a.pose(-edge * 0.7, t, pace, grab)
+        a.pose(
+          -edge * 0.7,
+          t,
+          pace,
+          grab,
+          slip,
+          compression,
+          clock,
+          lift,
+          k === 'walk' ? footing(p, rot) : undefined,
+          false,
+          stand,
+          scan,
+          equip,
+        )
       }
     }
     if (pipeline && prefs.quality === 'High') pipeline.render()
@@ -113,6 +158,8 @@ export async function createView(prefs, houses) {
     camera,
     draw,
     configure,
+    setHour: terrain.setHour,
+    setResort: terrain.setResort,
     get backend() {
       return renderer.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL 2'
     },

@@ -1,78 +1,19 @@
 import { texture, positionWorld, vec3, attribute } from 'three/tsl'
 import { buildCar } from './vehicle.js'
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
+import { baitaShell } from './lodges.js'
 import { village, ticketDetails, terrace } from './architecture.js'
 import * as T from 'three/webgpu'
-import { V, Batch, group, mesh, solid, clamp, mix, random, disposeGroup } from './geometry.js'
-import { distance, point, bearing, prepare, at, nearest, smoothRoad } from './routes.js'
-import { person } from './people.js'
+import { V, Batch, group, mesh, solid, random, disposeGroup } from './geometry.js'
+import { point, bearing, distance, prepare, at, nearest, smoothRoad } from './routes.js'
+import { liftScene } from './lifts.js'
+import { liftLines } from './lift-lines.js'
 
-const timber = 0x844523,
-  wood = 0x583424,
+const wood = 0x583424,
   white = 0xfafaff,
   metal = 0x435364,
-  glass = 0x244463,
   red = 0xdb3014,
   yellow = 0xffb214,
   navy = 0x112638
-function lodge(w, d, f, detail, seed) {
-  const b = new Batch(),
-    rng = random(seed),
-    h = f * 3.12,
-    facade = [0xf3d3a5, 0xd8b395, 0xcaab8b, 0xc78255, 0xfbe0bb][seed % 5]
-  b.box(facade, 0, h * 0.5 - 2, 0, w, h + 4, d).box(0x81776b, 0, -0.53, 0, w + 0.13, 3.4, d + 0.15)
-  const pitched = f < 5
-  if (pitched) {
-    for (const s of [-1, 1]) {
-      const x = s * w * 0.262
-      b.box(wood, x, h + 0.057 * w, 0, w * 0.56 + 0.6, 0.41, d + 1.6, 0, 0, -s * 0.28)
-      b.box(white, x, h + 0.057 * w + 0.31, 0, w * 0.56 + 0.62, 0.34, d + 1.64, 0, 0, -s * 0.28)
-      b.box(timber, 0, h - 0.3, d * 0.5 * s, w, 0.68, 0.16)
-    }
-    for (let j = 0; j < 6; j++) b.box(wood, 0, h + j * w * 0.022, 0, w * (1 - j / 7), w * 0.023, d)
-  } else b.box(white, 0, h, 0, w + 0.6, 0.56, d + 0.6)
-  b.box(0x85685a, w * 0.28, h + 0.52, -d * 0.29, 0.84, 2.7, 0.82).box(
-    white,
-    w * 0.28,
-    h + 1.91,
-    -d * 0.29,
-    1.06,
-    0.23,
-    1.06,
-  )
-  for (let k = 0; k < (detail ? 4 : 2); k++) {
-    const s = k % 2 ? 1 : -1,
-      a = k >= 2 ? 1 : 0,
-      W = a ? d : w,
-      D = a ? w : d
-    function panel(c, x, y, z, u, v, t) {
-      b.box(c, a ? z * s : x, y, a ? x : z * s, a ? t : u, v, a ? u : t)
-    }
-    const count = Math.max(1, Math.floor(W / 3.4))
-    for (let i = 0; i < f; i++) {
-      const y = 1.64 + i * 3.1
-      if (!detail) {
-        panel(i === 0 ? timber : glass, 0, y, D * 0.5 + 0.02, W * 0.88, 1.18, 0.09)
-        continue
-      }
-      for (let j = 0; j < count; j++) {
-        const x = ((j + 0.5) / count - 0.5) * W
-        panel(wood, x, y, D * 0.5 + 0.025, 1.85, 1.88, 0.16)
-        panel(rng() < 0.19 ? 0xffb858 : glass, x, y, D * 0.5 + 0.135, 1.58, 1.56, 0.09)
-        panel(timber, x, y, D * 0.5 + 0.2, 0.09, 1.57, 0.1)
-        panel(white, x, y - 0.88, D * 0.5 + 0.22, 2, 0.13, 0.34)
-        if (f < 5) for (let m of [-1, 1]) panel(timber, x + 1.15 * m, y, D * 0.5 + 0.11, 0.4, 1.83, 0.14)
-      }
-      if (i && k < 2) {
-        panel(wood, 0, y - 1.44, D * 0.5 + 0.5, W + 0.2, 0.21, 1.21)
-        panel(white, 0, y - 0.43, D * 0.5 + 1.15, W, 0.11, 0.17)
-        panel(timber, 0, y - 0.54, D * 0.5 + 1.15, W, 0.16, 0.14)
-        for (let j = 0; j < W * 2; j++) panel(timber, j / 2 - W / 2, y - 0.92, D * 0.5 + 1.15, 0.154, 0.93, 0.133)
-      }
-    }
-  }
-  return b.geom()
-}
 function tower(x, z, h, c) {
   const b = new Batch(),
     rng = random(521)
@@ -105,55 +46,13 @@ function tower(x, z, h, c) {
   }
   return b.geom()
 }
-function chair(kind) {
-  const b = new Batch()
-  const pod = /gondola|cable_car|mixed_lift/.test(kind)
-  if (pod) {
-    const color = kind === 'cable_car' ? red : kind === 'mixed_lift' ? 0x124378 : 0x253d56
-    b.add(new RoundedBoxGeometry(2.62, 2.18, 1.97, 2, 0.26), color, 0, 0.76, 0)
-    b.add(new RoundedBoxGeometry(2.654, 1.46, 1.995, 2, 0.205), glass, 0, 0.923, 0)
-    b.add(new RoundedBoxGeometry(2.681, 0.165, 1.979, 2, 0.065), red, 0, 0.16, 0)
-    b.add(new RoundedBoxGeometry(2.53, 0.132, 1.87, 2, 0.065), white, 0, 1.863, 0)
-    for (let s of [-1, 1]) {
-      for (let i = -1; i <= 1; i++) {
-        b.box(navy, i * 0.919, 0.944, s * 0.998, 0.064, 1.45, 0.031)
-        b.box(navy, s * 1.328, 0.941, i * 0.667, 0.034, 1.48, 0.059)
-      }
-      b.box(0x6785a4, 0, 1.354, s * 1.001, 2.22, 0.093, 0.022)
-      b.box(0x6785a4, s * 1.334, 1.354, 0, 0.025, 0.093, 1.61)
-      b.box(0xd7e4f4, 0, -0.105, s * 0.989, 1.59, 0.059, 0.024)
-    }
-
-    b.line(metal, 0, 1.85, 0, 0, 3.9, 0, 0.092)
-  } else if (/chair/.test(kind)) {
-    b.box(navy, 0, 0.48, -0.08, 3, 0.13, 0.68).box(0x31526a, 0, 0.86, -0.399, 3, 0.73, 0.115, -0.12)
-    for (let i = -2; i <= 2; i++) {
-      b.box(0x24455b, i * 0.59, 0.549, -0.03, 0.565, 0.077, 0.564)
-      b.box(0x213348, i * 0.59, 0.89, -0.31, 0.551, 0.56, 0.131, -0.12)
-      b.box(red, i * 0.59, 1.155, -0.28, 0.54, 0.064, 0.128, -0.12)
-      b.line(metal, i * 0.59, 0.97, 0.44, i * 0.59, 0.985, 0.517, 0.029)
-    }
-    b.line(navy, -1.29, 0.955, 0.44, 1.29, 0.955, 0.44, 0.047)
-    b.line(metal, 0, 3.91, -0.26, 0, 3.85, 0.25, 0.107)
-    for (let j of [-0.25, 0.25]) b.line(navy, -0.155, 3.97, j, 0.155, 3.97, j, 0.124)
-    for (const s of [-1, 1]) {
-      b.line(metal, s * 1.5, 0.41, -0.08, s * 1.5, 1.95, -0.08, 0.057)
-      b.line(metal, s * 1.5, 1.95, -0.08, 0, 2.5, 0, 0.057)
-    }
-    b.line(metal, 0, 2.5, 0, 0, 3.9, 0, 0.07).line(metal, -1.47, 0.96, 0.44, 1.47, 0.96, 0.44, 0.044)
-    for (const s of [-1, 1]) b.line(metal, s * 1.5, 0.96, 0.44, s * 1.5, 0.96, -0.08, 0.044)
-  } else b.line(metal, 0, 3.9, 0, 0, 0.65, 0, 0.028).line(red, -0.34, 0.65, 0, 0.34, 0.65, 0, 0.058)
-  b.box(metal, 0, 3.9, 0, 0.18, 0.17, 0.68)
-  const g = b.geom()
-  if (kind === 'cable_car') g.scale(1.12, 1, 2.14)
-  g.userData.shared = true
-  return g
-}
 export function ribbon(line, width, material, height, step = 4, lift = 0.07) {
   if (!line.s) prepare(line)
   const pos = [],
     idx = [],
     stripe = [],
+    trailS = [],
+    pisteEdge = [],
     n = Math.ceil(line.len / step),
     cols = Math.ceil(width / 3.5) + 1
   for (let i = 0; i <= n; i++) {
@@ -165,6 +64,8 @@ export function ribbon(line, width, material, height, step = 4, lift = 0.07) {
         [x, z] = point(p, a + Math.PI / 2, v)
       pos.push(x, height(x, z) + lift, z)
       stripe.push(v)
+      trailS.push((line.startDistance ?? 0) + d)
+      pisteEdge.push(width * 0.5 - Math.abs(v))
       const k = i * cols + j
       if (i && j) idx.push(k - cols - 1, k - 1, k - cols, k - cols, k - 1, k)
     }
@@ -173,11 +74,80 @@ export function ribbon(line, width, material, height, step = 4, lift = 0.07) {
   g.setIndex(idx)
   g.setAttribute('position', new T.Float32BufferAttribute(pos, 3))
   g.setAttribute('stripe', new T.Float32BufferAttribute(stripe, 1))
+  g.setAttribute('trailS', new T.Float32BufferAttribute(trailS, 1))
+  g.setAttribute('pisteEdge', new T.Float32BufferAttribute(pisteEdge, 1))
   g.computeVertexNormals()
   const m = mesh(g, material)
   m.castShadow = false
   return m
 }
+const trailColors = [0x197945, 0x177dcc, red, navy, yellow]
+
+// All of the route numbers share one atlas and one draw call. Long names
+// stay on the map instead of being squeezed onto a half-metre disc.
+function pisteDiscs(runs) {
+  const key = (r) => r.diff + '/' + r.name
+  const labels = new Map()
+  for (const r of runs) {
+    if (r.name === 'Link' || !/^\S{1,10}( \S{1,10})?$/.test(r.name)) continue
+    if (!labels.has(key(r))) labels.set(key(r), r)
+  }
+  const n = Math.ceil(Math.sqrt(labels.size))
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = n * 96
+  const ctx = canvas.getContext('2d')
+  const tiles = new Map()
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  for (const [id, r] of labels) {
+    const col = tiles.size % n,
+      row = Math.floor(tiles.size / n)
+    tiles.set(id, [col, row])
+    ctx.setTransform(1, 0, 0, 1, col * 96 + 48, row * 96 + 48)
+    ctx.fillStyle = '#' + trailColors[r.diff].toString(16).padStart(6, '0')
+    ctx.fillRect(-48, -48, 96, 96)
+    ctx.lineWidth = 3
+    ctx.strokeStyle = ctx.fillStyle = 'white'
+    ctx.beginPath()
+    ctx.arc(0, 0, 41, 0, Math.PI * 2)
+    ctx.stroke()
+    const [name, suffix] = r.name.toUpperCase().split(' ')
+    ctx.font = '700 ' + (name.length > 4 ? 19 : suffix ? 39 : 57) + 'px "Barlow Condensed",sans-serif'
+    ctx.fillText(name, 0, suffix ? -8 : 0, 65)
+    if (suffix) {
+      ctx.font = '700 17px "Barlow Condensed",sans-serif'
+      ctx.fillText(suffix, 0, 18, 54)
+    }
+  }
+  const map = new T.CanvasTexture(canvas)
+  map.colorSpace = T.SRGBColorSpace
+  const material = new T.MeshLambertMaterial({ map })
+  const disc = new T.CircleGeometry(0.312, 24)
+  const axis = V(0, 1, 0)
+  function add(b, faces, uv, r, x, y, z, yaw) {
+    const tile = tiles.get(key(r))
+    if (!tile) return
+    const u = Math.sin(yaw),
+      v = Math.cos(yaw)
+    b.line(0x677689, x + u * 0.031, y, z + v * 0.031, x + u * 0.089, y, z + v * 0.089, 0.32, 0.32, 24)
+    faces.add(
+      disc,
+      white,
+      x + u * 0.096,
+      y,
+      z + v * 0.096,
+      1,
+      1,
+      1,
+      new T.Quaternion().setFromAxisAngle(axis, yaw),
+    )
+    const coords = disc.attributes.uv
+    for (let i = 0; i < coords.count; i++)
+      uv.push((tile[0] + coords.getX(i)) / n, 1 - (tile[1] + 1 - coords.getY(i)) / n)
+  }
+  return { material, add }
+}
+
 export function scenery(view, a) {
   const {
     scene,
@@ -222,19 +192,36 @@ export function scenery(view, a) {
     }
   }
   edgePosts.bake(scene)
-  const solids = []
+  const solids = [],
+    lanes = [],
+    barriers = []
+  const lines = liftLines(a, H)
+  view.terrain.liftClear = (x, z) =>
+    lines.liftClear(x, z) ||
+    (Math.abs(x - hut.position.x) < 14 && Math.abs(z - hut.position.z) < 14) ||
+    (Math.abs(x - counter.position.x) < 10 && Math.abs(z - counter.position.z) < 10)
+  function refreshTown() {
+    bx = Infinity
+  }
   let bx = Infinity,
     bz = Infinity
+  const houses = village(buildings)
   function town([x, z]) {
     if (Math.hypot(x - bx, z - bz) < 146) return
     bx = x
     bz = z
-    disposeGroup(buildings)
-    solids.length = 0
+    houses.begin()
+    solids.length = lanes.length = barriers.length = 0
+    for (const st of lines.stations)
+      if (Math.hypot(x - st.center[0], z - st.center[1]) < 240) {
+        lanes.push(...st.blocks)
+        if (!st.l.surface) barriers.push(...st.blocks.slice(0, -1))
+      }
     solids.push(...office.obstacles)
-    const b = village()
-    for (let i = 0; i < a.houses.length; i++) {
-      const [X, Z, w, d, r, f] = a.houses[i],
+    for (const box of lines.footprints)
+      if (Math.hypot(x - box[0], z - box[1]) < 225 + box[3] / 2) solids.push(box)
+    for (let i = 0; i < lines.buildings.length; i++) {
+      const [X, Z, w, d, r, f] = lines.buildings[i],
         dist = Math.hypot(x - X, z - Z)
       if (
         dist > 1800 ||
@@ -243,14 +230,13 @@ export function scenery(view, a) {
       )
         continue
       const h = H(X, Z)
-      if (dist < 235) solids.push(a.houses[i])
-      if (dist > 185) b.add(X, Z, h, w, d, r, f, i)
-      else mesh(lodge(w, d, f, true, i), solid, buildings, X, h, Z).rotation.y = r
+      if (dist < 235) solids.push(lines.buildings[i])
+      houses.add(X, Z, h, w, d, r, f, i, dist <= 185)
     }
-    b.finish(buildings)
+    houses.finish()
   }
   const office = ticketDetails(counter)
-  mesh(lodge(12, 8, 2, true, 8), solid, hut, 0, -0.2, -7.58)
+  mesh(baitaShell(), solid, hut, 0, -0.2, -7.58)
   const dine = terrace(hut)
   function locate(obj, p, angle, dist) {
     const q = point(p, angle, dist)
@@ -275,135 +261,9 @@ export function scenery(view, a) {
       slope = (a) => Math.atan((sample(a) - sample(a + Math.PI)) / 2)
     vehicle.rotation.set(-slope(r), r, slope(r + Math.PI / 2), 'YXZ')
   }
-  const cabins = {},
-    liftGroup = group(scene)
-  let carriers = [],
-    lx = Infinity,
-    lz = Infinity
-  for (const l of a.lifts) {
-    prepare(l)
-    l.surface = /drag|bar|platter|rope|magic/.test(l.type)
-    l.carpet = l.type === 'magic_carpet'
-    l.spans = Math.ceil(l.len / 84)
-    l.nodes = Array.from({ length: l.spans + 1 }, (_, i) => {
-      const d = (l.len * i) / l.spans,
-        p = at(l, d)
-      const low = l.surface
-      return H(...p) + (i === 0 || i === l.spans ? 4.4 : low ? 5.5 : 12.5)
-    })
-    cabins[l.type] ??= chair(l.type)
-  }
-  function cable(l, s, side = 1) {
-    const f = clamp(s / l.len) * l.spans,
-      i = Math.min(l.spans - 1, Math.floor(f)),
-      t = f - i
-    const yaw = bearing(at(l, s - 8), at(l, s + 8))
-    const [x, z] = point(at(l, s), yaw + Math.PI / 2, l.carpet ? 0 : 2 * side)
-    if (l.surface) return { x, z, y: H(x, z) + (l.carpet ? 0.27 : 0.117), yaw }
-    return {
-      x,
-      z,
-      y: Math.max(H(x, z) + 0.23, mix(l.nodes[i], l.nodes[i + 1], t) - 3.9 - 4 * t * (1 - t) * 0.8),
-      yaw,
-    }
-  }
-  const playerCabin = group(scene)
-  const riders = [-1, 1].map((s, i) => {
-    const rider = person('seat', i ? 2 : 1)
-    rider.root.position.x = s * 0.64
-    for (const k of [-1, 1]) {
-      const ski = new Batch()
-      ski
-        .box(i ? red : yellow, k * 0.163, -0.005, 0.47, 0.115, 0.054, 1.52)
-        .box(navy, k * 0.163, 0.036, 1.282, 0.115, 0.047, 0.149, -0.45)
-      ski.bake(rider.root)
-    }
-    scene.add(rider.root)
-    return rider
-  })
-  function lifts(p, time, ride) {
-    const [x, z] = p
-    if (Math.hypot(x - lx, z - lz) > 130) {
-      disposeGroup(liftGroup)
-      carriers = []
-      lx = x
-      lz = z
-      const b = new Batch()
-      for (const l of a.lifts) {
-        const n = nearest(l, p)
-        if (n.d > 720) continue
-        if (l.carpet) {
-          liftGroup.add(ribbon(l, 2.5, runMat, H, 1.75, 0.257))
-          for (let j = 0; j < l.len; j += 2) {
-            const r = bearing(at(l, j), at(l, j + 2))
-            for (const s of [-1, 1]) {
-              const [X, Z] = point(at(l, j), r + 1.57, 1.17 * s)
-              const [u, v] = point(at(l, j + 2), r + 1.57, 1.17 * s)
-              b.line(red, X, H(X, Z) + 0.29, Z, u, H(u, v) + 0.29, v, 0.12, 0.12, 6)
-            }
-          }
-          continue
-        }
-        for (let i = 0; i <= l.spans; i++) {
-          const d = (l.len * i) / l.spans,
-            q = at(l, d),
-            h = l.nodes[i],
-            a = bearing(at(l, d - 4), at(l, d + 4))
-          if (distance(p, q) > 880) continue
-          const [u, v] = q
-          b.line(metal, u, H(...q) - 1, v, u, h, v, 0.48, 0.27)
-          b.box(metal, u, h - 0.16, v, 5, 0.36, 0.46, 0, a)
-          if (!i || i === l.spans)
-            b.box(red, u, h + 0.13, v, 6.7, 1.26, 7, 0, a).box(white, u, h + 0.87, v, 6.8, 0.31, 7.2, 0, a)
-          for (const s of [-1, 1]) {
-            const [m, k] = point(q, a + Math.PI / 2, 2 * s)
-            b.box(navy, m, h - 0.14, k, 0.35, 0.3, 2.24, 0, a)
-            if (i === l.spans) continue
-            for (let j = 0; j < 6; j++) {
-              const A = cable(l, d + ((l.len / l.spans) * j) / 6, s),
-                B = cable(l, d + ((l.len / l.spans) * (j + 1)) / 6, s)
-              b.line(navy, A.x, A.y + 3.9, A.z, B.x, B.y + 3.9, B.z, 0.049, 0.049, 5)
-            }
-          }
-        }
-        for (let i = 0; i < (l.type === 'cable_car' ? 1 : Math.ceil(l.len / 61)); i++)
-          for (let s of [-1, 1]) {
-            const m = mesh(cabins[l.type], solid, liftGroup)
-            carriers.push({ l, m, s, d: i * 61 })
-          }
-      }
-      if (b.i.length) b.bake(liftGroup)
-    }
-    for (const { l, m, s, d } of carriers) {
-      const travel = (d + time * 5) % l.len,
-        j = s === 1 ? travel : l.len - travel,
-        q = cable(l, j, s)
-      m.visible = Math.hypot(q.x - x, q.z - z) < 690 && !(ride?.l === l && s === 1 && Math.abs(j - ride.s) < 15)
-      m.position.set(q.x, q.y, q.z)
-      m.rotation.y = q.yaw + (s === 1 ? 0 : Math.PI)
-    }
-    playerCabin.visible = !!ride && !ride.l.carpet
-    for (const [i, rider] of riders.entries()) {
-      rider.root.visible = ride?.l.type === 'chair_lift'
-      if (rider.root.visible) {
-        const q = cable(ride.l, ride.s)
-        const [x, z] = point([q.x, q.z], q.yaw + Math.PI / 2, i ? 0.64 : -0.64)
-        rider.root.scale.setScalar(i ? 0.803 : 1.04)
-        rider.root.position.set(x, q.y + (i ? 0.112 : -0.018), z)
-        rider.root.rotation.y = q.yaw
-        rider.pose(0, time * 2.2 + i * 17, 0.25, Math.max(0, Math.sin(time * 0.82 + i * 3.17)) ** 2)
-      }
-    }
-    if (ride && !ride.l.carpet) {
-      if (playerCabin.children[0]?.geometry !== cabins[ride.l.type]) {
-        playerCabin.clear()
-        mesh(cabins[ride.l.type], solid, playerCabin)
-      }
-      const q = cable(ride.l, ride.s)
-      playerCabin.position.set(q.x, q.y, q.z)
-      playerCabin.rotation.y = q.yaw
-    }
-  }
+  const cable = lines.cable
+  const lifts = liftScene(scene, a, H, ribbon, cable)
+  const discs = pisteDiscs(a.runs)
   let rx = Infinity,
     rz = Infinity
   function tracks(p) {
@@ -411,35 +271,63 @@ export function scenery(view, a) {
     ;[rx, rz] = p
     disposeGroup(nearby)
     const b = new Batch()
+    const faces = new Batch(),
+      uv = []
     for (const r of a.runs) {
       const { d, s } = nearest(r, p)
       if (d > 375) continue
       const low = Math.max(0, s - 415),
         high = Math.min(r.len, s + 415)
       const path = [at(r, low), ...r.p.filter((_, i) => r.s[i] > low && r.s[i] < high), at(r, high)]
-      nearby.add(ribbon({ p: path }, r.width, surface, H))
+      nearby.add(ribbon({ p: path, startDistance: low }, r.width, surface, H))
       for (let j = Math.ceil(low / 52) * 52; j < high; j += 52) {
         const rot = bearing(at(r, j - 8), at(r, j + 8))
         for (const sign of [-1, 1]) {
           const [x, z] = point(at(r, j), rot + Math.PI / 2, r.width * 0.5 * sign),
             y = H(x, z),
-            c = [0x197945, 0x177dcc, red, navy, yellow][r.diff]
+            c = trailColors[r.diff]
+          if (lines.stations.some((st) => distance(st.center, [x, z]) < 11 || distance(st.lane, [x, z]) < 7))
+            continue
           b.line(c, x, y - 0.46, z, x, y + 2.1, z, 0.052).line(white, x, y + 1.61, z, x, y + 1.89, z, 0.059)
           if (sign === 1 || j % 104 === 0) b.line(c, x, y - 0.15, z, x, y + 1, z, 0.17)
+          if (j % 156 === 52 && sign === (j % 312 === 52 ? 1 : -1))
+            discs.add(b, faces, uv, r, x, y + 2.13, z, rot + Math.PI + sign * 0.31)
         }
       }
     }
     if (b.i.length) b.bake(nearby)
+    if (uv.length) {
+      const geometry = faces.geom()
+      geometry.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
+      mesh(geometry, discs.material, nearby).castShadow = false
+    }
   }
-  function update(p, time, ride, mode) {
+  function update(p, time, ride, mode, clock, queue) {
     const officeDistance = Math.hypot(p[0] - counter.position.x, p[1] - counter.position.z)
     counter.visible = officeDistance < 265
     if (officeDistance < 65) office.animate(time)
     hut.visible = mode === 'meal' || Math.hypot(p[0] - hut.position.x, p[1] - hut.position.z) < 185
     if (mode === 'drive') vehicle.visible = true
     town(p)
-    lifts(p, time, ride)
+    lifts(p, clock, queue)
     tracks(p)
   }
-  return { update, solids, dine, base, cable, road, vehicle, counter, hut, locate }
+  return {
+    update,
+    solids,
+    lanes,
+    barriers,
+    stations: lines.stations,
+    dine,
+    base,
+    cable,
+    road,
+    vehicle,
+    counter,
+    hut,
+    locate,
+    refreshTown,
+    landing: lines.landing,
+    start: lines.start,
+  }
 }

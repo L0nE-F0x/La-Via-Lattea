@@ -1,10 +1,27 @@
-import { avoid, slideTree } from './contacts.js'
+import { activity, clockText, hours, resortClock } from './resort.js'
+import {
+  release as gateLead,
+  queueAt,
+  waitPosition,
+  gateV,
+  queueDistance,
+  approach,
+  carrierAt,
+  occupant,
+  smooth,
+  isChair,
+  blendPose,
+} from './lift-system.js'
+import { avoid, slideTree, clearRange } from './contacts.js'
 import { createView } from './render.js'
 import { effects } from './effects.js'
 import { scenery } from './scenery.js'
 import { V, clamp, mix } from './geometry.js'
 import { distance, point, wrap, bearing, prepare, at, nearest, nearRoutes, nextFork } from './routes.js'
 import { sound } from './sound.js'
+import { crest, deflect, ease, fallLine, fly, launch, motion, rideStep, tick, walkStep } from './motion.js'
+import { terraceAccess } from './terrace.js'
+import { thumbstick } from './stick.js'
 
 const $ = (s) => document.querySelector(s)
 const subtitles = {
@@ -56,10 +73,31 @@ export async function createGame(a, prefs, ui) {
   const view = await createView(prefs, a.houses),
     H = view.terrain.height
   a.runs.forEach(prepare)
-  const world = scenery(view, a),
-    fx = effects(view, a, prefs)
+  const world = scenery(view, a)
+  const clock = resortClock()
+  view.setResort(world, a.lifts)
+  const resetService = () => {
+    for (const l of a.lifts) l.ops.reset(clock)
+  }
+  resetService()
+  let queue = null,
+    nearGate = null,
+    panorama = false
   const { road, counter, vehicle, hut } = world
   const { show, primary, dismiss, icon } = ui
+  const deck = terraceAccess(hut, H)
+  const fx = effects(view, a, prefs, world, deck)
+  view.terrain.walkHeight = deck.height
+  const stick = thumbstick($('#touch'), ui.paused)
+  let body = motion(0),
+    pin = null,
+    exitLift = null,
+    guest = null,
+    nextLanding = 0,
+    finish = null
+  let lookDelay = 0,
+    cameraDistance = 0,
+    cameraSlope = 0
   let mode = 'walk',
     p = [0, 0],
     yaw = 0,
@@ -72,7 +110,6 @@ export async function createGame(a, prefs, ui) {
     step = 0,
     charge = 0,
     air = 0,
-    vy = 0,
     spin = 0,
     grab = 0
   let run = null,
@@ -107,7 +144,36 @@ export async function createGame(a, prefs, ui) {
     branch = null
   let crossSlope = 0,
     chosen = null
-  const pos = () => ({ p, rot: yaw, route: mode === 'ride' && !free ? run : null, s: routeS })
+  const pos = () => ({ p, rot: yaw, route: mode === 'ride' && !free ? run : null, s: routeS, pin })
+  const snapshot = () => ({
+    ...pos(),
+    p: [...p],
+    pin: pin && { ...pin, p: [...pin.p] },
+    mode,
+    time,
+    speed,
+    air,
+    edge,
+    slip: body.slip,
+    height: deck.height(...p),
+    camYaw: camYaw + viewOffset,
+    lookUp,
+    hour: clock.hour,
+    day: clock.day,
+    open: clock.open,
+    activity: activity(clock.hour),
+    pass,
+    panorama,
+    lift: ride?.l.name ?? queue?.st.l.name,
+    departure: queue?.r.seq ?? ride?.seq,
+    scanned: !!queue?.scanned,
+    wait: queue ? queue.r.at - clock.now : null,
+    passengers: (queue?.r ?? ride)?.seats.map((g) => g.outfit),
+    direction: ride?.dir,
+    interact,
+    onDeck: isOnDeck(),
+    route: !free ? run?.name : null,
+  })
   function toast(text) {
     clearTimeout(popupTimer)
     $('#toast').innerHTML = text
@@ -123,20 +189,37 @@ export async function createGame(a, prefs, ui) {
     return '<p>' + speech + '</p>'
   }
   const down = (...ids) => ids.some((id) => keys.has(id))
-  function clear() {
-    keys.clear()
+  const movementKeys = new Set([
+    'w',
+    'a',
+    's',
+    'd',
+    'arrowup',
+    'arrowdown',
+    'arrowleft',
+    'arrowright',
+    'shift',
+  ])
+  function clear(keepMovement = false, keepStick = false) {
+    // Keyup still runs while a menu is open. Keep the brake or direction
+    // held across a pause, but never carry a jump or grab into a new mode.
+    for (const key of keys) if (!keepMovement || !movementKeys.has(key)) keys.delete(key)
+    if (!keepStick) stick.reset()
     charge = 0
     pendingJump = false
     drag = null
   }
-  function reset(next, q, r) {
-    clear()
+  function reset(next, q, r, changingGear = false) {
+    clear(changingGear, changingGear)
     mode = next
-    p = q
+    p = [...q]
     yaw = camYaw = r
-    speed = tilt = turn = edge = spin = air = vy = grab = offset = viewOffset = lookUp = 0
+    body = motion(r)
+    speed = tilt = turn = edge = spin = air = grab = offset = viewOffset = lookUp = 0
+    cameraDistance = cameraSlope = lookDelay = 0
     free = false
-    ride = null
+    ride = queue = nearGate = null
+    panorama = false
     run = null
     branch = null
     chosen = null
@@ -151,7 +234,9 @@ export async function createGame(a, prefs, ui) {
   function hudKeys() {
     const def = {
       walk: [
-        ['WASD', 'Move'],
+        ['WASD', 'Walk'],
+        ['Shift', 'Run'],
+        ['Mouse', 'Look'],
         ['E', 'Interact'],
         ['L', 'Lifts'],
         ['C', 'Car'],
@@ -159,14 +244,21 @@ export async function createGame(a, prefs, ui) {
       ],
       ride: [
         ['A D', 'Carve'],
+        ['W', 'Tuck'],
         ['S', 'Brake'],
         ['Space', 'Jump'],
         ['Q E', 'Grab'],
         ['F', 'Walk'],
         ['R', 'Reset'],
       ],
+      queue: [
+        ['E', 'Scan pass'],
+        ['W', 'Fast forward'],
+        ['F', 'Leave line'],
+      ],
       lift: [
-        ['Drag', 'Look around'],
+        ['Mouse', 'Look around'],
+        ['V', 'Panorama'],
         ['W', 'Fast forward'],
         ['E', 'Skip ride'],
       ],
@@ -183,26 +275,35 @@ export async function createGame(a, prefs, ui) {
     }[mode]
     $('#shortcuts').innerHTML = def.map(([k, v]) => `<span><kbd>${k}</kbd>${v}</span>`).join('')
     const buttons = {
-      walk: ['a', 'w', 's', 'd', 'l', 'c', 'f'],
-      ride: ['a', 'w', 's', 'd', ' ', 'q', 'e', 'f', 'r'],
-      drive: ['a', 'w', 's', 'd'],
-      lift: ['w'],
+      walk: ['l', 'c', 'f'],
+      ride: [' ', 'q', 'e', 'f', 'r'],
+      drive: [],
+      queue: ['w', 'f'],
+      lift: ['w', 'v'],
       meal: ['f'],
     }[mode]
     const names = {
-      a: '◀',
-      d: '▶',
-      w: mode === 'lift' ? 'Fast' : '▲',
-      s: '▼',
+      w: 'Fast',
+      v: 'View',
       l: 'Lifts',
       c: 'Car',
-      f: mode === 'walk' ? 'Ride' : 'Walk',
+      f: mode === 'queue' ? 'Exit' : mode === 'walk' ? 'Ride' : 'Walk',
       ' ': 'Jump',
       r: 'Reset',
       q: 'Indy',
       e: 'Melon',
     }
-    $('#touch').innerHTML = buttons.map((k) => `<button data-key="${k}">${names[k]}</button>`).join('')
+    const joystick =
+      mode === 'walk' || mode === 'ride' || mode === 'drive'
+        ? '<button class="stick" aria-label="Drag to move or steer"></button>'
+        : ''
+    const touch = $('#touch')
+    const actions = buttons.map((k) => `<button data-key="${k}">${names[k]}</button>`).join('')
+    // Replacing the thumbstick itself breaks an active pointer capture.
+    if (joystick && touch.querySelector('.stick')) {
+      touch.querySelectorAll('[data-key]').forEach((button) => button.remove())
+      touch.insertAdjacentHTML('beforeend', actions)
+    } else touch.innerHTML = joystick + actions
   }
   function setArea(ar) {
     area = ar
@@ -211,12 +312,14 @@ export async function createGame(a, prefs, ui) {
     return angle
   }
   function visit(ar) {
+    exitLift = null
     const r = setArea(ar)
     reset('walk', ar.p, r)
     if (ar === a.areas[0] || ar === a.areas[8]) say('welcome')
     else say('hello')
   }
   function tickets(dest) {
+    if (!clock.open && !dest?.startsWith('runs')) return timePanel()
     destination = dest
     show(
       'tickets',
@@ -229,28 +332,158 @@ export async function createGame(a, prefs, ui) {
     )
   }
   function liftList() {
+    if (!clock.open) return timePanel()
     if (!pass) return tickets('liftList')
     selection = [...a.lifts].sort((l, k) => distance(p, l.p[0]) - distance(p, k.p[0])).slice(0, 12)
     show(
       'lifts',
       'Choose a lift',
-      '<div class="sub">Nearest stations · Day pass active</div><div class="choices">' +
+      '<div class="sub">' +
+        clockText(clock.hour) +
+        ' · ' +
+        activity(clock.hour) +
+        ' · 08:00–16:30</div><p>Go to a queue entrance. Join the line and scan your pass at the reader.</p><div class="choices">' +
         options(
           selection,
           'board',
           (l) => l.name,
-          (l) => pretty(l.type) + ' · ' + Math.round(distance(p, l.p[0])) + ' m away · ' + l.h + ' m',
+          (l) =>
+            pretty(l.type) +
+            ' · ' +
+            Math.round(distance(p, l.p[0])) +
+            ' m away · ' +
+            (clock.open
+              ? '~' + Math.ceil(queueAt(l.stations[0], clock.now, clock.hour).wait) + ' s wait'
+              : 'Closed'),
         ) +
         '</div>',
     )
   }
-  function board(l) {
-    selectedLift = l
-    if (!pass) return tickets('board')
+  function renew() {
+    pass = false
+    money = 150
+    resetService()
+  }
+  function timePanel() {
+    const fixed = ['Clear', 'Golden hour'].includes(prefs.weather)
+    const lead =
+      '<div class="sub">Day ' +
+      clock.day +
+      ' · ' +
+      clockText(clock.hour) +
+      ' · ' +
+      activity(clock.hour) +
+      '</div>' +
+      '<p>Lifts run from 08:00 to 16:30. Choose an earlier time to start the next day with €150. Day passes expire at midnight.</p>' +
+      (fixed ? '<p>Choose Live in settings to see the light change with the time.</p>' : '')
+    show(
+      'hours',
+      'Resort time',
+      lead +
+        (ride || queue
+          ? '<p>Finish the ride or leave the line to change the time.</p>' + primary('Continue', 'close')
+          : '<div class="choices">' +
+            options(
+              hours,
+              'hour',
+              ([h, name]) => clockText(h) + ' · ' + name,
+              ([h]) => activity(h) + (h < clock.hour ? ' · Next day' : ''),
+            ) +
+            '</div>'),
+    )
+  }
+  function setTime(hour) {
+    if (ride || queue) return
+    const day = clock.day
+    clock.set(hour)
+    if (day !== clock.day) renew()
+    else resetService()
     dismiss()
-    reset('lift', l.p[0], bearing(l.p[0], l.p.at(-1)))
-    ride = { l, s: 0 }
-    say('lift')
+    nextHUD = 0
+    toast('Day ' + clock.day + ' · ' + clockText(hour) + ' · ' + activity(hour))
+  }
+  function board(l, dir = 1) {
+    selectedLift = l
+    if (!clock.open) return timePanel()
+    if (!pass) return tickets(dir === -1 ? 'down' : 'board')
+    dismiss()
+    const st = l.stations[dir === 1 ? 0 : 1]
+    if (!st) return
+    if (pin && distance(pin.p, st.center) < 1) pin = null
+    reset('walk', st.entrance, st.yaw)
+    exitLift = dir < 0 ? l : null
+  }
+  function join(st) {
+    if (!st) return
+    if (!clock.open) return timePanel()
+    if (!pass) return board(st.l, st.dir)
+    const { last } = queueAt(st, clock.now, clock.hour)
+    const r = st.l.ops.departure(last, st.dir, clock.hour)
+    const start = { x: p[0], z: p[1], y: deck.height(...p) + 0.05, yaw }
+    reset('queue', p, st.yaw)
+    queue = { st, r, start, at: clock.now, ready: false, scanned: false, pose: start }
+    if (pin && distance(pin.p, st.center) < 1) pin = null
+  }
+  function scan() {
+    if (!queue?.ready || queue.scanned || !pass || !clock.open) return
+    queue.scanned = true
+    queue.tap = clock.now
+    interact = ''
+    nextHUD = 0
+  }
+  function advanceLine() {
+    const { st, start, at } = queue,
+      op = st.l.ops
+    const age = clock.now - at
+    if (queue.scanned && !queue.beep && clock.now - queue.tap > 0.31) {
+      queue.beep = true
+      sound.click(1130)
+    }
+    let t = clock.now - queue.r.at
+    if (!queue.scanned && t >= -gateLead - 1.28) {
+      // A missed scan leaves the player at the reader. Other lanes
+      // continue boarding, and the following carrier becomes available.
+      queue.r = op.departure(queue.r.seq + (st.l.surface ? 2 : 1), st.dir, clock.hour)
+      t = clock.now - queue.r.at
+      queue.held = true
+    }
+    if (t >= 0) {
+      ride = { ...queue.r }
+      queue = null
+      mode = 'lift'
+      hudKeys()
+      nextHUD = 0
+      return advanceLift()
+    }
+    const now = queue.held ? Math.max(t, -gateLead - op.spacing + 2.5) : t
+    const target = approach(st, queue.r, 0, now)
+    const duration = (queue.duration ??= Math.min(
+      7,
+      Math.max(1.2, distance([start.x, start.z], [target.x, target.z]) / 1.65),
+    ))
+    const q = blendPose(start, target, smooth(0, duration, age))
+    const d = distance(p, [q.x, q.z])
+    if (Math.floor(step / Math.PI) !== Math.floor((step + d * 4.46) / Math.PI) && !down('w', 'arrowup'))
+      sound.step(false)
+    step += d * 4.46
+    speed = mix(speed, Math.min(2.6, d / tick), 0.16)
+    queue.ready = age >= duration && (queue.held || waitPosition(st, -t) >= gateV - 0.01)
+    queue.pose = q
+    p = [q.x, q.z]
+    yaw = q.yaw
+    // Keep the camera behind the file, then move to the front of the
+    // loading line. A bench arriving from behind stays visible.
+    camYaw = st.yaw
+  }
+  function advanceLift() {
+    const t = clock.now - ride.at
+    if (t >= ride.l.ops.trip) return disembark()
+    const q = carrierAt(ride, t, world.cable)
+    speed = Math.abs(q.s - (ride.s ?? q.s)) / tick
+    ride.s = q.s
+    ride.pose = occupant(q, ride, 0)
+    p = [ride.pose.x, ride.pose.z]
+    yaw = q.yaw
   }
   function runsNear(q) {
     const candidates = nearRoutes(a.runs, q, 1000).filter((r) => r.line.len - r.s > 22)
@@ -258,16 +491,46 @@ export async function createGame(a, prefs, ui) {
       (r, s) => r.d + (r.line.name === 'Link' ? 190 : 0) - (s.d + (s.line.name === 'Link' ? 190 : 0)),
     )
   }
-  function summit() {
-    const l = ride.l,
-      q = l.p.at(-1)
-    reset('walk', q, bearing(q, l.p[0]))
-    selection = runsNear(p).slice(0, 9)
-    const nearestHut = closest(a.huts, p)
+  function disembark() {
+    const { l, dir } = ride
+    const top = dir > 0
+    const q = world.landing(l, top)
+    exitLift = top ? l : null
+    const cafe = closest(a.huts, q)
+    const next = distance(q, cafe.p) < 125 ? cafe.p : top ? l.p[0] : a.areas[l.area].p
+    reset('walk', q, bearing(q, next))
+    toast(
+      safe(l.name) +
+        (top ? ' · Summit' : ' · Valley station') +
+        '<small>Explore on foot or strap in here</small>',
+    )
+  }
+  function stationGuide(l) {
+    selection = runsNear(l ? l.p.at(-1) : p).slice(0, 9)
+    const cafe = closest(a.huts, p)
     show(
       'summit',
-      safe(l.name),
-      `<span class="sub">${l.h} m · Choose a descent</span><div class="choices">` +
+      l ? safe(l.name) : 'Nearby pistes',
+      '<span class="sub">Explore from here</span>' +
+        '<button class="option" data-act="pin:huts' +
+        a.huts.indexOf(cafe) +
+        '"><span>' +
+        icon('utensils') +
+        ' ' +
+        safe(cafe.name) +
+        '<small>Show direction · ' +
+        Math.round(distance(p, cafe.p)) +
+        ' m</small></span><b>›</b></button>' +
+        (l && !l.surface
+          ? '<button class="option" data-act="down:' +
+            a.lifts.indexOf(l) +
+            '"><span>' +
+            icon('cable-car') +
+            ' Ride back down<small>' +
+            safe(l.name) +
+            ' · Valley station</small></span><b>›</b></button>'
+          : '') +
+        '<p class="sub">Choose a descent</p><div class="choices">' +
         options(
           selection,
           'descend',
@@ -277,12 +540,101 @@ export async function createGame(a, prefs, ui) {
             ' · ' +
             Math.round(r.line.len - r.s) +
             ' m · ' +
-            Math.round(r.d) +
+            Math.round(distance(p, at(r.line, r.s))) +
             ' m away',
         ) +
         '</div>' +
-        `<button class="plain" data-act="travel:huts${a.huts.indexOf(nearestHut)}">${icon('utensils')} ${safe(nearestHut.name)} · ${Math.round(distance(p, nearestHut.p))} m</button>` +
-        primary('Explore summit', 'close'),
+        primary('Keep exploring', 'close'),
+    )
+  }
+  function landmark(key, item) {
+    if (key === 'summits') return { p: item.p.at(-1), name: item.name + ' · Upper station' }
+    return {
+      p: Array.isArray(item.p[0]) ? item.p[0] : item.p,
+      name: key === 'runs' ? routeName(item) : item.name,
+    }
+  }
+  function mark(dest) {
+    const [, key, n] = dest.match(/(\D+)(\d+)/)
+    pin = landmark(key, (key === 'summits' ? a.lifts : a[key])[n])
+    dismiss()
+    nextHUD = 0
+  }
+  let portrait
+  function showGuest(dt) {
+    const { root, pose, contact, seated } = guest
+    // Look across the table from just inside the opposite bench.
+    const heading = seated ? root.rotation.y + root.parent.rotation.y + Math.PI : bearing(p, contact)
+    if (!portrait) {
+      portrait = { yaw: root.rotation.y, lens: view.camera.fov, t: 0 }
+      if (!seated) root.rotation.y = heading + Math.PI - root.parent.rotation.y
+      view.camera.fov = 44
+      view.camera.updateProjectionMatrix()
+    }
+    portrait.t += dt
+    pose(0.08 * Math.sin(portrait.t * 2), 0, 0, 0, 0, 0, portrait.t, false, undefined, true)
+    const scale = root.scale.y
+    const level = root.getWorldPosition(V()).y - (seated ? 0.32 : 0)
+    const stacked = innerWidth < 660 || innerWidth < innerHeight
+    const [x, z] = point(contact, heading, (seated ? -1.29 : -1.57) * scale)
+    const offset = stacked ? 0 : Math.min(view.camera.aspect * 0.177, 0.44) * scale
+    const [u, v] = point(contact, heading - Math.PI / 2, offset)
+    const aim = V(u, level + (stacked ? 1.29 : 1.45) * scale, v)
+    const eye = V(x, level + 1.52 * scale, z)
+    view.draw(V(p[0], deck.height(...p), p[1]), 'none', aim, eye, heading, 0, 0, 0, 0, 0, 0)
+  }
+  function chat() {
+    if (!guest) return
+    const cafe = closest(a.huts, p)
+    const station = closest(a.lifts, p, (l) => l.p[0])
+    const summit = closest(
+      a.lifts.filter((l) => !l.surface),
+      p,
+      (l) => l.p.at(-1),
+    )
+    const options = []
+    if (!guest.seated) options.push(['huts', cafe])
+    if (distance(p, summit.p.at(-1)) < distance(p, station.p[0])) options.push(['summits', summit])
+    else options.push(['lifts', station])
+    const piste = runsNear(p).find((r) => r.line.name !== 'Link')
+    if (piste) options.push(['runs', piste.line])
+    const tips = guest.seated
+      ? [
+          'The middle table is free. Order at the terrace and they’ll bring your food over.',
+          'We split the last piece of bread. I owe my friend the next round of hot chocolate.',
+          'I like to stop here and watch everyone pick their line down the mountain.',
+          'Try the ' + cafes[+fr][0][0] + '. That’s what I’m having.',
+        ]
+      : [
+          'I’m heading for the terrace. The hot chocolate is worth the walk.',
+          'Try a long turn across the hill. You can slow down just by changing your line.',
+          'Want a view? Take a lift and spend some time up there before you drop in.',
+          'These boots are heavy. I’m taking the shortest way to lunch.',
+          'Out in the powder, carry a little speed. That deep snow will slow you down.',
+        ]
+    show(
+      'conversation',
+      safe(guest.name),
+      say('hello', true) +
+        '<p>' +
+        tips[guest.id % tips.length] +
+        '</p><span class="sub">Ask for directions</span>' +
+        options
+          .map(([key, item]) => {
+            const target = landmark(key, item)
+            return (
+              '<button class="option" data-act="pin:' +
+              key +
+              (key === 'summits' ? a.lifts : a[key]).indexOf(item) +
+              '"><span>' +
+              safe(target.name) +
+              '<small>' +
+              Math.round(distance(p, target.p)) +
+              ' m · Mark on map</small></span><b>›</b></button>'
+            )
+          })
+          .join('') +
+        primary('See you later', 'close'),
     )
   }
   function routeName(line) {
@@ -292,16 +644,18 @@ export async function createGame(a, prefs, ui) {
         ? 'Connecting trail'
         : line.name
   }
-  function startRun(r, s = 0, q = null) {
+  function startRun(r, s = 0) {
     if (!pass) return tickets('runs' + a.runs.indexOf(r))
     // Lift and trail ways can share the same station node.
-    if (!q && s < 10 && r.len > 30 && a.lifts.some((l) => distance(l.p.at(-1), at(r, s)) < 9))
+    if (s < 10 && r.len > 30 && a.lifts.some((l) => distance(l.p.at(-1), at(r, s)) < 9))
       s = Math.min(20, r.len * 0.25)
-    const loc = q || at(r, s)
+    s = world.start(r, s)
+    const loc = at(r, s)
     reset('ride', loc, bearing(at(r, Math.max(0, s - 1)), at(r, s + 12)))
     run = r
     routeS = s
-    speed = 4
+    speed = 3.25
+    body = motion(yaw, speed)
     toast(safe(routeName(run)) + ' · ' + grades[run.diff])
   }
   function drive() {
@@ -322,26 +676,19 @@ export async function createGame(a, prefs, ui) {
   }
   function placeHut(h) {
     localHut = h
-    let r = 0,
-      d = Infinity
-    for (let j = 0; j < 12; j++) {
-      const angle = (j * Math.PI) / 6
-      const test = Math.abs(H(...point(h.p, angle, 6)) - H(...h.p))
-      if (test < d) {
-        d = test
-        r = angle
-      }
-    }
-    world.locate(hut, h.p, r, 0)
-    for (let i = 0; i < 12; i++) {
-      const q = point(h.p, (i * Math.PI) / 6, 6.38)
-      hut.position.y = Math.max(hut.position.y, H(...q) + 0.12)
-    }
+    const l = closest(a.lifts, h.p, (l) => l.p.at(-1))
+    const approach = distance(l.p.at(-1), h.p) < 130 ? world.landing(l) : null
+    deck.place(h, approach)
+    world.refreshTown()
   }
-  function restaurant(h) {
-    placeHut(h)
+  function isOnDeck() {
+    const [u, v] = deck.local(p)
+    return !!localHut && Math.abs(u) < 7 && v >= -3 && v <= 4
+  }
+  function restaurant(h, travel = false) {
+    if (h !== localHut) placeHut(h)
     const r = hut.rotation.y
-    reset('walk', point(h.p, r, 3.25), r + Math.PI)
+    if (travel) reset('walk', point(h.p, r, 3.25), r + Math.PI)
     selectedLift = null
     const menu = cafes[+fr]
     show(
@@ -373,16 +720,17 @@ export async function createGame(a, prefs, ui) {
     say('food')
   }
   function leaveTable() {
-    reset('walk', point(localHut.p, hut.rotation.y, 4), hut.rotation.y)
+    reset('walk', point(localHut.p, hut.rotation.y, 3.25), hut.rotation.y)
   }
   function go(dest) {
     dismiss()
+    pin = exitLift = null
     if (dest === 'home') return visit(a.areas[0])
     const [, key, n] = dest.match(/(\D+)(\d+)/)
     const item = a[key][n]
-    setArea(key === 'areas' ? item : a.areas[item.area])
-    if (key === 'areas') visit(item)
-    if (key === 'huts') restaurant(item)
+    if (key === 'areas') return visit(item)
+    setArea(a.areas[item.area])
+    if (key === 'huts') return restaurant(item, true)
     if (key === 'lifts' || key === 'runs') {
       if (!pass) {
         visit(area)
@@ -395,7 +743,25 @@ export async function createGame(a, prefs, ui) {
   }
   function action(name, v) {
     switch (name) {
+      case 'pin':
+        mark(v)
+        break
+      case 'unpin':
+        pin = null
+        dismiss()
+        nextHUD = 0
+        break
+      case 'down':
+        board(a.lifts[+v], -1)
+        break
+      case 'time':
+        return timePanel()
+      case 'hour':
+        return setTime(hours[+v][0])
       case 'newday':
+        clock.set(9, true)
+        renew()
+        pin = exitLift = finish = null
         money = 150
         pass = false
         score = 0
@@ -410,7 +776,8 @@ export async function createGame(a, prefs, ui) {
         dismiss()
         sound.click(940)
         if (destination === 'liftList') liftList()
-        else if (destination === 'board') board(selectedLift)
+        else if (destination === 'board' || destination === 'down')
+          board(selectedLift, destination === 'down' ? -1 : 1)
         else if (destination) go(destination)
         else toast('Pass active · Italy & France')
         break
@@ -442,8 +809,24 @@ export async function createGame(a, prefs, ui) {
       case 'lift':
         liftList()
         break
+      case 'chat':
+        chat()
+        break
+      case 'station':
+        stationGuide(exitLift)
+        break
+      case 'join':
+        return join(nearGate)
+      case 'scan':
+        return scan()
+      case 'closed':
+        return timePanel()
+      case 'local':
+        board(selectedLift)
+        break
       case 'skip':
-        summit()
+        advanceClock(Math.max(0, ride.at + ride.l.ops.trip - clock.now), +prefs.clockRate ? 1 : 0)
+        disembark()
         break
       case 'drive':
         arrive()
@@ -468,20 +851,9 @@ export async function createGame(a, prefs, ui) {
       case 'car':
         drive()
         break
-      case 'runs': {
-        selection = runsNear(p).slice(0, 10)
-        show(
-          'runs',
-          'Nearby pistes',
-          options(
-            selection,
-            'descend',
-            (r) => routeName(r.line),
-            (r) => grades[r.line.diff] + ' · ' + Math.round(r.d) + ' m away',
-          ),
-        )
+      case 'runs':
+        stationGuide(null)
         break
-      }
     }
   }
   function switchRun() {
@@ -496,29 +868,49 @@ export async function createGame(a, prefs, ui) {
     branch = null
     chosen = null
     routeClock = time + 0.8
-    yaw = bearing(at(run, routeS), at(run, routeS + 14))
     toast(safe(routeName(run)))
   }
   function press(k) {
     if (ui.paused()) return
     keys.add(k)
+    if (k === 'alt' && document.pointerLockElement) document.exitPointerLock()
+    if (k === 't') return timePanel()
+    if (k === 'v' && ride) {
+      panorama = !panorama
+      viewOffset = lookUp = 0
+      return
+    }
     if (k === 'e' && !air) use()
     if (k === 'l' && mode === 'walk') liftList()
     if (k === 'c' && mode === 'walk') drive()
-    if (k === 'f') {
-      if (mode === 'ride') reset('walk', p, yaw)
-      else if (mode === 'meal') leaveTable()
+    if (k === 'f' && !air) {
+      if (queue) {
+        if (!queue.scanned || queue.r.at - clock.now > gateLead)
+          reset('walk', queue.st.entrance, queue.st.yaw)
+        else toast('Loading in progress')
+      } else if (mode === 'ride') {
+        const heading = camYaw + viewOffset
+        reset('walk', p, yaw, true)
+        camYaw = heading
+      } else if (mode === 'meal') leaveTable()
       else if (mode === 'walk') {
-        reset('ride', p, yaw)
-        free = true
-        run = runsNear(p)[0]?.line || a.runs[0]
+        const slope = fallLine(deck.height, p)
+        const heading = camYaw + viewOffset
+        reset('ride', p, slope.grade > 0.025 ? slope.yaw : yaw, true)
+        camYaw = heading
+        const here = runsNear(p)[0]
+        free = !here || here.d > here.line.width * 0.5
+        run = here?.line || nearRoutes(a.runs, p, Infinity)[0].line
         routeS = nearest(run, p).s
       }
     }
     if (mode === 'ride') {
-      if (k === 'r') startRun(run, Math.max(0, routeS - 4))
+      if (k === 'r') {
+        if (!pass) reset('walk', p, yaw)
+        else startRun(run, Math.max(0, routeS - 4))
+      }
       if (k === ' ' && !air) charge = 0.01
-      if (!air && (k === 'arrowleft' || k === 'arrowright') && branch) {
+      if (!air && branch && k === (branch.side === 'left' ? 'arrowleft' : 'arrowright')) {
         keys.delete(k)
         switchRun()
       }
@@ -534,52 +926,123 @@ export async function createGame(a, prefs, ui) {
     press(e.key.toLowerCase())
   })
   addEventListener('keyup', (e) => release(e.key.toLowerCase()))
-  addEventListener('blur', clear)
+  addEventListener('blur', () => clear())
   $('#touch').addEventListener('click', (e) => {
     const k = e.target.dataset.key
-    if (['l', 'c', 'f', 'r'].includes(k)) {
+    if (['l', 'c', 'f', 'r', 'v'].includes(k)) {
       press(k)
       release(k)
     }
   })
+  const heldButtons = new Map()
   addEventListener('pointerdown', (e) => {
     if (ui.paused()) return
     const k = e.target.dataset.key
-    if (k && !['l', 'c', 'f', 'r'].includes(k)) {
+    if (k && !['l', 'c', 'f', 'r', 'v'].includes(k)) {
       e.target.setPointerCapture(e.pointerId)
+      heldButtons.set(e.pointerId, k)
       press(k)
-    } else if (!e.target.closest('button')) drag = [e.clientX, e.clientY, viewOffset, lookUp, e.pointerId]
+    } else if (e.target.id === 'game' && !e.altKey) {
+      if (e.pointerType === 'mouse') {
+        // A plain mouse already looks around. One click enables unlimited
+        // travel in browsers that support pointer lock.
+        if (e.button === 0 && !document.pointerLockElement) e.target.requestPointerLock?.()?.catch?.(() => {})
+      } else drag = [e.clientX, e.clientY, viewOffset, lookUp, e.pointerId]
+    }
   })
   addEventListener('pointermove', (e) => {
-    if (drag && drag[4] === e.pointerId) {
-      viewOffset = drag[2] + (e.clientX - drag[0]) * 0.006
-      lookUp = clamp(drag[3] + (e.clientY - drag[1]) * 0.004, -0.45, 0.35)
-    }
+    if (ui.paused() || e.altKey || down('alt')) return
+    if (e.pointerType === 'mouse') {
+      if (!document.pointerLockElement && e.target.id !== 'game') return
+      if (!e.movementX && !e.movementY) return
+      // The game faces +Z. Turning right reduces yaw. Screen Y grows
+      // down, so subtract it from the vertical look angle as well.
+      viewOffset = wrap(viewOffset - e.movementX * 0.0036)
+      lookUp = clamp(lookUp - e.movementY * 0.0032, -0.86, 0.79)
+    } else if (drag?.[4] === e.pointerId) {
+      viewOffset = drag[2] - (e.clientX - drag[0]) * 0.006
+      lookUp = clamp(drag[3] - (e.clientY - drag[1]) * 0.004, -0.86, 0.79)
+    } else return
+    lookDelay = time + 2
   })
   for (const key of ['pointerup', 'pointercancel'])
     addEventListener(key, (e) => {
-      if (e.target.dataset?.key) release(e.target.dataset.key)
-      if (drag?.[4] === e.pointerId) drag = null
+      const k = heldButtons.get(e.pointerId)
+      if (k) {
+        release(k)
+        heldButtons.delete(e.pointerId)
+      }
+      if (drag?.[4] === e.pointerId) {
+        drag = null
+        lookDelay = time + 1.25
+      }
     })
-  function contacts() {
-    const box = (obj, w, d) => [obj.position.x, obj.position.z, w, d, obj.rotation.y]
-    const booth = box(counter, 4.1, 3.06),
-      car = box(vehicle, 2.07, 4.4)
-    const depth = avoid(p, world.solids, view.trunks, [booth, car])
+  const footprint = (obj, w, d) => [obj.position.x, obj.position.z, w, d, obj.rotation.y]
+  function contacts(dt) {
+    const previous = p
+    const x = p[0] + body.vx * dt,
+      z = p[1] + body.vz * dt
+    p = [x, z]
+    const booth = footprint(counter, 4.1, 3.06),
+      car = footprint(vehicle, 2.07, 4.4)
+    avoid(p, world.solids, view.trunks, [booth, car, ...deck.boxes, ...world.lanes])
     for (const [x, z] of a.towers) slideTree(p, [x, z, 13.35])
-    if (depth > 0.035) speed *= 0.48
+    if (mode === 'walk') for (const person of fx.locals) slideTree(p, person.contact)
+    const impact = deflect(body, p[0] - x, p[1] - z)
+    if (impact > 6 && mode === 'ride') sound.land()
+    speed = body.speed
+    yaw = body.yaw
+    return distance(previous, p)
+  }
+  function advanceClock(dt, rate) {
+    const wasOpen = clock.open,
+      day = clock.day
+    clock.advance(dt, rate, !!queue || !!ride)
+    if (clock.day !== day) renew()
+    if (!wasOpen && clock.open) resetService()
+    if (wasOpen && !clock.open) {
+      for (const l of a.lifts) l.ops.close(clock.now)
+      if (queue && !queue.scanned) {
+        reset('walk', queue.st.entrance, queue.st.yaw)
+        toast('Lifts closed · First lift at 08:00')
+      }
+    }
   }
   function advance(dt) {
-    const left = +down('a', 'arrowleft') - down('d', 'arrowright'),
-      push = down('w', 'arrowup'),
-      brake = down('s', 'arrowdown')
-    turn = mix(turn, left, 1 - Math.exp(-dt * 9))
+    const left = clamp(+down('a', 'arrowleft') - down('d', 'arrowright') - stick.x, -1, 1),
+      push = down('w', 'arrowup') || stick.y < -0.35,
+      brake = down('s', 'arrowdown') || stick.y > 0.32
+    let rate = 1
+    if (push && ride) rate = 14
+    if (push && queue) {
+      const wait = queue.r.at - clock.now
+      if (!queue.scanned) rate = queue.ready ? 1 : 8
+      else if (clock.now - queue.tap > 1) rate = wait > 14 ? (queue.st.l.tram ? 90 : 10) : wait > 3 ? 4 : 1.8
+    }
+    const scale = Number(prefs.clockRate)
+    advanceClock(dt * rate, scale ? (rate - 1 + scale) / rate : 0)
+    turn = mix(turn, left, ease(9, dt))
     if (mode === 'walk') {
-      yaw += turn * 2.04 * dt
-      speed = mix(speed, (+push - brake) * 4.7, dt * 8)
-      p = point(p, yaw, speed * dt)
-      step += speed * dt * 2.4
-      contacts()
+      const orbit = +down('arrowleft') - down('arrowright')
+      camYaw += orbit * dt * 2.2
+      walkStep(
+        body,
+        dt,
+        camYaw + viewOffset,
+        +down('a') - down('d') - stick.x,
+        +down('w', 'arrowup') - down('s', 'arrowdown') - stick.y,
+        down('shift') || stick.run,
+        fallLine(deck.height, p),
+      )
+      const d = contacts(dt)
+      const stride = 1.32 + 1.12 * clamp((speed - 1.6) / 2.4)
+      const phase = step
+      step += (Math.PI * 2 * Math.min(d, dt * speed)) / stride
+      if (Math.floor(phase / Math.PI) !== Math.floor(step / Math.PI)) {
+        const wood = isOnDeck()
+        sound.step(wood)
+        if (!wood) fx.footfall(p, yaw, Math.floor(step / Math.PI) % 2 ? -1 : 1)
+      }
     } else if (mode === 'drive') {
       speed = clamp(speed + (push ? 12 : brake ? -24 : 0) * dt, 0, 42)
       const bend = wrap(bearing(at(road, routeS + driveDir * 7), at(road, routeS + driveDir * 25)) - yaw)
@@ -594,13 +1057,10 @@ export async function createGame(a, prefs, ui) {
       const facing = yaw + turn * 0.06
       const slope = (angle) => Math.atan2(H(...point(p, angle, 1)) - H(...point(p, angle, -1)), 2)
       vehicle.rotation.set(-slope(facing), facing, slope(facing + Math.PI / 2), 'YXZ')
+    } else if (mode === 'queue') {
+      advanceLine()
     } else if (mode === 'lift') {
-      speed = push ? 78 : ride.l.carpet ? 2 : ride.l.surface ? 4 : Math.max(6, ride.l.len / 95)
-      ride.s += dt * speed
-      if (ride.s >= ride.l.len) return summit()
-      const q = world.cable(ride.l, ride.s)
-      p = [q.x, q.z]
-      yaw = q.yaw
+      advanceLift()
     } else if (mode === 'ride') {
       const n = nearest(run, p)
       if (!free) routeS = n.s
@@ -608,62 +1068,65 @@ export async function createGame(a, prefs, ui) {
         follow(chosen)
         return
       }
+      if (!free && n.d > run.width * 0.62) {
+        free = true
+        chosen = branch = null
+      }
+      const slope = fallLine(deck.height, p)
+      const oldHeight = deck.height(...p)
       if (!air) {
-        yaw += turn * dt * (speed < 3 ? 2.4 : 1.32)
-        if (!free && n.d > run.width * 0.66) {
-          free = true
-          chosen = branch = null
-        }
-        if (!free && !left && run.len - n.s > 3) {
-          const target = bearing(p, at(run, n.s + Math.max(10, speed * 1.24)))
-          yaw += wrap(target - yaw) * dt * 2.6
-        }
-        const grade = clamp((H(...p) - H(...point(p, yaw, 4))) / 4, -0.83, 0.9)
-        const accel = grade * 9.8 + push * 5.8 - brake * 17 - 0.009 * speed ** 2 - 0.2 - Math.abs(turn) * 0.85
-        speed = clamp(speed + accel * dt, 0, 32)
-        if (brake && speed < 0.5) speed = 0
+        rideStep(body, dt, slope, left, push, brake, free)
         if (charge) charge = clamp(charge + dt, 0, 0.75)
         if (pendingJump) {
-          vy = 4.9 + charge * 4
+          launch(body, slope, charge)
           pendingJump = false
-          charge = 0
-          air = 0.03
-          spin = 0
-          grab = 0
-        }
-      } else {
-        air += vy * dt
-        vy -= 10.4 * dt
-        spin += left * dt * 5.9
-        if (down('q')) grab = 1
-        else if (down('e')) grab = -1
-        if (air <= 0) {
-          const degrees = Math.round(Math.abs(spin) / Math.PI) * 180
-          const points = 50 + degrees + (grab ? 150 : 0)
-          score += points
+          charge = spin = grab = 0
+        } else if (!charge && body.speed >= 8 && oldHeight === H(...p)) crest(body, H, p, oldHeight, dt)
+      }
+      contacts(dt)
+      if (body.lift) {
+        if (!body.coastingAir) spin += left * dt * 5.9
+        body.edge *= Math.exp(-dt * 5)
+        body.slip *= Math.exp(-dt * 8)
+        if (!body.coastingAir && down('q')) grab = 1
+        else if (!body.coastingAir && down('e')) grab = -1
+        if (fly(body, dt, oldHeight, deck.height(...p))) {
           sound.land()
-          toast(
-            (grab ? (grab === 1 ? 'Indy' : 'Melon') : 'Ollie') +
-              (degrees ? ' · ' + degrees + '°' : '') +
-              ' · +' +
-              points,
-          )
-          air = spin = grab = 0
+          nextLanding = time + (body.coastingAir ? 0.17 : 0.33)
+          if (!body.coastingAir) {
+            const degrees = Math.round(Math.abs(spin) / Math.PI) * 180
+            const points = 50 + degrees + (grab ? 150 : 0)
+            score += points
+            toast(
+              (grab ? (grab === 1 ? 'Indy' : 'Melon') : 'Ollie') +
+                (degrees ? ' · ' + degrees + '°' : '') +
+                ' · +' +
+                points,
+            )
+          }
+          body.coastingAir = false
+          spin = grab = 0
         }
       }
-      edge = mix(edge, left, dt * 6)
-      p = point(p, yaw, speed * dt)
-      if (free && !air) contacts()
+      air = body.lift
+      edge = body.edge
+      body.compression = mix(
+        body.compression,
+        Math.max(charge / 0.75, clamp((nextLanding - time) * 3.5), air ? 0.5 : push ? 0.32 : 0),
+        ease(17, dt),
+      )
       if (time > routeClock || (!free && run.len - n.s < 2)) {
         routeClock = time + 0.22
         const routes = nearRoutes(a.runs, p, 32)
         if (
           free &&
           routes[0] &&
-          routes[0].d < routes[0].line.width * 0.4 &&
+          routes[0].line.len - routes[0].s > 6 &&
+          routes[0].d < routes[0].line.width * 0.45 &&
           Math.abs(wrap(bearing(p, at(routes[0].line, routes[0].s + 12)) - yaw)) < 1.1
         ) {
           run = routes[0].line
+          routeS = routes[0].s
           free = false
         }
         branch = free ? null : chosen || nextFork(a.runs, run, routeS, Math.max(42, speed * 3.5))
@@ -692,9 +1155,13 @@ export async function createGame(a, prefs, ui) {
             branch = null
             toast(safe(routeName(run)))
           } else {
-            score += 250
-            reset('walk', p, yaw)
-            toast('Run complete · +250')
+            free = true
+            branch = chosen = null
+            if (finish !== run) {
+              finish = run
+              score += 250
+              toast('Run complete · +250')
+            }
             return
           }
         }
@@ -709,17 +1176,13 @@ export async function createGame(a, prefs, ui) {
       fr = !fr
       say(fr ? 'welcome' : 'hello')
     }
-    if (!drag && mode !== 'meal') {
-      viewOffset *= Math.exp(-dt * 3)
-      lookUp *= Math.exp(-dt * 3)
+    if (mode === 'walk' || mode === 'meal' || queue || (mode === 'ride' && speed <= 0.8)) return
+    if (!drag && time > lookDelay && !ride) {
+      viewOffset = wrap(viewOffset) * Math.exp(-dt * 3.4)
+      lookUp *= Math.exp(-dt * 3.4)
     }
-    let cameraHeading = yaw
-    if (mode === 'ride' && !free && prefs.camera !== 'First person' && run.len - routeS > 4) {
-      const next = at(run, routeS + clamp(speed * 2.15, 20, 57))
-      const corner = clamp(wrap(bearing(p, next) - yaw), -0.88, 0.88)
-      cameraHeading += corner * (0.72 - Math.abs(turn) * 0.48)
-    }
-    camYaw += wrap(cameraHeading - camYaw) * (1 - Math.exp(-dt * (mode === 'drive' ? 4 : 7)))
+    const response = mode === 'drive' ? 4 : mode === 'ride' ? 4.8 : 7
+    camYaw += clamp(wrap(yaw - camYaw) * ease(response, dt), -dt * 3.4, dt * 3.4)
   }
   function hud() {
     const walking = mode === 'walk',
@@ -729,11 +1192,17 @@ export async function createGame(a, prefs, ui) {
     const d = distance(cafe.p, p),
       station = closest(a.lifts, p, (l) => l.p[0]),
       liftDistance = distance(station.p[0], p)
+    const summit = closest(a.lifts, p, (l) => l.p.at(-1))
+    if (!exitLift || distance(exitLift.p.at(-1), p) > 24)
+      exitLift = distance(summit.p.at(-1), p) < 17 ? summit : null
+    const atSummit = walking && exitLift
     if (cafe !== localHut && d < 250) placeHut(cafe)
     if (walking && area !== near && distance(near.p, p) < 55) setArea(near)
     const nearTown = distance(p, near.p) < 105
-    const title =
-      mode === 'drive'
+    $('#resortTime').textContent = clockText(clock.hour)
+    const title = queue
+      ? queue.st.l.name
+      : mode === 'drive'
         ? driveDir === 1
           ? 'To Montgenèvre'
           : 'To Sestriere'
@@ -745,41 +1214,132 @@ export async function createGame(a, prefs, ui) {
               ? free
                 ? 'Off piste'
                 : routeName(run)
-              : near.name
-    const h = nearTown && walking ? near.h : Math.round(H(...p))
+              : d < 11
+                ? cafe.name
+                : atSummit
+                  ? exitLift.name
+                  : near.name
+    const h =
+      nearTown && walking
+        ? near.h
+        : Math.round(ride ? world.cable(ride.l, ride.s, ride.dir).y : deck.height(...p) + air)
     $('#place').innerHTML =
       `<div class="mini">${fr ? 'France' : 'Italy'} · ${h.toLocaleString('en-US')} m</div><h3>${safe(title)}</h3><div class="balance">${pass ? 'Day pass' : 'No pass'} · €${money} · ${score} pts</div>`
     let prompt = '',
       sub = ''
     interact = ''
     if (walking || riding) {
+      nearGate = world.stations.find(
+        (st) => distance(p, st.entrance) < 3.45 || (queueDistance(st, p) < 1.89 && st.local(p)[1] < gateV),
+      )
       const boothDist = Math.hypot(p[0] - counter.position.x, p[1] - counter.position.z)
       const carDist = Math.hypot(p[0] - vehicle.position.x, p[1] - vehicle.position.z)
-      if (walking && carDist < 3.6) {
+      guest = fx.locals
+        .filter((g) => distance(g.contact, p) < 2.6)
+        .sort((a, b) => distance(a.contact, p) - distance(b.contact, p))[0]
+      const diner = walking && isOnDeck() && closest(deck.diners, p, (g) => g.contact)
+      if (nearGate && (walking || speed < 3)) {
+        interact = clock.open ? 'join' : 'closed'
+        prompt = clock.open ? (pass ? 'Join ' : 'Buy pass · ') + nearGate.l.name : 'Closed · See hours'
+        if (clock.open)
+          sub =
+            activity(clock.hour) +
+            ' · ~' +
+            Math.ceil(queueAt(nearGate, clock.now, clock.hour).wait) +
+            ' s wait'
+      } else if (diner && distance(diner.contact, p) < 2.05) {
+        guest = diner
+        interact = 'chat'
+        prompt = 'Talk to ' + guest.name
+      } else if (
+        d < 8 &&
+        deck.local(p)[1] > -2.95 &&
+        Math.abs(deck.local(p)[0]) < 6.8 &&
+        (walking || speed < 3)
+      ) {
+        interact = 'hut'
+        prompt = 'Eat at ' + cafe.name
+      } else if (walking && guest && (!atSummit || distance(p, world.landing(exitLift)) > 2.5)) {
+        interact = 'chat'
+        prompt = 'Talk to ' + guest.name
+      } else if (atSummit) {
+        interact = 'station'
+        prompt = 'Station & nearby pistes'
+      } else if (walking && carDist < 3.6) {
         interact = 'car'
         prompt = 'Get in car'
       } else if (walking && boothDist < 10 && !pass) {
         interact = 'pass'
         prompt = 'Talk to ticket seller'
-      } else if (d < 16) {
-        interact = 'hut'
-        prompt = 'Eat at ' + cafe.name
-      } else if (liftDistance < 55 || (walking && nearTown && pass)) {
+      } else if (liftDistance < 13 && (walking || speed < 4)) {
+        interact = 'local'
+        selectedLift = station
+        prompt = 'Go to queue · ' + station.name
+      } else if (walking && (liftDistance < 55 || (nearTown && pass))) {
         interact = 'lift'
         prompt = pass ? 'Choose a lift' : 'Buy a day pass'
       } else if (walking) {
         interact = 'runs'
-        prompt = 'Choose a piste'
+        prompt = 'Explore nearby'
+      }
+      if (!clock.open && ['local', 'pass', 'lift'].includes(interact)) {
+        interact = 'closed'
+        prompt = 'Lifts closed · See hours'
       }
       if (riding && branch)
         sub = `<button data-act="branch"><kbd>${branch.side === 'left' ? '←' : '→'}</kbd>${chosen ? 'Following' : 'Join'} ${safe(routeName(branch.line))} · ${Math.max(0, Math.round(branch.exit - routeS))} m</button>`
-      if (time - lastSpeech > 32 && walking && nearTown) say('hello')
+      if (pin && distance(pin.p, p) < 7) {
+        toast('Reached ' + safe(pin.name))
+        pin = null
+      }
+      const target = pin || (walking && d < 130 && d > 8 ? cafe : null)
+      if (!sub && target) {
+        const turn = wrap(camYaw + viewOffset - bearing(p, target.p))
+        sub =
+          '<span class="direction"><span style="transform:rotate(' +
+          turn +
+          'rad)">↑</span>' +
+          safe(target.name) +
+          ' · ' +
+          Math.round(distance(p, target.p)) +
+          ' m' +
+          (pin ? '<button data-act="unpin" aria-label="Clear marker">×</button>' : '') +
+          '</span>'
+      }
+    } else if (queue) {
+      const wait = queue.r.at - clock.now
+      const ahead = queue.ready ? 0 : Math.max(0, Math.floor((wait - gateLead) / queue.st.l.ops.spacing))
+      if (!queue.scanned && queue.ready) {
+        interact = 'scan'
+        prompt = 'Scan day pass'
+      }
+      sub =
+        (queue.scanned
+          ? wait > gateLead
+            ? 'Pass accepted'
+            : wait > 2
+              ? 'Move to the line'
+              : 'Boarding'
+          : queue.ready
+            ? 'At the reader'
+            : ahead
+              ? ahead + (ahead === 1 ? ' group' : ' groups') + ' ahead'
+              : 'Approaching reader') +
+        ' · ' +
+        Math.ceil(wait) +
+        ' s'
     } else if (mode === 'lift' || mode === 'drive') {
       const lift = mode === 'lift',
-        fraction = lift ? ride.s / ride.l.len : driveDir === 1 ? routeS / road.len : 1 - routeS / road.len
+        fraction = lift
+          ? ride.dir > 0
+            ? ride.s / ride.l.len
+            : 1 - ride.s / ride.l.len
+          : driveDir === 1
+            ? routeS / road.len
+            : 1 - routeS / road.len
       sub = `<progress value="${fraction}" max="1"></progress> ${Math.round(fraction * 100)}%`
       interact = lift ? 'skip' : 'drive'
-      prompt = lift ? 'Skip to summit' : 'Skip to arrival'
+      prompt = lift ? (ride.dir > 0 ? 'Skip to summit' : 'Skip to valley') : 'Skip to arrival'
     } else {
       interact = bites ? 'eat' : 'leave'
       prompt = bites ? 'Enjoy ' + meal + ' · ' + bites : 'Leave table'
@@ -794,6 +1354,14 @@ export async function createGame(a, prefs, ui) {
         ' · ' +
         Math.max(0, Math.round(branch.exit - routeS)) +
         ' m'
+    } else if (hint.querySelector('.direction') && sub.startsWith('<span class="direction"')) {
+      // Keep the dismiss button under the user's pointer between HUD updates.
+      const direction = hint.firstElementChild
+      const target = pin || cafe
+      direction.firstChild.style.transform =
+        'rotate(' + wrap(camYaw + viewOffset - bearing(p, target.p)) + 'rad)'
+      direction.childNodes[1].textContent = target.name + ' · ' + Math.round(distance(p, target.p)) + ' m'
+      if (!!direction.querySelector('button') !== !!pin) hint.innerHTML = sub
     } else hint.innerHTML = sub
     const callout = $('#callout'),
       html = prompt ? `<button data-act="interact"><kbd>E</kbd>${safe(prompt)}</button>` : ''
@@ -813,111 +1381,234 @@ export async function createGame(a, prefs, ui) {
       lift = mode === 'lift',
       car = mode === 'drive',
       sitting = mode === 'meal'
-    const h = lift
-      ? world.cable(ride.l, ride.s).y
-      : sitting
-        ? hut.position.y
-        : H(...p) + (walk ? 0.025 : 0.084)
+    const departure = ride || queue?.r
+    const t = departure ? clock.now - departure.at : 0
+    const chair = departure && isChair(departure.type)
+    const gondola = departure?.type === 'gondola'
+    const loading = queue && (chair ? t >= -1.27 : gondola ? t >= -1.35 : false)
+    const seated = loading || (lift && (chair || gondola))
+    const tram = lift && ride.l.tram
+    const carpet = lift && ride.l.carpet
+    const h = queue
+      ? queue.pose.y
+      : lift
+        ? ride.pose.y
+        : sitting
+          ? hut.position.y
+          : deck.height(...p) + (riding ? (free ? 0.036 : 0.093) : 0.025)
     const player = V(p[0], h + air, p[1])
-    const slope = (H(...p) - H(...point(p, yaw, 4))) / 4
-    tilt = mix(tilt, riding || (lift && ride.l.surface) ? Math.atan(slope) : 0, 1 - Math.exp(-dt * 7))
-    const across = (H(...point(p, yaw + Math.PI / 2, 0.9)) - H(...point(p, yaw - Math.PI / 2, 0.9))) / 1.8
-    crossSlope = mix(crossSlope, riding && !air ? Math.atan(across) : 0, 1 - Math.exp(-dt * 12))
-    let r = camYaw + viewOffset + (sitting ? 1.11 : lift && prefs.camera !== 'First person' ? -2.56 : 0)
-    const range =
+    const rot = lift ? ride.pose.yaw : yaw + (riding ? body.slip : 0)
+    const scanTime = queue?.scanned ? clock.now - queue.tap : -1
+    const tap = smooth(0, 0.38, scanTime) * (1 - smooth(0.77, 1.18, scanTime))
+    const rise = chair
+      ? 1 - smooth(0, 0.64, t) + smooth(-0.66, 0, t - departure.l.ops.trip)
+      : gondola
+        ? 1 - smooth(-1.35, -0.23, t)
+        : 0
+    if (queue && !loading && chair) {
+      const offset = 0.47 * smooth(-3.1, -1.27, t)
+      player.x += Math.sin(yaw) * offset
+      player.z += Math.cos(yaw) * offset
+    }
+    const slope = fallLine(deck.height, p, 0.83)
+    const grade = slope.dx * Math.sin(rot) + slope.dz * Math.cos(rot)
+    const across = slope.dz * Math.sin(rot) - slope.dx * Math.cos(rot)
+    tilt = mix(
+      tilt,
+      riding || (lift && ride.l.surface) ? Math.atan(grade) * (air ? 0.3 : 1) : 0,
+      ease(20, dt),
+    )
+    crossSlope = mix(crossSlope, riding && !air ? Math.atan(across) : 0, ease(20, dt))
+    // Pass between the queue posts at close range, then pull out in
+    // front of the bench. The camera crosses the rail inside the hall.
+    const aboveQueue = chair ? 0.76 * smooth(-5.05, -4.04, t) * (1 - smooth(-3.55, -2.2, t)) : 0
+    const loadingAngle = chair
+      ? mix(-0.14, Math.PI * 2 - 3.11, smooth(-5.6, -1.45, t))
+      : -0.14 - (queue?.st.l.surface ? 0 : 2.97 * smooth(-6.5, -1.4, t))
+    const loadingRange = chair
+      ? 3.74 - 1.03 * smooth(-7, -5.5, t) + 3.13 * smooth(-3.72, -1.45, t)
+      : mix(3.74, queue?.st.l.tram ? 14 : 7.4, smooth(-5, -1, t))
+    const r =
+      camYaw +
+      viewOffset +
+      (sitting
+        ? 1.11
+        : queue && prefs.camera !== 'First person'
+          ? loadingAngle
+          : lift && !ride.l.surface && prefs.camera !== 'First person'
+            ? -3.11 +
+              0.58 * clamp((Math.min(ride.s, ride.l.len - ride.s) - 6) / 19) +
+              (panorama ? 0.84 + 0.83 * Math.sin(t * 0.104) : 0)
+            : 0)
+    const desired =
       (prefs.camera === 'Wide' ? 1.52 : 1) *
       (car
         ? 7.8
-        : lift
-          ? ride.l.type === 'cable_car'
-            ? 9.7
-            : ride.l.type === 'gondola'
-              ? 7
-              : 5.84
-          : sitting
-            ? 2.58
-            : walk
-              ? 4.15
-              : 3.54)
+        : queue
+          ? loadingRange
+          : tram
+            ? 14
+            : carpet
+              ? 3.6
+              : lift
+                ? panorama
+                  ? 11
+                  : chair
+                    ? 5.84
+                    : 7.4
+                : sitting
+                  ? 2.65
+                  : walk
+                    ? 4.1
+                    : 3.98 + 0.22 * clamp(speed / 25))
+    let range = desired
+    if (walk || riding) {
+      const walls = [
+        footprint(counter, 4.5, 3.4),
+        footprint(vehicle, 2.1, 4.4),
+        ...deck.boxes.slice(0, 1),
+        ...world.barriers,
+      ]
+      range = clearRange(p, r, clearRange(p, r, desired, world.solids), walls)
+      cameraDistance =
+        !cameraDistance || cameraDistance > range ? range : mix(cameraDistance, range, ease(6, dt))
+      range = Math.max(0.19, cameraDistance)
+    }
     const [cx, cz] = point(p, r, -range)
+    const travelGrade = (H(...point(p, r, -3)) - H(...point(p, r, 6))) / 9
+    cameraSlope = mix(cameraSlope, riding ? Math.atan(travelGrade) : 0, ease(5.4, dt))
     const y = Math.max(
-      H(cx, cz) + 1.32,
+      H(cx, cz) + (carpet ? 1.12 : 1.24),
       h +
-        air * 0.7 +
-        (lift ? 1.55 : car ? 3.65 : sitting ? 1.48 : 2.04) +
-        (riding ? Math.sin(tilt) * range * 0.83 : 0),
+        air * 0.62 +
+        (queue
+          ? aboveQueue + mix(2.18, queue.st.l.tram ? 3.5 : 1.55, smooth(-5, -1, t))
+          : tram
+            ? 3.5
+            : carpet
+              ? 1.35
+              : lift
+                ? panorama
+                  ? 2.95
+                  : 1.55
+                : car
+                  ? 3.65
+                  : sitting
+                    ? 1.5
+                    : 2.13) +
+        (riding ? Math.sin(cameraSlope) * range * 0.82 : 0),
     )
     const cam = V(cx, y, cz),
       aim = V(
         p[0],
-        h + air * 0.8 + (sitting ? 1.03 : lift ? 1.46 : car ? 1.71 : riding ? 1.18 : 1.31) + lookUp * range,
+        h +
+          air * 0.8 +
+          (sitting ? 1.03 : tram ? 2.8 : lift ? 1.33 : car ? 1.71 : riding ? 1.36 : 1.05) +
+          lookUp * range,
         p[1],
       )
     if (riding) {
-      const dx = Math.cos(r) * 0.49,
-        dz = -Math.sin(r) * 0.49
+      const framing = Math.min(0.56, view.camera.aspect * 0.415) * clamp(range / 3)
+      const dx = Math.cos(r) * framing,
+        dz = -Math.sin(r) * framing
       aim.x -= dx
       aim.z -= dz
       cam.x -= dx
       cam.z -= dz
     }
-    if (prefs.camera === 'First person' && !sitting) {
+    const close = (walk || riding) && range < 0.78
+    if ((close || prefs.camera === 'First person') && !sitting) {
       const [x, z] = point(p, r, 8)
-      const eye =
-        lift && !ride.l.surface && ride.l.type !== 'chair_lift'
-          ? point(p, yaw, ride.l.type === 'cable_car' ? 2.27 : 1.12)
-          : p
-      cam.set(eye[0], h + air + (car ? 2.44 : lift ? 1.32 : 1.58), eye[1])
-      aim.set(x, cam.y + lookUp * 9 - (riding ? tilt * 8 : lift ? -1.18 : car ? 0.46 : 0.79), z)
+      const eye = lift && !ride.l.surface && !chair ? point(p, yaw, tram ? 3.95 : 1.35) : p
+      cam.set(eye[0], h + air + (car ? 2.44 : tram ? 1.57 : lift ? 1.32 : 1.58), eye[1])
+      aim.set(x, cam.y + lookUp * 9 - (riding ? cameraSlope * 8 : lift ? -1.18 : car ? 0.46 : 0.79), z)
     }
-    world.update(p, time, ride, mode)
-    if (sitting) world.dine(time, bites, dish)
-    const teacherDistance = fx(p, yaw, mode, time, speed, edge, air)
+    const lens = 56 + (riding ? clamp(speed / 28) * 7.5 : walk ? clamp(speed - 3) * 2.5 : 0)
+    if (Math.abs(lens - view.camera.fov) > 0.02) {
+      view.camera.fov = mix(view.camera.fov, lens, ease(4, dt))
+      view.camera.updateProjectionMatrix()
+    }
+    view.setHour(clock.hour)
+    world.update(p, time, ride, mode, clock, queue)
+    if (hut.visible) world.dine(time, sitting ? bites : 0, sitting ? dish : 3)
+    const teacherDistance = fx(p, yaw, mode, time, speed, edge, air, body.slip, !free, clock.open)
     if ((walk || riding) && teacherDistance < 19 && time - lastSpeech > 9) say('school')
-    const kind = walk
-      ? 'walk'
-      : riding || (lift && ride.l.surface)
-        ? 'board'
-        : sitting || (lift && ride.l.type === 'chair_lift')
-          ? 'seat'
-          : 'none'
+    const kind = seated
+      ? 'seat'
+      : walk || queue || tram
+        ? 'walk'
+        : riding || (lift && ride.l.surface)
+          ? 'board'
+          : sitting
+            ? 'seat'
+            : 'none'
     view.draw(
       player,
-      kind,
+      close ? 'none' : kind,
       aim,
       cam,
-      yaw,
-      walk ? step : time * 3,
-      walk ? Math.abs(speed) * 0.23 : 0.6,
+      rot,
+      walk || queue ? step : time * 3,
+      walk || queue ? clamp(speed * 0.25) : riding ? clamp(speed / 12) : tram ? 0 : 0.6,
       sitting ? Math.sin(Math.PI * clamp((time - foodTime) / 1.18)) : grab,
       tilt,
       spin,
-      crossSlope - edge * 0.105,
-      lift,
+      crossSlope,
+      !!(lift || loading),
       edge,
+      body.slip,
+      body.compression,
+      time,
+      rise,
+      tap,
+      !!(seated && chair),
+      queue && chair ? smooth(-3.1, -1.27, t) : 0,
     )
     if (time >= nextHUD) {
       hud()
       nextHUD = time + 0.14
-      sound.update(speed, Math.abs(edge), mode, air > 0)
+      sound.update(
+        speed,
+        Math.max(Math.abs(edge), Math.abs(body.slip)),
+        mode,
+        air > 0,
+        localHut && distance(p, localHut.p) < 15,
+      )
     }
   }
-  let last = performance.now()
+  let last = performance.now(),
+    accumulator = 0
   function frame(now) {
     const dt = clamp((now - last) * 0.001, 0, 0.12)
     last = now
     requestAnimationFrame(frame)
+    if (document.hidden) return
+    if (ui.paused() && $('#panel').matches('.conversation[open]')) {
+      showGuest(dt)
+      return
+    }
+    if (portrait) {
+      guest.root.rotation.y = portrait.yaw
+      view.camera.fov = portrait.lens
+      view.camera.updateProjectionMatrix()
+      portrait = null
+    }
     if (ui.paused()) return
-    time += dt
-    for (let t = 0; t < dt; t += 0.016) advance(Math.min(0.016, dt - t))
+    accumulator += dt
+    while (accumulator >= tick) {
+      time += tick
+      advance(tick)
+      accumulator -= tick
+    }
     render(dt)
   }
   requestAnimationFrame(frame)
   return {
     go,
     action,
-    clear,
+    clear: () => clear(true),
     position: pos,
+    snapshot,
     configure: view.configure,
     get backend() {
       return view.backend

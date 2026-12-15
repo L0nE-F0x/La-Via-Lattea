@@ -1,0 +1,200 @@
+import * as T from 'three/webgpu'
+import { group, Batch, label, mesh, mix } from './geometry.js'
+import { gateV, queueAt, release, smooth } from './lift-system.js'
+
+const ink = 0x18273a,
+  steel = 0x8494a1,
+  silver = 0xbfcbd1,
+  white = 0xf5faff,
+  orange = 0xff4d1a,
+  red = 0xb21e1b
+const redLamp = new T.MeshBasicMaterial({ color: 0xff2712 })
+const greenLamp = new T.MeshBasicMaterial({ color: 0x41ffc4 })
+const amberLamp = new T.MeshBasicMaterial({ color: 0xffb321 })
+
+// Everything uses the platform's local frame, including the reader the
+// glove touches. Each portal can move on its own, even in a shared row.
+export function gate(parent, st) {
+  const { l, rail, center, yaw } = st
+  const datum = st.q.y
+  const y = (u, v) => st.height(u, v) - datum
+  const root = group(parent, center[0], datum, center[1])
+  root.rotation.y = yaw
+  const b = new Batch()
+  const arms = []
+  function barrier(x, z, X, Z, n, net = false) {
+    let prev
+    for (let i = 0; i <= n; i++) {
+      const u = mix(x, X, i / n),
+        v = mix(z, Z, i / n),
+        h = v > 3 ? st.ground(u, v) - datum + 0.06 : y(u, v)
+      b.line(steel, u, h - 0.48, v, u, h + 1.11, v, 0.045)
+        .line(orange, u, h - 0.24, v, u, h + 0.49, v, 0.087)
+        .line(ink, u, h + 1.06, v, u, h + 1.15, v, 0.061)
+      if (prev) {
+        const [a, k, d] = prev
+        for (const r of [0.48, 1]) b.line(r === 1 ? orange : steel, a, k + r, d, u, h + r, v, 0.028)
+        if (net) {
+          for (let j = 0; j < 9; j++) {
+            const f = j / 9,
+              g = (j + 1) / 9
+            for (const s of [0, 1]) {
+              const h0 = s ? 0.56 : 0.13
+              b.line(
+                orange,
+                mix(a, u, f),
+                mix(k, h, f) + h0,
+                mix(d, v, f),
+                mix(a, u, g),
+                mix(k, h, g) + h0 + 0.409,
+                mix(d, v, g),
+                0.009,
+                0.009,
+                4,
+              )
+              b.line(
+                orange,
+                mix(a, u, g),
+                mix(k, h, g) + h0,
+                mix(d, v, g),
+                mix(a, u, f),
+                mix(k, h, f) + h0 + 0.409,
+                mix(d, v, f),
+                0.009,
+                0.009,
+                4,
+              )
+            }
+          }
+        }
+      }
+      prev = [u, h, v]
+    }
+  }
+  const head = Math.max(y(rail - 2, gateV), y(rail + 2, gateV)) + 2.44
+  for (const side of [-1, 1]) {
+    const x = rail + side * 2.02
+    barrier(x, -16.3, x, gateV, 5)
+    const h = y(x, gateV)
+    b.box(ink, x, (head + h) / 2, gateV, 0.14, head - h + 0.52, 0.135)
+    b.box(silver, x, h + 0.62, gateV, 0.22, 1.55, 0.2)
+    for (let n = 0; n < 4; n++) b.box(red, x, h + 0.97 + n * 0.13, gateV, 0.23, 0.056, 0.21)
+  }
+  if (!l.surface) {
+    const end = l.tram ? 3.62 : 5.27
+    // Mark the low-clearance part of each track with boundary ropes.
+    for (const box of st.blocks.slice(1, -2)) {
+      const [u, v] = st.local(box),
+        reach = v + box[3] * 0.5
+      for (const side of l.tram ? [-1, 1] : [Math.sign(u)]) {
+        const x = u + side * box[2] * 0.5
+        barrier(x, 5.6, x, reach, Math.ceil((reach - 5.6) / 3.6))
+      }
+    }
+    barrier(-end, -5.06, rail - 2.02, -5.06, 5, true)
+    barrier(-end, -5.06, -end, -1.34, 2)
+    barrier(rail + 2.02, gateV, rail + 2.02, 1.7, 3)
+    barrier(rail + 2.02, 1.7, end, 1.7, 2)
+    // Packed snow rising to the pickup line. The loading apron terminates
+    // at the edge of a cabin, leaving room for its undercarriage.
+    const low = l.tram ? 1.65 : l.type === 'gondola' ? l.gauge + 1.36 : 0.53
+    const high = rail + 2
+    const width = high - low
+    // Timber facing, galvanized edge angle and hazard chevrons at the
+    // lip of the raised loading deck. Carry the skirting down to the DEM.
+    const lip = 3.05
+    for (let i = 0; i < 6; i++) {
+      const w = width / 6,
+        u = low + (i + 0.5) * w
+      const depth = Math.max(0.68, datum - st.ground(u, lip) + 0.3)
+      b.box(0x475367, u, -depth / 2 - 0.11, lip - 0.04, w + 0.005, depth, 0.113)
+      for (let j = 0; j < depth - 0.2; j += 0.165)
+        b.box(
+          (i + Math.round(j * 6)) % 2 ? 0x825036 : 0x6b402c,
+          u,
+          -0.19 - j,
+          lip + 0.042,
+          w - 0.024,
+          0.154,
+          0.067,
+        )
+      b.box(steel, u - w * 0.5, -depth / 2 - 0.08, lip + 0.071, 0.06, depth, 0.052)
+      b.box(ink, u, -0.181, lip + 0.09, w, 0.17, 0.049)
+      for (let j = -1; j <= 1; j++)
+        b.box(orange, u + j * w * 0.29, -0.181, lip + 0.123, 0.201, 0.158, 0.015, 0, 0, -0.29)
+      b.box(silver, u, -0.082, lip + 0.056, w, 0.047, 0.147)
+      b.box(white, u, -0.04, lip + 0.009, w, 0.047, 0.116)
+    }
+    for (let j = 0; j < 22; j++) {
+      const v = -4.55 + j * 0.345
+      for (let i = 0; i < 6; i++) {
+        const x = low + ((i + 0.5) * width) / 6
+        const a = y(x, v),
+          c = y(x, v + 0.345)
+        const deck = (a + c) * 0.5
+        const pitch = -Math.atan2(c - a, 0.345)
+        b.box(
+          j === 18 ? 0xff7023 : 0xe2ebf6,
+          x,
+          deck - 0.076,
+          v + 0.1725,
+          width / 6 + 0.001,
+          0.081,
+          Math.hypot(0.345, c - a) + 0.013,
+          pitch,
+        )
+        b.box(0xa8b7c3, x, deck - 1.1, v + 0.1725, width / 6, 1.948, 0.346)
+      }
+    }
+  }
+  b.box(ink, rail, head, gateV, 4.37, 0.64, 0.235)
+    .box(orange, rail, head - 0.33, gateV, 4.36, 0.052, 0.24)
+    .box(white, rail, head + 0.352, gateV, 4.48, 0.086, 0.32)
+  st.sign ??= label(l.name.toUpperCase() + '   /   ' + (st.dir === 1 ? '↑' : '↓'), '#13263b', '#fff9e2')
+  const sign = mesh(new T.PlaneGeometry(4.2, 0.62), st.sign, root, rail, head, gateV - 0.121)
+  sign.rotation.y = Math.PI
+  sign.castShadow = false
+  for (const lane of [-1, 0, 1]) {
+    const x = rail + lane * 1.23 + 0.512,
+      h = y(x, gateV),
+      z = gateV + (lane ? 0.82 : 0.35)
+    b.box(ink, x, h + 0.54, z, 0.16, 1.33, 0.33)
+      .box(silver, x, h + 0.47, z, 0.18, 1.02, 0.35)
+      .box(orange, x, h + 1.105, z, 0.219, 0.417, 0.417)
+      .box(ink, x, h + 1.15, z - 0.212, 0.203, 0.288, 0.024)
+      .box(ink, x - 0.114, h + 1.15, z, 0.014, 0.198, 0.241)
+      .ball(white, x - 0.124, h + 1.15, z, 0.006, 0.06, 0.06)
+      .box(ink, x - 0.13, h + 1.15, z, 0.009, 0.081, 0.069)
+      .box(ink, x, h + 1.34, z, 0.23, 0.047, 0.399)
+      .box(steel, x, h + 0.74, z + 0.313, 0.181, 0.207, 0.253)
+    const lamp = mesh(new T.BoxGeometry(0.173, 0.075, 0.035), redLamp, root, x, h + 1.207, z - 0.239)
+    const top = mesh(new T.BoxGeometry(0.21, 0.042, 0.36), redLamp, root, x, h + 1.386, z)
+    const arm = new Batch()
+    arm.box(white, -0.48, 0, 0, 0.96, 0.089, 0.066)
+    for (let i = 0; i < 3; i++) arm.box(red, -0.22 - 0.29 * i, 0, 0, 0.17, 0.094, 0.071)
+    arm.ball(ink, -0.048, 0, 0, 0.093, 0.095, 0.101)
+    arms.push({ arm: arm.bake(root, x, h + 0.74, z + 0.42), lamp, top, lane })
+  }
+  b.bake(root)
+  return (clock, queue) => {
+    const op = l.ops,
+      now = clock.now
+    const first = queueAt(st, now, clock.hour).first
+    const r = op.departure(first - 1, st.dir, clock.hour)
+    const elapsed = now - r.at + release
+    for (const { lane, arm, lamp, top } of arms) {
+      const player = !lane && queue?.st === st
+      const scanned = player && queue.scanned
+      const passed = lane && r.seats.some((g) => g.lane === lane)
+      const t = lane ? elapsed : scanned ? now - queue.r.at + release : -1
+      const open = passed || scanned ? smooth(0, 0.47, t) * (1 - smooth(1.63, 2.28, t)) : 0
+      arm.rotation.y = open * 1.54
+      lamp.material = top.material =
+        open > 0.02 || (scanned && now - queue.tap > 0.31 && t < 1.65)
+          ? greenLamp
+          : clock.open
+            ? amberLamp
+            : redLamp
+    }
+  }
+}

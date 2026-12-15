@@ -1,0 +1,147 @@
+import { carrierAt, smooth, isChair } from './lift-system.js'
+import { passengers } from './lift-people.js'
+import { gate } from './gates.js'
+import * as T from 'three/webgpu'
+import { group, Batch, solid, disposeGroup } from './geometry.js'
+import { distance, nearest } from './routes.js'
+import { carriers, fitHanger, movingDoor } from './lift-carriers.js'
+import { stations } from './lift-stations.js'
+
+const metal = 0x677b94,
+  dark = 0x243449
+function distant(type) {
+  const b = new Batch()
+  if (type === 'chair_lift' || type === 'six') {
+    const x = type === 'six' ? 1.88 : 1.564
+    b.box(dark, 0, 0.45, -0.016, x * 2, 0.16, 0.587)
+      .box(dark, 0, 0.844, -0.29, x * 2, 0.745, 0.155, -0.131)
+      .box(0x9b3730, 0, 1.096, -0.193, x * 2, 0.06, 0.06)
+      .box(metal, 0, 0.85, 0.55, x * 2, 0.087, 0.086)
+      .box(metal, 0, 2.094, 0, x * 2, 0.131, 0.1)
+      .box(metal, 0, 2.83, 0, 0.154, 1.44, 0.156)
+    for (const s of [-1, 1]) b.box(metal, s * x, 1.251, 0, 0.102, 1.749, 0.102)
+  } else if (type === 'gondola') {
+    b.box(0x233d57, 0, 0.823, 0, 2.479, 1.841, 2.193)
+      .box(0xafbdc9, 0, -0.075, 0, 2.531, 0.313, 2.22)
+      .box(0xafbdc9, 0, 1.774, 0, 2.342, 0.246, 1.989)
+      .box(metal, 0, 2.725, 0, 0.201, 1.665, 0.235)
+    for (const s of [-1, 1])
+      for (const z of [-1, 1]) b.box(metal, s * 1.197, 0.866, z * 1.063, 0.111, 1.743, 0.087)
+  } else if (type === 'cable_car') {
+    b.box(0xda2816, 0, 0.177, 0, 3.15, 0.991, 7.604)
+      .box(dark, 0, 1.306, 0, 3.117, 1.46, 7.562)
+      .box(0xda2816, 0, 2.173, 0, 3.153, 0.284, 7.651)
+      .box(metal, 0, 5.341, 0, 0.87, 0.445, 5.197)
+    for (const s of [-1, 1]) b.box(metal, 0, 3.766, s * 0.719, 0.427, 3.218, 0.43, -s * 0.283)
+  } else {
+    b.box(metal, 0, 2.185, 0, 0.054, 2.912, 0.069).box(0xffb11e, 0, 0.725, 0, 0.527, 0.094, 0.153)
+  }
+  return b.geom()
+}
+
+export function liftScene(scene, a, H, ribbon, cable) {
+  const infrastructure = group(scene)
+  const equipment = carriers(),
+    people = passengers(scene, H),
+    gates = []
+  const terminals = stations(infrastructure, H, ribbon)
+  const stock = new Map()
+  const temp = new T.Object3D()
+  let center = [Infinity, Infinity],
+    routes = []
+  function pool(type) {
+    const key = type
+    if (!stock.has(key)) {
+      const far = new T.InstancedMesh(distant(type), solid, 256)
+      far.frustumCulled = false
+      far.count = 0
+      scene.add(far)
+      stock.set(key, { far, near: [], used: 0 })
+    }
+    return stock.get(key)
+  }
+  function position(r, q, p, t) {
+    const { type, l } = r
+    const d = Math.hypot(p[0] - q.x, p[1] - q.z)
+    if (d > 700) return
+    const set = pool(type)
+    temp.position.set(q.x, q.y, q.z)
+    temp.rotation.y = q.yaw
+    temp.scale.y = l.surface ? (q.h - q.y) / l.drop : 1
+    if (d < 48) {
+      if (set.near.length <= set.used) {
+        const model = equipment.passing(type)
+        set.near.push(model)
+        scene.add(model)
+      }
+      const actor = set.near[set.used++]
+      actor.visible = true
+      actor.position.copy(temp.position)
+      actor.rotation.copy(temp.rotation)
+      fitHanger(actor, l, q)
+      if (isChair(type)) {
+        const closed = smooth(0.77, 3.4, t) * (1 - smooth(-3.45, -0.9, t - l.ops.trip))
+        actor.children[2].rotation.x = -2.45 * (1 - closed)
+      } else if (type === 'gondola' || l.tram) {
+        const door = smooth(-0.12, 0.59, t - l.ops.trip) * (1 - smooth(3.76, 4.89, t - l.ops.trip))
+        const boarding = smooth(-5.45, -4.55, t - l.ops.half) * (1 - smooth(-0.79, -0.04, t - l.ops.half))
+        movingDoor(actor, Math.max(door, boarding), l.tram && boarding > 0 ? -1 : 1)
+      }
+    } else if (set.far.count < set.far.instanceMatrix.count) {
+      temp.updateMatrix()
+      set.far.setMatrixAt(set.far.count++, temp.matrix)
+    }
+  }
+  return function update(p, clock, queue) {
+    const now = clock.now
+    if (distance(p, center) > 130) {
+      center = [...p]
+      disposeGroup(infrastructure)
+      terminals.clear()
+      gates.length = 0
+      const b = new Batch()
+      routes = a.lifts.filter((l) => nearest(l, p).d < 830)
+      for (const l of routes) {
+        terminals.build(l, p, b)
+        for (const st of l.stations) if (distance(p, st.center) < 245) gates.push(gate(infrastructure, st))
+      }
+      if (b.i.length) b.bake(infrastructure)
+    }
+    for (const set of stock.values()) {
+      set.far.count = 0
+      set.used = 0
+    }
+    people.begin(p)
+    for (const l of routes) {
+      const op = l.ops
+      for (const dir of [1, -1]) {
+        const latest = op.number(now, dir)
+        // At the other end, this same carrier is the next departure
+        // on the opposite side. Each half-open interval draws it once.
+        for (let i = 0; i < op.slots; i++) {
+          const r = op.departure(latest - i, dir, clock.hour)
+          const t = now - r.at
+          if (t >= op.half) continue
+          const q = carrierAt(r, t, cable)
+          if (!l.carpet) position(r, q, p, t)
+          if (r.seats.length) people.onBoard(r, q, t)
+        }
+        const st = l.stations[dir > 0 ? 0 : 1]
+        if (distance(p, dir === 1 ? l.p[0] : l.p.at(-1)) > 200) continue
+        if (st) people.lineUp(st, clock)
+        const last = op.number(now - op.trip, -dir)
+        for (let j = 0; j < 2; j++) {
+          const r = op.departure(last - j, -dir, clock.hour)
+          if (r.seats.length) people.unload(r, carrierAt(r, op.trip, cable), now - r.at - op.trip)
+        }
+      }
+    }
+    people.finish()
+    terminals.move(now)
+    for (const animate of gates) animate(clock, queue)
+    for (const { far, near, used } of stock.values()) {
+      if (far.count) far.instanceMatrix.needsUpdate = true
+      for (let i = used; i < near.length; i++) near[i].visible = false
+    }
+  }
+}

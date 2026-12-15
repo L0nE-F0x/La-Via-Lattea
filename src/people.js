@@ -1,442 +1,172 @@
-import * as T from 'three/webgpu'
-import { Batch, group, V, clamp } from './geometry.js'
+import { Batch, group, V, clamp, mix } from './geometry.js'
+import { portrait, expression } from './portraits.js'
+import {
+  steel,
+  outfits,
+  textile,
+  shell,
+  lens,
+  bake,
+  board,
+  passCard,
+  highbacks,
+  frontBinding,
+  jacket,
+  drape,
+  gloves,
+  boots,
+  limb,
+} from './snowgear.js'
 
-const navy = 0x162538,
-  jet = 0x141821,
-  binding = 0x222734,
-  steel = 0x98a7ba,
-  warm = 0xffe6cb,
-  saffron = 0xffaf13
-const outfits = [0xf03a0c, 0x018997, 0xffb315, 0xdb1935, 0x0c63d8, 0x71368e, 0x237169, 0xec6626]
-const textile = new T.MeshPhongMaterial({
-  vertexColors: true,
-  side: T.DoubleSide,
-  shininess: 14,
-  specular: 0x252334,
-})
-const shell = new T.MeshPhongMaterial({
-  vertexColors: true,
-  side: T.DoubleSide,
-  shininess: 34,
-  specular: 0x5e6882,
-})
-const lens = new T.MeshPhongMaterial({ vertexColors: true, side: T.DoubleSide, shininess: 48, specular: 0xe5cebc })
+export { board }
+
 const down = V(0, -1, 0),
   delta = V()
-function bake(b, owner, mat) {
-  const mesh = b.bake(owner)
-  if (mat) mesh.material = mat
-  mesh.geometry.userData.shared = true
-  return mesh
-}
-
-// Build connected fabric rings. Tension lines spiral down the sleeves and trousers.
-// Ring fields: height, half-width, depth, fore/aft offset, color, occlusion, lateral offset.
-function loft(b, color, rows, n = 24, fold = 0) {
-  const p = [],
-    idx = [],
-    c = [],
-    shade = new T.Color()
-  rows.forEach(([y, w, d = w, z = 0, tint = color, ao = 1, x = 0], i) => {
-    shade.set(tint)
-    for (let j = 0; j < n; j++) {
-      const a = (j / n) * Math.PI * 2,
-        k = i * n + j,
-        m = i * n + ((j + 1) % n)
-      const f =
-        Math.sin(6 * a + i * 0.77) * 0.56 +
-        Math.cos(3 * a - i * 1.49) +
-        0.45 * Math.cos(9 * a - i * 0.5) +
-        0.23 * Math.sin(15 * a + i * 0.75)
-      const swell = 1 + fold * f
-      p.push(
-        x + Math.sin(a) * w * swell,
-        y + fold * d * (1.85 * Math.sin(2 * a + i * 0.45) + 1.2 * Math.sin(a * 3 - i * 0.81)),
-        z + Math.cos(a) * d * swell,
-      )
-      const factor = ao * (1 + fold * 3.12 * f) * (0.96 + 0.04 * Math.cos(a + 0.1))
-      c.push(shade.r * factor, shade.g * factor, shade.b * factor)
-      if (i) idx.push(k - n, m - n, k, m - n, m, k)
-    }
-  })
-  const g = new T.BufferGeometry()
-  g.setAttribute('position', new T.Float32BufferAttribute(p, 3))
-  g.setAttribute('color', new T.Float32BufferAttribute(c, 3))
-  g.setIndex(idx)
-  g.computeVertexNormals()
-  b.add(g, 0xffffff)
-}
-
-export function board(b) {
-  // A continuous sidecut with a rounded, upturned shovel on either end.
-  const p = [],
-    idx = [],
-    colors = [],
-    shade = new T.Color(),
-    n = 52
-  for (let i = 0; i <= n; i++) {
-    const z = 0.846 * Math.sin((i / n - 0.5) * Math.PI),
-      f = Math.abs(z / 0.846)
-    const w = (0.132 + 0.027 * f * f) * Math.sqrt(Math.max(0, 1 - Math.max(0, (f - 0.84) / 0.16) ** 2))
-    const h = 0.036 + 0.109 * Math.max(0, (f - 0.71) / 0.29) ** 2
-    const top = z > 0.618 ? saffron : z > 0.56 ? warm : z < -0.61 ? 0x014151 : 0x037984
-    for (const [u, y, c] of [
-      [-w, h - 0.025, 0x152332],
-      [-w, h - 0.009, steel],
-      [-w * 0.98, h, top],
-      [0, h, top],
-      [w * 0.98, h, top],
-      [w, h - 0.009, steel],
-      [w, h - 0.025, 0x122035],
-      [0, h - 0.025, z > 0.42 ? 0xfd8a00 : 0x034355],
-    ]) {
-      const j = p.length / 3
-      p.push(u, y, z)
-      shade.set(c)
-      colors.push(shade.r, shade.g, shade.b)
-      const next = j % 8 === 7 ? j - 7 : j + 1
-      if (i) idx.push(j - 8, j, next, next, next - 8, j - 8)
-    }
-  }
-  const g = new T.BufferGeometry()
-  g.setAttribute('position', new T.Float32BufferAttribute(p, 3))
-  g.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
-  g.setIndex(idx)
-  g.computeVertexNormals()
-  b.add(g, 0xffffff)
-  for (let i = 0; i < 3; i++) b.box(warm, 0, 0.037, -0.535 + i * 0.031, 0.177 - i * 0.039, 0.006, 0.016, 0, 0.21)
-}
-function jacket(coat, detail, teacher) {
-  const b = new Batch(),
-    yoke = teacher ? saffron : warm
-  loft(
-    b,
-    coat,
-    [
-      [-0.085, 0.002, 0.002],
-      [-0.079, 0.235, 0.205, -0.018, coat, 0.46],
-      [-0.067, 0.253, 0.229, -0.008, coat, 0.7],
-      [-0.052, 0.255, 0.231, 0, coat, 0.94],
-      [-0.026, 0.259, 0.217],
-      [-0.012, 0.251, 0.215, 0, coat, 0.75],
-      [0.005, 0.257, 0.22],
-      [0.023, 0.24, 0.205],
-      [0.045, 0.236, 0.196, 0, coat, 0.6],
-      [0.064, 0.239, 0.195],
-      [0.093, 0.247, 0.192],
-      [0.118, 0.223, 0.175, 0, coat, 0.61],
-      [0.157, 0.23, 0.178],
-      [0.187, 0.217, 0.16],
-      [0.244, 0.208, 0.166],
-      [0.262, 0.204, 0.153, 0, coat, 0.83],
-      [0.29, 0.229, 0.168],
-      [0.34, 0.237, 0.17, 0, coat, 0.92],
-      [0.35, 0.236, 0.171, 0, yoke],
-      [0.429, 0.225, 0.168, 0, yoke],
-      [0.472, 0.209, 0.149, 0, yoke, 0.85],
-      [0.491, 0.175, 0.138, 0, coat, 0.86],
-      [0.55, 0.142, 0.113, 0, coat, 0.65],
-      [0.563, 0.015],
-    ],
-    detail ? 48 : 12,
-    detail ? 0.051 : 0.021,
-  )
-  // Padded hood and rolled storm collar.
-  loft(
-    b,
-    coat,
-    [
-      [0.424, 0.005, 0.005, -0.16],
-      [0.436, 0.139, 0.077, -0.16, coat, 0.51],
-      [0.449, 0.173, 0.084, -0.155],
-      [0.476, 0.177, 0.09, -0.148],
-      [0.488, 0.175, 0.09, -0.151, coat, 0.62],
-      [0.517, 0.197, 0.114, -0.146],
-      [0.569, 0.194, 0.108, -0.132],
-      [0.592, 0.184, 0.112, -0.142],
-      [0.612, 0.138, 0.08, -0.138, coat, 0.73],
-      [0.582, 0.087, 0.047, -0.111, 0x8e250f],
-      [0.545, 0.024, 0.008, -0.11, jet],
-    ],
-    detail ? 32 : 12,
-    0.042,
-  )
-  loft(
-    b,
-    coat,
-    [
-      [0.48, 0.18, 0.146, 0.028],
-      [0.55, 0.173, 0.148, 0.033],
-      [0.577, 0.167, 0.141, 0.033, coat, 0.61],
-      [0.601, 0.163, 0.139, 0.031],
-      [0.61, 0.101, 0.11, 0.031, jet],
-    ],
-    detail ? 24 : 12,
-    0.024,
-  )
-  if (detail) {
-    for (const s of [-1, 1]) {
-      b.line(0x8c2c11, s * 0.139, 0.09, 0.132, s * 0.19, 0.218, 0.085, 0.006)
-      b.line(0xff6519, s * 0.139, 0.09, 0.129, s * 0.19, 0.218, 0.082, 0.009)
-      b.line(navy, s * 0.14, 0.091, 0.135, s * 0.137, 0.053, 0.145, 0.006)
-      b.line(0x9c3010, s * 0.17, 0.323, -0.11, s * 0.202, 0.222, -0.046, 0.003)
-    }
-    b.line(0x96310e, 0, 0.026, 0.181, 0, 0.564, 0.179, 0.007)
-    b.box(navy, 0, 0.5, 0.188, 0.014, 0.045, 0.012)
-    b.box(0x222832, 0.151, -0.028, -0.183, 0.043, 0.03, 0.014, 0, -0.59)
-    b.box(warm, 0.155, -0.027, -0.192, 0.021, 0.007, 0.01, 0, -0.59)
-  }
-  if (teacher) b.box(warm, 0, 0.294, -0.17, 0.29, 0.081, 0.016)
-  return b
-}
-function helmet(neck, index, detail) {
-  const b = new Batch(),
-    c = index === 2 ? 0x9b2446 : index % 2 ? 0xffeddc : 0x253653,
-    glasses = new Batch()
-  b.ball(jet, 0, 0, 0.004, 0.123, 0.145, 0.123)
-  b.ball(0xb57144, 0, -0.024, 0.058, 0.102, 0.115, 0.106)
-  if (index % 3 === 0) b.ball(navy, 0, -0.083, 0.086, 0.121, 0.078, 0.088)
-  else {
-    const tone = index % 2 ? 0xdf9c74 : 0xc88666
-    b.ball(tone, 0, -0.071, 0.085, 0.107, 0.079, 0.088)
-    b.ball(tone, 0, -0.069, 0.168, 0.023, 0.027, 0.016)
-    for (let j = -1; j <= 1; j++)
-      b.ball(0x7b382b, j * 0.018, -0.102 + Math.abs(j) * 0.004, 0.162, 0.014, 0.006, 0.006)
-    b.ball(index === 1 ? 0x255766 : navy, 0, -0.161, 0.024, 0.119, 0.043, 0.108)
-  }
-  b.ball(0x131825, 0, 0.036, 0, 0.147, 0.131, 0.162)
-  loft(
-    b,
-    c,
-    [
-      [-0.013, 0.149, 0.158],
-      [0.028, 0.153, 0.166],
-      [0.048, 0.154, 0.171],
-      [0.086, 0.145, 0.159],
-      [0.126, 0.12, 0.137],
-      [0.154, 0.084, 0.097],
-      [0.171, 0.043, 0.051],
-      [0.177, 0.001, 0.001],
-    ],
-    detail ? 32 : 12,
-  )
-  loft(
-    b,
-    jet,
-    [
-      [-0.019, 0.15, 0.161],
-      [0.018, 0.155, 0.171],
-      [0.033, 0.154, 0.172],
-    ],
-    detail ? 32 : 12,
-  )
-  b.ball(c, 0, 0.047, 0.127, 0.146, 0.024, 0.074)
-  b.ball(jet, 0, -0.009, 0.112, 0.151, 0.078, 0.084)
-  loft(
-    glasses,
-    saffron,
-    [
-      [-0.07, 0.073, 0.036, 0.14, 0x7d2a06],
-      [-0.055, 0.126, 0.053, 0.14, 0xec5a04],
-      [-0.016, 0.144, 0.067, 0.132, 0xffb009],
-      [-0.003, 0.145, 0.068, 0.131, 0xff7200],
-      [0.012, 0.14, 0.066, 0.131, 0xffc46c],
-      [0.046, 0.115, 0.048, 0.14, 0xff8d08],
-      [0.054, 0.078, 0.026, 0.13, 0x953405],
-    ],
-    detail ? 32 : 12,
-  )
-  for (const s of [-1, 1]) {
-    b.ball(binding, s * 0.12, -0.037, -0.02, 0.032, 0.077, 0.061)
-    if (detail) {
-      b.box(0x748099, s * 0.137, -0.005, -0.074, 0.021, 0.039, 0.032, 0, s * 0.39)
-      b.box(0x434d5d, 0.154 * s, 0.003, 0.021, 0.01, 0.017, 0.048)
-      b.ball(0x0b111e, s * 0.077, 0.131, 0.068, 0.012, 0.009, 0.031, -0.338, 0, -s * 0.53)
-      b.ball(0x101623, s * 0.036, 0.165, -0.026, 0.011, 0.007, 0.034)
-      b.ball(0x101623, s * 0.087, 0.111, -0.071, 0.011, 0.007, 0.032, 0.55, 0, -s * 0.59)
-      b.box(0xd9e1ea, s * 0.027, 0.004, -0.17, 0.006, 0.021, 0.005, 0, 0, 0.31)
-      glasses.ball(warm, s * 0.106, 0.014, 0.17, 0.006, 0.018, 0.005, 0, 0, -0.12)
-    }
-  }
-  if (detail) {
-    bake(glasses, neck, lens)
-    bake(b, neck, shell)
-  } else {
-    if (index % 2)
-      for (let j = 0; j < glasses.c.length; j += 3) {
-        glasses.c[j] *= 0.056
-        glasses.c[j + 1] = 0.27 + glasses.c[j + 1] * 0.61
-        glasses.c[j + 2] = 0.61
-      }
-    b.add(glasses.geom(), 0xffffff)
-    bake(b, neck)
-  }
-}
-function boots(riding, ski, s, detail) {
-  const l = new Batch()
-  loft(
-    l,
-    jet,
-    [
-      [0.011, 0.001],
-      [0.012, 0.081, 0.171, 0.051, 0x435161],
-      [0.036, 0.086, 0.172, 0.051, 0x212733],
-      [0.049, 0.084, 0.169, 0.051, steel],
-      [0.06, 0.082, 0.166, 0.051],
-      [0.094, 0.083, 0.16, 0.04],
-      [0.13, 0.084, 0.119, 0.018],
-      [0.181, 0.088, 0.103, -0.008],
-      [0.24, 0.093, 0.098, -0.007],
-      [0.255, 0.027],
-    ],
-    detail ? 22 : 10,
-  )
-  if (riding) {
-    l.box(0x151d2b, 0, 0.015, 0.022, 0.185, 0.028, 0.295)
-    l.box(0x202632, 0, 0.135, -0.123, 0.158, 0.23, 0.034, -0.21)
-    l.box(0x4e5863, 0, 0.228, -0.149, 0.146, 0.059, 0.022, -0.21)
-    for (const a of [-1, 1]) {
-      l.line(0x171e29, a * 0.083, 0.025, 0.152, a * 0.083, 0.066, -0.105, 0.017)
-      l.line(binding, a * 0.082, 0.134, -0.089, a * 0.072, 0.169, 0.064, 0.031)
-      if (detail) {
-        l.line(steel, 0.076 * a, 0.105, 0.158, 0.076 * a, 0.052, 0.12, 0.012)
-        l.line(steel, 0.033 * a, 0.042, -0.099, 0.04 * a, 0.149, -0.146, 0.009)
-        l.line(steel, 0.076 * a, 0.107, -0.092, 0.096 * a, 0.107, -0.092, 0.019)
-      }
-    }
-    l.box(0x475564, 0, 0.159, 0.072, 0.17, 0.029, 0.057, 0.56)
-    l.box(binding, 0, 0.11, 0.147, 0.148, 0.033, 0.041, 0.34)
-    l.box(steel, s * 0.046, 0.181, 0.079, 0.044, 0.013, 0.047, 0.53)
-  }
-  if (ski)
-    l.box(s === 1 ? saffron : 0xfb4c19, 0, -0.002, 0, 0.093, 0.04, 1.53).box(
-      navy,
-      0,
-      0.031,
-      0.806,
-      0.094,
-      0.039,
-      0.14,
-      -0.4,
-    )
-  return l
-}
-// Limb meshes run from y=0 to -1 so cuffs always meet animated wrists and ankles.
-function limb(c, upper, arm, detail, accent) {
-  const b = new Batch(),
-    r = arm ? 0.087 : 0.115
-  const profile = upper
-    ? [
-        [-1.17, 0.28],
-        [-1.08, 0.79],
-        [-1, 0.98],
-        [-0.87, 1],
-        [-0.77, 0.94],
-        [-0.69, 1.09],
-        [-0.58, 1.03],
-        [-0.34, 1.12],
-        [-0.24, 1.15],
-        [0, 1.13],
-        [0.13, 0.98],
-        [0.23, 0.63],
-        [0.28, 0.13],
-      ]
-    : [
-        [-1.06, 0.39],
-        [-1.02, 1],
-        [-0.94, 1.03],
-        [-0.89, 0.96],
-        [-0.79, 1.09],
-        [-0.7, 0.97],
-        [-0.62, 1.05],
-        [-0.54, 0.92],
-        [-0.45, 1.03],
-        [-0.25, 1.08],
-        [-0.18, 1],
-        [-0.1, 1.06],
-        [0, 1],
-        [0.13, 0.76],
-        [0.22, 0.31],
-      ]
-  loft(
-    b,
-    c,
-    profile.map(([y, w], j) => {
-      const strip = arm && upper && y > -0.24 && y < 0.14
-      const tint = strip ? accent : arm && !upper && y < -0.93 ? 0x992e14 : c
-      const k = w * r * (arm && !upper ? 0.85 : 1) * (upper && !arm ? clamp(1 - 1.65 * (y + 0.14), 0.32, 1) : 1)
-      return [y, k, k * 1.06, 0, tint, j % 4 === 0 ? 0.64 : j % 4 === 1 ? 0.85 : 1]
-    }),
-    detail ? 28 : 9,
-    detail ? 0.063 : 0.023,
-  )
-  if (detail && !arm && upper) {
-    b.box(0x28364e, 0, -0.426, -0.124, 0.161, 0.314, 0.031, 0.017)
-    b.box(0x35455e, 0, -0.321, -0.145, 0.162, 0.096, 0.017)
-    b.box(0x7a8090, 0, -0.351, -0.153, 0.019, 0.03, 0.005)
-  }
-  return b
-}
-function gloves(s, detail, ski) {
-  const b = new Batch()
-  b.line(binding, 0, 0.045, 0, 0, -0.05, 0.001, 0.069, 0.054)
-  b.line(jet, 0, -0.024, 0, 0, -0.039, 0.001, 0.067, 0.065)
-  b.ball(0x212632, 0, -0.091, 0.012, 0.041, 0.079, 0.063)
-  b.ball(jet, -s * 0.036, -0.086, 0.054, 0.026, 0.063, 0.025, -0.72)
-  if (detail)
-    for (let j = 0; j < 4; j++) {
-      const z = (j - 1.5) * 0.026 + 0.013
-      b.line(0x141b26, s * 0.007, -0.115, z, -s * 0.012, -0.185 + Math.abs(j - 2) * 0.009, z, 0.018, 0.014, 6)
-      b.ball(0x364050, s * 0.034, -0.117, z, 0.012, 0.017, 0.015)
-    }
-  if (ski)
-    b.line(steel, 0, -0.11, 0.017, 0.04 * s, -0.838, -0.61, 0.011).ball(
-      jet,
-      0.04 * s,
-      -0.806,
-      -0.59,
-      0.055,
-      0.012,
-      0.055,
-    )
-  return b
-}
 function connect(m, a, b) {
   m.position.copy(a)
-  const u = delta.subVectors(b, a)
-  m.scale.y = u.length()
-  m.quaternion.setFromUnitVectors(down, u.normalize())
+  const axis = delta.subVectors(b, a)
+  m.scale.y = axis.length()
+  m.quaternion.setFromUnitVectors(down, axis.normalize())
 }
 
-export function person(kind = 'board', index = 0) {
+// Two bone chain: keep the knee in the plane of the toes and the elbow
+// outside the body. The endpoints (bindings, planted heel, hands) own contact.
+function bend(start, end, pole, a, b) {
+  const axis = end.clone().sub(start)
+  const d = Math.max(0.01, axis.length())
+  axis.multiplyScalar(1 / d)
+  const u = (a * a - b * b + d * d) / (2 * d)
+  pole.addScaledVector(axis, -axis.dot(pole)).normalize()
+  return start
+    .clone()
+    .addScaledVector(axis, u)
+    .addScaledVector(pole, Math.sqrt(Math.max(0.0004, a * a - u * u)))
+}
+
+// One gait cycle in twelve keys, from heel strike through toe-off to the
+// next strike. A single distance-driven phase lets walk flow into jog.
+// Key fields are fore/aft position, sole clearance and boot pitch.
+const walkCycle = [
+  [0.33, 0.019, -0.14],
+  [0.22, 0, 0],
+  [0.11, 0, 0],
+  [0, 0, 0],
+  [-0.11, 0, 0],
+  [-0.22, 0.004, 0.018],
+  [-0.33, 0.041, 0.2],
+  [-0.36, 0.113, 0.46],
+  [-0.29, 0.15, 0.53],
+  [-0.109, 0.11, 0.31],
+  [0.127, 0.068, 0.03],
+  [0.3, 0.049, -0.16],
+]
+const jogCycle = [
+  [0.394, 0.011, -0.085],
+  [0.191, 0, 0],
+  [-0.012, 0, 0],
+  [-0.215, 0.017, 0.08],
+  [-0.418, 0.071, 0.314],
+  [-0.505, 0.189, 0.68],
+  [-0.482, 0.309, 0.94],
+  [-0.329, 0.344, 0.985],
+  [-0.109, 0.27, 0.74],
+  [0.137, 0.193, 0.418],
+  [0.347, 0.137, 0.08],
+  [0.47, 0.074, -0.134],
+]
+function footKey(cycle, phase, channel) {
+  const i = Math.floor(phase),
+    f = phase - i
+  const a = cycle[(i + 11) % 12][channel],
+    b = cycle[i][channel],
+    c = cycle[(i + 1) % 12][channel],
+    d = cycle[(i + 2) % 12][channel]
+  return b + 0.5 * f * (c - a + f * (2 * a - 5 * b + 4 * c - d + f * (3 * (b - c) + d - a)))
+}
+
+const easePose = (f, a, b) => {
+  const u = clamp((f - a) / (b - a))
+  return u * u * (3 - 2 * u)
+}
+
+// Swing the carried board out in front before turning it underneath the
+// leading boot. The long tail clears the shins while the rider crouches.
+// Position and Euler angles are in the walker's frame, relative to the sole.
+const placement = [
+  [-0.377, 0.629, 0.039, -0.134, -0.172, Math.PI / 2],
+  [-0.433, 0.607, 0.352, -0.152, -0.01, 1.362],
+  [-0.432, 0.498, 0.667, -0.093, 0.144, 1.135],
+  [-0.44, 0.363, 1.319, -0.027, -0.076, 0.867],
+  [0.072, 0.132, 0.967, 0, -1.31, 0.406],
+  [0.274, 0.017, 0.267, 0, -0.952, 0.054],
+  [0.347, 0, -0.163, 0, -0.753, 0],
+]
+function putDown(m, f) {
+  const n = placement.length,
+    i = Math.floor(n * f)
+  balanceBoard(m, 0)
+  m.position.z -= 0.47
+  if (i === n) return
+  const a = placement[i]
+  const b = placement[i + 1] || [m.position.x, 0, m.position.z, 0, m.rotation.y, 0]
+  const k = (j) => mix(a[j], b[j], n * f - i)
+  m.position.set(k(0), k(1), k(2))
+  m.rotation.set(k(3), k(4), k(5), 'YXZ')
+}
+
+export function person(kind = 'board', index = 0, setting = '') {
   const riding = kind === 'board',
     walking = kind === 'walk',
     sit = kind === 'seat',
     ski = kind === 'ski',
     detail = index === 0
+  const id = index % outfits.length
   const root = group(),
-    stance = group(root),
+    frame = group(root),
+    stance = group(frame),
     torso = group(stance),
-    neck = group(torso, 0, 0.72, 0.041)
-  const coat = outfits[index % outfits.length],
-    pants = index && index % 3 === 0 ? 0x435772 : 0x2b3852
-  const material = detail ? textile : undefined
-  const limbs = []
-  bake(jacket(coat, detail, index === 4), torso, material)
-  helmet(neck, index, detail)
-  for (const s of [-1, 1]) {
-    const piece = (b) => bake(b, stance, material)
-    limbs.push({
-      s,
-      shoe: piece(boots(riding, ski, s, detail)),
-      hand: piece(gloves(s, detail, ski)),
-      thigh: piece(limb(pants, true, false, detail)),
-      calf: piece(limb(pants, false, false, detail)),
-      upper: piece(limb(coat, true, true, detail, index === 4 ? saffron : warm)),
-      fore: piece(limb(coat, false, true, detail)),
-    })
+    neck = group(torso, 0, 0.688, 0.03)
+  // Shape variation lives under root so that small learners and lift
+  // passengers can still be placed by the parent at a known seat height.
+  if (!sit && index) {
+    const height = [1, 0.964, 0.921, 1.027, 1.044, 0.955, 1, 0.979][id]
+    frame.scale.set([1, 0.948, 0.89, 1.07, 1.01, 0.91, 1.08, 0.98][id], height, height)
   }
-  let utensil
+  if (riding) stance.rotation.y = Math.PI / 2
+  const coat = outfits[id],
+    pants = [0x293854, 0x194457, 0x173442, 0x3c344b, 0x194998, 0x472f45, 0x273e4a, 0x354764][id]
+  const local = (walking || sit) && setting !== 'lift' && index !== 0
+  const material = detail || local ? textile : undefined
+  const piece = (b) => bake(b, stance, material)
+  const hips = piece(new Batch().ball(pants, 0, 0, 0, 0.18, 0.125, 0.134))
+  const parka = jacket(id, kind)
+  const outerwear = bake(parka, torso, material),
+    fitHem = parka.fitHem
+  let express
+  function head(hat, raised) {
+    const node = group(neck)
+    const { b, glass, zones } = portrait(id, hat, raised)
+    const model = bake(b, node, detail || local ? (hat ? textile : shell) : undefined)
+    // Keep the hat textured without applying the knit weave to skin.
+    if (hat && model.material === textile) model.geometry.attributes.uv.array.fill(0.5, 0, 2 * zones.capStart)
+    if (local && index) express = expression(model.geometry, zones)
+    if (glass) bake(glass, node, lens)
+    return node
+  }
+  const hat = !!index && ((sit && setting !== 'lift') || (walking && [2, 3, 5, 7].includes(id)))
+  const helmet = head(hat, (walking && id !== 0) || (riding && id === 4))
+  const bareHead = detail && sit ? head(true, true) : null
+  const limbs = [-1, 1].map((s) => ({
+    s,
+    shoe: bake(boots(riding, ski, s, detail), stance, detail ? shell : undefined),
+    hand: piece(gloves(s, detail || local, ski)),
+    thigh: piece(limb(pants, true, false, detail, s)),
+    calf: piece(limb(pants, false, false, detail, s)),
+    upper: piece(limb(coat, true, true, detail || local, s)),
+    fore: piece(limb(coat, false, true, detail || local, s)),
+  }))
+  const settle = detail ? drape(outerwear, torso, hips, limbs) : null
+  let utensil, carry, pass
   if (sit && detail) {
     const f = new Batch()
     f.line(steel, 0, 0, -0.054, 0, 0, 0.168, 0.011, 0.006)
@@ -445,146 +175,354 @@ export function person(kind = 'board', index = 0) {
     f.ball(0xdf983e, 0, 0.01, 0.215, 0.023, 0.019, 0.021)
     utensil = bake(f, stance, shell)
   }
-  let carry, deckMesh
   if (riding || (walking && detail)) {
     const deck = new Batch()
     board(deck)
     if (walking) {
-      for (const s of [-1, 1]) {
-        deck.box(binding, 0, 0.055, s * 0.29, 0.194, 0.048, 0.148)
-        deck.box(navy, 0.105, 0.117, s * 0.29, 0.042, 0.18, 0.14, 0, 0, -0.29)
-        deck.line(steel, -0.057, 0.084, s * 0.37, -0.057, 0.084, s * 0.207, 0.021)
-      }
+      highbacks(deck)
       carry = bake(deck, stance, shell)
-    } else deckMesh = bake(deck, root, detail ? shell : undefined)
+    } else bake(deck, frame, detail ? shell : undefined)
   }
-  const hips = bake(new Batch().ball(pants, 0, 0, 0, 0.197, 0.128, 0.142), stance, material)
-  function pose(turn = 0, t = 0, pace = 0, grab = 0) {
-    const edge = clamp(turn * 1.65, -1, 1),
-      flex = Math.abs(edge),
-      holding = Math.abs(grab)
-    const gait = walking ? Math.sin(t) * pace : 0
-    const sway = Math.sin(t * 0.73) * pace
-    stance.rotation.y = riding ? 1.57 : 0
-    // Slip angle keeps the board readable in chase view even while traversing.
-    if (riding) deckMesh.rotation.y = -0.855 + edge * 0.124
-    if (riding) stance.rotation.y += -0.855 + edge * 0.124
-    const h = riding
-      ? 0.628 - 0.067 * flex - 0.119 * holding + sway * 0.036
-      : sit
-        ? 0.56
-        : ski
-          ? 0.82
-          : 0.947 + Math.sin(t * 2) * pace * 0.022
-    const x = riding ? 0.016 + edge * 0.062 : gait * 0.027,
-      z = riding ? -0.199 - 0.051 * flex - 0.039 * holding : sit ? -0.056 : ski ? -0.079 : 0
-    hips.position.set(x, h - 0.064, z + 0.018)
-    torso.position.set(x, h, z)
-    torso.rotation.set(
-      riding ? 0.497 + flex * 0.188 + holding * 0.469 : ski ? 0.322 : sit ? 0.17 : 0.073,
-      riding ? -0.605 + edge * 0.192 + grab * 0.42 : gait * 0.15,
-      riding ? -0.315 + edge * 0.261 + grab * 0.161 : turn * 0.153,
-      'YXZ',
-    )
-    neck.rotation.set(
-      -torso.rotation.x * 0.72,
-      riding ? -1.023 - edge * 0.117 : Math.cos(t * 0.17) * 0.18,
-      -torso.rotation.z * 0.56,
-    )
-    if (sit && index) {
-      neck.rotation.y = Math.sin(t * 0.29) * 0.62
-      neck.rotation.x += 0.083 * Math.cos(t * 0.76)
-      torso.rotation.y = 0.21 * Math.sin(t * 0.375 + index)
-      torso.rotation.x += 0.096 * Math.sin(t * 0.25 + index)
+
+  let hold = 0,
+    clearance = 1,
+    lastTime
+  function pose(
+    turn = 0,
+    t = 0,
+    pace = 0,
+    grab = 0,
+    slip = 0,
+    compression = 0,
+    clock = t,
+    lift = setting === 'lift',
+    footing = {},
+    speaking = false,
+    stand = 0,
+    scan = 0,
+    equip = 0,
+  ) {
+    express?.(clock, speaking)
+    const rise = sit ? clamp(stand) : 0
+    const crouch = rise ? Math.sin(Math.PI * rise) : 0
+    const deck = sit && root.children.find((m) => m.userData.liftBoard && m.visible)
+    const boarding = lift || rise > 0 || !!deck
+    const tap = walking || rise ? clamp(scan) : 0
+    const place = carry ? clamp(equip) : 0
+    const descend = easePose(place, 0.005, 0.458) * (1 - easePose(place, 0.63, 1))
+    const turnBack = rise * (index ? easePose(clock, -2.4, -1.1) : 1)
+    const dt = clock - lastTime
+    if (deck) {
+      // The bench moves off a short platform before the tail can swing down.
+      clearance = rise > 0 ? -1.25 : dt > 0 ? Math.min(1, clearance + dt / 0.65) : clearance
+      balanceBoard(deck, easePose(clearance, 0, 1), clock)
     }
-    for (const l of limbs) {
-      const { s, shoe, hand, thigh, calf, upper, fore } = l
-      const stride = gait * s
-      const foot = V(
-        (riding ? 0.296 : sit ? 0.167 : 0.132) * s,
-        (riding ? 0.038 : 0.005) + (walking ? Math.max(0, -Math.cos(t) * s) * pace * 0.075 : 0),
-        sit ? 0.451 : walking ? stride * 0.297 : 0,
-      )
-      const knee = V(
-        (riding ? 0.304 : 0.153) * s,
-        foot.y + (sit ? 0.528 : riding ? 0.414 - flex * 0.018 - holding * 0.066 : 0.486),
-        sit ? 0.4 : riding ? 0.193 + flex * 0.045 + holding * 0.035 : ski ? 0.181 : stride * 0.153 + 0.07,
-      )
-      const hip = V(x + s * 0.102, h - (sit ? 0.065 : riding ? 0.023 : 0), z)
-      const ankle = foot.clone().add(V(0, 0.207, 0))
+    if (tap && !pass) pass = bake(passCard(), limbs[1].hand, shell)
+    if (pass) {
+      pass.visible = tap > 0.01
+      pass.scale.setScalar(clamp(tap * 4))
+    }
+    lastTime = clock
+    hold = riding && dt > 0 && dt < 0.35 ? mix(hold, grab, 1 - Math.exp(-dt * 19)) : grab
+    const edge = clamp(turn / 0.7, -1, 1),
+      push = Math.abs(edge),
+      speed = clamp(pace)
+    const moving =
+      (walking ? 1 - easePose(place, 0, 0.23) : rise && !deck ? easePose(rise, 0.67, 1) : 0) *
+      clamp((pace - 0.11) / 0.26)
+    const jog = walking ? clamp((pace - 0.4) / 0.6) * (1 - easePose(place, 0, 0.23)) : 0
+    const sway = Math.sin(t - 0.41) * moving
+    const idle = Math.cos(clock * 1.83 + index * 3.17)
+    const breathe = idle * 0.005
+    const load = clamp(compression + 0.58 * Math.abs(hold))
+    const shift = Math.sin(clock * 0.73 + index) * 0.112
+    const weight = 0.026 * Math.sin(clock * 0.97 + index)
+    const look = 0.24 * Math.sin(clock * 0.86 + index)
+    const stepWave = Math.cos(2 * t - 0.36)
+    const bob = moving * mix(-0.013 * stepWave, -0.042 * Math.cos(2 * t - 1.34), jog)
+    const pitch = (footing.pitch || 0) * (1 - place),
+      roll = (footing.roll || 0) * (1 - place)
+    let h = 0.94 + bob - jog * 0.038 - Math.abs(Math.sin(pitch)) * 0.166,
+      x = 0.023 * sway,
+      z = -0.018
+    let lean = 0.06 + 0.14 * jog - 0.24 * pitch,
+      yaw = 0.109 * Math.cos(t - 0.36) * moving,
+      bank = turn * 0.12 - 0.036 * sway
+    if (riding) {
+      // Sideways on the board. The front (-X) boot points at the
+      // saffron tip (+Z in the travel frame). Rotate about the loaded edge.
+      const angle = edge * (0.218 + 0.284 * speed)
+      frame.rotation.z = angle
+      frame.position.y = 0.135 * Math.abs(Math.sin(angle))
+      h =
+        0.833 -
+        speed * 0.081 -
+        push * 0.108 -
+        load * (0.099 + 0.022 * Math.abs(hold)) -
+        Math.abs(slip) * 0.032
+      x = -0.023 - 0.021 * speed + 0.043 * load + 0.047 * edge
+      z = -0.125 - 0.068 * speed - 0.036 * push - 0.075 * load
+      lean = 0.265 + 0.178 * speed + 0.087 * push + 0.335 * load + 0.08 * Math.abs(hold)
+      yaw = -0.848 - 0.037 * edge + 0.166 * hold - 0.144 * slip
+      bank = 0.009 - 0.262 * edge - 0.118 * hold
+    } else if (sit) {
+      // Keep both boots under the load line. The pelvis goes back first,
+      // with the chest coming forward to balance until the seat takes weight.
+      x = -0.022 * rise
+      h = mix(0.617, 0.945, rise) + 0.014 * crouch + bob
+      z = mix(-0.042, 0.425, rise) + 0.036 * crouch
+      lean = boarding ? 0.071 + 0.05 * rise + 0.43 * crouch : 0.191 + 0.094 * grab
+      yaw = shift + 0.245 * turnBack * (1 - tap)
+      bank = weight
+      if (bareHead) {
+        bareHead.visible = !boarding
+        helmet.visible = boarding
+      }
+      fitHem?.(outerwear, rise)
+    } else if (ski) {
+      h = 0.775 - push * 0.098 + 0.027 * idle
+      x = -edge * 0.128
+      z = -0.092
+      lean = 0.361 + 0.125 * push
+      yaw = -edge * 0.178
+      bank = 0.24 * edge
+    }
+    if (place) {
+      const riseUp = easePose(place, 0.69, 1)
+      x = mix(x, -0.022, place) - 0.086 * descend
+      z = mix(z, -0.045, place) - 0.072 * descend
+      h = mix(h, 0.945, place) - 0.316 * descend
+      lean = mix(lean, 0.121, place) + 0.942 * descend
+      yaw = mix(yaw, 0.245 + shift, riseUp) + (place - 0.34) * 0.73 * descend
+      bank = mix(bank, weight, riseUp) - 0.087 * descend
+      putDown(carry, place)
+    }
+    yaw += 0.161 * tap
+    bank -= 0.061 * tap
+    hips.position.set(x, h - 0.021, z)
+    hips.rotation.y = walking ? -yaw * 0.63 * (1 - place) : 0
+    torso.position.set(x, h + breathe, z)
+    torso.rotation.set(lean, yaw, bank, 'YXZ')
+    const glance = Math.sin(clock * (0.54 + 0.029 * index) + index) * (0.2 - 0.125 * moving)
+    neck.rotation.set(
+      -lean * 0.83 + 0.022 * idle,
+      riding ? -0.647 - 0.111 * edge - 0.162 * slip : sit ? look - yaw + 1.07 * turnBack : glance - yaw,
+      -0.67 * bank + (riding ? 0.132 * edge : 0),
+      'XYZ',
+    )
+    if (place) {
+      neck.rotation.x += 0.58 * descend
+      neck.rotation.y = mix(neck.rotation.y, look - yaw + 1.07, easePose(place, 0.69, 1))
+    }
+    neck.rotation.x += 0.37 * tap
+    neck.rotation.y = mix(neck.rotation.y, 0.47, tap)
+
+    if (speaking) {
+      const phrase = clamp(3 - clock)
+      neck.rotation.x += 0.04 * phrase * Math.sin(5.5 * clock)
+      neck.rotation.y = 0.045 * Math.sin(clock * 2.4)
+      neck.rotation.z += 0.054 * Math.sin(clock * 2.8)
+    }
+    for (const { s, shoe, hand, thigh, calf, upper, fore } of limbs) {
+      const stride = Math.cos(t - 0.43) * s * moving
+      const gesture =
+        speaking && clock < 2.16 && s === (id % 2 ? -1 : 1)
+          ? Math.sin(Math.PI * clamp((clock - 0.18) / 1.98)) ** 2
+          : 0
+      let foot = V(0.126 * s, 0, 0),
+        toe = 0.053 * s,
+        toePitch = 0
+      if (riding) {
+        toe = s < 0 ? frontBinding : 0.187
+        foot.set(0.292 * s, 0.035, -0.034)
+      } else if (sit) {
+        foot.set(0.163 * s, 0, 0.47)
+        toe = boarding ? 0 : toe
+        if (moving) {
+          const key = ((((t * 6) / Math.PI + (s > 0 ? 0 : 6)) % 12) + 12) % 12
+          foot.z += moving * footKey(walkCycle, key, 0)
+          foot.y += moving * footKey(walkCycle, key, 1)
+          toePitch = moving * footKey(walkCycle, key, 2)
+        }
+        if (deck) {
+          if (s > 0) {
+            foot.y = 0.073
+            toe = deck.rotation.y + Math.PI / 2 + frontBinding
+          } else {
+            foot.z -= 0.125
+            foot.y = (1 - rise) * 0.039
+            toePitch = (1 - rise) * 0.152
+          }
+        }
+      } else if (walking) {
+        const phase = ((((t * 6) / Math.PI + (s > 0 ? 0 : 6)) % 12) + 12) % 12
+        const key = (i) => moving * mix(footKey(walkCycle, phase, i), footKey(jogCycle, phase, i), jog)
+        foot.x -= s * 0.027 * moving
+        foot.z = key(0) + (1 - moving) * (0.052 * s)
+        foot.y = Math.max(0, key(1)) + foot.x * Math.tan(roll) - foot.z * Math.tan(pitch)
+        toePitch = key(2) + pitch
+        if (place) {
+          const bind = easePose(place, 0.535, 0.979)
+          foot.x = mix(foot.x, 0.163 * s, easePose(place, 0, 0.58))
+          foot.z = mix(foot.z, s > 0 ? 0 : -0.125, easePose(place, 0, 0.68))
+          foot.y = mix(foot.y, 0, easePose(place, 0, 0.37))
+          toePitch *= 1 - easePose(place, 0, 0.37)
+          toe = mix(toe, s > 0 ? Math.PI / 2 - 0.74 + frontBinding : 0, bind)
+          if (s > 0) foot.y += 0.073 * bind + 0.222 * Math.sin(Math.PI * bind)
+        }
+      }
       shoe.position.copy(foot)
-      shoe.rotation.y = riding ? 0.271 * s : 0.052 * s
+      shoe.rotation.set(toePitch, toe, roll, 'ZXY')
+      if (deck && s > 0) {
+        shoe.rotation.copy(deck.rotation)
+        shoe.rotateY(Math.PI / 2 + frontBinding)
+      }
+      const ankle = V(0, 0.117, 0).applyQuaternion(shoe.quaternion).add(foot)
+      const hip = V(s * 0.099, 0, 0)
+        .applyQuaternion(hips.quaternion)
+        .add(V(x, h, z))
+      const knee = bend(hip, ankle, V(Math.sin(toe), 0, 1), 0.434, 0.422)
+      if (sit) knee.lerp(V(0.16 * s, 0.597, 0.408), clamp(1 - 4 * rise))
       connect(thigh, hip, knee)
       connect(calf, knee, ankle)
-      const anchor = V(s * 0.226, 0.432, 0)
+
+      const anchor = V(s * 0.193, 0.413, 0)
         .applyQuaternion(torso.quaternion)
         .add(torso.position)
-      const elbow = anchor.clone(),
-        wrist = anchor.clone()
+      const wrist = anchor.clone()
+      const pole = V(s * 0.45, -0.18, -1)
       if (riding) {
-        const low = clamp(0.721 + s * (edge * 0.276 + 0.133))
-        elbow.add(V(s * (0.331 - 0.098 * low), -0.085 - 0.181 * low, 0.006 + 0.018 * s))
-        wrist.add(V(s * (0.592 - 0.132 * low), -0.202 - 0.32 * low, 0.065 + 0.044 * s))
-        if (grab === s) {
-          wrist.set(s * 0.06, 0.182, grab > 0 ? 0.14 : -0.14)
-          elbow.lerpVectors(anchor, wrist, 0.47).add(V(s * 0.106, 0.015, 0.091))
+        if (s > 0) {
+          // Open the trailing elbow to clear the rear knee in a deep tuck.
+          wrist.add(
+            V(
+              0.422 + 0.104 * load,
+              -0.337 - 0.035 * edge + 0.184 * load,
+              0.187 + 0.023 * idle + 0.018 * load,
+            ),
+          )
+          pole.set(0.87, -0.16, 0.7 * load - 0.18)
+        } else {
+          const low = clamp(0.392 - edge * 0.36)
+          wrist.add(V(-0.473 + 0.237 * low, -0.278 - 0.263 * low, -0.14 + 0.038 * idle - 0.139 * edge))
+          pole.set(-0.18, -0.24, -1)
         }
+        // Frontside and backside grabs close on opposite edges.
+        wrist.lerp(V(s * 0.054, 0.182, s * 0.134), Math.max(0, s * hold))
       } else if (sit) {
-        elbow.add(V(s * 0.094, -0.303, 0.034))
-        wrist.add(V(s * 0.012, -0.304, 0.357))
-        if (index && s === (index % 2 ? 1 : -1)) {
-          elbow.add(V(0.048 * s * grab, 0.074 * grab, 0.044 * grab))
-          wrist.add(V(-0.109 * s * grab, 0.522 * grab, -0.165 * grab))
+        wrist.set(
+          s * (0.18 + 0.116 * rise + 0.064 * crouch),
+          0.794 + 0.083 * crouch,
+          0.317 + 0.242 * rise + 0.246 * crouch,
+        )
+        if (index && s === (index % 2 ? 1 : -1)) wrist.add(V(-0.082 * s * grab, 0.367 * grab, -0.052 * grab))
+        wrist.z -= stride * 0.227
+        wrist.y += 0.063 * stride * stride
+        if (boarding) {
+          // Keep the palms near the knees as passengers turn to one another.
+          wrist.x += (1 - rise) * (shift * 0.19 + 0.018 * s * idle)
+          wrist.z += (1 - rise) * (0.029 * Math.sin(0.85 * clock + s * index))
         }
         if (utensil && s < 0) {
           const bite = clamp(grab)
-          utensil.visible = bite > 0.0001
+          utensil.visible = !boarding && bite > 0.001
           if (utensil.visible) {
-            elbow.set(-0.333 - 0.05 * bite, 0.792 + 0.061 * bite, 0.235 - 0.068 * bite)
-            wrist.set(-0.159 + 0.049 * bite, 0.867 + 0.194 * bite, 0.455 - 0.081 * bite)
-            utensil.position.copy(wrist).add(V(0.007, -0.009 + bite * 0.04, 0.076))
-            const destination = V(0.012, 0.851 + bite * 0.291, 0.791 - bite * 0.544)
+            wrist.set(-0.177 + 0.046 * bite, 0.902 + 0.199 * bite, 0.444 + 0.023 * bite)
+            utensil.position.copy(wrist).add(V(0.078, 0.051 * bite, 0.076 - 0.041 * bite))
+            const mouth = V(0, -0.082, 0.11)
+              .applyQuaternion(neck.quaternion)
+              .add(neck.position)
+              .applyQuaternion(torso.quaternion)
+              .add(torso.position)
+            const destination = V(0.01, 0.889, 0.786).lerp(mouth, bite)
             utensil.quaternion.setFromUnitVectors(V(0, 0, 1), destination.sub(utensil.position).normalize())
-            neck.rotation.x += 0.19 * bite
           }
         }
       } else if (ski) {
-        elbow.add(V(s * 0.165, -0.276, -0.044))
-        wrist.add(V(s * 0.191, -0.412, 0.239))
+        wrist.add(V(s * 0.189, -0.365, 0.295))
       } else {
-        elbow.add(V(s * 0.079, -0.303, -stride * 0.124 - 0.038))
-        wrist.add(V(s * 0.094, -0.591, -stride * 0.259 + 0.041))
+        wrist.add(
+          V(
+            s * 0.091,
+            -0.589 + 0.051 * stride * stride + 0.176 * jog,
+            0.083 - stride * (0.242 + 0.061 * jog) + 0.117 * jog,
+          ),
+        )
+        if (gesture > 0) {
+          wrist.lerp(V(s * 0.43, 1.231, 0.222), gesture)
+          pole.lerp(V(s * 0.3, -0.87, -0.21), gesture)
+        }
         if (carry && s < 0) {
-          wrist.set(-0.342, 0.863, 0.002)
-          carry.position.set(-0.362, 0.701, 0.002)
-          carry.rotation.set(-0.22, -0.29, 1.57)
+          wrist.set(-0.346, h - 0.11, 0.039 - 0.056 * stride)
+          if (!place) {
+            carry.position.set(-0.377, wrist.y - 0.201, wrist.z)
+            carry.rotation.set(-0.134 + 0.052 * stride, -0.172, Math.PI / 2, 'YXZ')
+          } else {
+            wrist
+              .set(0.201, -0.031, -0.594 * easePose(place, 0.155, 0.448))
+              .applyQuaternion(carry.quaternion)
+              .add(carry.position)
+            wrist.lerp(V(-0.276, 0.47, 0.311), easePose(place, 0.42, 0.625))
+            wrist.lerp(V(-0.296, 0.794, 0.089), easePose(place, 0.65, 1))
+            delta.subVectors(wrist, anchor).clampLength(0.07, 0.614)
+            wrist.copy(anchor).add(delta)
+          }
+        } else if (place) {
+          wrist.lerp(V(0.296, 0.794, 0.089), place)
+          wrist.add(V(0.181 * descend, 0.125 * descend, -0.21 * descend))
         }
       }
+      if (tap && s > 0) {
+        // Counter the guest's body scale so the pass always meets the reader.
+        wrist.lerp(
+          V(
+            0.39 / frame.scale.x - 0.036,
+            1.15 / frame.scale.y - 0.052,
+            (sit ? 0.82 : 0.35) / frame.scale.z - 0.115,
+          ),
+          tap,
+        )
+        pole.lerp(V(0.47, -1, -0.18), tap)
+      }
+      const elbow = bend(anchor, wrist, pole, 0.321, 0.283)
+      if (sit) elbow.lerp(V(0.264 * s, 0.727 + 0.077 * grab, 0.105 + 0.104 * grab), clamp(1 - 4 * rise))
       connect(upper, anchor, elbow)
       connect(fore, elbow, wrist)
       hand.position.copy(wrist)
-      hand.rotation.set(
-        sit ? -1.323 - (s < 0 ? 0.72 * grab : 0) : riding ? -0.425 : -0.128,
-        0,
-        riding ? s * 0.34 : 0.062 * s,
-      )
+      if (gesture) hand.rotation.set(-0.245 - 1.73 * gesture, 0.716 * gesture * s, s * 0.06, 'YXZ')
+      else if (sit)
+        hand.rotation.set(mix(-1.346 - 0.47 * grab, -0.231, rise), -0.654 * s * (1 - rise), 0.117 * s)
+      else if (ski) hand.rotation.set(0.018, 0, s * 0.104)
+      else if (riding) hand.rotation.set(-0.254 + 0.174 * edge, 0.285 * s, s * 0.414)
+      else hand.rotation.set(carry && s < 0 ? -0.036 : -0.245 + stride * 0.33 - 0.519 * jog, 0, 0.054 * s)
+      if (tap && s > 0)
+        hand.rotation.set(
+          mix(hand.rotation.x, -Math.PI / 2, tap),
+          hand.rotation.y * (1 - tap),
+          hand.rotation.z * (1 - tap),
+        )
     }
+    settle?.()
   }
   pose()
+  lastTime = undefined
   return { root, pose }
 }
 
-// The left boot remains clipped in on a chairlift, with the tail hanging down.
+// Anchor the front binding to the same point as the planted boot. While
+// settling, the snowboard swings across the chair and its tail drops.
+function balanceBoard(m, drop = 1, time = 0) {
+  const swing = 0.018 * Math.sin(1.73 * time)
+  m.rotation.set((-0.178 + swing) * drop, mix(-0.74, -1.04 + 2 * swing, drop), 0, 'YXZ')
+  m.position.set(0.163, 0.073, 0.47).sub(V(0, 0.073, 0.298).applyQuaternion(m.quaternion))
+}
+
 export function liftBoard() {
   const b = new Batch()
   board(b)
-  b.box(binding, 0, 0.059, -0.298, 0.197, 0.039, 0.17)
-  b.box(binding, -0.113, 0.154, -0.298, 0.044, 0.19, 0.153, 0, 0, -0.29)
-  b.line(steel, -0.061, 0.102, -0.37, -0.057, 0.106, -0.217, 0.022)
-  b.box(binding, 0, 0.059, 0.298, 0.197, 0.039, 0.17)
-  b.box(binding, -0.113, 0.154, 0.298, 0.044, 0.19, 0.153, 0, 0, -0.29)
+  highbacks(b, true)
   const m = bake(b, null, shell)
-  m.rotation.set(0.25, -1.55, 0.086, 'YXZ')
-  m.position.set(0.462, 0.036, 0.435)
+  m.userData.liftBoard = true
+  balanceBoard(m)
   return m
 }

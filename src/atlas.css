@@ -1,0 +1,1141 @@
+dialog.map {
+  --pin: #ffd43b;
+  --pin-ink: #081728;
+  --pin-soft: rgba(255, 212, 59, 0.16);
+  --pin-line: rgba(255, 212, 59, 0.56);
+  --atlas-bg: #0c1d31f7;
+  --atlas-panel: #091625;
+  --atlas-line: rgba(255, 255, 255, 0.14);
+  --atlas-line-strong: rgba(255, 255, 255, 0.28);
+  --atlas-muted: #9eb8d6;
+
+  width: min(1320px, 94vw);
+  max-width: 94vw;
+  height: min(88vh, 940px);
+  max-height: 940px;
+  padding: 22px 26px 24px;
+  background: var(--atlas-bg);
+  border: 1px solid var(--atlas-line);
+  box-shadow:
+    0 24px 90px rgba(2, 9, 21, 0.72),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+dialog.map:not([open]) {
+  display: none;
+}
+
+dialog.map .top {
+  margin-bottom: 16px;
+}
+
+dialog.map .atlas {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  gap: 18px;
+}
+
+/* Sidebar */
+dialog.map .atlas aside {
+  display: flex;
+  flex-direction: column;
+  width: 328px;
+  flex: none;
+  gap: 10px;
+  min-height: 0;
+}
+
+dialog.map .atlas nav {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 2px;
+  border-bottom: 1px solid var(--atlas-line);
+}
+
+dialog.map .atlas nav button {
+  padding: 8px 4px 9px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--atlas-muted);
+  gap: 5px;
+  white-space: nowrap;
+  position: relative;
+  border-radius: 5px 5px 0 0;
+}
+
+dialog.map .atlas nav button:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+dialog.map .atlas nav button.active {
+  color: #fff;
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+dialog.map .atlas nav .tab-n {
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #82a0c2;
+  background: rgba(255, 255, 255, 0.07);
+  padding: 1px 5px;
+  border-radius: 999px;
+  line-height: 1.35;
+}
+
+dialog.map .atlas nav button.active .tab-n {
+  color: #fff;
+  background: rgba(255, 87, 34, 0.28);
+}
+
+/* Search & Filters */
+dialog.map .atlas-tools {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+dialog.map .search-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+dialog.map .search-ic {
+  position: absolute;
+  left: 11px;
+  width: 15px;
+  height: 15px;
+  color: #89a6c7;
+  pointer-events: none;
+}
+
+dialog.map .search-wrap input[type='search'] {
+  width: 100%;
+  background: var(--atlas-panel);
+  border: 1px solid var(--atlas-line);
+  border-radius: 7px;
+  padding: 9px 34px 9px 34px;
+  font-size: 14px;
+  color: #fff;
+  cursor: text;
+  transition:
+    border-color 0.16s,
+    box-shadow 0.16s,
+    background 0.16s;
+}
+
+dialog.map .search-wrap input[type='search']::placeholder {
+  color: #829fbd;
+}
+
+dialog.map .search-wrap input[type='search']:focus {
+  outline: none;
+  border-color: rgba(255, 87, 34, 0.78);
+  box-shadow: 0 0 0 2px rgba(255, 87, 34, 0.22);
+  background: #0b1b2d;
+}
+
+dialog.map .search-wrap input[type='search']::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+}
+
+dialog.map .search-clear {
+  position: absolute;
+  right: 4px;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  color: var(--atlas-muted);
+  font-size: 13px;
+}
+
+dialog.map .search-clear:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+}
+
+dialog.map .atlas-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  padding: 1px 0 2px;
+}
+
+dialog.map .atlas-filters:empty {
+  display: none;
+}
+
+dialog.map .atlas-filters::-webkit-scrollbar {
+  display: none;
+}
+
+dialog.map .chip {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 9px;
+  min-height: 30px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #bdd2ea;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  white-space: nowrap;
+}
+
+dialog.map .chip:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  border-color: rgba(255, 255, 255, 0.25);
+}
+
+dialog.map .chip.active {
+  background: rgba(255, 255, 255, 0.17);
+  border-color: rgba(255, 255, 255, 0.45);
+  color: #fff;
+}
+
+dialog.map .chip-sort.active {
+  background: rgba(255, 87, 34, 0.2);
+  border-color: rgba(255, 87, 34, 0.7);
+  color: #ffd7c7;
+}
+
+dialog.map .chip svg {
+  width: 13px;
+  height: 13px;
+}
+
+dialog.map .chip-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+}
+
+dialog.map .chip-dot.is-black {
+  background: #171d2c;
+  border: 1.5px solid #b8d2ef;
+}
+
+/* Scrollable Place List */
+dialog.map .list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
+  padding-right: 2px;
+}
+
+dialog.map .list button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  text-align: left;
+  gap: 10px;
+  padding: 9px 10px;
+  min-height: 48px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 6px;
+  font-weight: 700;
+  font-size: 14.5px;
+}
+
+dialog.map .list button:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+dialog.map .list button.active {
+  background: rgba(255, 87, 34, 0.15);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+dialog.map .list button.is-pinned:not(.active) {
+  background: rgba(255, 212, 59, 0.07);
+}
+
+dialog.map .list button > svg {
+  width: 17px;
+  height: 17px;
+  color: #93b1d2;
+  flex: none;
+}
+
+dialog.map .list button.active > svg {
+  color: #ff8859;
+}
+
+dialog.map .dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.55);
+  flex: none;
+}
+
+dialog.map .dot.dot-black {
+  border-color: #b8d2ef;
+  box-shadow: 0 0 0 1px rgba(8, 23, 40, 0.7);
+}
+
+dialog.map .item-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+dialog.map .item-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  line-height: 1.2;
+}
+
+dialog.map .item-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+dialog.map .pin-tag {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--pin);
+}
+
+dialog.map .pin-tag svg {
+  width: 13px;
+  height: 13px;
+  stroke-width: 2.4;
+}
+
+dialog.map .list small {
+  display: block;
+  color: #a9c2de;
+  font-weight: 500;
+  font-size: 12px;
+  margin-top: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+dialog.map .item-dist {
+  flex: none;
+  font-size: 12px;
+  font-weight: 600;
+  color: #93b2d4;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  padding-left: 4px;
+}
+
+dialog.map .list button.active .item-dist {
+  color: #ffd7c7;
+}
+
+dialog.map .list-empty {
+  padding: 26px 12px;
+  text-align: center;
+  color: var(--atlas-muted);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+dialog.map .list-empty p {
+  margin: 0;
+  font-size: 14px;
+  color: var(--atlas-muted);
+}
+
+dialog.map .list-reset {
+  padding: 7px 14px;
+  min-height: 36px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #fff;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid var(--atlas-line-strong);
+}
+
+dialog.map .list-reset:hover {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+/* Inspector & Action Dock (#jump) */
+dialog.map #jump {
+  border-top: 1px solid var(--atlas-line);
+  padding-top: 10px;
+  flex: none;
+}
+
+dialog.map .jump-idle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 2px 2px;
+}
+
+dialog.map .jump-hint {
+  font-size: 12px;
+  color: #87a3c2;
+  font-weight: 500;
+}
+
+dialog.map .jump-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: rgba(8, 21, 36, 0.72);
+  border: 1px solid var(--atlas-line);
+  border-radius: 9px;
+  padding: 10px 11px 11px;
+}
+
+dialog.map .jump-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+dialog.map .jump-head > svg {
+  width: 16px;
+  height: 16px;
+  color: #ff8859;
+  flex: none;
+}
+
+dialog.map .jump-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 15.5px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: #fff;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+dialog.map .jump-alt {
+  flex: none;
+  font-size: 11.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #d6e6f7;
+  background: rgba(255, 255, 255, 0.08);
+  padding: 2px 7px;
+  border-radius: 999px;
+}
+
+dialog.map .jump-close {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  color: var(--atlas-muted);
+  font-size: 13px;
+}
+
+dialog.map .jump-close:hover {
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+}
+
+dialog.map .jump-meta {
+  font-size: 12.5px;
+  color: #b4cae2;
+  font-weight: 500;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
+
+dialog.map .jump-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 9px;
+  margin-top: 4px;
+  padding: 0 3px;
+}
+
+dialog.map .jump-actions.has-pin-action {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+dialog.map #jump .primary {
+  width: 100%;
+  margin: 0;
+  min-height: 44px;
+}
+
+dialog.map #jump .primary span {
+  font-size: 17.5px;
+  padding: 0.54em 0.9em;
+  gap: 0.45em;
+  white-space: nowrap;
+}
+
+dialog.map .pin-btn {
+  transform: skew(-10deg);
+  border-radius: 3px;
+  border: 1.5px solid var(--pin-line);
+  background: rgba(9, 24, 43, 0.92);
+  color: var(--pin);
+  min-height: 44px;
+  min-width: 92px;
+  box-shadow: 0 4px 14px rgba(5, 14, 28, 0.35);
+}
+
+dialog.map .pin-btn span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.42em;
+  transform: skew(10deg);
+  font:
+    700 17px 'Barlow Condensed',
+    sans-serif;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 0.5em 0.9em;
+  white-space: nowrap;
+}
+
+dialog.map .pin-btn svg {
+  width: 1.05em;
+  height: 1.05em;
+  stroke-width: 2.3;
+}
+
+dialog.map .pin-btn:hover {
+  background: rgba(255, 212, 59, 0.18);
+  border-color: var(--pin);
+  color: #fff3bd;
+  transform: skew(-10deg) translateY(-1px);
+}
+
+dialog.map .pin-btn.is-active {
+  background: rgba(255, 212, 59, 0.22);
+  border-color: var(--pin);
+  color: #ffe98a;
+}
+
+dialog.map .pin-btn.is-active:hover {
+  background: rgba(255, 212, 59, 0.32);
+  color: #fff;
+}
+
+/* Map Chart & Overlays */
+dialog.map .chart {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  position: relative;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid var(--atlas-line);
+  background: #102438;
+}
+
+dialog.map .chart canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+  cursor: grab;
+}
+
+dialog.map .chart canvas.is-hovering {
+  cursor: pointer;
+}
+
+dialog.map .chart canvas:active {
+  cursor: grabbing;
+}
+
+/* Floating Active Waypoint Strip */
+dialog.map .pin-hud {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 3;
+  max-width: calc(100% - 76px);
+  display: flex;
+  align-items: stretch;
+  background: rgba(9, 24, 43, 0.92);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--pin-line);
+  border-left: 3px solid var(--pin);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(3, 12, 24, 0.48);
+  overflow: hidden;
+}
+
+dialog.map .pin-hud[hidden] {
+  display: none;
+}
+
+dialog.map .pin-hud-go {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 12px;
+  text-align: left;
+  min-width: 0;
+  max-width: 340px;
+}
+
+dialog.map .pin-hud-go:hover {
+  background: rgba(255, 212, 59, 0.11);
+}
+
+dialog.map .pin-hud-go > svg {
+  width: 16px;
+  height: 16px;
+  color: var(--pin);
+  stroke-width: 2.3;
+  flex: none;
+}
+
+dialog.map .pin-hud-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+dialog.map .pin-hud-name {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #fff;
+  line-height: 1.2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+dialog.map .pin-hud-sub {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #ffe382;
+  line-height: 1.3;
+  margin-top: 1px;
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+dialog.map .pin-hud-clear {
+  flex: none;
+  min-width: 40px;
+  padding: 0 10px;
+  border-left: 1px solid rgba(255, 212, 59, 0.24);
+  color: var(--pin);
+  font-size: 14px;
+}
+
+dialog.map .pin-hud-clear:hover {
+  background: var(--pin);
+  color: var(--pin-ink);
+}
+
+/* Zoom Controls */
+dialog.map .zoom {
+  position: absolute;
+  right: 12px;
+  top: 12px;
+  z-index: 3;
+  display: grid;
+  gap: 7px;
+}
+
+dialog.map .zoom button {
+  width: 40px;
+  height: 40px;
+  font-size: 15px;
+  background: rgba(9, 24, 43, 0.84);
+  border: 1px solid rgba(255, 255, 255, 0.34);
+  box-shadow: 0 4px 14px rgba(3, 12, 24, 0.38);
+}
+
+dialog.map .zoom button:hover {
+  background: #fff;
+  color: var(--ink);
+  border-color: #fff;
+}
+
+/* Hover Tooltip */
+dialog.map .map-tip {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 4;
+  pointer-events: none;
+  background: rgba(8, 21, 36, 0.95);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: 7px;
+  padding: 6px 10px;
+  box-shadow: 0 8px 22px rgba(2, 10, 20, 0.55);
+  max-width: 230px;
+  transform: translate(-50%, calc(-100% - 14px));
+}
+
+dialog.map .map-tip strong {
+  display: block;
+  font-size: 13px;
+  font-weight: 700;
+  color: #fff;
+  line-height: 1.25;
+}
+
+dialog.map .map-tip span {
+  display: block;
+  font-size: 11.5px;
+  color: #b8cde5;
+  margin-top: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Bottom-left Legend & Metric Scale Bar */
+dialog.map .chart-foot {
+  position: absolute;
+  left: 12px;
+  bottom: 10px;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  pointer-events: none;
+  max-width: calc(100% - 260px);
+}
+
+dialog.map .legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 9px;
+  background: rgba(9, 24, 43, 0.8);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  border-radius: 6px;
+  padding: 5px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #d2e2f4;
+}
+
+dialog.map .lg {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+dialog.map .lg i {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+dialog.map .lg i.lg-blk {
+  background: #171d2c;
+  border: 1.5px solid #b8d2ef;
+}
+
+dialog.map .lg i.lg-lift {
+  width: 12px;
+  height: 2px;
+  border-radius: 1px;
+  background: #e7f2ff;
+}
+
+dialog.map .scale-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 3px 8px;
+  border-radius: 5px;
+  background: rgba(9, 24, 43, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #dce9f8;
+}
+
+dialog.map .scale-bar span {
+  display: inline-block;
+  height: 5px;
+  min-width: 24px;
+  border-left: 1.5px solid #fff;
+  border-right: 1.5px solid #fff;
+  border-bottom: 1.5px solid #fff;
+}
+
+dialog.map .source {
+  background: rgba(9, 24, 43, 0.82);
+  color: #b4cbe4;
+  border-top-left-radius: 6px;
+  padding: 4px 8px;
+  z-index: 2;
+}
+
+/* In-Game Radar Enhancement */
+#radar canvas {
+  display: block;
+  aspect-ratio: 1;
+}
+
+#radar.has-pin {
+  border-color: #ffd43b;
+  box-shadow:
+    0 4px 26px rgba(255, 212, 59, 0.3),
+    0 4px 20px rgba(16, 29, 48, 0.65);
+}
+
+/* Tablet & narrow desktop */
+@media (max-width: 1040px) {
+  dialog.map .atlas nav .tab-n {
+    display: none;
+  }
+}
+
+@media (max-width: 960px) {
+  dialog.map {
+    padding: 16px 16px 16px;
+  }
+
+  dialog.map .atlas {
+    gap: 14px;
+  }
+
+  dialog.map .atlas aside {
+    width: 292px;
+  }
+
+  dialog.map #jump .primary {
+    overflow: hidden;
+  }
+
+  dialog.map #jump .primary span {
+    font-size: 14.5px;
+    padding: 0.5em 0.68em;
+    gap: 0.32em;
+  }
+
+  dialog.map .pin-btn {
+    min-width: 78px;
+  }
+
+  dialog.map .pin-btn span {
+    font-size: 14.5px;
+    padding: 0.48em 0.68em;
+  }
+
+  dialog.map .chart-foot {
+    bottom: 26px;
+    max-width: calc(100% - 24px);
+  }
+
+  dialog.map .legend {
+    display: none;
+  }
+}
+
+/* Mobile Portrait (390x844 etc.) */
+@media (max-width: 760px) and (orientation: portrait) {
+  dialog.map {
+    width: 96vw;
+    max-width: 96vw;
+    height: 92dvh;
+    max-height: 92dvh;
+    padding: 14px 14px 12px;
+  }
+
+  dialog.map .top {
+    margin-bottom: 10px;
+  }
+
+  dialog.map .atlas {
+    flex-direction: column-reverse;
+    gap: 10px;
+  }
+
+  dialog.map .chart {
+    flex: 0 0 43%;
+    min-height: 215px;
+  }
+
+  dialog.map .atlas aside {
+    flex: 1;
+    height: auto;
+    width: 100%;
+    min-height: 0;
+    gap: 7px;
+  }
+
+  dialog.map .atlas nav button {
+    padding: 8px 2px;
+    min-height: 44px;
+    font-size: 13px;
+  }
+
+  dialog.map .atlas nav .tab-n {
+    display: none;
+  }
+
+  dialog.map .search-clear {
+    width: 38px;
+    height: 38px;
+  }
+
+  dialog.map .chip {
+    min-height: 34px;
+    padding: 5px 10px;
+  }
+
+  dialog.map .list button {
+    min-height: 46px;
+    padding: 8px 9px;
+  }
+
+  dialog.map .zoom {
+    top: 8px;
+    right: 8px;
+    gap: 6px;
+  }
+
+  dialog.map .zoom button {
+    width: 44px;
+    height: 44px;
+    font-size: 16px;
+  }
+
+  dialog.map .pin-hud {
+    top: 8px;
+    left: 8px;
+    max-width: calc(100% - 66px);
+  }
+
+  dialog.map .pin-hud-go {
+    padding: 7px 9px;
+    gap: 7px;
+  }
+
+  dialog.map .pin-hud-name {
+    font-size: 12.5px;
+  }
+
+  dialog.map .pin-hud-sub {
+    font-size: 11px;
+  }
+
+  dialog.map .pin-hud-clear {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  dialog.map .chart-foot {
+    left: 8px;
+    bottom: 24px;
+    max-width: calc(100% - 16px);
+  }
+
+  dialog.map .legend {
+    display: none;
+  }
+
+  dialog.map .jump-card {
+    padding: 8px 10px 9px;
+    gap: 4px;
+  }
+
+  dialog.map .jump-close {
+    width: 36px;
+    height: 36px;
+  }
+
+  dialog.map #jump .primary span {
+    font-size: 16px;
+    padding: 0.5em 0.85em;
+  }
+
+  dialog.map .pin-btn {
+    min-width: 86px;
+  }
+
+  dialog.map .pin-btn span {
+    font-size: 15.5px;
+    padding: 0.48em 0.78em;
+  }
+}
+
+/* Mobile Landscape (e.g. 844x390 playtest viewport) */
+@media (max-height: 500px) {
+  dialog.map {
+    width: 96vw;
+    max-width: 96vw;
+    padding: 10px 14px;
+  }
+
+  dialog.map .top {
+    margin-bottom: 8px;
+  }
+
+  dialog.map .atlas {
+    flex-direction: row;
+    gap: 12px;
+  }
+
+  dialog.map .atlas aside {
+    width: 274px;
+    height: auto;
+    gap: 6px;
+  }
+
+  dialog.map .atlas nav button {
+    padding: 4px 2px 6px;
+    font-size: 13px;
+  }
+
+  dialog.map .atlas nav .tab-n {
+    display: none;
+  }
+
+  dialog.map .atlas-tools {
+    gap: 5px;
+  }
+
+  dialog.map .search-wrap input[type='search'] {
+    padding: 6px 28px 6px 30px;
+    font-size: 13px;
+  }
+
+  dialog.map .atlas-filters {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    mask-image: linear-gradient(90deg, #000 88%, transparent);
+  }
+
+  dialog.map .chip {
+    min-height: 26px;
+    padding: 3px 8px;
+    font-size: 11px;
+  }
+
+  dialog.map .list button {
+    min-height: 40px;
+    padding: 6px 8px;
+    font-size: 13.5px;
+  }
+
+  dialog.map .list small {
+    font-size: 11px;
+  }
+
+  dialog.map #jump {
+    padding-top: 6px;
+  }
+
+  dialog.map .jump-card {
+    padding: 7px 9px;
+    gap: 4px;
+  }
+
+  dialog.map .jump-title {
+    font-size: 14px;
+  }
+
+  dialog.map .jump-meta {
+    font-size: 11px;
+  }
+
+  dialog.map .jump-actions {
+    margin-top: 2px;
+    gap: 7px;
+  }
+
+  dialog.map #jump .primary {
+    min-height: 36px;
+  }
+
+  dialog.map #jump .primary span {
+    font-size: 15px;
+    padding: 0.42em 0.75em;
+  }
+
+  dialog.map .pin-btn {
+    min-height: 36px;
+    min-width: 78px;
+  }
+
+  dialog.map .pin-btn span {
+    font-size: 14px;
+    padding: 0.38em 0.65em;
+  }
+
+  dialog.map .legend {
+    display: none;
+  }
+
+  dialog.map .zoom {
+    top: 8px;
+    right: 8px;
+    gap: 5px;
+  }
+
+  dialog.map .zoom button {
+    width: 38px;
+    height: 38px;
+    font-size: 14px;
+  }
+
+  dialog.map .pin-hud {
+    top: 8px;
+    left: 8px;
+    max-width: calc(100% - 58px);
+  }
+
+  dialog.map .pin-hud-go {
+    padding: 5px 9px;
+  }
+
+  dialog.map .pin-hud-name {
+    font-size: 12px;
+  }
+
+  dialog.map .pin-hud-sub {
+    font-size: 10.5px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog.map *,
+  #radar {
+    transition: none !important;
+  }
+}

@@ -1,9 +1,17 @@
 import * as T from 'three/webgpu'
 import { V, clamp } from './geometry.js'
+import { darkness } from './daylight.js'
 import { person } from './people.js'
-import { at, nearest, nearRoutes, bearing, point, distance } from './routes.js'
-export function effects({ scene, terrain }, a, prefs) {
+import { snowTrack } from './tracks.js'
+import { avoid, slideTree, slideBox } from './contacts.js'
+import { at, nearest, nearRoutes, bearing, point, distance, wrap } from './routes.js'
+export function effects({ scene, terrain, trunks, camera }, a, prefs, world, deck) {
   const H = terrain.height
+  function onPatio(p) {
+    if (!world.hut.visible) return false
+    const [u, v] = deck.local(p)
+    return Math.abs(u) < 8 && v > -12.5 && v < 7.7
+  }
   const pool = Array.from({ length: 12 }, (_, i) => {
     const skier = person(i % 3 ? 'ski' : 'board', (i % 7) + 1)
     scene.add(skier.root)
@@ -16,6 +24,129 @@ export function effects({ scene, terrain }, a, prefs) {
     scene.add(walker.root)
     return walker
   })
+  const people = ['Marta', 'Enzo', 'Luca', 'Chloé', 'Sofia', 'Tom', 'Noémie']
+  const locals = []
+  // Two halves of a boot tread pressed into the snow. Reuse a finite
+  // strip of prints as the player explores, including in first person.
+  const prints = new T.InstancedMesh(
+    new T.BoxGeometry(0.127, 0.006, 0.128),
+    new T.MeshBasicMaterial({ color: 0x334872, transparent: true, opacity: 0.31, depthWrite: false }),
+    300,
+  )
+  scene.add(prints)
+  prints.frustumCulled = false
+  prints.count = 0
+  let heel = 0
+  function footfall(p, yaw, side) {
+    const boot = point(p, yaw + 1.57, 0.115 * side)
+    const r = yaw + side * 0.073
+    const pitch = Math.atan2(H(...point(boot, r, -0.3)) - H(...point(boot, r, 0.3)), 0.6)
+    const roll = Math.atan2(H(...point(boot, r + 1.57, 0.3)) - H(...point(boot, r + 1.57, -0.3)), 0.6)
+    for (const d of [-0.073, 0.074]) {
+      const [x, z] = point(boot, r, d)
+      obj.position.set(
+        x,
+        H(x, z) + (routes.some(({ line }) => nearest(line, boot).d < line.width * 0.5) ? 0.086 : 0.022),
+        z,
+      )
+      obj.rotation.set(pitch, r, roll, 'YXZ')
+      obj.scale.set(d < 0 ? 0.82 : 1, 1, 1)
+      obj.updateMatrix()
+      prints.setMatrixAt(heel, obj.matrix)
+      heel = (heel + 1) % 300
+      prints.count = Math.min(prints.count + 1, 300)
+    }
+    prints.instanceMatrix.needsUpdate = true
+  }
+  const anchors = [
+    ...a.areas,
+    ...a.huts,
+    ...a.lifts.flatMap((l) => [
+      { p: l.p[0], landing: world.landing(l, false) },
+      { p: l.p.at(-1), landing: world.landing(l) },
+    ]),
+  ]
+  let square,
+    lastTime = 0
+  function pedestrians(p, t, show, riding, heading, speed) {
+    const dt = Math.min(0.12, t - lastTime)
+    lastTime = t
+    if (!square || distance(square.p, p) > 46) {
+      square = anchors.reduce((best, a) => (distance(p, a.p) < distance(p, best.p) ? a : best))
+    }
+    locals.length = 0
+    if (world.counter.visible) locals.push(...world.counter.userData.guests)
+    const lead = point(p, heading, Math.min(speed * 0.38, 5))
+    const nearby = show && distance(square.p, p) < 55
+    const { counter, vehicle, hut } = world
+    const obstacles = [counter, vehicle, hut].map((m, i) => [
+      m.position.x,
+      m.position.z,
+      [5, 2.5, 15][i],
+      [4, 5, 10][i],
+      m.rotation.y,
+    ])
+    obstacles.push(...world.lanes)
+    town.forEach((guest, i) => {
+      const { root, pose } = guest
+      root.visible = nearby
+      if (!nearby) return
+      if (guest.anchor !== square) {
+        guest.anchor = square
+        // Fixed destinations around an actual base, stop or chalet. Guests
+        // keep their own positions instead of orbiting the player.
+        guest.origin = point(square.p, 0.56 + 2.39 * i, 6.4 + i * 1.94)
+        if (square.landing && distance(guest.origin, square.landing) < 7.1)
+          guest.origin = point(
+            guest.origin,
+            bearing(square.landing, guest.origin),
+            7.1 - distance(guest.origin, square.landing),
+          )
+        guest.p = guest.origin.slice()
+        guest.phase = 0
+        guest.step = 0
+        guest.id = i
+        guest.name = people[i]
+      }
+      const chatting = distance(guest.p, p) < 2.9 && !riding
+      const before = guest.p
+      guest.phase += chatting ? 0 : dt
+      const t0 = guest.phase * 0.34
+      const path = point(guest.origin, 2.39 * i + 1.98, Math.sin(t0) * 3.85)
+      const q = point(before, bearing(before, path), Math.min(dt * 1.38, distance(before, path)))
+      // Keep the landing lane and the start of the nearby pistes clear.
+      if (square.landing) {
+        for (const { line } of routes) {
+          const start = at(line, Math.min(20, line.len * 0.25))
+          if (distance(start, square.p) < 40) slideTree(q, [...start, 5.6])
+        }
+        slideTree(q, [...square.landing, 3.5])
+      }
+      if (riding) {
+        const away = distance(lead, q)
+        if (away < 3.8) {
+          const evade = point(q, bearing(lead, q), dt * 2.65 * clamp(3.8 - away))
+          q[0] = evade[0]
+          q[1] = evade[1]
+        }
+        slideTree(q, [...p, 1.09])
+      }
+      avoid(q, world.solids, trunks, obstacles)
+      const moved = Math.min(distance(q, before), dt * 1.45)
+      const r = chatting ? bearing(q, p) : moved > dt * 0.04 ? bearing(before, q) : root.rotation.y
+      guest.p = q
+      guest.contact = [q[0], q[1], 0.57]
+      if (distance(p, q) > 43 || onPatio(q)) {
+        root.visible = false
+        return
+      }
+      root.position.set(q[0], H(...q) + 0.034, q[1])
+      root.rotation.y += wrap(r - root.rotation.y) * (1 - Math.exp(-8 * dt))
+      guest.step += moved * 4.76
+      pose(0, guest.step, dt ? (moved / dt) * 0.25 : 0, 0, 0, 0, t + i)
+      locals.push(guest)
+    })
+  }
   // A small class practices linked turns behind the instructor. Each student
   // follows the same line a moment later, including the direction change.
   const lessons = a.runs.filter(
@@ -69,18 +200,18 @@ export function effects({ scene, terrain }, a, prefs) {
   scene.add(snow)
   snow.frustumCulled = false
   const matrix = new T.Matrix4()
-  const trail = new T.InstancedMesh(
-    new T.BoxGeometry(0.146, 0.014, 0.88),
-    new T.MeshBasicMaterial({ color: 0x758fbc, transparent: true, opacity: 0.32 }),
-    450,
-  )
-  scene.add(trail)
-  trail.frustumCulled = false
-  trail.count = 0
-  let index = 0,
-    last = [Infinity, Infinity]
+  // The transparent snow effects are unlit. Give the displaced powder
+  // and its track a common moonlit colour, with brighter airborne chips.
+  const powder = mist.material.color
+  const moonlit = new T.Color(0x506898)
+  const glint = new T.Color(0x849ece)
+  const tread = new T.Color(0x101934)
+  const trail = snowTrack(scene, H, powder)
   const obj = new T.Object3D()
-  function update(p, yaw, mode, t, speed, edge, air) {
+  function update(p, yaw, mode, t, speed, edge, air, slip, onPiste, open) {
+    powder.setHex(0xffffff).lerp(moonlit, darkness.value)
+    snow.material.color.setHex(0xfffeff).lerp(glint, darkness.value)
+    prints.material.color.setHex(0x334872).lerp(tread, darkness.value)
     const riding = mode === 'ride',
       walking = mode === 'walk'
     const x = p[0],
@@ -95,7 +226,7 @@ export function effects({ scene, terrain }, a, prefs) {
     }
     let teacherDistance = Infinity
     school.forEach(({ root, pose }, i) => {
-      root.visible = !!lesson && (riding || walking || mode === 'lift')
+      root.visible = open && !!lesson && (riding || walking || mode === 'lift')
       if (!root.visible) return
       const s = lesson.len - 149 + ((t * 3.9) % 136) - i * 3.46
       const q = at(lesson, s)
@@ -109,13 +240,17 @@ export function effects({ scene, terrain }, a, prefs) {
       const pitch = Math.atan2(h - H(...point(pos, yaw, 2)), 2)
       const roll = Math.atan2(H(...point(pos, yaw + 1.57, 1)) - H(...point(pos, yaw - 1.57, 1)), 2)
       root.rotation.set(pitch, yaw, roll + f * 0.052, 'YXZ')
-      root.visible = s >= 0 && distance(p, pos) < 122
+      root.visible =
+        s >= 0 &&
+        distance(p, pos) < 122 &&
+        !onPatio(pos) &&
+        !world.lanes.some((b) => slideBox([...pos], b, 0.75))
       pose(f * 0.57, t + i, 0.82)
       if (!i && root.visible) teacherDistance = distance(p, pos)
     })
     pool.forEach(({ root, pose }, i) => {
       const route = routes[i % routes.length]
-      root.visible = !!route && mode !== 'meal'
+      root.visible = open && !!route && mode !== 'meal'
       if (!root.visible) return
       const { line } = route,
         s0 = nearest(line, p).s
@@ -128,6 +263,10 @@ export function effects({ scene, terrain }, a, prefs) {
         r = bearing(q, at(line, s + 5))
       const f = Math.sin(t * 0.73 + i * 2),
         [X, Z] = point(q, r + 1.57, f * line.width * 0.31)
+      if (onPatio([X, Z]) || world.lanes.some((b) => slideBox([X, Z], b, 0.75))) {
+        root.visible = false
+        return
+      }
       const Y = H(X, Z)
       root.position.set(X, Y + 0.11, Z)
       root.rotation.set(
@@ -138,16 +277,7 @@ export function effects({ scene, terrain }, a, prefs) {
       )
       pose(f * 0.55, t, 1)
     })
-    town.forEach(({ root, pose }, i) => {
-      root.visible = walking
-      if (!walking) return
-      const q = point(center, 2.36 * i, 5 + i * 2)
-      const X = q[0] + Math.sin(t * 0.22 + i) * 3,
-        Z = q[1] + Math.cos(t * 0.22 + i) * 3
-      root.position.set(X, H(X, Z) + 0.086, Z)
-      root.rotation.y = t * 0.22 + i + 1.57
-      pose(0, t * 5 + i, 0.74)
-    })
+    pedestrians(p, t, walking || riding || mode === 'lift' || mode === 'queue', riding, yaw, speed)
     snow.count = 0
     if (prefs.weather === 'Snowfall') {
       for (let i = 0; i < 1180; i++) {
@@ -159,41 +289,38 @@ export function effects({ scene, terrain }, a, prefs) {
     }
     mist.count = 0
     if (riding && !air && speed > 1) {
-      const amt = clamp(speed / 18) * (0.685 + 0.54 * Math.abs(edge))
+      const amt = clamp(
+        clamp(speed / 16) * (0.34 + 0.73 * Math.abs(edge)) + clamp(speed / 7) * Math.abs(slip) * 0.72,
+        0,
+        1.27,
+      )
       for (let i = 0; i < 525 * amt; i++) {
         const f = (t * 2.64 + i * 0.381966) % 1
         const side = (0.79 + Math.sin(i * 74.24) * 0.34) * (0.39 + f * amt * 2.69)
         const [u, v] = point(p, yaw, -0.38 - f * amt * (1.31 + Math.cos(i * 0.63) * 1.05))
-        const [X, Z] = point([u, v], yaw + Math.PI / 2, side * (edge < -0.24 ? -1 : 1))
+        const [X, Z] = point(
+          [u, v],
+          yaw + Math.PI / 2,
+          side * (Math.abs(edge + slip) < 0.12 ? (i % 2 ? -0.5 : 0.5) : -Math.sign(edge + slip)),
+        )
         const Y = H(X, Z) + 0.104 + Math.sin(f * 3.14) * ((i % 29) / 29) * amt * 0.89
         const size = (1 - f) * (0.141 + (i % 7) * 0.105)
         snow.setMatrixAt(snow.count++, matrix.makeScale(size, size, size).setPosition(X, Y, Z))
         if (i % 3 === 0 && mist.count < 80) {
           puff.position.set(X, Y - 0.07, Z)
-          puff.rotation.y = yaw
+          puff.quaternion.copy(camera.quaternion)
           puff.scale.setScalar((0.426 + f * 1.26) * amt)
           puff.updateMatrix()
           mist.setMatrixAt(mist.count++, puff.matrix)
         }
       }
       mist.instanceMatrix.needsUpdate = true
-      const d = distance(last, p)
-      if (d > 0.29) {
-        if (d < 4) {
-          obj.position.set((x + last[0]) / 2, (h + H(...last)) / 2 + 0.12, (z + last[1]) / 2)
-          obj.rotation.set(Math.atan2(H(...last) - h, d), bearing(last, p), 0, 'YXZ')
-          obj.scale.z = d * 1.34
-          obj.updateMatrix()
-          trail.setMatrixAt(index, obj.matrix)
-          index = (index + 1) % 450
-          trail.count = Math.min(trail.count + 1, 450)
-          trail.instanceMatrix.needsUpdate = true
-        }
-        last = p
-      }
-    }
+      trail(p, yaw, slip, onPiste)
+    } else trail(null)
     snow.instanceMatrix.needsUpdate = true
     return teacherDistance
   }
+  update.footfall = footfall
+  update.locals = locals
   return update
 }

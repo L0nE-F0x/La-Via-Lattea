@@ -64,12 +64,14 @@ const refresh = () => createIcons({ icons })
 const saved = JSON.parse(localStorage.viaSettings || '{}')
 const prefs = {
   quality: matchMedia('(pointer:coarse)').matches ? 'Performance' : 'High',
-  weather: 'Golden hour',
+  weather: 'Live',
+  clockRate: '12',
   camera: 'Chase',
   music: 'On',
   voices: 'On',
   audio: true,
   ...saved,
+  ...(saved.weather === 'Clear' && !saved.clockRate ? { weather: 'Live' } : {}),
 }
 sound.enabled = prefs.audio
 const images = ['02', '04', '12', '03'].map((n) => '/art/' + n + '.webp')
@@ -144,6 +146,7 @@ function dismiss() {
 }
 function show(type, title, body) {
   dismiss()
+  if (document.pointerLockElement) document.exitPointerLock()
   sound.pause()
   modal = type
   panel.className = type
@@ -160,14 +163,20 @@ function controls() {
     'controls',
     'Controls',
     [
-      ['Move or carve', 'W A S D'],
-      ['Push / brake', '↑ ↓'],
+      ['Walk', 'W A S D'],
+      ['Run on foot', 'Shift'],
+      ['Carve left / right', 'A D'],
+      ['Skate or tuck / brake', 'W S'],
       ['Jump · hold for height', 'Space'],
       ['Spin in the air', 'A D'],
       ['Indy / melon grab', 'Q E'],
       ['Interact / board lift', 'E'],
       ['Choose a branch', '← →'],
-      ['Look around', 'Drag'],
+      ['Look around', 'Mouse'],
+      ['Free cursor', 'Alt'],
+      ['Resort time', 'T'],
+      ['Lift panorama', 'V'],
+      ['Turn view on foot', '← →'],
       ['Reset to route', 'R'],
       ['Map / pause', 'M Esc'],
     ]
@@ -181,7 +190,7 @@ function controls() {
         ),
       )
       .join('') +
-      '<p>The orange line on the minimap follows your piste. Press F to switch between walking and riding, L for lifts or C for the car while walking. Use the map to travel to a base, lift, run or chalet.</p>',
+      '<p>The orange line on the minimap follows your piste. Press F to switch between walking and riding, L for lifts or C for the car while walking. Move the mouse to look around. Click the snow for continuous turns, hold Alt to use the cursor. On touch, drag to look. Join a lift queue with E and scan your pass with E at the reader. Hold W to speed up the wait or ride. On a slope, the board slides by itself. Hold S to stop. Use the map for directions or fast travel. On touch, push the stick to its rim to run. Pull back to brake.</p>',
   )
 }
 function settings() {
@@ -190,7 +199,8 @@ function settings() {
     'Settings',
     Object.entries({
       quality: ['High', 'Balanced', 'Performance'],
-      weather: ['Clear', 'Golden hour', 'Snowfall'],
+      clockRate: ['1', '6', '12', '30', '0'],
+      weather: ['Live', 'Clear', 'Golden hour', 'Snowfall'],
       camera: ['Chase', 'Wide', 'First person'],
       music: ['On', 'Off'],
       voices: ['On', 'Off'],
@@ -199,12 +209,13 @@ function settings() {
         row(
           {
             quality: 'Graphics',
+            clockRate: 'Clock speed',
             weather: 'Weather & light',
             camera: 'Camera',
             music: 'Music',
             voices: 'Spoken dialogue',
           }[k],
-          `<select aria-label="${k}" name="${k}">${v.map((x) => `<option ${prefs[k] === x ? 'selected' : ''}>${x}</option>`).join('')}</select>`,
+          `<select aria-label="${k}" name="${k}">${v.map((x) => `<option ${prefs[k] === x ? 'selected' : ''}>${k === 'clockRate' ? (+x ? x + '×' : 'Frozen') : x}</option>`).join('')}</select>`,
         ),
       )
       .join('') +
@@ -238,7 +249,11 @@ async function start(dest) {
     } catch (err) {
       console.error(err)
       atlas = null
-      show('error', 'Unable to start', 'Check that graphics acceleration is enabled and reload the game.<p></p>')
+      show(
+        'error',
+        'Unable to start',
+        'Check that graphics acceleration is enabled and reload the game.<p></p>',
+      )
       $('dialog p').textContent = err.message
       return
     } finally {
@@ -249,6 +264,7 @@ async function start(dest) {
   $('#home').hidden = true
   $('#play').hidden = false
   document.body.classList.add('playing')
+  window.viaLattea = { state: game.snapshot }
   game.go(dest || 'home')
 }
 async function act(value) {
@@ -355,5 +371,8 @@ addEventListener('keydown', (e) => {
   else if ($('#play').hidden) {
     if (k === 'enter') act('start')
     if (k === 'arrowright' || k === 'arrowleft') act(k === 'arrowright' ? 'next' : 'prev')
-  } else if (k === 'escape') act('pause')
+  } else if (k === 'escape') {
+    e.preventDefault()
+    act('pause')
+  }
 })

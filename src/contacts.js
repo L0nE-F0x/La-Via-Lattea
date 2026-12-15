@@ -33,3 +33,30 @@ export function avoid(p, boxes, trees, objects) {
   for (const tree of trees) depth = Math.max(depth, slideTree(p, tree))
   return clamp(depth, 0, 1)
 }
+
+// Clip the camera boom against building walls, even when both the avatar
+// and the desired camera point are outside a narrow, rotated wall.
+export function clearRange(p, angle, range, boxes) {
+  let limit = range
+  for (const [x, z, w, d, r] of boxes) {
+    const dx = p[0] - x,
+      dz = p[1] - z
+    if (Math.abs(dx) + Math.abs(dz) > 2 * range + w + d + 1) continue
+    const c = Math.cos(r),
+      s = Math.sin(r)
+    const u = c * dx - s * dz,
+      v = s * dx + c * dz
+    const a = w / 2 + 0.16,
+      b = d / 2 + 0.16
+    if (Math.abs(u) < a && Math.abs(v) < b) continue
+    const du = -Math.sin(angle - r) || 1e-10,
+      dv = -Math.cos(angle - r) || 1e-10
+    const t0 = (-a - u) / du,
+      t1 = (a - u) / du,
+      t2 = (-b - v) / dv,
+      t3 = (b - v) / dv
+    const enter = Math.max(Math.min(t0, t1), Math.min(t2, t3))
+    if (enter > 0 && enter < limit && enter < Math.min(Math.max(t0, t1), Math.max(t2, t3))) limit = enter
+  }
+  return limit
+}

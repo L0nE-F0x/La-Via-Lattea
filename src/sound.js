@@ -34,18 +34,37 @@ export const sound = {
     tone.stop(t + 0.2)
     if (this.music) loop('theme', 0.16)
   },
-  update(speed, edge, mode, airborne) {
+  step(deck) {
+    if (!this.enabled || !ctx || ctx.state !== 'running') return
+    // Short filtered snow crunch, synced to the gait rather than wall time.
+    const buffer = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.18), ctx.sampleRate)
+    const samples = buffer.getChannelData(0)
+    for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1
+    const source = ctx.createBufferSource(),
+      filter = ctx.createBiquadFilter(),
+      gain = ctx.createGain()
+    const t = ctx.currentTime
+    source.buffer = buffer
+    filter.type = deck ? 'lowpass' : 'bandpass'
+    filter.frequency.value = deck ? 380 : 1060 + Math.random() * 520
+    gain.gain.setValueAtTime(0, t)
+    gain.gain.linearRampToValueAtTime(deck ? 0.25 : 0.096, t + 0.018)
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.17)
+    source.connect(filter).connect(gain).connect(ctx.destination)
+    source.start()
+  },
+  update(speed, edge, mode, airborne, nearCafe) {
     if (!this.enabled) return
     loop('theme', this.music ? (voice && !voice.paused ? 0.055 : 0.14) : 0)
     loop('air', 0.19 + Math.min(0.4, speed * 0.014))
     loop(
       'snow',
-      mode === 'ride' && !airborne ? Math.min(0.8, speed * 0.026 + edge * 0.22) : 0,
+      mode === 'ride' && !airborne ? Math.min(0.8, speed * 0.026 + edge * 0.28 * Math.min(speed / 4, 1)) : 0,
       0.85 + speed * 0.014,
     )
-    loop('cable', mode === 'lift' ? 0.53 : 0)
+    loop('cable', mode === 'lift' ? 0.53 : mode === 'queue' ? 0.28 : 0)
     loop('road', mode === 'drive' ? 0.55 : 0, 0.85 + speed * 0.006)
-    loop('cafe', mode === 'meal' ? 0.36 : 0)
+    loop('cafe', mode === 'meal' ? 0.36 : nearCafe ? 0.18 : 0)
   },
   pause() {
     for (const [key, clip] of Object.entries(audio)) if (clip.loop && key !== 'theme') clip.pause()

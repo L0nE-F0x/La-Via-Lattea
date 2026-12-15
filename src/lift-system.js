@@ -1,0 +1,268 @@
+import { clamp, mix } from './geometry.js'
+import { point, bearing, wrap } from './routes.js'
+import { demand, OPEN } from './resort.js'
+
+export const release = 8.4,
+  gateV = -5.65,
+  gap = 2.28,
+  trackV = 1.5
+const halfPi = Math.PI / 2
+const mod = (n, m) => ((n % m) + m) % m
+export function smooth(a, b, x) {
+  const t = clamp((x - a) / (b - a))
+  return t * t * (3 - 2 * t)
+}
+export const isChair = (type) => type === 'chair_lift' || type === 'six'
+
+// A carrier is identified by its departure index on the closed rope. A
+// dispatch keeps its passengers through the approach, trip and unloading.
+export function schedule(l, index) {
+  const slow = l.surface ? 2 : 1.12
+  const fast = l.carpet ? 2 : l.surface ? 3.4 : l.tram ? 8 : l.type === 'gondola' ? 6 : 5.35
+  const pickup = l.surface || l.tram ? 0 : Math.min(trackV, l.len / 6)
+  const path = l.len - 2 * pickup
+  const lead = Math.min(path / 6, l.surface ? 0 : l.tram ? 1 : 3.3)
+  const ramp = Math.min(path / 4, l.surface ? 0 : 10)
+  const a = lead / slow,
+    b = (2 * ramp) / (slow + fast)
+  const trip = 2 * (a + b) + (path - 2 * (lead + ramp)) / fast
+  const dwell = /gondola|mixed/.test(l.type) ? 5.6 : 0
+  const turn = l.tram ? 15 : l.carpet ? 0 : 2 * dwell + (Math.PI * l.gauge + 2 * pickup) / slow
+  const half = trip + turn
+  const slots = l.tram ? 1 : Math.max(1, Math.floor(half / (l.type === 'gondola' ? 15 : 12)))
+  const spacing = l.tram ? 2 * half : half / slots
+  function along(t) {
+    if (t <= a) return t * slow
+    if (t < a + b) return lead + (t - a) * (slow + ((t - a) * (fast - slow)) / (2 * b))
+    return lead + ramp + (t - a - b) * fast
+  }
+  const range = (t) =>
+    t < 0
+      ? pickup
+      : t < trip / 2
+        ? pickup + along(t)
+        : t <= trip
+          ? l.len - pickup - along(trip - t)
+          : l.len - pickup
+  const offset = ((index % 7) * spacing) / 7
+  const manifest = new Map()
+  let firstDeparture = -Infinity
+  function reset(clock) {
+    manifest.clear()
+    firstDeparture = clock.open ? clock.now - (clock.hour - OPEN) * 3600 + release : Infinity
+  }
+  function close(now) {
+    // Finish loading groups that have passed the reader. Cancel later
+    // reservations, including those cached for rendering the queue.
+    for (const [key, r] of manifest) if (r.at > now + release) manifest.delete(key)
+  }
+  const start = (seq, dir) => seq * spacing + (dir < 0 ? half : 0) - offset
+  const number = (time, dir) => Math.floor((time + offset - (dir < 0 ? half : 0)) / spacing)
+  const count = (hour, dir) =>
+    l.tram || dir < 0 ? 1 : Math.max(1, Math.min(l.surface ? 3 : 5, demand(hour)))
+  function departure(seq, dir, hour) {
+    const key = 2 * seq + (dir < 0 ? 1 : 0)
+    if (manifest.has(key)) return manifest.get(key)
+    const serial = mod(seq, slots * 2)
+    const type = l.type === 'mixed_lift' ? (serial % 2 ? 'six' : 'gondola') : l.type
+    const level = demand(hour)
+    const seats = []
+    const seed = Math.abs(37 * seq + index * 17 + (dir < 0 ? 3 : 0))
+    const guests = l.surface ? dir > 0 && seq % 2 === 0 : dir > 0 || seed % 4 === 0
+    if (level && guests && start(seq, dir) >= firstDeparture) {
+      const size = level === 1 || l.surface ? 1 : 2
+      for (let i = 0; i < size; i++) {
+        const lane = [-1, 1][i]
+        seats.push({ lane, outfit: 1 + ((seed + i * 3) % 7) })
+      }
+    }
+    const r = { l, seq, dir, type, serial, at: start(seq, dir), seats }
+    manifest.set(key, r)
+    // Keep at least two complete rotations and both platform queues.
+    if (manifest.size > slots * 10 + 50) manifest.delete(manifest.keys().next().value)
+    return r
+  }
+  return {
+    reset,
+    close,
+    slow,
+    fast,
+    dwell,
+    pickup,
+    trip,
+    turn,
+    half,
+    slots,
+    spacing,
+    range,
+    number,
+    start,
+    departure,
+    count,
+    manifest,
+  }
+}
+
+export function carrierAt(r, t, cable) {
+  const { l, dir } = r,
+    op = l.ops
+  const s = op.range(t)
+  if (t <= op.trip || l.tram || l.carpet)
+    return { ...cable(l, dir > 0 ? s : l.len - s, dir), s: dir > 0 ? s : l.len - s }
+  const dwell = r.type === 'six' ? 0 : op.dwell
+  if (t <= op.trip + dwell) return cable(l, dir > 0 ? l.len - op.pickup : op.pickup, dir)
+  if (t >= op.half - dwell) return cable(l, dir > 0 ? l.len - op.pickup : op.pickup, -dir)
+  const d = ((t - op.trip - dwell) * op.slow * (op.turn - 2 * op.dwell)) / (op.turn - 2 * dwell)
+  if (d < op.pickup) return cable(l, dir > 0 ? l.len - op.pickup + d : op.pickup - d, dir)
+  if (d > op.pickup + Math.PI * l.gauge) {
+    const back = d - op.pickup - Math.PI * l.gauge
+    return cable(l, dir > 0 ? l.len - back : back, -dir)
+  }
+  const node = dir > 0 ? l.poles.at(-1) : l.poles[0]
+  const yaw = node.yaw + (dir < 0 ? Math.PI : 0) - (d - op.pickup) / l.gauge
+  const [x, z] = point(node.p, yaw + halfPi, l.gauge)
+  // On a surface tow the stick extends to follow the snow. Blend
+  // between the two snow heights across the return pulley as well.
+  const y = l.surface
+    ? mix(cable(l, node.s, dir).y, cable(l, node.s, -dir).y, d / (Math.PI * l.gauge))
+    : node.h - l.drop
+  return { x, z, y, h: node.h, yaw }
+}
+
+export function platformFor(l, dir, H, cable) {
+  const top = dir < 0,
+    node = top ? l.poles?.at(-1) : l.poles?.[0]
+  const center = top ? l.p.at(-1) : l.p[0]
+  const yaw = (node?.yaw ?? bearing(l.p[0], l.p.at(-1))) + (top ? Math.PI : 0)
+  const c = Math.cos(yaw),
+    s = Math.sin(yaw)
+  const world = (x, z) => [center[0] + x * c + z * s, center[1] - x * s + z * c]
+  const local = ([X, Z]) => [
+    (X - center[0]) * c - (Z - center[1]) * s,
+    (X - center[0]) * s + (Z - center[1]) * c,
+  ]
+  const box = (x, z, w, d) => [...world(x, z), w, d, yaw]
+  const rail = l.surface ? 4.6 : l.tram ? 6.2 : 7.65
+  const q = cable(l, top ? l.len - l.ops.pickup : l.ops.pickup, dir)
+  const ground = (u, v) => H(...world(u, v))
+  const height = (u, v) => {
+    return mix(ground(u, v) + 0.09, q.y, smooth(-4, 0.25, v))
+  }
+  const gate = world(rail, gateV)
+  const entrance = world(rail, -17.8)
+  const lane = world(rail, -11)
+  const blocks = []
+  // Ski traffic cannot enter the turnaround from the side, or cross a
+  // low moving cable. The fenced lane takes over only after scanning.
+  if (!l.surface) {
+    const w = l.tram ? 3.7 : 5.34
+    blocks.push(box(0, 0.3, w * 2, 10.8))
+    for (const k of l.tram ? [1] : [-1, 1]) {
+      let v = 5.7
+      for (; v < Math.min(58, l.len / 2); v += 1) {
+        const sample = cable(l, top ? l.len - v : v, dir * k)
+        if (sample.y - H(sample.x, sample.z) > 2.4) break
+      }
+      if (v > 5.7) blocks.push(box(k * l.gauge, (v + 5.7) / 2, l.tram ? 3.9 : 3.95, v - 5.7))
+    }
+  }
+  const apron = box(rail, -0.89, 4.12, 8.25)
+  blocks.push(apron, box(rail, -10.67, 4.17, 11.38))
+  return {
+    apron,
+    ground,
+    l,
+    dir,
+    yaw,
+    world,
+    local,
+    box,
+    center,
+    rail,
+    gate,
+    entrance,
+    lane,
+    height,
+    q,
+    blocks,
+  }
+}
+
+export function queueAt(st, now, hour) {
+  const { l, dir } = st,
+    op = l.ops
+  const first = op.number(now + release, dir) + 1
+  const depth = op.count(hour, dir)
+  // Allow time to shuffle up from the entrance, tap the card and
+  // clear the gate. Single-person tows interleave unoccupied slots.
+  let last = Math.max(first + depth - 1, op.number(now + release + 9.2, dir) + 1)
+  if (l.surface && last % 2 === 0) last++
+  const at = op.start(last, dir)
+  return { first, depth, last, at, tail: st.world(st.rail, gateV - gap * (depth - 1) - 1.95), wait: at - now }
+}
+export function queueDistance(st, p) {
+  const [x, z] = st.local(p)
+  return Math.hypot(x - st.rail, z - clamp(z, -18, gateV - 0.3))
+}
+export function waitPosition(st, remaining) {
+  const period = st.l.ops.spacing
+  const ahead = Math.max(0, remaining - release) / period
+  return gateV - gap * (Math.floor(ahead) + smooth(period - 2.35, period, mod(ahead, 1) * period))
+}
+export function place(q, x, z = 0) {
+  const [X, Z] = point(point([q.x, q.z], q.yaw + halfPi, x), q.yaw, z)
+  return { ...q, x: X, z: Z }
+}
+export function seatOffset(r, lane) {
+  if (r.l.surface) return 0
+  if (r.type === 'six') return [-0.93, 0.31, 1.55][lane + 1]
+  if (isChair(r.type)) return lane * 1.24
+  if (r.l.tram) return [-0.94, 0, 0.94][lane + 1]
+  return lane * 0.61
+}
+// Local passenger coordinates relative to the carrier floor. The gondola
+// bench faces its sliding doors. In the reversible tram everyone stands.
+export function occupant(q, r, lane) {
+  if (r.type === 'gondola') {
+    const pose = place(q, -0.72, 0.61 * lane)
+    return { ...pose, yaw: q.yaw + halfPi, y: q.y + 0.025 }
+  }
+  if (r.l.tram) {
+    const pose = place(q, lane * 0.94, lane * 1.4)
+    return { ...pose, yaw: q.yaw - lane * 1.25, y: q.y + 0.025 }
+  }
+  return place(q, seatOffset(r, lane))
+}
+
+export function blendPose(a, b, f) {
+  return {
+    x: mix(a.x, b.x, f),
+    y: mix(a.y, b.y, f),
+    z: mix(a.z, b.z, f),
+    yaw: a.yaw + wrap(b.yaw - a.yaw) * f,
+  }
+}
+// A group shuffles forwards one row at a time. The gate releases them
+// after the previous carrier clears. They follow a curved path to the
+// line, face uphill, and flex as the next bench meets the backs of the legs.
+export function approach(st, r, lane, t, extra = 0) {
+  const u0 = st.rail + lane * 1.23
+  const z0 = waitPosition(st, -t) - extra
+  const walk = smooth(-release, -4.95, t)
+  const cabin = r.l.tram || r.type === 'gondola'
+  const across = smooth(-6.4, cabin ? -4 : -2.54, t)
+  const u = mix(u0, st.l.gauge + (cabin ? 2.08 + 0.65 * (lane + 1) : seatOffset(r, lane)), across)
+  const v = mix(mix(z0, -0.35, walk), st.l.ops.pickup, across)
+  const [x, z] = st.world(u, v)
+  const turn = -(cabin ? halfPi : 1.18) * smooth(-6.45, -4.69, t) * (cabin ? 1 : 1 - smooth(-4.06, -2.72, t))
+  const q = { x, z, y: st.height(u, v), yaw: st.yaw + turn }
+  if (!cabin) return blendPose(q, occupant(st.q, r, lane), smooth(-2, -1, t))
+  const door = place(st.q, r.l.tram ? 1.58 : 1.31)
+  door.yaw -= halfPi
+  const dt = t - 0.83 * lane
+  return blendPose(
+    blendPose(q, door, smooth(-4, -2.92, dt)),
+    occupant(st.q, r, lane),
+    smooth(-2.92, -1.1, dt),
+  )
+}
