@@ -11,6 +11,26 @@ export function prepare(line) {
   line.len = s.at(-1)
   return line
 }
+
+// Corner cutting with a distance cap keeps the line close to mapped hairpins.
+// Preserve the original atlas for the map and apply this only to the car path.
+export function smoothRoad(points) {
+  let line = points
+  for (let round = 0; round < 3; round++) {
+    const out = [line[0]]
+    for (let i = 1; i < line.length - 1; i++) {
+      const p = line[i]
+      const radius = Math.min(4.2, distance(p, line[i - 1]) * 0.32, distance(p, line[i + 1]) * 0.32)
+      if (radius < 0.23) out.push(p)
+      else {
+        out.push(point(p, bearing(p, line[i - 1]), radius))
+        out.push(point(p, bearing(p, line[i + 1]), radius))
+      }
+    }
+    line = [...out, line.at(-1)]
+  }
+  return line
+}
 export function at(line, d) {
   if (!line.s) prepare(line)
   if (d <= 0) return line.p[0]

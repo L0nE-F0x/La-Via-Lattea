@@ -1,12 +1,8 @@
 # Local secrets written by `elevenlabs onboard`
 /.env
-
 node_modules/
 dist/
 .env.*
-
 .netlify/
 Concept Art & Visual References/
-
-
 __pycache__/

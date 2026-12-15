@@ -3,8 +3,8 @@ import { buildCar } from './vehicle.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { village, ticketDetails, terrace } from './architecture.js'
 import * as T from 'three/webgpu'
-import { V, Batch, group, mesh, solid, clamp, mix, random, label, disposeGroup } from './geometry.js'
-import { distance, point, bearing, prepare, at, nearest } from './routes.js'
+import { V, Batch, group, mesh, solid, clamp, mix, random, disposeGroup } from './geometry.js'
+import { distance, point, bearing, prepare, at, nearest, smoothRoad } from './routes.js'
 import { person } from './people.js'
 
 const timber = 0x844523,
@@ -74,17 +74,35 @@ function lodge(w, d, f, detail, seed) {
   return b.geom()
 }
 function tower(x, z, h, c) {
-  const b = new Batch()
-  b.line(c, x, h - 5, z, x, h + 34, z, 13, 13, 48)
+  const b = new Batch(),
+    rng = random(521)
+  b.line(c, x, h - 5, z, x, h + 34, z, 13, 13, 84)
   for (let j = 0; j < 10; j++) {
+    const y = h + j * 3.24 + 2
+    b.line(wood, x, y - 1.45, z, x, y - 1.39, z, 13.055, 13.055, 84)
     for (let i = 0; i < 28; i++) {
       const r = (i * Math.PI) / 14
-      b.box(0x2c465d, x + Math.sin(r) * 13, h + j * 3.24 + 2, z + Math.cos(r) * 13, 1.4, 1.69, 0.23, 0, r)
+      function panel(col, dy, depth, w, height) {
+        b.box(col, x + Math.sin(r) * depth, y + dy, z + Math.cos(r) * depth, w, height, 0.11, 0, r)
+      }
+      panel(0x372e32, 0, 13, 1.62, 1.99)
+      panel(rng() < 0.093 ? 0xffc378 : 0x415973, 0, 13.066, 1.42, 1.81)
+      panel(0x8093a8, 0.64, 13.08, 1.43, 0.46)
+      panel(metal, 0, 13.1, 0.093, 1.84)
+      panel(white, -0.93, 13.17, 1.79, 0.129)
     }
   }
-  b.line(white, x, h + 34, z, x, h + 34.9, z, 13.8, 13.8, 48)
-  b.line(metal, x, h + 34.9, z, x, h + 36, z, 9, 9, 32)
-  b.line(white, x, h + 36, z, x, h + 36.5, z, 9.4, 9.4, 32)
+  b.line(metal, x, h + 33.75, z, x, h + 34.15, z, 13.7, 13.7, 64)
+  b.line(white, x, h + 34.15, z, x, h + 34.54, z, 13.8, 13.8, 64)
+  b.line(metal, x, h + 34.54, z, x, h + 36, z, 9, 9, 48)
+  b.line(white, x, h + 36, z, x, h + 36.5, z, 9.4, 9.4, 48)
+  for (let i = 0; i < 56; i++) {
+    const r = (i * Math.PI) / 28,
+      X = x + Math.sin(r) * 12.7,
+      Z = z + Math.cos(r) * 12.7
+    b.line(metal, X, h + 34.53, Z, X, h + 35.52, Z, 0.059)
+    b.box(metal, X, h + 35.52, Z, 1.46, 0.11, 0.12, 0, r)
+  }
   return b.geom()
 }
 function chair(kind) {
@@ -170,7 +188,7 @@ export function scenery(view, a) {
     buildings = group(scene),
     nearby = group(scene)
   for (const [x, z, c] of a.towers) mesh(tower(x, z, H(x, z), c), solid, scene)
-  const road = prepare({ p: a.road }),
+  const road = prepare({ p: smoothRoad(a.road) }),
     vehicle = buildCar(scene)
   const runMat = new T.MeshLambertNodeMaterial({ side: T.DoubleSide })
   const noise = new T.TextureLoader().load('./grain.png')
@@ -213,6 +231,7 @@ export function scenery(view, a) {
     bz = z
     disposeGroup(buildings)
     solids.length = 0
+    solids.push(...office.obstacles)
     const b = village()
     for (let i = 0; i < a.houses.length; i++) {
       const [X, Z, w, d, r, f] = a.houses[i],
@@ -230,21 +249,7 @@ export function scenery(view, a) {
     }
     b.finish(buildings)
   }
-  const clerk = person('walk', 4)
-  clerk.root.position.set(0, 0.15, 0.63)
-  counter.add(clerk.root)
-  const booth = new Batch()
-  booth.box(timber, 0, 0.34, 0, 4, 1.63, 2.8).box(wood, 0, 1.5, -1, 4, 3.3, 0.42)
-  for (const s of [-1, 1]) booth.box(timber, 1.9 * s, 1.46, 0, 0.28, 3.3, 2.7)
-  booth
-    .box(wood, 0, 2.64, 0, 4.68, 0.42, 3.64)
-    .box(white, 0, 2.94, 0, 4.74, 0.26, 3.72)
-    .box(wood, 0, 1.09, 1.3, 4, 0.14, 0.77)
-  booth.bake(counter)
-  ticketDetails(counter)
-  const sign = mesh(new T.PlaneGeometry(3.75, 0.75), label('SKIPASS', '#df3915'), counter, 0, 2.34, 1.88)
-  const frsign = label('FORFAITS', '#154796'),
-    itsign = sign.material
+  const office = ticketDetails(counter)
   mesh(lodge(12, 8, 2, true, 8), solid, hut, 0, -0.2, -7.58)
   const dine = terrace(hut)
   function locate(obj, p, angle, dist) {
@@ -253,9 +258,22 @@ export function scenery(view, a) {
     obj.rotation.y = angle + Math.PI
   }
   function base(p, angle, fr) {
-    locate(counter, p, angle, 7)
-    sign.material = fr ? frsign : itsign
+    // Leave the approach to the counter open, with the ski rack to the left.
+    locate(counter, point(p, angle + Math.PI / 2, 2.86), angle, 6.85)
+    counter.rotation.y -= 0.115
+    function ground(u, v) {
+      const q = counter.localToWorld(V(u, 0, v))
+      return H(q.x, q.z)
+    }
+    counter.position.y = ground(0, 1.5)
+    office.place(fr, (x, z) => ground(x, z) - counter.position.y)
+    bx = Infinity
     locate(vehicle, p, angle - 1.15, 6)
+    const { x, z } = vehicle.position,
+      r = angle - 1.15 + Math.PI,
+      sample = (a) => H(...point([x, z], a, 1)),
+      slope = (a) => Math.atan((sample(a) - sample(a + Math.PI)) / 2)
+    vehicle.rotation.set(-slope(r), r, slope(r + Math.PI / 2), 'YXZ')
   }
   const cabins = {},
     liftGroup = group(scene)
@@ -414,6 +432,9 @@ export function scenery(view, a) {
     if (b.i.length) b.bake(nearby)
   }
   function update(p, time, ride, mode) {
+    const officeDistance = Math.hypot(p[0] - counter.position.x, p[1] - counter.position.z)
+    counter.visible = officeDistance < 265
+    if (officeDistance < 65) office.animate(time)
     hut.visible = mode === 'meal' || Math.hypot(p[0] - hut.position.x, p[1] - hut.position.z) < 185
     if (mode === 'drive') vehicle.visible = true
     town(p)

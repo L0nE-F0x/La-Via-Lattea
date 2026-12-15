@@ -64,7 +64,7 @@ const refresh = () => createIcons({ icons })
 const saved = JSON.parse(localStorage.viaSettings || '{}')
 const prefs = {
   quality: matchMedia('(pointer:coarse)').matches ? 'Performance' : 'High',
-  weather: 'Clear',
+  weather: 'Golden hour',
   camera: 'Chase',
   music: 'On',
   voices: 'On',

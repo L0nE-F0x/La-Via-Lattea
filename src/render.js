@@ -1,11 +1,36 @@
 import * as T from 'three/webgpu'
+import { pass, screenUV, mix, float, vec3, vec4, luminance } from 'three/tsl'
+import { ao } from 'three/addons/tsl/display/GTAONode.js'
+import { bloom } from 'three/addons/tsl/display/BloomNode.js'
 import { mountains } from './terrain.js'
 import { woodland } from './woods.js'
 import { person, liftBoard } from './people.js'
-import { V, clamp } from './geometry.js'
+import { V } from './geometry.js'
+
+function film(renderer, scene, camera) {
+  const pipeline = new T.RenderPipeline(renderer)
+  const beauty = pass(scene, camera)
+  const color = beauty.getTextureNode('output')
+  const occlusion = ao(beauty.getTextureNode('depth'), null, camera)
+  occlusion.resolutionScale = 0.5
+  occlusion.radius.value = 0.88
+  occlusion.thickness.value = 0.62
+  occlusion.samples.value = 12
+  const shade = mix(vec3(0.27, 0.32, 0.44), vec3(1), occlusion.getTextureNode().r)
+  const glare = bloom(color, 0.095, 0.38, 0.855)
+  glare.smoothWidth.value = 0.23
+  const light = color.rgb.mul(shade).add(glare.rgb.mul(vec3(1, 0.87, 0.75)))
+  const luma = luminance(light)
+  // Cool the shadows and compress the top end so texture survives in sunlit snow.
+  const split = mix(vec3(0.96, 1, 1.045), vec3(1.042, 1.021, 0.976), luma.smoothstep(0.12, 0.82))
+  const rolloff = float(1.085).div(luma.sub(0.77).max(0).mul(0.745).add(1))
+  const vignette = float(1).sub(screenUV.sub(0.5).length().smoothstep(0.21, 0.8).mul(0.19))
+  pipeline.outputNode = vec4(light.mul(split).mul(rolloff).mul(vignette), 1)
+  return pipeline
+}
 
 export async function createView(prefs, houses) {
-  let renderer
+  let renderer, pipeline
   async function setup(forceWebGL) {
     renderer = new T.WebGPURenderer({
       antialias: prefs.quality === 'High',
@@ -13,6 +38,7 @@ export async function createView(prefs, houses) {
       forceWebGL,
     })
     await renderer.init()
+    pipeline = null
     renderer.shadowMap.type = T.PCFShadowMap
     renderer.domElement.id = 'game'
     document.body.prepend(renderer.domElement)
@@ -27,10 +53,14 @@ export async function createView(prefs, houses) {
       }
   }
   let ready = true
-  const adapter = await navigator.gpu?.requestAdapter({ powerPreference: 'high-performance' }).catch(() => null)
+  const adapter = await navigator.gpu
+    ?.requestAdapter({ powerPreference: 'high-performance' })
+    .catch(() => null)
   const software = adapter?.info?.isFallbackAdapter || adapter?.info?.architecture === 'swiftshader'
   if (software) prefs.quality = 'Performance'
-  await setup(location.search.includes('webgl') || !adapter || (software && !location.search.includes('webgpu')))
+  await setup(
+    location.search.includes('webgl') || !adapter || (software && !location.search.includes('webgpu')),
+  )
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(58, 1, 0.11, 29500)
   const terrain = await mountains(scene),
@@ -45,6 +75,7 @@ export async function createView(prefs, houses) {
   actors.seat.root.add(board)
   const configure = () => {
     const quality = prefs.quality
+    if (quality === 'High' && renderer.backend.isWebGPUBackend) pipeline ??= film(renderer, scene, camera)
     renderer.shadowMap.enabled = quality !== 'Performance'
     renderer.setPixelRatio(
       Math.min(devicePixelRatio, quality === 'High' ? 1.5 : quality === 'Balanced' ? 1 : 0.74),
@@ -60,7 +91,7 @@ export async function createView(prefs, houses) {
     board.visible = lift
     if (!ready) return
     terrain.move(p.x, p.z)
-    terrain.focus(p, kind)
+    terrain.focus(p, kind, rot, edge)
     trees(p.x, p.z)
     camera.position.copy(cam)
     camera.lookAt(aim)
@@ -72,7 +103,8 @@ export async function createView(prefs, houses) {
         a.pose(-edge * 0.7, t, pace, grab)
       }
     }
-    renderer.render(scene, camera)
+    if (pipeline && prefs.quality === 'High') pipeline.render()
+    else renderer.render(scene, camera)
   }
   return {
     scene,

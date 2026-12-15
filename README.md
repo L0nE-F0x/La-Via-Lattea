@@ -8,10 +8,12 @@ Run `npm ci` and `npm run dev`. For a production build run `npm run build`. Netl
 
 Walk with WASD, turn with A and D, interact with E. Use L for lifts, C for the drive, M for the map and F to change between walking and riding. In the air hold A or D to spin, Q or E to grab. Hold and release Space to jump. R resets the line. Drag to look around. Touch controls appear on phones.
 
+Golden hour is the default for new sessions. In Settings you can change the sunlight, enable falling snow or switch to first person. High graphics with WebGPU use ambient occlusion and bloom. The game starts with Performance graphics on touch devices.
+
 ## Scope of this checkpoint
 
 - Covering the Italian and French sectors using OpenStreetMap trail centerlines. Segments include connectors and splits. Some runs are mapped only as areas. Segment counts and distances differ from the commercial ski map. This is a fictional game world and should never be used for navigation or current resort conditions.
-- Elevation comes from Copernicus GLO-30 resampled onto a local grid. Surface detail, widths, building heights, stations, trees, chair spacing, ticket sales, voices, menus and prices are artistic or gameplay approximations.
+- Elevation comes from Copernicus GLO-30 resampled onto a local grid. Distant ridge detail, widths, building heights, stations, trees, chair spacing, ticket sales, voices, menus and prices are artistic or gameplay approximations.
 - The road is a guided route with braking, steering and acceleration. Fast travel is available through the map. Open terrain allows exploration beyond trails. Collision, crowds and physics are simplified.
 - Voices and sound effects are in public/audio. With a local ELEVENLABS_API_KEY in .env, `npm run audio` generates **missing** files using account credits. No API key belongs in the client or Netlify build.
 
@@ -27,7 +29,7 @@ The project code uses the MIT license. The following data and assets have separa
 
 ## Rebuilding the geography
 
-The runtime files are included. For an optional data rebuild, use Python 3.13 with numpy, scipy, pillow, rasterio, shapely, networkx and osmium. In a cache directory place the Geofabrik nord-ovest and provence-alpes-cote-d-azur .osm.pbf files and the four Copernicus GLO-30 GeoTIFFs spanning N44–45 E006–007. Run scripts/extract.py in that directory. From the repo run `python scripts/mountain.py CACHE_DIR` and `python scripts/atlas.py CACHE_DIR/area.json`. The extractor assumes the 2026-12-14 OSM way IDs. Audit split and renamed ways when refreshing.
+The runtime files are included. For an optional data rebuild, use Python 3.13 with numpy, scipy, pillow, rasterio, shapely, networkx and osmium. In a cache directory place the Geofabrik nord-ovest and provence-alpes-cote-d-azur .osm.pbf files and the four Copernicus GLO-30 GeoTIFFs spanning N44–45 E006–007. Run scripts/extract.py in that directory. From the repo run `python scripts/mountain.py CACHE_DIR` then `python scripts/horizon.py` and `python scripts/atlas.py CACHE_DIR/area.json`. The extractor assumes the 2026-12-14 OSM way IDs. Audit split and renamed ways when refreshing.
 
 ## Testing and checkpoints
 
@@ -37,4 +39,4 @@ Run `npm test` for geometry, contact and junction tests. For the desktop and tou
 
 This checkpoint has 459 mapped segments totalling about 272 km. The 943 directed transfers come from shared track points and intersections within 3.5 m in plan view. This can treat a grade-separated crossing as a turn. The data is a simulation snapshot with gaps. It includes 79 lift lines including carpets and 19 refreshment stops.
 
-Elevation and ground cover are packed in gzip streams with a .vl extension. The data pipeline writes the height grid as delta-coded unsigned 16-bit samples in eighths of a metre. The 5 m cover grid stores four two-bit values per byte.
+Elevation, sunlight obstruction and ground cover are packed in gzip streams with a .vl extension. The data pipeline writes the height grid as delta-coded unsigned 16-bit samples in eighths of a metre. The horizon grid quantizes the maximum slope toward the sun at a 48 m spacing. The 5 m cover grid stores four two-bit values per byte.

@@ -94,7 +94,8 @@ for i,t,p in ways:
 def snap(p):return min(graph,key=lambda q:math.dist(q,p))
 road=nx.shortest_path(graph,snap((5,345)),snap((-12400,3230)),weight='weight')
 print('road',road[0],road[-1],LineString(road).length,min(x for x,z in road),min(z for x,z in road))
-draw.line(px(road),2,4)
+draw.line(px(road),2,6,joint='curve')
+for x,y in px([road[0],road[-1]]):draw.ellipse((x-3,y-3,x+3,y+3),2)
 for ar in areas:
  x,y=px([ar['p']])[0]
  draw.ellipse((x-3,y-3,x+3,y+3),2)

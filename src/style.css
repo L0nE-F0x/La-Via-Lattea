@@ -915,3 +915,37 @@ dialog p small {
     height: 96vh !important;
   }
 }
+@media (max-width: 630px) and (orientation: portrait) {
+  #objective:not(:empty) {
+    top: 114px;
+    padding: 9px;
+  }
+  #objective:not(:empty) ~ #toast.show {
+    top: 169px;
+  }
+  #toast.show {
+    max-width: 92vw;
+    top: 110px;
+  }
+  #touch:has(button:nth-child(9)) {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  #touch button:nth-child(5) {
+    margin-left: 0;
+  }
+  #play:has(#touch button:nth-child(9)) #gauge,
+  #play:has(#touch button:nth-child(9)) #radar {
+    bottom: 116px;
+  }
+}
+@media (pointer: coarse) and (orientation: landscape) {
+  #objective:has(progress) ~ #callout button {
+    bottom: 16px;
+    right: 15px;
+    left: auto;
+    transform: none;
+    min-height: 42px;
+    padding: 9px 14px;
+  }
+}

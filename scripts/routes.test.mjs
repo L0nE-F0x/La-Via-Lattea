@@ -20,7 +20,7 @@ test('both sides of the border and key connections', () => {
   assert(distance(a.road[0], a.areas[0].p) < 150)
   assert(distance(a.road.at(-1), a.areas[8].p) < 150)
 })
-import { nextFork } from '../src/routes.js'
+import { nextFork, smoothRoad } from '../src/routes.js'
 test('mapped branches meet in space, including Standard from Kandahar Agnelli', () => {
   const runs = a.runs.map(prepare)
   let count = 0
@@ -40,4 +40,11 @@ test('contacts slide along rotated walls and tree trunks', () => {
   assert(Math.abs(p[0] - 1.33) < 0.001 && Math.abs(p[1] - 0.4) < 0.001)
   assert(slideTree(p, [1.33, 0.4, 0.52]) > 0)
   assert(slideTree(p, [9, 10, 0.7]) === 0)
+})
+test('road smoothing retains both stops and stays near the mapped centerline', () => {
+  const road = prepare({ p: smoothRoad(a.road) })
+  assert.deepEqual(road.p[0], a.road[0])
+  assert.deepEqual(road.p.at(-1), a.road.at(-1))
+  assert(road.len > 20000)
+  for (const q of a.road) assert(nearest(road, q).d < 4)
 })

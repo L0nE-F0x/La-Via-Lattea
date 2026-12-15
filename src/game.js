@@ -273,7 +273,12 @@ export async function createGame(a, prefs, ui) {
           'descend',
           (r) => routeName(r.line),
           (r) =>
-            grades[r.line.diff] + ' · ' + Math.round(r.line.len - r.s) + ' m · ' + Math.round(r.d) + ' m away',
+            grades[r.line.diff] +
+            ' · ' +
+            Math.round(r.line.len - r.s) +
+            ' m · ' +
+            Math.round(r.d) +
+            ' m away',
         ) +
         '</div>' +
         `<button class="plain" data-act="travel:huts${a.huts.indexOf(nearestHut)}">${icon('utensils')} ${safe(nearestHut.name)} · ${Math.round(distance(p, nearestHut.p))} m</button>` +
@@ -281,7 +286,11 @@ export async function createGame(a, prefs, ui) {
     )
   }
   function routeName(line) {
-    return /^\d/.test(line.name) ? 'Piste ' + line.name : line.name === 'Link' ? 'Connecting trail' : line.name
+    return /^\d/.test(line.name)
+      ? 'Piste ' + line.name
+      : line.name === 'Link'
+        ? 'Connecting trail'
+        : line.name
   }
   function startRun(r, s = 0, q = null) {
     if (!pass) return tickets('runs' + a.runs.indexOf(r))
@@ -297,7 +306,7 @@ export async function createGame(a, prefs, ui) {
   }
   function drive() {
     driveDir = distance(p, road.p[0]) < distance(p, road.p.at(-1)) ? 1 : -1
-    routeS = driveDir === 1 ? 0 : road.len
+    routeS = driveDir === 1 ? 11 : road.len - 11
     reset('drive', at(road, routeS), bearing(at(road, routeS), at(road, routeS + driveDir * 10)))
     speed = 10
     offset = -1.85
@@ -582,7 +591,9 @@ export async function createGame(a, prefs, ui) {
       yaw += wrap(r - yaw) * dt * 9
       p = point(at(road, routeS), yaw + Math.PI / 2, offset)
       vehicle.position.set(p[0], H(...p) + 0.18, p[1])
-      vehicle.rotation.set(Math.atan2(H(...p) - H(...point(p, r, 3)), 3), yaw + turn * 0.06, 0, 'YXZ')
+      const facing = yaw + turn * 0.06
+      const slope = (angle) => Math.atan2(H(...point(p, angle, 1)) - H(...point(p, angle, -1)), 2)
+      vehicle.rotation.set(-slope(facing), facing, slope(facing + Math.PI / 2), 'YXZ')
     } else if (mode === 'lift') {
       speed = push ? 78 : ride.l.carpet ? 2 : ride.l.surface ? 4 : Math.max(6, ride.l.len / 95)
       ride.s += dt * speed
@@ -702,7 +713,13 @@ export async function createGame(a, prefs, ui) {
       viewOffset *= Math.exp(-dt * 3)
       lookUp *= Math.exp(-dt * 3)
     }
-    camYaw += wrap(yaw - camYaw) * (1 - Math.exp(-dt * (mode === 'drive' ? 4 : 7)))
+    let cameraHeading = yaw
+    if (mode === 'ride' && !free && prefs.camera !== 'First person' && run.len - routeS > 4) {
+      const next = at(run, routeS + clamp(speed * 2.15, 20, 57))
+      const corner = clamp(wrap(bearing(p, next) - yaw), -0.88, 0.88)
+      cameraHeading += corner * (0.72 - Math.abs(turn) * 0.48)
+    }
+    camYaw += wrap(cameraHeading - camYaw) * (1 - Math.exp(-dt * (mode === 'drive' ? 4 : 7)))
   }
   function hud() {
     const walking = mode === 'walk',
@@ -756,7 +773,7 @@ export async function createGame(a, prefs, ui) {
       }
       if (riding && branch)
         sub = `<button data-act="branch"><kbd>${branch.side === 'left' ? '←' : '→'}</kbd>${chosen ? 'Following' : 'Join'} ${safe(routeName(branch.line))} · ${Math.max(0, Math.round(branch.exit - routeS))} m</button>`
-      if (time - lastSpeech > 32 && walking) say(time % 3 > 1 ? 'school' : 'hello')
+      if (time - lastSpeech > 32 && walking && nearTown) say('hello')
     } else if (mode === 'lift' || mode === 'drive') {
       const lift = mode === 'lift',
         fraction = lift ? ride.s / ride.l.len : driveDir === 1 ? routeS / road.len : 1 - routeS / road.len
@@ -796,7 +813,11 @@ export async function createGame(a, prefs, ui) {
       lift = mode === 'lift',
       car = mode === 'drive',
       sitting = mode === 'meal'
-    const h = lift ? world.cable(ride.l, ride.s).y : sitting ? hut.position.y : H(...p) + (walk ? 0.025 : 0.084)
+    const h = lift
+      ? world.cable(ride.l, ride.s).y
+      : sitting
+        ? hut.position.y
+        : H(...p) + (walk ? 0.025 : 0.084)
     const player = V(p[0], h + air, p[1])
     const slope = (H(...p) - H(...point(p, yaw, 4))) / 4
     tilt = mix(tilt, riding || (lift && ride.l.surface) ? Math.atan(slope) : 0, 1 - Math.exp(-dt * 7))
@@ -817,19 +838,19 @@ export async function createGame(a, prefs, ui) {
             ? 2.58
             : walk
               ? 4.15
-              : 3.69)
+              : 3.54)
     const [cx, cz] = point(p, r, -range)
     const y = Math.max(
       H(cx, cz) + 1.32,
       h +
         air * 0.7 +
         (lift ? 1.55 : car ? 3.65 : sitting ? 1.48 : 2.04) +
-        (riding ? Math.sin(tilt) * range * 0.6 : 0),
+        (riding ? Math.sin(tilt) * range * 0.83 : 0),
     )
     const cam = V(cx, y, cz),
       aim = V(
         p[0],
-        h + air * 0.8 + (sitting ? 1.03 : lift ? 1.46 : car ? 1.71 : riding ? 1.39 : 1.31) + lookUp * range,
+        h + air * 0.8 + (sitting ? 1.03 : lift ? 1.46 : car ? 1.71 : riding ? 1.18 : 1.31) + lookUp * range,
         p[1],
       )
     if (riding) {
@@ -851,7 +872,8 @@ export async function createGame(a, prefs, ui) {
     }
     world.update(p, time, ride, mode)
     if (sitting) world.dine(time, bites, dish)
-    fx(p, yaw, mode, time, speed, edge, air)
+    const teacherDistance = fx(p, yaw, mode, time, speed, edge, air)
+    if ((walk || riding) && teacherDistance < 19 && time - lastSpeech > 9) say('school')
     const kind = walk
       ? 'walk'
       : riding || (lift && ride.l.surface)

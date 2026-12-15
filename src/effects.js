@@ -16,6 +16,20 @@ export function effects({ scene, terrain }, a, prefs) {
     scene.add(walker.root)
     return walker
   })
+  // A small class practices linked turns behind the instructor. Each student
+  // follows the same line a moment later, including the direction change.
+  const lessons = a.runs.filter(
+    (line) =>
+      ['Baby sx', 'Le Lac', 'La Ciclabile bassa', '91 tris', '70 bassa'].includes(line.name) &&
+      line.len > 160,
+  )
+  const school = [4, 2, 1, 5].map((outfit, i) => {
+    const rider = person('board', outfit)
+    if (i) rider.root.scale.setScalar(0.78 - i * 0.046)
+    scene.add(rider.root)
+    return rider
+  })
+  let lesson
   let center = [Infinity, Infinity],
     routes = []
   // A feather of fine spray behind the board. Decouple the diffuse billows
@@ -77,7 +91,28 @@ export function effects({ scene, terrain }, a, prefs) {
         .filter((r) => r.line.len > 120)
         .slice(0, 4)
       center = p
+      lesson = nearRoutes(lessons, p, 165)[0]?.line
     }
+    let teacherDistance = Infinity
+    school.forEach(({ root, pose }, i) => {
+      root.visible = !!lesson && (riding || walking || mode === 'lift')
+      if (!root.visible) return
+      const s = lesson.len - 149 + ((t * 3.9) % 136) - i * 3.46
+      const q = at(lesson, s)
+      const direction = bearing(q, at(lesson, s + 3))
+      const phase = s * 0.243
+      const f = Math.sin(phase)
+      const pos = point(q, direction + Math.PI / 2, f * 2.35 + 0.33 * Math.sin(i * 4))
+      const yaw = direction + Math.atan(Math.cos(phase) * 0.57)
+      const h = H(...pos)
+      root.position.set(pos[0], h + 0.091, pos[1])
+      const pitch = Math.atan2(h - H(...point(pos, yaw, 2)), 2)
+      const roll = Math.atan2(H(...point(pos, yaw + 1.57, 1)) - H(...point(pos, yaw - 1.57, 1)), 2)
+      root.rotation.set(pitch, yaw, roll + f * 0.052, 'YXZ')
+      root.visible = s >= 0 && distance(p, pos) < 122
+      pose(f * 0.57, t + i, 0.82)
+      if (!i && root.visible) teacherDistance = distance(p, pos)
+    })
     pool.forEach(({ root, pose }, i) => {
       const route = routes[i % routes.length]
       root.visible = !!route && mode !== 'meal'
@@ -158,6 +193,7 @@ export function effects({ scene, terrain }, a, prefs) {
       }
     }
     snow.instanceMatrix.needsUpdate = true
+    return teacherDistance
   }
   return update
 }
