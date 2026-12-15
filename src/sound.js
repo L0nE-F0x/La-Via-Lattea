@@ -1,152 +1,244 @@
 import { lines } from './lines.js'
-const audio = {}
-let ctx, voice
-function track(key) {
-  if (!audio[key]) {
-    audio[key] = new Audio('./audio/' + key + '.mp3')
-    audio[key].preload = 'auto'
+import { createLoops } from './audio-loops.js'
+import { createFootsteps } from './footsteps.js'
+import { createPassing } from './passing.js'
+
+// Trim the two sets of recordings to about -23 LUFS per line.
+const speechLevel = {
+  food: [0.54, 0.51],
+  hello: [0.63, 0.8],
+  hut: [0.59, 0.61],
+  lift: [0.67, 0.71],
+  school: [0.62, 0.69],
+  tickets: [0.59, 0.6],
+  welcome: [0.65, 0.69],
+}
+let ctx, master, ambience, loops, footsteps, passing, theme, music, voice
+let enabled,
+  songs,
+  voices,
+  sleepMusic,
+  board,
+  playing = false
+const samples = new Map()
+function load(key, prepare) {
+  if (!samples.has(key)) {
+    const request = fetch('./audio/' + key + '.mp3')
+      .then((r) => {
+        if (!r.ok) throw Error(key)
+        return r.arrayBuffer()
+      })
+      .then((bytes) => ctx.decodeAudioData(bytes))
+      .then((buffer) => ({ buffer, offset: prepare?.(key, buffer) }))
+      .catch(() => {
+        // A missing sound must not interrupt play. Retry on the next visit.
+        samples.delete(key)
+        return null
+      })
+    samples.set(key, request)
   }
-  return audio[key]
+  return samples.get(key)
 }
-function loop(key, volume, rate = 1) {
-  if (!volume && !audio[key]) return
-  const clip = track(key)
-  clip.loop = true
-  clip.volume = volume
-  clip.playbackRate = rate
-  if (volume && clip.paused) clip.play().catch(() => {})
-  if (!volume && !clip.paused) clip.pause()
+
+function init() {
+  const Context = window.AudioContext || window.webkitAudioContext
+  if (!Context) return
+  try {
+    ctx = new Context({ latencyHint: 'interactive' })
+  } catch {
+    // Allow play and captions if the device has no audio output available.
+    return
+  }
+  master = ctx.createGain()
+  const ceiling = ctx.createWaveShaper()
+  // Unity through normal levels. Round off overlapping peaks below -2 dB.
+  ceiling.curve = Float32Array.from({ length: 2049 }, (_, i) => {
+    const x = i / 1024 - 1
+    return Math.abs(x) <= 0.55 ? x : Math.sign(x) * (0.55 + 0.24 * Math.tanh((Math.abs(x) - 0.55) / 0.24))
+  })
+  master.connect(ceiling).connect(ctx.destination)
+  ambience = ctx.createGain()
+  ambience.connect(master)
+  const noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate)
+  const data = noise.getChannelData(0)
+  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
+  loops = createLoops(ctx, ambience, noise, load)
+  footsteps = createFootsteps(ctx, master, noise)
+  passing = createPassing(ctx, ambience, noise)
+  music = ctx.createGain()
+  music.gain.value = 0
+  music.connect(master)
 }
+
+function balance() {
+  const speaking = !!voice?.source
+  const level = playing ? 0.067 : 0.115
+  const active = enabled && songs
+  music.gain.setTargetAtTime(
+    active ? (speaking ? 0.029 : level) : 0,
+    ctx.currentTime,
+    active ? (speaking ? 0.055 : 0.18) : 0.012,
+  )
+  ambience.gain.setTargetAtTime(speaking ? 0.61 : 1, ctx.currentTime, speaking ? 0.06 : 0.22)
+}
+
+function resume() {
+  if (!ctx || !enabled || document.hidden) return
+  // Mobile browsers can interrupt an already unlocked context. A failed
+  // resume or play is retried on the next gesture, never every frame.
+  if (ctx.state !== 'running') ctx.resume().catch(() => {})
+  if (songs) {
+    if (!theme) {
+      theme = new Audio('./audio/theme.mp3')
+      theme.loop = true
+      ctx.createMediaElementSource(theme).connect(music)
+    }
+    if (theme.paused) theme.play().catch(() => {})
+  }
+}
+
+function stopVoice() {
+  if (!voice) return
+  if (voice.source) {
+    voice.gain.gain.setTargetAtTime(0, ctx.currentTime, 0.005)
+    voice.source.stop(ctx.currentTime + 0.04)
+  }
+  voice = null
+  balance()
+}
+
+function tone(hz, end, volume, length, delay = 0, type = 'sine') {
+  if (!enabled || !ctx) return
+  const osc = ctx.createOscillator()
+  const gain = ctx.createGain()
+  const t = ctx.currentTime + delay
+  osc.type = type
+  osc.frequency.setValueAtTime(hz, t)
+  osc.frequency.exponentialRampToValueAtTime(end, t + length * 0.72)
+  gain.gain.setValueAtTime(0, t)
+  gain.gain.linearRampToValueAtTime(volume, t + Math.min(0.004, length * 0.05))
+  gain.gain.exponentialRampToValueAtTime(0.00001, t + length)
+  osc.connect(gain).connect(master)
+  osc.start(t)
+  osc.stop(t + length)
+}
+
 export const sound = {
-  enabled: true,
-  music: true,
-  click(freq = 610) {
-    if (!this.enabled || !window.AudioContext) return
-    ctx ??= new AudioContext()
-    const tone = ctx.createOscillator(),
-      amp = ctx.createGain(),
-      t = ctx.currentTime
-    tone.frequency.value = freq
-    amp.gain.value = 0.045
-    amp.gain.exponentialRampToValueAtTime(0.00001, t + 0.18)
-    tone.connect(amp).connect(ctx.destination)
-    tone.start()
-    tone.stop(t + 0.2)
-    if (this.music) loop('theme', 0.16)
+  configure(prefs) {
+    enabled = prefs.audio
+    songs = prefs.music === 'On'
+    voices = prefs.voices === 'On'
+    if (!ctx) return
+    if (!enabled || !voices) stopVoice()
+    clearTimeout(sleepMusic)
+    // Let the gain fade before parking the music stream.
+    if (theme && (!enabled || !songs)) sleepMusic = setTimeout(() => theme.pause(), 100)
+    if (!enabled) this.pause()
+    master.gain.setTargetAtTime(enabled ? 1 : 0, ctx.currentTime, 0.006)
+    balance()
+    resume()
   },
-  step(deck) {
-    if (!this.enabled || !ctx || ctx.state !== 'running') return
-    // Short filtered snow crunch, synced to the gait rather than wall time.
-    const buffer = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.18), ctx.sampleRate)
-    const samples = buffer.getChannelData(0)
-    for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1
-    const source = ctx.createBufferSource(),
-      filter = ctx.createBiquadFilter(),
-      gain = ctx.createGain()
-    const t = ctx.currentTime
-    source.buffer = buffer
-    filter.type = deck ? 'lowpass' : 'bandpass'
-    filter.frequency.value = deck ? 380 : 1060 + Math.random() * 520
-    gain.gain.setValueAtTime(0, t)
-    gain.gain.linearRampToValueAtTime(deck ? 0.25 : 0.096, t + 0.018)
-    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.17)
-    source.connect(filter).connect(gain).connect(ctx.destination)
-    source.start()
+  unlock() {
+    if (!enabled || ctx) return
+    init()
+    if (!ctx) return
+    balance()
+    resume()
+  },
+  resume,
+  stopVoice,
+  visibility() {
+    if (!ctx) return
+    if (!document.hidden) return resume()
+    theme?.pause()
+    passing.reset()
+    ctx.suspend().catch(() => {})
+  },
+  click(freq = 610) {
+    tone(freq, freq, 0.043, 0.15)
+  },
+  step(material, speed, action) {
+    if (enabled && ctx?.state === 'running') footsteps(material, speed, action)
   },
   rollers() {
-    if (!this.enabled || !ctx || ctx.state !== 'running') return
+    if (ctx?.state !== 'running') return
     // Each pair of wheels sends a soft knock down the hanger.
-    for (const delay of [0, 0.086, 0.172, 0.258]) {
-      const tone = ctx.createOscillator()
-      const gain = ctx.createGain()
-      const t = ctx.currentTime + delay
-      tone.type = 'triangle'
-      tone.frequency.setValueAtTime(151, t)
-      tone.frequency.exponentialRampToValueAtTime(64, t + 0.065)
-      gain.gain.setValueAtTime(0, t)
-      gain.gain.linearRampToValueAtTime(delay === 0 ? 0.069 : 0.045, t + 0.005)
-      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.106)
-      tone.connect(gain).connect(ctx.destination)
-      tone.start(t)
-      tone.stop(t + 0.12)
-    }
+    for (const delay of [0, 0.086, 0.172, 0.258])
+      tone(151, 64, delay ? 0.064 : 0.093, 0.13, delay, 'triangle')
   },
   buckle(toe) {
-    if (!sound.enabled || !ctx || ctx.state !== 'running') return
-    // A short pair of ratchet teeth under the glove. The second click
-    // is softer and the instep buckle has the lower pitch.
-    for (const delay of [0, 0.036]) {
-      const snap = ctx.createOscillator(),
-        gain = ctx.createGain(),
-        t = ctx.currentTime + delay
-      snap.type = 'triangle'
-      const hz = toe ? 1330 : 970
-      snap.frequency.setValueAtTime(hz, t)
-      snap.frequency.exponentialRampToValueAtTime(hz * 0.23, t + 0.032)
-      gain.gain.setValueAtTime(delay ? 0.043 : 0.092, t)
-      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.043)
-      snap.connect(gain).connect(ctx.destination)
-      snap.start(t)
-      snap.stop(t + 0.05)
-    }
+    if (ctx?.state !== 'running') return
+    // A pair of ratchet teeth with a lower pitch on the instep buckle.
+    const hz = toe ? 1330 : 970
+    for (const delay of [0, 0.036]) tone(hz, hz * 0.23, delay ? 0.055 : 0.1, 0.049, delay, 'triangle')
   },
-  update(speed, edge, mode, airborne, nearCafe) {
-    if (!this.enabled) return
-    loop('theme', this.music ? (voice && !voice.paused ? 0.055 : 0.14) : 0)
-    loop('air', mode === 'inside' ? 0.018 : 0.19 + Math.min(0.4, speed * 0.014))
-    loop(
-      'snow',
-      mode === 'ride' && !airborne ? Math.min(0.8, speed * 0.026 + edge * 0.28 * Math.min(speed / 4, 1)) : 0,
-      0.85 + speed * 0.014,
-    )
-    loop('cable', mode === 'lift' ? 0.53 : mode === 'queue' ? 0.28 : 0)
-    loop('road', mode === 'drive' ? 0.55 : 0, 0.85 + speed * 0.006)
-    loop('cafe', mode === 'meal' ? 0.36 : nearCafe ? 0.18 : 0)
+  update(scene) {
+    if (!enabled || !ctx) return
+    if (!playing) {
+      playing = true
+      balance()
+    }
+    if (scene.board && !board) load('land')
+    board = scene.board
+    loops.update(scene)
+    if (scene.bodies && ctx.state === 'running') passing.update(scene.bodies, scene.p, scene.yaw, scene.dt)
+    else passing.reset()
   },
   pause() {
-    for (const [key, clip] of Object.entries(audio)) if (clip.loop && key !== 'theme') clip.pause()
+    if (!ctx) return
+    playing = false
+    loops.pause()
+    passing.reset()
+    balance()
   },
-  silence() {
-    Object.values(audio).forEach((a) => a.pause())
-  },
-  land(impact = 6) {
-    if (this.enabled && impact > 0.55) {
-      const clip = track('land')
-      clip.volume = Math.min(1, 0.09 + impact * 0.14)
-      clip.currentTime = 0
-      clip.play().catch(() => {})
-    }
-  },
-  crash(impact) {
-    this.land(impact)
-    if (!this.enabled || !ctx || ctx.state !== 'running') return
-    // The contact thump and two short binding clacks share one onset.
-    const force = Math.min(1, impact / 20)
-    for (const [delay, hz, length, volume] of [
-      [0, 124, 0.35, 0.34],
-      [0.055, 1140, 0.064, 0.072],
-      [0.14, 786, 0.09, 0.048],
-    ]) {
-      const t = ctx.currentTime + delay
-      const tone = ctx.createOscillator()
+  land(impact, soft, crash = false) {
+    if (!enabled || ctx?.state !== 'running' || impact <= 0.55) return
+    const force = Math.min(1, impact / 7)
+    if (!crash) tone(157 - 32 * soft, 65, (0.035 + 0.13 * force) * (1 - 0.36 * soft), 0.25)
+    const t = ctx.currentTime
+    load('land').then((sample) => {
+      if (!sample || !enabled || !playing || ctx.currentTime - t > 0.08) return
+      const source = ctx.createBufferSource()
       const gain = ctx.createGain()
-      tone.type = delay ? 'triangle' : 'sine'
-      tone.frequency.setValueAtTime(hz, t)
-      tone.frequency.exponentialRampToValueAtTime(hz * 0.28, t + length)
-      gain.gain.setValueAtTime(volume * (0.55 + force), t)
-      gain.gain.exponentialRampToValueAtTime(0.00001, t + length)
-      tone.connect(gain).connect(ctx.destination)
-      tone.start(t)
-      tone.stop(t + length)
-    }
+      source.buffer = sample.buffer
+      source.playbackRate.value = 1.07 - 0.24 * soft + 0.12 * (Math.random() - 0.5)
+      gain.gain.setValueAtTime(0, ctx.currentTime)
+      gain.gain.linearRampToValueAtTime(0.48 + 1.12 * force, ctx.currentTime + 0.003)
+      source.connect(gain).connect(master)
+      source.start()
+    })
   },
-  speak(key, fr, active) {
-    if (active && this.enabled) {
-      voice?.pause()
-      voice = track(key + Number(fr))
-      voice.currentTime = 0
-      voice.play().catch(() => {})
+  crash(impact, soft) {
+    if (ctx?.state !== 'running') return
+    this.land(impact, soft, true)
+    const weight = 0.55 + Math.min(1, impact / 20)
+    tone(124, 43, 0.208 * weight, 0.35)
+    tone(1140, 319, 0.072 * weight, 0.064, 0.055, 'triangle')
+    tone(786, 220, 0.048 * weight, 0.09, 0.14, 'triangle')
+  },
+  speak(key, fr) {
+    const i = Number(fr)
+    if (enabled && voices && ctx) {
+      stopVoice()
+      const line = (voice = {})
+      load(key + i).then((sample) => {
+        // The player may have moved on while the line was downloading.
+        if (voice !== line) return
+        if (!sample) return stopVoice()
+        const source = (line.source = ctx.createBufferSource())
+        const gain = (line.gain = ctx.createGain())
+        source.buffer = sample.buffer
+        gain.gain.value = speechLevel[key][i]
+        source.connect(gain).connect(master)
+        source.onended = () => {
+          if (voice !== line) return
+          voice = null
+          balance()
+        }
+        source.start()
+        balance()
+      })
     }
-    return lines[key][Number(fr)]
+    return lines[key][i]
   },
 }

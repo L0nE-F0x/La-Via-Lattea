@@ -195,6 +195,8 @@ export async function createGame(a, prefs, ui) {
     viewOffset = 0,
     lookUp = 0,
     lastSpeech = -100,
+    lastGate = -120,
+    lastSchool = -60,
     keys = new Set(),
     pendingJump = false,
     pendingGrab = 0,
@@ -253,7 +255,7 @@ export async function createGame(a, prefs, ui) {
     popupTimer = setTimeout(() => $('#toast').classList.remove('show'), 3450)
   }
   function say(key, dialog = false) {
-    const line = sound.speak(key, fr, prefs.voices === 'On')
+    const line = sound.speak(key, fr)
     lastSpeech = time
     const caption = subtitles[key]
     const speech = `<b lang="${fr ? 'fr' : 'it'}">“${line}”</b><small>${Array.isArray(caption) ? caption[+fr] : caption}</small>`
@@ -546,6 +548,15 @@ export async function createGame(a, prefs, ui) {
       sound.click(1130)
     }
     let t = clock.now - queue.r.at
+    // Wait until the sign above the reader has cleared the view. The
+    // attendant greets the group as it reaches the boarding line.
+    if (queue.scanned && !queue.greeted && t >= -4.9) {
+      queue.greeted = true
+      if (time - lastGate > 90 && time - lastSpeech > 4 && !down('w', 'arrowup')) {
+        say('lift')
+        lastGate = time
+      }
+    }
     if (!queue.scanned && t >= -gateLead - 1.28) {
       // A missed scan leaves the player at the reader. Other lanes
       // continue boarding, and the following carrier becomes available.
@@ -578,7 +589,7 @@ export async function createGame(a, prefs, ui) {
     const stride = gliding ? Math.PI * 2 : Math.PI
     const progress = d * (gliding ? 3.22 : 4.46)
     if (Math.floor(step / stride) !== Math.floor((step + progress) / stride) && !down('w', 'arrowup'))
-      sound.step(false)
+      sound.step(snow.sample(p, clock.hour).kind, speed, gliding ? 'push' : 'step')
     step += progress
     speed = mix(speed, Math.min(2.6, d / tick), 0.16)
     queue.ready = age >= duration && (queue.held || waitPosition(st, -t) >= gateV - 0.01)
@@ -879,6 +890,7 @@ export async function createGame(a, prefs, ui) {
     reset('walk', point(localHut.p, hut.rotation.y, 3.25), hut.rotation.y)
   }
   function go(dest) {
+    sound.stopVoice()
     dismiss()
     pin = exitLift = null
     if (dest === 'home') return visit(a.areas[0])
@@ -1214,8 +1226,9 @@ export async function createGame(a, prefs, ui) {
     fall = wipeout(body, hit, impact)
     yaw = body.yaw
     speed = fall.speed
-    fx.wipeout.burst(p, yaw, impact, fall.kind, snow.sample(p, clock.hour), fall.air, hit.body)
-    sound.crash(impact)
+    const surface = snow.sample(p, clock.hour)
+    fx.wipeout.burst(p, yaw, impact, fall.kind, surface, fall.air, hit.body)
+    sound.crash(impact, surface.powder)
     pendingJump = false
     charge = jumpUntil = pendingGrab = edge = 0
     landingSpray = null
@@ -1329,7 +1342,7 @@ export async function createGame(a, prefs, ui) {
     const height = hop.step(dt, ground)
     if (air > 0 && !height) {
       const deck = mode === 'inside' || isOnDeck()
-      sound.step(deck)
+      sound.step(deck ? 'wood' : snow.sample(p, clock.hour).kind, speed, 'land')
       if (!deck) {
         fx.footfall(p, yaw, -1)
         fx.footfall(p, yaw, 1)
@@ -1345,7 +1358,7 @@ export async function createGame(a, prefs, ui) {
       crash({ kind: 'edge' }, Math.hypot(body.impact, body.groundSpeed * Math.sin(skid)))
       return
     }
-    sound.land(body.impact)
+    sound.land(body.impact, snow.sample(p, clock.hour).powder)
     landingSpray = { p: [...p], yaw, speed: body.groundSpeed, skid, impact: body.impact }
     // As on foot, accept a tap just before touchdown. Wait for purchase
     // before pushing off, even when the button has already been released.
@@ -1399,7 +1412,7 @@ export async function createGame(a, prefs, ui) {
       speed = body.speed
       const phase = step
       if (!air) step += d * 4.4
-      if (Math.floor(phase / Math.PI) !== Math.floor(step / Math.PI)) sound.step(true)
+      if (Math.floor(phase / Math.PI) !== Math.floor(step / Math.PI)) sound.step('wood', speed)
       return
     }
     if (mode === 'walk') {
@@ -1422,7 +1435,7 @@ export async function createGame(a, prefs, ui) {
       if (!air) step += (Math.PI * 2 * Math.min(d, dt * speed)) / stride
       if (Math.floor(phase / Math.PI) !== Math.floor(step / Math.PI)) {
         const wood = isOnDeck()
-        sound.step(wood)
+        sound.step(wood ? 'wood' : snow.sample(p, clock.hour).kind, speed)
         if (!wood) fx.footfall(p, yaw, Math.floor(step / Math.PI) % 2 ? -1 : 1)
       }
     } else if (mode === 'drive') {
@@ -1457,17 +1470,10 @@ export async function createGame(a, prefs, ui) {
       if (done) finishChange()
     } else if (mode === 'skate') {
       const slope = fallLine(deck.height, p)
-      const plant = skateStep(
-        body,
-        dt,
-        slope,
-        change ? 0 : left,
-        push && !change,
-        brake || !!change,
-        snow.sample(p, clock.hour),
-      )
+      const surface = snow.sample(p, clock.hour)
+      const plant = skateStep(body, dt, slope, change ? 0 : left, push && !change, brake || !!change, surface)
       if (plant) {
-        sound.step(false)
+        sound.step(surface.kind, speed, 'push')
         fx.footfall(p, yaw, 1)
       }
       contacts(dt)
@@ -1847,8 +1853,8 @@ export async function createGame(a, prefs, ui) {
       if (time >= nextHUD) {
         hud()
         nextHUD = time + 0.14
-        sound.update(speed, 0, mode, air > 0, room.door.kind === 'cafe')
       }
+      sound.update({ mode, speed, air, altitude: 0, cafe: Number(room.door.kind === 'cafe') })
       return
     }
     const walk = mode === 'walk',
@@ -2085,7 +2091,16 @@ export async function createGame(a, prefs, ui) {
     )
     landingSpray = null
     fx.wipeout.update(dt, fall, p, surface)
-    if (!fall && (walk || riding) && teacherDistance < 19 && time - lastSpeech > 9) say('school')
+    if (
+      !fall &&
+      (walk || riding) &&
+      teacherDistance < 19 &&
+      time - lastSpeech > 9 &&
+      time - lastSchool > 45
+    ) {
+      say('school')
+      lastSchool = time
+    }
     const kind = seated
       ? 'seat'
       : walk || queue || tram
@@ -2135,14 +2150,29 @@ export async function createGame(a, prefs, ui) {
     if (time >= nextHUD) {
       hud(surface)
       nextHUD = time + 0.14
-      sound.update(
-        speed,
-        fall ? 0.46 + 0.52 * fall.tilt : Math.max(Math.abs(cut), Math.abs(body.slip + body.skidAngle)),
-        riding ? 'ride' : mode,
-        air > 0,
-        localHut && distance(p, localHut.p) < 15,
-      )
     }
+    // Contact sounds follow the same foot, edge and camera as this frame.
+    sound.update({
+      mode,
+      speed,
+      air,
+      surface,
+      board: riding || unloading || gliding || (surfaceLift && !carpet),
+      edge: cut,
+      slip: body.slip + body.skidAngle,
+      sliding: !!fall,
+      altitude: h,
+      storm: prefs.weather === 'Snowfall',
+      cabin: lift && (gondola || tram),
+      span: onLine,
+      clearing,
+      station: clock.open && !!nearGate,
+      cafe: localHut ? smooth(20, 5, distance(p, localHut.p)) : 0,
+      bodies: !fall && (walk || riding) ? fx.bodies : null,
+      p,
+      yaw: r,
+      dt,
+    })
   }
   let last = performance.now(),
     accumulator = 0

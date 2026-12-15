@@ -212,3 +212,21 @@ test('suspended powder takes on canopy shade without spawning extra flakes', () 
     assert(forest.geometry.attributes.color.getX(i) < open.geometry.attributes.color.getX(i) * 0.65)
   }
 })
+
+test('fine spray and tumbling chips stay on top of the raised shoulder through a carve', () => {
+  for (const quality of ['High', 'Performance']) {
+    const scene = new Scene()
+    const camera = new PerspectiveCamera()
+    camera.position.set(0, 1.9, -5)
+    const terrain = { height: (x, z) => 0.15 * x - 0.25 * z }
+    const lip = 0.07
+    const spray = powderSpray(scene, camera, terrain, { quality }, () => lip)
+    for (let i = 0; i < 35; i++) spray([0, i * 0.2], i / 60, 0, 0.89, 0.16, 12, true, 0, groomedSnow)
+    for (const mesh of scene.children) {
+      const m = mesh.instanceMatrix.array
+      assert(mesh.count > 4)
+      for (let i = 0; i < mesh.count * 16; i += 16)
+        assert(m[i + 13] - terrain.height(m[i + 12], m[i + 14]) > lip - 1e-6)
+    }
+  }
+})

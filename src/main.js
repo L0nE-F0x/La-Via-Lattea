@@ -73,7 +73,6 @@ const prefs = {
   ...saved,
   ...(saved.weather === 'Clear' && !saved.clockRate ? { weather: 'Live' } : {}),
 }
-sound.enabled = prefs.audio
 const images = ['02', '04', '12', '03'].map((n) => '/art/' + n + '.webp')
 let photo = 0,
   game,
@@ -131,12 +130,13 @@ requestAnimationFrame(menuSnow)
 function setAudio() {
   $('#volume').innerHTML = icon(prefs.audio ? 'volume-2' : 'volume-x')
   $('#volume').title = prefs.audio ? 'Mute sound' : 'Enable sound'
-  sound.enabled = prefs.audio
-  sound.music = prefs.music === 'On'
-  if (!prefs.audio || !sound.music) sound.silence()
+  sound.configure(prefs)
   refresh()
 }
 setAudio()
+document.addEventListener('visibilitychange', sound.visibility)
+for (const event of ['keydown', 'pointerup', 'touchend', 'pageshow'])
+  addEventListener(event, sound.resume, { passive: true })
 function dismiss() {
   mapCleanup?.()
   mapCleanup = null
@@ -274,7 +274,10 @@ async function start(dest) {
 async function act(value) {
   if (!value || loading) return
   const [a, b] = value.split(':')
-  sound.click()
+  if (a !== 'audio') {
+    sound.unlock()
+    sound.click()
+  }
   switch (a) {
     case 'next':
       gallery(photo + 1)
@@ -288,6 +291,10 @@ async function act(value) {
     case 'audio':
       prefs.audio = !prefs.audio
       setAudio()
+      if (prefs.audio) {
+        sound.unlock()
+        sound.click()
+      }
       localStorage.viaSettings = JSON.stringify(prefs)
       if (modal === 'settings') settings()
       break
@@ -334,6 +341,7 @@ async function act(value) {
       )
       break
     case 'title':
+      sound.stopVoice()
       dismiss()
       $('#home').hidden = false
       $('#play').hidden = true

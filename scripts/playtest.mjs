@@ -118,7 +118,18 @@ async function play(mobile) {
   page.on('response', (r) => {
     if (r.status() >= 400) failures.push(r.status() + ' ' + r.url())
   })
+  const audio = new Set()
+  page.on('request', (r) => {
+    const path = new URL(r.url()).pathname
+    if (path.startsWith('/audio/')) audio.add(path.slice(7))
+  })
   await page.goto(url)
+  if (mobile) {
+    await tap('#volume')
+    await page.reload()
+    assert.equal(await page.locator('#volume').getAttribute('title'), 'Enable sound')
+  }
+  assert.equal(audio.size, 0, 'the title waits for a gesture before loading sounds')
   await page.evaluate(() => document.fonts.ready)
   await act('start')
   await check('#callout button', 'Talk to ticket seller')
@@ -129,6 +140,12 @@ async function play(mobile) {
   await shot(mobile ? 'touchJump' : 'footJump')
   await until('air', 0)
   if (mobile) {
+    await check('#toast', 'Benvenuti')
+    assert.equal(audio.size, 0, 'a muted start keeps captions without fetching audio')
+    await act('settings')
+    await page.locator('select[name=music]').selectOption('Off')
+    await tap('#panel [data-act=audio]')
+    await act('close')
     const stick = await page.locator('.stick').boundingBox()
     const cdp = await page.context().newCDPSession(page)
     const origin = await state()
@@ -153,6 +170,8 @@ async function play(mobile) {
     await shot('french')
     await act('purchase')
     await check('#panel', 'Prarial')
+    assert(audio.has('air.mp3') && audio.has('tickets1.mp3'), 'the wind and French voices return')
+    assert(!audio.has('theme.mp3'), 'music stays off when sound returns')
     await act('board:0')
     await board()
     await act('interact')
@@ -199,6 +218,7 @@ async function play(mobile) {
     await until('mode', 'walk')
   } else {
     await shot('start')
+    assert(audio.has('welcome0.mp3') && audio.has('theme.mp3'), 'welcome and music on the first visit')
     await act('time')
     await check('#panel', '08:00 to 16:30')
     await act('hour:8')

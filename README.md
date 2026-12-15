@@ -8,7 +8,7 @@ A work-in-progress Three.js snowboard game in the Cottian Alps. Start in Sestrie
 
 [Play Via Lattea on Netlify](https://la-via-lattea.netlify.app/) · [Browse the checkpoint gallery](https://la-via-lattea.netlify.app/progress/)
 
-Voices and music are pre-rendered. The browser adds sounds such as the knock of a chair passing a tower. Audio works without an API account.
+Switch off Music in Settings to hear the edge of your board cut through the snow and skiers pass on either side. Spoken dialogue has its own switch. Captions stay on. Voices and music are pre-rendered, and the browser mixes the sounds around you without an API account.
 
 ### Controls
 

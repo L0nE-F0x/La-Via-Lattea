@@ -2,6 +2,12 @@
 
 [Play on Netlify](https://la-via-lattea.netlify.app/) · These browser captures show builds on this branch, which can be ahead of the live game. Open any picture for the full view.
 
+## 20 · The sound of snow
+
+<a href="public/progress/20/turn.webp"><img width="49%" src="public/progress/20/turn.webp" alt="A rider touches a glove to the sunlit snow on Kandahar Nasi bis"></a> <a href="public/progress/20/woods.webp"><img width="49%" src="public/progress/20/woods.webp" alt="A fan of powder lights up the shadows under the trees on Piste 92"></a>
+
+Switch the music off for a run. Hear the edge bite on Kandahar Nasi bis and the snow soften in the trees on Piste 92.
+
 ## 19 · Up on the wire
 
 <a href="public/progress/19/cit-roc.webp"><img width="49%" src="public/progress/19/cit-roc.webp" alt="Three riders swing out from the red and white canopy at Cit Roc"></a> <a href="public/progress/19/pattemouche.webp"><img width="49%" src="public/progress/19/pattemouche.webp" alt="A red cable car climbs over the rooftops of Pattemouche"></a>

@@ -2,6 +2,7 @@ import * as T from 'three/webgpu'
 import { normalWorldGeometry, transformNormalToView, vec3 } from 'three/tsl'
 import { clamp, mix, random } from './geometry.js'
 import { darkness } from './daylight.js'
+import { snowContact } from './snow-contact.js'
 import { pisteThickness } from './snow-surface.js'
 
 // Integrate a small, turbulent sphere of suspended powder along the view
@@ -187,7 +188,7 @@ export function powderSpray(scene, camera, terrain, prefs, pisteHeight) {
     chips.mesh.count = clouds.mesh.count = 0
     flurries(x, z, t)
     if (riding && !air && (speed > 1 || landing)) {
-      const loose = clamp(surface.depth * 2.9 + surface.roughness * 0.37)
+      const { loose, skid, load } = snowContact(edge, slip, surface)
       const quality = small || prefs.quality === 'Performance' ? 0.43 : 1
       let broadside, bias, kick
       if (landing) {
@@ -204,10 +205,7 @@ export function powderSpray(scene, camera, terrain, prefs, pisteHeight) {
         haze = Math.round((6 + 4 * loose) * amount)
         kick = 0.24 + 0.35 * impact + 0.12 * broadside
       } else {
-        const pressure = Math.abs(edge)
-        const skid = Math.abs(Math.sin(slip))
-        const load = clamp(0.097 + pressure * (0.46 + 0.22 * surface.grip) + skid * 0.75 + 0.27 * loose)
-        const energy = clamp(speed / 15) * load
+        const energy = clamp(speed / 15) * clamp(0.097 + load + 0.27 * loose)
         cost += quality * (530 + 830 * loose) * energy * dt
         haze += quality * (75 + 55 * loose) * energy * dt
         // A carve sheds snow at the tail. A sideways stop engages the
@@ -226,11 +224,15 @@ export function powderSpray(scene, camera, terrain, prefs, pisteHeight) {
       const length = mix(0.58, 1.26, span)
       // Sample the raised ribbon once for this short burst. Its lip can
       // still support the rider where the snow has already turned loose.
-      const rise = landing ? (pisteHeight?.(x, z) ?? pisteThickness * surface.groomed) : 0
-      const height = landing ? 0.035 : 0.069 + 0.072 * surface.groomed
+      const rise = pisteHeight?.(x, z) ?? pisteThickness * surface.groomed
+      const height = landing ? 0.035 : 0.05
+      const wake = landing ? clamp(landing.impact / 5) : load * clamp(speed / 10)
       const moisture = surface.wetness
       const lifetime = (1 - 0.29 * moisture) * (landing ? 0.6 : 1)
-      const mistAlpha = (0.22 + 0.055 * loose) * (1 - 0.35 * moisture) * (1 - 0.38 * broadside)
+      // Powder already sheds more particles. Give a firm edge a denser
+      // fine spray but keep a clear view when the whole board digs in.
+      const mistAlpha =
+        (0.22 + 0.055 * loose + 0.22 * wake * (1 - loose)) * (1 - 0.35 * moisture) * (1 - 0.38 * broadside)
       const crystal = (1 + 0.25 * loose) * (1 + 0.52 * broadside)
       while (cost >= 1 || haze >= 1) {
         const dust = haze >= 1
@@ -260,6 +262,7 @@ export function powderSpray(scene, camera, terrain, prefs, pisteHeight) {
         const loft = dust ? (0.74 + 2.56 * high) * (1 - 0.38 * broadside) : 1.04 + 3.59 * high
         item.vy = slope + kick * loft
         item.dust = dust
+        item.wake = wake
         item.age = 0
         item.life = (dust ? 0.43 + rng() * 0.48 : 0.36 + rng() * 0.47) * lifetime
         item.size = dust
@@ -312,7 +315,10 @@ export function powderSpray(scene, camera, terrain, prefs, pisteHeight) {
       const eye = camera.position
       const d2 = (item.x - eye.x) ** 2 + (item.y - eye.y) ** 2 + (item.z - eye.z) ** 2
       if (dust) {
-        const r = item.size * (0.17 + 1.41 * Math.sqrt(f))
+        // A short, dense sheet of snow fans out from the cut. It loses
+        // its shape in the wind as the fine crystals settle.
+        const sheet = item.wake * (1 - f) ** 3
+        const r = item.size * (0.17 + 0.37 * sheet + 1.41 * Math.sqrt(f))
         // Fade soft billows before they clip the chase camera. Dense
         // crystals still show through the more translucent wake.
         const clear = clamp((d2 - r * r * 0.59) / 5.21)
@@ -320,14 +326,16 @@ export function powderSpray(scene, camera, terrain, prefs, pisteHeight) {
           (0.71 + 0.25 * clamp((item.y - ground) * 2) + 0.068 * Math.cos(item.phase)) * shade(item.x, item.z)
         clouds.draw(
           item.x,
-          item.y,
+          // Let the thin skirt meet the ground. Cutting the bright
+          // centre of a billow at the snow plane leaves a straight seam.
+          Math.max(item.y, ground + (0.29 + 0.06 * sheet) * r),
           item.z,
-          r * 1.18,
-          r,
+          r * (1.18 + 0.67 * sheet),
+          r * (1 - 0.25 * sheet),
           alpha * (1 - 0.48 * f) * clear,
           light,
           camera.quaternion,
-          item.phase + f * 0.68,
+          item.phase * (1 - 0.9 * item.wake) + f * 0.68,
         )
       } else {
         const clear = clamp((d2 - 0.24) / 1.91)
