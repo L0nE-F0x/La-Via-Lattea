@@ -1,7 +1,7 @@
 import * as T from 'three/webgpu'
 import {mountains} from './terrain.js'
 import {woodland} from './woods.js'
-import {person} from './people.js'
+import {person,liftBoard} from './people.js'
 import {V,clamp} from './geometry.js'
 
 export async function createView(prefs,houses){
@@ -30,6 +30,7 @@ export async function createView(prefs,houses){
  for(const type of ['walk','board','seat']){
   actors[type]=person(type);scene.add(actors[type].root)
  }
+ const board=liftBoard();actors.seat.root.add(board)
  const configure=()=>{
   const quality=prefs.quality
   renderer.shadowMap.enabled=quality!=='Performance'
@@ -39,16 +40,17 @@ export async function createView(prefs,houses){
   terrain.weather(prefs.weather)
  }
  addEventListener('resize',configure);configure()
- function draw(p,kind,aim,cam,rot,t,pace,grab,tilt,spin,roll){
+ function draw(p,kind,aim,cam,rot,t,pace,grab,tilt,spin,roll,lift=false,edge=0){
+  board.visible=lift
   if(!ready)return
-  terrain.move(p.x,p.z);terrain.focus(p);trees(p.x,p.z)
+  terrain.move(p.x,p.z);terrain.focus(p,kind);trees(p.x,p.z)
   camera.position.copy(cam);camera.lookAt(aim)
   for(const [k,a] of Object.entries(actors)){
-   a.root.visible=k===kind&&prefs.camera!=='First person'
+   a.root.visible=k===kind&&(prefs.camera!=='First person'||kind==='seat'&&!lift)
    if(a.root.visible){
     a.root.position.copy(p)
     a.root.rotation.set(tilt,rot+spin,roll,'YXZ')
-    a.pose(roll*2,t,pace,grab)
+    a.pose(-edge*.7,t,pace,grab)
    }
   }
   renderer.render(scene,camera)

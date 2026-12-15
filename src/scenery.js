@@ -1,3 +1,4 @@
+import {village,ticketDetails,terrace} from './architecture.js'
 import * as T from 'three/webgpu'
 import {V,Batch,group,mesh,solid,clamp,mix,random,label,disposeGroup} from './geometry.js'
 import {distance,point,bearing,prepare,at,nearest} from './routes.js'
@@ -67,7 +68,16 @@ function chair(kind){
   for(let i=-1;i<=1;i++)for(let j of [-1,1])b.box(navy,i*1.25,.95,0,.068,1.55,1.95).box(navy,0,.91,j*.9,2.62,1.55,.066)
   b.line(metal,0,1.85,0,0,3.9,0,.092)
  }else if(/chair/.test(kind)){
-  b.box(navy,0,.48,-.08,3,.14,.68).box(0x31526a,0,.86,-.399,3,.73,.115,-.12)
+  b.box(navy,0,.48,-.08,3,.13,.68).box(0x31526a,0,.86,-.399,3,.73,.115,-.12)
+  for(let i=-2;i<=2;i++){
+   b.box(0x24455b,i*.59,.549,-.03,.565,.077,.564)
+   b.box(0x213348,i*.59,.89,-.31,.551,.56,.131,-.12)
+   b.box(red,i*.59,1.155,-.28,.54,.064,.128,-.12)
+   b.line(metal,i*.59,.97,.44,i*.59,.985,.517,.029)
+  }
+  b.line(navy,-1.29,.955,.44,1.29,.955,.44,.047)
+  b.line(metal,0,3.91,-.26,0,3.85,.25,.107)
+  for(let j of [-.25,.25])b.line(navy,-.155,3.97,j,.155,3.97,j,.124)
   for(const s of [-1,1]){
    b.line(metal,s*1.5,.41,-.08,s*1.5,1.95,-.08,.057)
    b.line(metal,s*1.5,1.95,-.08,0,2.5,0,.057)
@@ -130,15 +140,15 @@ export function scenery(view,a){
  function town([x,z]){
   if(Math.hypot(x-bx,z-bz)<146)return
   bx=x;bz=z;disposeGroup(buildings)
-  const b=new Batch()
+  const b=village()
   for(let i=0;i<a.houses.length;i++){
    const [X,Z,w,d,r,f]=a.houses[i],dist=Math.hypot(x-X,z-Z)
    if(dist>1800||Math.hypot(X-counter.position.x,Z-counter.position.z)<w*.58+6||Math.hypot(X-hut.position.x,Z-hut.position.z)<w*.58+9)continue
    const h=H(X,Z)
-   if(dist>585)b.box(i%3?0xe1cbb4:0xb88b72,X,h+f*1.5-2,Z,w,3*f+4,d,0,r).box(white,X,h+f*3,Z,w+.2,.45,d+.2,0,r)
-   else mesh(lodge(w,d,f,dist<174,i),solid,buildings,X,h,Z).rotation.y=r
+   if(dist>185)b.add(X,Z,h,w,d,r,f,i)
+   else mesh(lodge(w,d,f,true,i),solid,buildings,X,h,Z).rotation.y=r
   }
-  if(b.i.length)b.bake(buildings)
+  b.finish(buildings)
  }
  const clerk=person('walk',4)
  clerk.root.position.set(0,.15,.63);counter.add(clerk.root)
@@ -146,27 +156,11 @@ export function scenery(view,a){
  booth.box(timber,0,.34,0,4,1.63,2.8).box(wood,0,1.5,-1,4,3.3,.42)
  for(const s of [-1,1])booth.box(timber,1.9*s,1.46,0,.28,3.3,2.7)
  booth.box(wood,0,2.64,0,4.68,.42,3.64).box(white,0,2.94,0,4.74,.26,3.72).box(wood,0,1.09,1.3,4,.14,.77)
- booth.bake(counter)
+ booth.bake(counter);ticketDetails(counter)
  const sign=mesh(new T.PlaneGeometry(3.75,.75),label('SKIPASS', '#df3915'),counter,0,2.34,1.88)
  const frsign=label('FORFAITS','#154796'),itsign=sign.material
  mesh(lodge(12,8,2,true,8),solid,hut,0,-.2,-7.58)
- const dining=new Batch()
- dining.box(timber,0,-.29,0,14,.52,8)
- for(let i=-3;i<=3;i++)dining.box(wood,0,-.02,i,14,.04,.04)
- for(let x of [-4,0,4]){
-  dining.box(0xbe8351,x,.76,0,2.3,.103,1.08)
-  for(const s of [-1,1]){
-   dining.box(wood,x,.444,s*.854,2.42,.11,.39)
-   for(const j of [-1,1])dining.box(wood,x+j*.81,.22,s*.854,.14,.47,.26).box(wood,x+j*.88,.37,s*.332,.14,.71,.13)
-  }
-  dining.line(white,x,.812,0,x,.86,0,.194)
-  dining.ball(0xdd8834,x,.87,0,.154,.053,.15)
-  dining.line(white,x+.48,.817,.245,x+.48,.984,.245,.074)
-  if(x){
-   const guest=person('seat',x<0?2:5);guest.root.position.set(x,0,-.86);guest.pose(0,1);hut.add(guest.root)
-  }
- }
- dining.bake(hut)
+ const dine=terrace(hut)
  function locate(obj,p,angle,dist){
   const q=point(p,angle,dist)
   obj.position.set(q[0],H(...q),q[1]);obj.rotation.y=angle+Math.PI
@@ -193,6 +187,16 @@ export function scenery(view,a){
   return {x,z,y:Math.max(H(x,z)+.23,mix(l.nodes[i],l.nodes[i+1],t)-3.9-4*t*(1-t)*.8),yaw}
  }
  const playerCabin=group(scene)
+ const riders=[-1,1].map((s,i)=>{
+  const rider=person('seat',i?2:6)
+  rider.root.position.x=s*.64
+  for(const k of [-1,1]){
+   const ski=new Batch()
+   ski.box(i?red:yellow,k*.163,-.005,.47,.115,.054,1.52).box(navy,k*.163,.036,1.282,.115,.047,.149,-.45)
+   ski.bake(rider.root)
+  }
+  scene.add(rider.root);return rider
+ })
  function lifts(p,time,ride){
   const [x,z]=p
   if(Math.hypot(x-lx,z-lz)>130){
@@ -230,6 +234,16 @@ export function scenery(view,a){
    m.position.set(q.x,q.y,q.z);m.rotation.y=q.yaw+(s===1?0:Math.PI)
   }
   playerCabin.visible=!!ride
+  for(const [i,rider] of riders.entries()){
+   rider.root.visible=ride?.l.type==='chair_lift'
+   if(rider.root.visible){
+    const q=cable(ride.l,ride.s)
+    const [x,z]=point([q.x,q.z],q.yaw+Math.PI/2,i?.64:-.64)
+    rider.root.position.set(x,q.y,z)
+    rider.root.rotation.y=q.yaw
+    rider.pose(0,time*1.5+i*17,.25)
+   }
+  }
   if(ride){
    if(playerCabin.children[0]?.geometry!==cabins[ride.l.type]){playerCabin.clear();mesh(cabins[ride.l.type],solid,playerCabin)}
    const q=cable(ride.l,ride.s);playerCabin.position.set(q.x,q.y,q.z);playerCabin.rotation.y=q.yaw
@@ -258,6 +272,9 @@ export function scenery(view,a){
   }
   if(b.i.length)b.bake(nearby)
  }
- function update(p,time,ride){town(p);lifts(p,time,ride);tracks(p)}
- return {update,base,cable,road,vehicle,counter,hut,locate}
+ function update(p,time,ride,mode){
+  hut.visible=mode==='meal'||Math.hypot(p[0]-hut.position.x,p[1]-hut.position.z)<185
+  if(mode==='drive')vehicle.visible=true
+  town(p);lifts(p,time,ride);tracks(p)}
+ return {update,dine,base,cable,road,vehicle,counter,hut,locate}
 }

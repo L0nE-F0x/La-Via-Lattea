@@ -29,11 +29,11 @@ export async function createGame(a,prefs,ui){
  const {road,counter,vehicle,hut}=world
  const {show,primary,dismiss,icon}=ui
  let mode='walk',p=[0,0],yaw=0,camYaw=0,speed=0,tilt=0,edge=0,turn=0,time=0,step=0,charge=0,air=0,vy=0,spin=0,grab=0
- let run=null,ride=null,area=a.areas[0],localHut,destination,selectedLift,selection=[],table,meal='',bites=0,foodTime=0,auto=false
- let routeS=0,driveDir=1,offset=0,fr=false,carYaw=0,pass=false,money=150,score=0,served=false
+ let run=null,ride=null,area=a.areas[0],localHut,destination,selectedLift,selection=[],meal='',bites=0,foodTime=-2
+ let routeS=0,driveDir=1,offset=0,fr=false,pass=false,money=150,score=0
  let interact='',viewOffset=0,lookUp=0,lastSpeech=-100,keys=new Set(),pendingJump=false,free=false
  let popupTimer,nextHUD=0,drag=null,routeClock=0,branch=null
- const usingTouch=matchMedia('(pointer:coarse)').matches
+ let crossSlope=0
  const pos=()=>({p,rot:yaw})
  function toast(text){
   clearTimeout(popupTimer);$('#toast').innerHTML=text;$('#toast').classList.add('show')
@@ -52,7 +52,7 @@ export async function createGame(a,prefs,ui){
  function reset(next,q,r){
   clear();mode=next;p=q;yaw=camYaw=r;speed=tilt=turn=edge=spin=air=vy=grab=offset=viewOffset=lookUp=0
   free=false;ride=null;run=null;branch=null;nextHUD=0;interact='';fr=france(a,q)
-  routeClock=0
+  routeClock=0;crossSlope=0
   $('#toast').classList.remove('show')
   hudKeys()
  }
@@ -125,7 +125,7 @@ export async function createGame(a,prefs,ui){
   driveDir=distance(p,road.p[0])<distance(p,road.p.at(-1))?1:-1
   routeS=driveDir===1?0:road.len
   reset('drive',at(road,routeS),bearing(at(road,routeS),at(road,routeS+driveDir*10)))
-  speed=10;carYaw=yaw
+  speed=10
   toast((driveDir===1?'Montgenèvre':'Sestriere')+' · '+(road.len/1000).toFixed(1)+' km<small>Follow the road through Cesana and Claviere</small>')
  }
  function arrive(){visit(a.areas[driveDir===1?8:0])}
@@ -138,12 +138,16 @@ export async function createGame(a,prefs,ui){
    if(test<d){d=test;r=angle}
   }
   world.locate(hut,h.p,r,0)
+  for(let i=0;i<12;i++){
+   const q=point(h.p,i*Math.PI/6,6.38)
+   hut.position.y=Math.max(hut.position.y,H(...q)+.12)
+  }
  }
  function restaurant(h){
   placeHut(h)
   const r=hut.rotation.y
   reset('walk',point(h.p,r,3.25),r+Math.PI)
-  selectedLift=null;served=false
+  selectedLift=null
   const menu=cafes[+fr]
   show('cafe',safe(h.name),say('hut',true)+`<span class="sub">Terrace · Wallet €${money}</span>`+options(menu,'order',d=>d[0],d=>'€'+d[1]+' · Sit at a table')+'<p><small>Menu and prices are fictional.</small></p>')
  }
@@ -195,7 +199,13 @@ export async function createGame(a,prefs,ui){
    case 'skip':summit();break
    case 'drive':arrive();break
    case 'hut':restaurant(localHut);break
-   case 'eat':if(--bites===0)toast('Enjoyed '+safe(meal)+' · +100 pts'),score+=100;break
+   case 'eat':
+    if(bites>0&&time-foodTime>.65){
+     foodTime=time;bites--
+     if(!bites){score+=100;toast('Enjoyed '+safe(meal)+' · +100 pts')}
+     nextHUD=0
+    }
+    break
    case 'leave':leaveTable();break
    case 'car':drive();break
    case 'runs':{
@@ -240,10 +250,14 @@ export async function createGame(a,prefs,ui){
  })
  addEventListener('keyup',e=>release(e.key.toLowerCase()))
  addEventListener('blur',clear)
+ $('#touch').addEventListener('click',e=>{
+  const k=e.target.dataset.key
+  if(['l','c','f','r'].includes(k)){press(k);release(k)}
+ })
  addEventListener('pointerdown',e=>{
   if(ui.paused())return
   const k=e.target.dataset.key
-  if(k){e.target.setPointerCapture(e.pointerId);press(k)}
+  if(k&&!['l','c','f','r'].includes(k)){e.target.setPointerCapture(e.pointerId);press(k)}
   else if(!e.target.closest('button'))drag=[e.clientX,e.clientY,viewOffset,lookUp,e.pointerId]
  })
  addEventListener('pointermove',e=>{
@@ -278,7 +292,7 @@ export async function createGame(a,prefs,ui){
    if(!air){
     yaw+=turn*dt*(speed<3?2.4:1.32)
     if(!free&&n.d>run.width*.66)free=true
-    if(!free&&!left){
+    if(!free&&!left&&run.len-n.s>3){
      const target=bearing(p,at(run,n.s+Math.max(10,speed*1.24)))
      yaw+=wrap(target-yaw)*dt*2.6
     }
@@ -319,7 +333,7 @@ export async function createGame(a,prefs,ui){
    }
   }
   if(p[0]<-17300||p[0]>5300||p[1]<-9500||p[1]>9400){visit(area);toast('Returned to base');return}
-  if(france(a,p)!==fr){fr=!fr;say('welcome')}
+  if(france(a,p)!==fr){fr=!fr;say(fr?'welcome':'hello')}
   if(!drag&&mode!=='meal'){viewOffset*=Math.exp(-dt*3);lookUp*=Math.exp(-dt*3)}
   camYaw+=wrap(yaw-camYaw)*(1-Math.exp(-dt*(mode==='drive'?4:7)))
  }
@@ -329,7 +343,7 @@ export async function createGame(a,prefs,ui){
   if(cafe!==localHut&&d<250)placeHut(cafe)
   if(walking&&area!==near&&distance(near.p,p)<55)setArea(near)
   const nearTown=distance(p,near.p)<105
-  const title=mode==='drive'?(driveDir===1?'Montgenèvre':'Sestriere'):mode==='meal'?localHut.name:mode==='lift'?ride.l.name:riding?free?'Off piste':routeName(run):near.name
+  const title=mode==='drive'?(driveDir===1?'To Montgenèvre':'To Sestriere'):mode==='meal'?localHut.name:mode==='lift'?ride.l.name:riding?free?'Off piste':routeName(run):near.name
   const h=nearTown&&walking?near.h:Math.round(H(...p))
   $('#place').innerHTML=`<div class="mini">${fr?'France':'Italy'} · ${h.toLocaleString('en-US')} m</div><h3>${safe(title)}</h3><div class="balance">${pass?'Day pass':'No pass'} · €${money} · ${score} pts</div>`
   let prompt='',sub=''
@@ -359,22 +373,26 @@ export async function createGame(a,prefs,ui){
  }
  function render(dt){
   const walk=mode==='walk',riding=mode==='ride',lift=mode==='lift',car=mode==='drive',sitting=mode==='meal'
-  const h=lift?world.cable(ride.l,ride.s).y:sitting?hut.position.y:H(...p)+.097
+  const h=lift?world.cable(ride.l,ride.s).y:sitting?hut.position.y:H(...p)+(walk?.025:.084)
   const player=V(p[0],h+air,p[1])
   const slope=(H(...p)-H(...point(p,yaw,4)))/4
   tilt=mix(tilt,riding?Math.atan(slope):0,1-Math.exp(-dt*7))
-  let r=camYaw+viewOffset+(sitting?2.23:lift?.68:0)
-  const range=(prefs.camera==='Wide'?1.52:1)*(car?7.8:lift?8.7:sitting?3.05:walk?3.9:4.28)
+  const across=(H(...point(p,yaw+Math.PI/2,.9))-H(...point(p,yaw-Math.PI/2,.9)))/1.8
+  crossSlope=mix(crossSlope,riding&&!air?Math.atan(across):0,1-Math.exp(-dt*12))
+  let r=camYaw+viewOffset+(sitting?1.11:lift?-2.56:0)
+  const range=(prefs.camera==='Wide'?1.52:1)*(car?7.8:lift?5.34:sitting?2.58:walk?4.15:3.69)
   const [cx,cz]=point(p,r,-range)
-  const y=Math.max(H(cx,cz)+1.32,h+air*.7+(lift?2.4:car?3.65:sitting?1.95:2.04)+(riding?Math.sin(tilt)*range*.92:0))
-  const cam=V(cx,y,cz),aim=V(p[0],h+air*.8+(sitting?1.03:lift?1.84:car?1.71:1.42)+lookUp*range,p[1])
+  const y=Math.max(H(cx,cz)+1.32,h+air*.7+(lift?1.55:car?3.65:sitting?1.48:2.04)+(riding?Math.sin(tilt)*range*.6:0))
+  const cam=V(cx,y,cz),aim=V(p[0],h+air*.8+(sitting?1.03:lift?1.46:car?1.71:riding?1.39:1.31)+lookUp*range,p[1])
+  if(riding){const dx=Math.cos(r)*.49,dz=-Math.sin(r)*.49;aim.x-=dx;aim.z-=dz;cam.x-=dx;cam.z-=dz}
   if(prefs.camera==='First person'&&!sitting){
    const [x,z]=point(p,r,8);cam.set(p[0],h+air+(car?2.4:lift?2:1.58),p[1]);aim.set(x,cam.y+lookUp*9-(riding?tilt*8:1.34),z)
   }
-  world.update(p,time,ride)
+  world.update(p,time,ride,mode)
+  if(sitting)world.dine(time,bites)
   fx(p,yaw,mode,time,speed,edge,air)
   const kind=walk?'walk':riding?'board':sitting||lift&&ride.l.type==='chair_lift'?'seat':'none'
-  view.draw(player,kind,aim,cam,yaw,walk?step:time*3,walk?Math.abs(speed)*.23:.6,grab,tilt,spin+edge*.24,-edge*.29)
+  view.draw(player,kind,aim,cam,yaw,walk?step:time*3,walk?Math.abs(speed)*.23:.6,sitting?Math.sin(Math.PI*clamp((time-foodTime)/1.18)):grab,tilt,spin,crossSlope-edge*.105,lift,edge)
   if(time>=nextHUD){hud();nextHUD=time+.14;sound.update(speed,Math.abs(edge),mode,air>0)}
  }
  let last=performance.now()

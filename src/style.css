@@ -161,3 +161,22 @@ a{color:inherit}
  #radar{width:68px}
  #callout button{max-width:55vw;font-size:13px}
 }
+#toast.show{top:25px}
+#objective:not(:empty)~#toast.show{top:100px}
+#toast.show:has(small){font-size:16px}
+@media(max-width:900px){#toast.show,#objective:not(:empty)~#toast.show{top:79px;font-size:13px;padding:7px 10px;max-width:65vw}#toast small{font-size:12px}}
+@media(max-height:500px){
+ #toast.show,#objective:not(:empty)~#toast.show{top:7px;font-size:12px;padding:6px 10px;max-width:41vw}
+ #objective:not(:empty)~#toast.show{top:52px}
+ #toast small{font-size:11px}
+ #callout button{bottom:70px;padding:7px 9px;font-size:12px}
+ dialog{padding:15px 21px}
+ .top{margin-bottom:12px}
+ .top h2{font-size:28px}
+ .pass{padding:8px 15px}
+ .pass h3{margin:4px 0;font-size:20px}
+ .tickets p{margin:6px 0}
+ .tickets .primary{margin-top:4px}
+ .tickets .primary span{font-size:18px;padding:8px 18px}
+ .map{height:96vh!important}
+}
