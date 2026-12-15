@@ -5,7 +5,16 @@ import { storefronts } from './storefronts.js'
 import { piazza } from './piazza.js'
 import { addChurch } from './church.js'
 import { townMask } from './quarter.js'
-import { texture, positionWorld, vec3, attribute } from 'three/tsl'
+import {
+  texture,
+  positionWorld,
+  vec3,
+  attribute,
+  bool,
+  interleavedGradientNoise,
+  screenCoordinate,
+  positionView,
+} from 'three/tsl'
 import { buildCar } from './vehicle.js'
 import { baitaShell } from './lodges.js'
 import { village, ticketDetails, terrace } from './architecture.js'
@@ -97,7 +106,7 @@ function pisteDiscs(runs) {
   }
   const map = new T.CanvasTexture(canvas)
   map.colorSpace = T.SRGBColorSpace
-  const material = new T.MeshLambertMaterial({ map })
+  const material = new T.MeshLambertNodeMaterial({ map })
   const disc = new T.CircleGeometry(0.312, 24)
   const axis = V(0, 1, 0)
   function add(b, faces, uv, r, x, y, z, yaw) {
@@ -265,6 +274,12 @@ export function scenery(view, a, snow) {
   const traffic = {}
   const lifts = liftScene(scene, a, H, ribbon, cable, traffic)
   const discs = pisteDiscs(a.runs)
+  // Flexible piste markers can pass straight through a chase camera.
+  // Clear the face and its backing together while the rider slips past.
+  const poles = new T.MeshLambertNodeMaterial({ vertexColors: true })
+  const fade = interleavedGradientNoise(screenCoordinate.xy).mul(0.8).add(1.4)
+  poles.maskNode = discs.material.maskNode = positionView.z.negate().greaterThan(fade)
+  poles.maskShadowNode = bool(true)
   let rx = Infinity,
     rz = Infinity
   function tracks(p) {
@@ -309,7 +324,7 @@ export function scenery(view, a, snow) {
         }
       }
     }
-    if (b.i.length) b.bake(nearby)
+    if (b.i.length) mesh(b.geom(), poles, nearby)
     if (uv.length) {
       const geometry = faces.geom()
       geometry.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))

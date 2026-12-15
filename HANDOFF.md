@@ -4,6 +4,17 @@
 
 Commit each completed checkpoint and push it to [GitHub main](https://github.com/L0nE-F0x/La-Via-Lattea/tree/main). Netlify automatically deploys that branch. Confirm the live deploy matches the commit and verify the production links before handing it over. The owner plays exclusively on Netlify.
 
+## Checkpoint 15 · Through the trees
+
+[Play on Netlify](https://la-via-lattea.netlify.app/) · [Seven gameplay captures](https://la-via-lattea.netlify.app/progress/#checkpoint-15)
+
+- **Piste 2001** — In Chase or Wide, turn into the trees at the edge of the run. The view tucks in around trunks, rocks, walls and lift towers, holds briefly, then eases back out. The lens rises above the helmet in very tight spaces. First person stays a deliberate choice in Settings. The view follows the grade over 12 m and clears the snow between the rider and the camera.
+- **Falls** — Near branches fade around the moving helmet, arms, boots and both ends of the board, including during a tumble. The canopy still casts shadows. Piste markers fade as they reach the lens. In a replay of the same turn on 2001, the largest change in camera pitch over 50 ms fell from 8.05° to 2.31° across 104 samples on the approach. The rider followed the same path through the tree impact.
+- **Village** — Step outside a shop, then turn with the arrow keys or drag across the scene. A long touch drag now reaches the game in full. Awnings step with the pavement or roll up under low eaves. Checked the view around four Sestriere shopfronts, including the uphill end of Noleggio Sci.
+- **Coverage** — Sampled both camera distances every 6 m along 459 runs and through full turns at 146 doors and 122 lift queues. Across 168,468 samples the sight line stayed at least 42 cm above the snow. These checks use simplified rider and obstacle shapes and omit branches, guests and overhangs. Browser captures cover fast turns, falls, rocks, towers and doorways. The gallery hides the controls and uses two tighter crops.
+- **Checks** — 163 automated tests passed. Chromium trips passed on WebGPU and WebGL 2 with keyboard and emulated touch. They check Wide, First person and Chase outside a shop, including a 400 px touch drag. Physical phones remain unverified. Vite still reports the large game chunk.
+- **Next** — Carry spin through takeoff and judge landings by impact speed and remaining rotation. Keep switch landings and jumping on foot working.
+
 ## Checkpoint 14 · From heel to toe
 
 [Play on Netlify](https://la-via-lattea.netlify.app/) · [Seven riding captures](https://la-via-lattea.netlify.app/progress/#checkpoint-14)

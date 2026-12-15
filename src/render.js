@@ -73,6 +73,7 @@ export async function createView(prefs, houses) {
   }
   const board = liftBoard()
   actors.seat.root.add(board)
+  for (const actor of Object.values(actors)) actor.board = actor.root.getObjectByName('Snowboard')
   const configure = () => {
     const quality = prefs.quality
     if (quality === 'High' && renderer.backend.isWebGPUBackend) pipeline ??= film(renderer, scene, camera)
@@ -129,7 +130,6 @@ export async function createView(prefs, houses) {
     if (!ready) return
     terrain.move(p.x, p.z)
     terrain.focus(p, kind, rot + spin, carve?.cant)
-    trees(p.x, p.z, p.y)
     camera.position.copy(cam)
     camera.lookAt(aim)
     for (const [k, a] of Object.entries(actors)) {
@@ -172,12 +172,14 @@ export async function createView(prefs, houses) {
         }
       }
     }
+    trees.sight.fit(camera, p, actors[kind])
     if (pipeline && prefs.quality === 'High') pipeline.render()
     else renderer.render(scene, camera)
   }
   return {
     scene,
     terrain,
+    moveTrees: trees.move,
     trunks,
     camera,
     get liftBoard() {
@@ -198,6 +200,7 @@ export async function createView(prefs, houses) {
         outside.rotation.set(-0.028, yaw + Math.PI, 0, 'YXZ')
         terrain.setHour(hour)
         for (const actor of Object.values(actors)) actor.root.visible = false
+        trees.sight.clear()
         renderer.setRenderTarget(street)
         try {
           renderer.render(scene, outside)

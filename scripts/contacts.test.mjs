@@ -84,8 +84,10 @@ test('a passing skier hits a stationary rider between render frames', () => {
 
 test('the camera eases in alongside trunks on the correct shoulder', () => {
   const behind = (x, shoulder = 0) => clearRange([0, 0], 0, 4, [], [[x, -3, 0.74, 'tree', 8]], shoulder)
-  near(behind(0), 2.5)
-  near(behind(-0.56, 0.56), 2.5)
+  near(behind(0), 2.49)
+  const d = behind(-0.56, 0.56)
+  assert.ok(d < 3)
+  near(Math.hypot(0.56 * (1 - d / 4), 3 - d), 0.51)
   near(behind(0.56, 0.56), 4)
   assert.ok(behind(0.6) < behind(0.9) && behind(0.9) < 4)
   near(
@@ -101,7 +103,97 @@ test('the camera eases in alongside trunks on the correct shoulder', () => {
     ),
     4,
   )
-  near(clearRange([0, 0], Math.PI / 2, 4, [], [[-3, 0, 0.74]]), 2.5)
+  near(clearRange([0, 0], Math.PI / 2, 4, [], [[-3, 0, 0.74]]), 2.49)
+})
+
+test('only the offset sight line crosses a narrow rotated support', () => {
+  const support = [-0.75, -3, 0.1, 0.14, Math.PI / 4]
+  const sweep = (shoulder) => clearRange([0, 0], 0, 4, [support], [], shoulder)
+  near(sweep(0), 4)
+  near(sweep(-1), 4)
+  near(sweep(1), 3 - (0.26 * Math.SQRT2) / 1.25)
+  near(clearRange([0, 0], 0, 0, [support], [], 1), 0)
+})
+
+test('wall corners and approaching trunks feather only on the first camera pass', () => {
+  const sweep = (boxes, trees, feather) => clearRange([0, 0], 0, 4, boxes, trees, 0, 1, 1, undefined, feather)
+  const corner = (gap) => [[Math.SQRT1_2 + gap, -2, 0.62, 0.62, Math.PI / 4]]
+  const nearLens = [[0, -4.59, 0.74]]
+  near(sweep(corner(0.08), [], false), 4)
+  near(sweep([], nearLens, false), 4)
+  assert.ok(sweep(corner(0.08), []) < sweep(corner(0.16), []))
+  assert.ok(sweep(corner(0.16), []) < 4)
+  assert.ok(sweep([], nearLens) > 3.95 && sweep([], nearLens) < 4)
+  near(sweep([], [[0, -4.8, 0.74]]), 4)
+})
+
+test('an orbit beside a long wall eases through parallel and opens up facing away', () => {
+  const yaw = 0.78
+  const wall = [-0.83 * Math.cos(yaw), 0.83 * Math.sin(yaw), 1, 10, yaw]
+  const orbit = (degrees, feather = true) =>
+    clearRange([0, 0], yaw + (degrees * Math.PI) / 180, 4, [wall], [], 0, 1, 2, undefined, feather)
+  near(orbit(-90), 4)
+  near(orbit(-20), 4)
+  near(orbit(0, false), 4)
+  assert.ok(orbit(0) > 1.9 && orbit(0) < 2.3)
+  let previous = 4
+  for (let angle = -20; angle <= 15; angle++) {
+    const next = orbit(angle)
+    assert.ok(next <= orbit(angle, false))
+    assert.ok(previous >= next && previous - next < 0.18)
+    previous = next
+  }
+})
+
+test('a descending camera hits a finite rock or trunk only while inside its footprint', () => {
+  const sweep = (kind, start, end) =>
+    clearRange([0, 0], 0, 6, [], [[0, -3, 1.23, kind, 1.2]], 0, start, end, () => 100)
+  // The inflated footprint runs from 2 to 4 m, with its cap at 101.39 m.
+  for (const kind of ['tree', 'rock']) {
+    near(sweep(kind, 101, 101), 2)
+    near(sweep(kind, 102.14, 100.64), 3)
+    near(sweep(kind, 102.64, 101.14), 6)
+    near(sweep(kind, 101.7, 102), 6)
+  }
+})
+
+test('the camera eases over a low rock while a hard recheck clears the cap', () => {
+  const rock = [0, -3, 1.23, 'rock', 1.2]
+  const sweep = (y, feather) => clearRange([0, 0], 0, 6, [], [rock], 0, y, y, undefined, feather)
+  near(sweep(1.42, false), 6)
+  assert.ok(sweep(1.42) < sweep(1.48) && sweep(1.48) < 6)
+  near(sweep(1.55), 6)
+})
+
+test('a rock follows the snow plane on uphill, downhill and cross-slope sight lines', () => {
+  const sweep = (x, y, terrain) =>
+    clearRange([0, 0], 0, 6, [], [[x, -3, 1.23, 'rock', 1.2]], 0, y, y, terrain)
+  // A 3:4 grade needs 1.25 times the lens radius in vertical clearance.
+  const cap = 101.2 + 0.19 * 1.25
+  near(
+    sweep(0, cap + 3.5 * 0.75, (x, z) => 100 - z * 0.75),
+    3.5,
+  )
+  near(
+    sweep(0, cap - 2.5 * 0.75, (x, z) => 100 + z * 0.75),
+    2,
+  )
+  near(
+    sweep(-0.6, cap - 0.01, (x) => 100 + x * 0.75),
+    2.2,
+  )
+})
+
+test('the nearest wall rejects hidden rocks before sampling terrain', () => {
+  const apron = [0, 0, 4, 4, 0]
+  const wall = [0, -2, 4, 0.1, 0]
+  const rocks = [
+    [0, -4, 1.23, 'rock', 3],
+    [3, -1, 1.23, 'rock', 3],
+    [0, 2, 1.23, 'rock', 3],
+  ]
+  const terrain = () => assert.fail('No candidate rocks')
+  near(clearRange([0, 0], 0, 6, [apron, wall], rocks, 0, 1, 2, terrain), 1.76)
 })
 
 test('all lift supports have a solid footprint at the rendered base including offset tram towers', () => {

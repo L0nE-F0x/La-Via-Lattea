@@ -525,7 +525,41 @@ async function play(mobile) {
     await press('f')
   }
   await until('mode', 'walk')
-  assert.deepEqual((await state()).p, entry.p)
+  const outside = await state()
+  assert.deepEqual(outside.p, entry.p)
+  // The shop door is directly behind the camera. Turn away from the
+  // wall without moving the rider or changing the selected view.
+  const camera = async (value) => {
+    await act('settings')
+    await page.locator('select[name=camera]').selectOption(value)
+    const t = (await state()).time
+    await act('close')
+    await page.waitForFunction((t) => window.viaLattea.state().time > t + 0.3, t)
+  }
+  await camera('Wide')
+  await shot(mobile ? 'touchDoor' : 'door')
+  if (mobile) {
+    const drag = await page.context().newCDPSession(page)
+    await drag.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 640, y: 175 }] })
+    for (let x = 600; x >= 240; x -= 40)
+      await drag.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: 175 }] })
+    await drag.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await drag.detach()
+  } else await hold('ArrowLeft', 1.05)
+  const orbit = await state()
+  const rotation = orbit.camYaw - outside.camYaw
+  assert(Math.cos(rotation) < -0.4)
+  if (mobile) assert(Math.abs(rotation - 2.4) < 0.02, 'the canvas should receive the entire drag')
+  assert.deepEqual(orbit.p, outside.p)
+  await page.waitForFunction((t) => window.viaLattea.state().time > t + 0.75, orbit.time)
+  await shot(mobile ? 'touchWide' : 'wide')
+  await act('settings')
+  assert.equal(await page.locator('select[name=camera]').inputValue(), 'Wide')
+  await act('close')
+  await camera('First person')
+  await shot(mobile ? 'touchFirstPerson' : 'firstPerson')
+  await camera('Chase')
+  assert.equal((await state()).mode, 'walk')
   if (process.env.VULKAN) {
     await act('settings')
     await check('#panel .mini', new URL(url).searchParams.has('webgl') ? 'WebGL 2' : 'WebGPU')

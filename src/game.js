@@ -21,7 +21,8 @@ import {
 } from './lift-system.js'
 import { unloadPose, unloadTime, unloadSpeed } from './unload.js'
 import { bindingChange } from './bindings.js'
-import { avoid, slideTree, clearRange, sweepContact } from './contacts.js'
+import { chaseView, followSlope, slopeAhead } from './chase.js'
+import { avoid, playerRadius, slideTree, sweepContact } from './contacts.js'
 import { boardRotation, boardSlope, carvePose, landSpin, impactSpeed, wipeout, fallStep } from './riding.js'
 import { loadCitRoc } from './lift-hall.js'
 import { createView } from './render.js'
@@ -127,6 +128,7 @@ export async function createGame(a, prefs, ui) {
   const { road, counter, vehicle, hut } = world
   const { show, primary, dismiss, icon } = ui
   const deck = terraceAccess(hut, H)
+  const towers = a.towers.map(([x, z, , radius]) => [x, z, radius + playerRadius])
   const fx = effects(view, a, prefs, world, deck)
   view.terrain.walkHeight = deck.height
   const hop = footJump()
@@ -140,8 +142,8 @@ export async function createGame(a, prefs, ui) {
     nextLanding = 0,
     finish = null
   let lookDelay = 0,
-    cameraDistance = 0,
-    cameraSlope = 0
+    chase = {},
+    cameraSlope
   let mode = 'walk',
     p = [0, 0],
     yaw = 0,
@@ -276,7 +278,11 @@ export async function createGame(a, prefs, ui) {
     fall = null
     fx.wipeout.clear()
     speed = turn = edge = air = grab = offset = viewOffset = lookUp = 0
-    cameraDistance = cameraSlope = lookDelay = 0
+    lookDelay = 0
+    if (!changingGear) {
+      chase = {}
+      cameraSlope = undefined
+    }
     free = false
     ride = queue = nearGate = null
     panorama = false
@@ -1866,76 +1872,17 @@ export async function createGame(a, prefs, ui) {
                     ? 4.1
                     : 3.98 + 0.22 * clamp(speed / 25) + pullback)
     const shoulder = (riding ? 1 : clearing * beltTurn) * Math.min(0.56, view.camera.aspect * 0.415)
-    let range = desired
-    if (surfaceLift) {
-      const approach = carpet
-        ? smooth(-2, 1.2, exitAge) * (1 - smooth(2.2, 3.3, exitAge))
-        : smooth(-1.7, 0.4, exitAge) * (1 - smooth(1.3, 2.7, exitAge))
-      range = mix(desired, carpet ? 2.95 : 2.4, approach)
-      cameraDistance = range
-    }
-    if (walk || riding) {
-      const walls = [
-        footprint(counter, 4.5, 3.4),
-        footprint(vehicle, 2.1, 4.4),
-        ...deck.boxes.slice(0, 1),
-        ...world.barriers,
-      ]
-      range = clearRange(p, r, clearRange(p, r, desired, world.solids), walls, view.trunks, shoulder)
-      cameraDistance =
-        !cameraDistance || cameraDistance > range
-          ? range
-          : mix(cameraDistance, range, ease(mode === 'skate' ? 2.5 : 6, dt))
-      range = Math.max(0.19, cameraDistance)
-    }
-    const [cx, cz] = point(p, r, -range)
-    const travelGrade = (H(...point(p, r, -3)) - H(...point(p, r, 6))) / 9
-    cameraSlope = mix(cameraSlope, (riding ? 1 : clearing) * Math.atan(travelGrade), ease(5.4, dt))
-    const y = Math.max(
-      H(cx, cz) + (carpet ? 1.12 : 1.24),
-      h +
-        air * 0.62 +
-        (queue
-          ? aboveQueue + mix(2.18, queue.st.l.tram ? 3.5 : 1.55, smooth(-5, -1, t))
-          : tram
-            ? 3.5
-            : carpet
-              ? mix(1.35, 2.13, clearing)
-              : lift
-                ? mix(mix(1.55, 2.13, clearing), 2.95, wideLift) + aboveSkier
-                : car
-                  ? 3.65
-                  : sitting
-                    ? 1.5
-                    : 2.13) +
-        (riding || unloading ? Math.sin(cameraSlope) * range * 0.82 : 0),
-    )
-    const cam = V(cx, y, cz),
-      aim = V(
-        p[0],
-        h +
-          air * 0.8 +
-          (sitting ? 1.03 : tram ? 2.8 : lift ? 1.33 : car ? 1.71 : riding ? 1.36 : 1.05) +
-          lookUp * range,
-        p[1],
-      )
-    // Keep the loose boot and tail in view as the lens moves closer.
-    if (surfaceLift || mode === 'skate') aim.y -= 0.51 * smooth(3.6, 2.4, range)
-    if (riding || unloading) {
-      if (fall) {
-        aim.y -= fall.tilt * mix(0.35, 0.74, smooth(0.48, 1.2, fall.age))
-        cam.y += pullback * 0.55
-      }
-      const framing = shoulder * clamp(range / 3)
-      const dx = Math.cos(r) * framing,
-        dz = -Math.sin(r) * framing
-      aim.x -= dx
-      aim.z -= dz
-      cam.x -= dx
-      cam.z -= dz
-    }
-    const close = (walk || riding) && range < 0.78
-    if ((close || prefs.camera === 'First person') && !sitting) {
+    view.setHour(clock.hour)
+    world.update(p, time, ride, mode, clock, queue)
+    view.moveTrees(...p)
+    const grade = riding || unloading ? slopeAhead(H, p, r) * (riding ? 1 : clearing) : 0
+    cameraSlope = followSlope(cameraSlope, grade, dt)
+    const first = prefs.camera === 'First person' && !sitting
+    const cam = V(),
+      aim = V()
+    let widen = 0
+    if (first) {
+      if (chase.range) chase = {}
       const [x, z] = point(p, r, 8)
       const eye = lift && !surfaceLift && !chair ? point(p, yaw, tram ? 3.95 : 1.35) : p
       cam.set(eye[0], h + air + (car ? 2.44 : tram ? 1.57 : lift ? mix(1.32, 1.58, clearing) : 1.58), eye[1])
@@ -1946,14 +1893,81 @@ export async function createGame(a, prefs, ui) {
           (riding ? cameraSlope * 8 : lift ? mix(-1.18, cameraSlope * 8, clearing) : car ? 0.46 : 0.79),
         z,
       )
+    } else if (walk || riding) {
+      const walls = [
+        footprint(counter, 4.1, 3.06),
+        footprint(vehicle, 2.07, 4.4),
+        ...deck.boxes.slice(0, 1),
+        ...world.barriers,
+      ]
+      const shot = chaseView(chase, dt, {
+        p,
+        angle: r,
+        desired,
+        shoulder,
+        speed,
+        height: deck.height,
+        ground: h,
+        air,
+        slope: cameraSlope,
+        fall,
+        pullback,
+        walk,
+        skating: mode === 'skate',
+        lookUp,
+        boxes: world.solids,
+        walls,
+        trees: view.trunks,
+        towers,
+      })
+      const x = p[0] - Math.cos(r) * shot.shift,
+        z = p[1] + Math.sin(r) * shot.shift
+      cam.set(x - Math.sin(r) * shot.range, shot.eye, z - Math.cos(r) * shot.range)
+      aim.set(x, shot.aim, z)
+      widen = shot.widen
+    } else {
+      let range = desired
+      if (surfaceLift) {
+        const approach = carpet
+          ? smooth(-2, 1.2, exitAge) * (1 - smooth(2.2, 3.3, exitAge))
+          : smooth(-1.7, 0.4, exitAge) * (1 - smooth(1.3, 2.7, exitAge))
+        range = mix(desired, carpet ? 2.95 : 2.4, approach)
+      }
+      if (unloading) chase.range = range
+      const [cx, cz] = point(p, r, -range)
+      const y = Math.max(
+        H(cx, cz) + (carpet ? 1.12 : 1.24),
+        h +
+          (queue
+            ? aboveQueue + mix(2.18, queue.st.l.tram ? 3.5 : 1.55, smooth(-5, -1, t))
+            : tram
+              ? 3.5
+              : carpet
+                ? mix(1.35, 2.13, clearing)
+                : lift
+                  ? mix(mix(1.55, 2.13, clearing), 2.95, wideLift) + aboveSkier
+                  : car
+                    ? 3.65
+                    : 1.5) +
+          (unloading ? Math.sin(cameraSlope) * range * 0.82 : 0),
+      )
+      const offset = shoulder * clamp(range / 3)
+      const dx = Math.cos(r) * offset,
+        dz = -Math.sin(r) * offset
+      cam.set(cx - dx, y, cz - dz)
+      aim.set(
+        p[0] - dx,
+        h + (sitting ? 1.03 : tram ? 2.8 : lift ? 1.33 : car ? 1.71 : 1.05) + lookUp * range,
+        p[1] - dz,
+      )
+      if (surfaceLift) aim.y -= 0.51 * smooth(3.6, 2.4, range)
     }
-    const lens = 56 + (riding ? clamp(speed / 28) * 7.5 + pullback * 7 : walk ? clamp(speed - 3) * 2.5 : 0)
+    const lens =
+      56 + widen + (riding ? clamp(speed / 28) * 7.5 + pullback * 7 : walk ? clamp(speed - 3) * 2.5 : 0)
     if (Math.abs(lens - view.camera.fov) > 0.02) {
-      view.camera.fov = mix(view.camera.fov, lens, ease(4, dt))
+      view.camera.fov = mix(view.camera.fov, lens, ease(widen ? 10 : 4, dt))
       view.camera.updateProjectionMatrix()
     }
-    view.setHour(clock.hour)
-    world.update(p, time, ride, mode, clock, queue)
     if (hut.visible) world.dine(time, sitting ? bites : 0, sitting ? dish : 3)
     const teacherDistance = fx(
       p,
@@ -1990,7 +2004,7 @@ export async function createGame(a, prefs, ui) {
             : null
     view.draw(
       player,
-      close ? 'none' : kind,
+      kind,
       aim,
       cam,
       rot,

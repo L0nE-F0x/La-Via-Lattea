@@ -3,9 +3,10 @@ import { playerRadius } from './contacts.js'
 import { forest, nearStructure } from './forest.js'
 import { conifer, trunk } from './conifers.js'
 import {
-  cameraPosition,
+  bool,
   interleavedGradientNoise,
   positionGeometry,
+  positionView,
   positionWorld,
   screenCoordinate,
   texture,
@@ -70,6 +71,57 @@ function upload(mesh) {
     attr.needsUpdate = true
   }
 }
+
+// In view space x/depth and y/depth are constant along a ray. Fit those
+// slopes once per pose, then stop clearing leaves at the farthest joint.
+export function foliageWindow() {
+  const bounds = new T.Box3()
+  const point = V()
+  function fit(camera, player, actor) {
+    camera.updateMatrixWorld()
+    if (!actor?.root.visible) {
+      // A short opening in front of the eyes in first person. From the
+      // chase camera keep the old clearance around the car's centre.
+      point.set(player.x, player.y + 0.96, player.z).applyMatrix4(camera.matrixWorldInverse)
+      const depth = -point.z
+      if (depth < 1) {
+        bounds.min.set(-0.28, -0.28, 0)
+        bounds.max.set(0.28, 0.28, 1)
+      } else {
+        bounds.min.set((point.x - 0.5) / depth, (point.y - 0.95) / depth, 0)
+        bounds.max.set((point.x + 0.5) / depth, (point.y + 0.95) / depth, depth)
+      }
+      return
+    }
+    bounds.makeEmpty()
+    function include(node, y = 0, z = 0) {
+      point.set(0, y, z).applyMatrix4(node.matrixWorld).applyMatrix4(camera.matrixWorldInverse)
+      const depth = Math.max(camera.near, -point.z)
+      bounds.expandByPoint(point.set(point.x / depth, point.y / depth, depth))
+    }
+    actor.root.updateWorldMatrix(false, true)
+    include(actor.helmet)
+    include(actor.hips)
+    for (const { upper, fore, hand, calf, shoe } of actor.limbs) {
+      include(upper)
+      include(fore)
+      include(hand, -0.08)
+      include(calf)
+      include(shoe)
+    }
+    if (actor.board?.visible) {
+      include(actor.board, 0.11, -0.846)
+      include(actor.board, 0.11, 0.846)
+    }
+  }
+  function clear() {
+    bounds.min.set(0, 0, 0)
+    bounds.max.set(0, 0, -1)
+  }
+  clear()
+  return { bounds, fit, clear }
+}
+
 export function woodland(scene, terrain, houses = [], contacts = []) {
   const { height, land, shade } = terrain
   const small = matchMedia('(pointer:coarse)').matches
@@ -93,20 +145,29 @@ export function woodland(scene, terrain, houses = [], contacts = []) {
   const rockTop = rocks.geometry.boundingBox.max.y
   const up = V(0, 1, 0),
     normal = V()
-  // Low boughs can pass between a falling rider and the lens even when
-  // both are clear of the trunk. Feather a narrow view through those leaves.
-  const focus = uniform(V())
-  const shape = vec3(1, 0.65, 1)
-  const boom = cameraPosition.sub(focus).mul(shape)
-  const offset = positionWorld.sub(focus).mul(shape)
-  const along = offset.dot(boom).div(boom.dot(boom).max(0.01)).clamp()
-  const distance = offset.sub(boom.mul(along)).length()
-  const edge = interleavedGradientNoise(screenCoordinate.xy).mul(0.22)
-  const visible = distance.greaterThan(edge.add(0.85).sub(along.mul(0.47)))
+  // Round the corners and keep a little clearance right at the lens. The
+  // feather stays the same width in metres as branches approach the camera.
+  const sight = foliageWindow()
+  const low = uniform(sight.bounds.min),
+    high = uniform(sight.bounds.max)
+  const depth = positionView.z.negate()
+  const below = low.xy.mul(depth).sub(positionView.xy)
+  const above = positionView.xy.sub(high.xy.mul(depth))
+  const offset = vec3(below.max(above), depth.sub(high.z)).max(0)
+  const noise = interleavedGradientNoise(screenCoordinate.xy)
+  const edge = noise.mul(0.24).add(0.35)
+  // Fade the entire bough as it passes the lens, including the tips in
+  // the corners of the frame. Interior window views bypass both masks.
+  const beyondLens = depth.greaterThan(noise.mul(0.45).add(0.7))
+  const visible = high.z.lessThan(0).or(beyondLens.and(offset.dot(offset).greaterThan(edge.mul(edge))))
   const branchMat = stoneMat.clone()
   branchMat.maskNode = visible
   const trees = ['spruce', 'snowy', 'larch'].map((species) => conifer(instanced, species, small, branchMat))
-  for (const { close } of trees) close.material.maskNode = visible
+  for (const { close } of trees) {
+    close.material.maskNode = visible
+    // The sun still sees the full canopy, including the needle alpha map.
+    close.material.maskShadowNode = bool(true)
+  }
   const obj = new T.Object3D(),
     tint = new T.Color()
   let px = 1e6,
@@ -137,6 +198,7 @@ export function woodland(scene, terrain, houses = [], contacts = []) {
           geometry.translate(0, -box.min.y, 0).scale(scale, scale, scale)
           const material = new T.MeshStandardNodeMaterial().copy(mesh.material)
           material.maskNode = visible.or(positionGeometry.xz.length().lessThan(0.42))
+          material.maskShadowNode = bool(true)
           type.detail = instanced(geometry, material, small ? 12 : 24, true)
           if (material.map) material.map.anisotropy = 4
           type.detail.name = mesh.name
@@ -149,8 +211,7 @@ export function woodland(scene, terrain, houses = [], contacts = []) {
   }
   const lastLight = V()
   const step = small ? 13 : 18
-  return (x, z, y = height(x, z)) => {
-    focus.value.set(x, y + 0.96, z)
+  function move(x, z) {
     const light = shade.direction.value
     // Reuse the far shadow atlas while the sky moves. Only the close
     // shadow map follows the sun exactly between these updates.
@@ -287,4 +348,5 @@ export function woodland(scene, terrain, houses = [], contacts = []) {
     upload(rocks)
     upload(banks)
   }
+  return { move, sight }
 }

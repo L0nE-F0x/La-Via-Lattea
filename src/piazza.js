@@ -12,7 +12,7 @@ const timber = 0x714631
 const shades = [0xac4732, 0x324a47, 0x6a3442, 0x314664]
 const plaster = [0xeed1ac, 0xf8f1e0, 0xeab78e, 0xe1d4be]
 
-function arcade(box, length, seed, shops, x, y, z, angle) {
+function arcade(box, length, seed, shops, x, y, z, angle, roof, height) {
   const count = Math.max(1, Math.round(length / 3.8)),
     w = length / count
   const fabric = shades[seed % shades.length]
@@ -29,12 +29,28 @@ function arcade(box, length, seed, shops, x, y, z, angle) {
     box(iron, u, 1.87, 0.26, w - 0.34, 0.07, 0.08)
     box(0x927561, u, 0.24, 0.31, w - 0.22, 0.19, 0.29)
     box(snow, u, 0.35, 0.32, w - 0.19, 0.064, 0.32)
+
+    // Step the awnings with the pavement. At the uphill end of a long
+    // arcade the hem used to pass straight through the camera at the door.
+    const c = Math.cos(angle),
+      s = Math.sin(angle)
+    let pavement = y
+    for (const a of [u - w / 2, u, u + w / 2])
+      for (const d of [0, 1.35, 2.1])
+        pavement = Math.max(pavement, height(x + c * a + s * d, z - s * a + c * d))
+    const hem = pavement + 2.88 - y
+    if (hem + 0.59 > roof - y) {
+      // Keep the fabric rolled against the wall under a low eave.
+      box(fabric, u, 2.53, 0.14, w - 0.11, 0.2, 0.2)
+      continue
+    }
+    for (const side of [-1, 1])
+      box(iron, u + side * (w / 2 - 0.22), hem + 0.24, 0.64, 0.092, 0.088, 1.52, 0, 0.24)
+    box(fabric, u, hem + 0.43, 0.62, w - 0.11, 0.167, 1.54, 0, 0.24)
+    box(snow, u, hem + 0.565, 0.64, w - 0.06, 0.13, 1.55, 0, 0.24)
+    box(fabric, u, hem + 0.13, 1.34, w - 0.11, 0.255, 0.08)
+    box(0xe1c590, u, hem + 0.02, 1.35, w - 0.11, 0.047, 0.106)
   }
-  for (const s of [-1, 1]) box(iron, s * (length / 2 - 0.3), 2.44, 0.64, 0.092, 0.088, 1.52, 0, 0.45)
-  box(fabric, 0, 2.79, 0.62, length, 0.167, 1.54, 0, 0.24)
-  box(snow, 0, 2.925, 0.64, length + 0.05, 0.13, 1.55, 0, 0.24)
-  box(fabric, 0, 2.49, 1.34, length, 0.255, 0.08)
-  box(0xe1c590, 0, 2.38, 1.35, length, 0.047, 0.106)
 }
 
 function frontage(b, building, seed, H, shops, wing) {
@@ -89,7 +105,7 @@ function frontage(b, building, seed, H, shops, wing) {
       }
     }
     if (shop && len > 5.5 && Math.abs(Math.cos(angle)) > 0.55)
-      arcade(box, len, seed + j, shops, x, base, z, angle)
+      arcade(box, len, seed + j, shops, x, base, z, angle, roof, H)
     box(timber, 0, roof - base - 0.19, 0.045, len + 0.095, 0.26, 0.38)
     box(iron, 0, roof - base, 0.05, len + 0.14, 0.16, 0.58)
     box(snow, 0, roof - base + 0.18, 0.05, len + 0.16, 0.26, 0.61)
