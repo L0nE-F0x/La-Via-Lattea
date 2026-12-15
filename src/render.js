@@ -6,6 +6,7 @@ import { mountains } from './terrain.js'
 import { woodland } from './woods.js'
 import { person, liftBoard } from './people.js'
 import { braceFall } from './guest-fall.js'
+import { boardSupport } from './riding.js'
 
 function film(renderer, scene, camera) {
   const pipeline = new T.RenderPipeline(renderer)
@@ -138,6 +139,7 @@ export async function createView(prefs, houses) {
         a.root.position.copy(p)
         a.root.rotation.set(tilt, rot, roll, 'YXZ')
         if (spin) a.root.rotateY(spin)
+        if (carve?.pop) a.root.rotateX(carve.pop)
         // Look over the new leading shoulder when riding switch.
         const lead = Math.cos(spin)
         a.pose(
@@ -165,9 +167,7 @@ export async function createView(prefs, houses) {
           braceFall(a, k, age, side, rise, duration)
           const angle = side * tilt * (1.46 + 0.13 * Math.sin(age * 13) * Math.exp(-age * 2))
           a.root.translateX(0.63 * Math.sin(angle))
-          a.root.translateY(
-            (side === 1 ? 0.24 : 0.19) * Math.abs(Math.sin(angle)) + 0.11 * Math.sin(tilt * Math.PI),
-          )
+          a.root.translateY(boardSupport(a, angle))
           a.root.rotateZ(angle)
         }
       }

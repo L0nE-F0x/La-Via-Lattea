@@ -88,11 +88,11 @@ export function wipeoutEffects(scene, terrain, camera) {
 
   // Wide, directed fans of loose snow, with a smaller kick at each landing.
   // The large grains arc freely. Fine powder drifts as it loses momentum.
-  function spray(x, z, yaw, power, forward, primary) {
+  function spray(x, z, yaw, power, forward, primary, caught = false) {
     const sin = Math.sin(yaw),
       cos = Math.cos(yaw)
     const n = groundNormal(x, z)
-    const mist = primary ? (small ? 27 : 48) : 3
+    const mist = primary ? Math.round((small ? 27 : 48) * (caught ? 0.38 : 1)) : 3
     const grains = primary ? Math.floor((small ? 139 : 291) * power) : 12
     for (let i = 0; i < mist + grains && count < snow.length; i++) {
       const s = snow[count++],
@@ -113,7 +113,7 @@ export function wipeoutEffects(scene, terrain, camera) {
       s.life = dust ? 0.47 + 0.89 * power * rng() : 0.49 + 0.88 * power * rng()
       s.phase = 6.283 * rng()
       s.size = dust ? (0.91 + 0.93 * rng()) * power : (0.008 + 0.046 * rng() ** 3) * power
-      s.alpha = dust ? 0.23 + 0.14 * rng() : 0.83 + 0.17 * rng()
+      s.alpha = dust ? (0.23 + 0.14 * rng()) * (caught ? 0.7 : 1) : 0.83 + 0.17 * rng()
       s.dust = dust
     }
   }
@@ -210,10 +210,12 @@ export function wipeoutEffects(scene, terrain, camera) {
     root.visible = true
     facing.setFromAxisAngle(up, yaw + Math.PI)
     const power = 0.72 + 0.43 * clamp((speed - 3) / 18)
+    const caught = kind === 'edge'
     const s = Math.sin(yaw),
       c = Math.cos(yaw)
     const n = groundNormal(x, z)
     for (const piece of pieces) {
+      if (caught) break
       const { node, side, v, spin, footprint } = piece
       const ski = footprint === skiFootprint,
         cap = footprint === capFootprint
@@ -244,7 +246,8 @@ export function wipeoutEffects(scene, terrain, camera) {
       spin.applyAxisAngle(up, yaw)
       piece.nextSpray = 0.25
     }
-    spray(x, z, yaw, power, clamp(speed * 0.14, 0.65, 3.2), true)
+    // An edge catch throws a lower fan of snow without loose gear.
+    spray(x, z, yaw, caught ? power * 0.77 : power, clamp(speed * 0.14, 0.65, 3.2), true, caught)
     // Show powder immediately even when burst follows the frame's update.
     for (let i = 0; i < Math.min(8, count); i++) snow[i].birth = 0
     drawSnow()

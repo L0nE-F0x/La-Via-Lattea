@@ -4,6 +4,7 @@ import { groomedSnow, deepSnow } from './snow-surface.js'
 
 export const tick = 1 / 120
 export const ease = (rate, dt) => 1 - Math.exp(-rate * dt)
+export const spinSpeed = 7.4
 const g = 9.81
 
 // World-space downhill gradient. A footprint at least the length of the board
@@ -37,6 +38,13 @@ export function motion(yaw, speed = 0) {
     slip: 0,
     switch: false,
     spin: 0,
+    spinRate: 0,
+    wind: 0,
+    flightTime: 0,
+    grab: 0,
+    grabTime: 0,
+    grasp: 0,
+    landing: null,
     skidAngle: 0,
     skid: 1,
     compression: 0,
@@ -135,7 +143,20 @@ export function releaseEdge(m, dt) {
   m.braking *= decay
 }
 
-export function rideStep(m, dt, slope, steer, tuck, brake, surface) {
+// The snow takes up the last few degrees of rotation over both feet.
+// A critically damped spring preserves the angle and lets a spinning
+// board travel a little farther before the sidecut straightens it.
+function settleBoard(m, dt, grip) {
+  if (!m.skidAngle && !m.spinRate) return
+  const rate = 9 + 7 * grip
+  const decay = Math.exp(-dt * rate)
+  const step = (m.spinRate + m.skidAngle * rate) * dt
+  m.skidAngle = (m.skidAngle + step) * decay
+  m.spinRate = (m.spinRate - step * rate) * decay
+  if (Math.abs(m.skidAngle) + Math.abs(m.spinRate) < 0.0001) m.skidAngle = m.spinRate = 0
+}
+
+export function rideStep(m, dt, slope, steer, tuck, brake, surface, charge = 0) {
   const { dx, dz } = slope
   const { grip, roughness, drag, powder, depth, wetness } = snowUnderfoot(surface)
   const normalLength = Math.hypot(dx, 1, dz)
@@ -143,9 +164,14 @@ export function rideStep(m, dt, slope, steer, tuck, brake, surface) {
   const initial = dx * Math.sin(m.yaw) + dz * Math.cos(m.yaw)
   const metric = Math.hypot(1, initial)
   const speed = m.speed * (m.metric || metric)
-  m.skidAngle *= Math.exp(-dt * (5 + 4 * grip))
+  settleBoard(m, dt, grip)
   const tracking = clamp(speed / 3.8)
   const input = clamp(steer, -1, 1)
+  // Twisting against the loaded edge gives a head start on release.
+  if (charge || m.wind) {
+    m.wind = mix(m.wind, input * clamp(charge / 0.32), ease(14, dt))
+    if (!charge && Math.abs(m.wind) < 0.001) m.wind = 0
+  }
   m.edge = mix(m.edge, input, ease(input ? 9.1 - powder * 2.2 : 12, dt))
   const pressure = Math.abs(m.edge)
   if (!brake && pressure > 0.12) m.skid = Math.sign(m.edge)
@@ -255,6 +281,9 @@ export function launch(m, slope, charge, surface) {
   if (m.speed > 0.05) m.yaw += wrap(Math.atan2(m.vx, m.vz) - m.yaw)
   m.groundSpeed = Math.hypot(m.speed, m.vertical)
   m.coastingAir = false
+  m.landing = null
+  m.spinRate = 4.8 * m.wind
+  m.flightTime = m.grab = m.grasp = m.grabTime = 0
   m.lift = 0.003
   m.impact = 0
 }
@@ -282,23 +311,67 @@ export function crest(m, H, [x, z], height, dt) {
   m.lift = 0.001
   m.vertical = vertical
   m.coastingAir = true
+  m.landing = null
+  m.flightTime = m.spinRate = 0
   m.impact = 0
+}
+
+// Steering controls rotation independently of the flight path. Opening
+// up bleeds speed over roughly a tenth of a second. Countersteering
+// checks a spin faster, but cannot reverse it in one step.
+function rotateInAir(m, dt, steer, grab, closing) {
+  m.edge *= Math.exp(-dt * 5)
+  m.slip *= Math.exp(-dt * 8)
+  m.wind *= Math.exp(-dt * 15)
+  m.flightTime += dt
+  if (m.coastingAir) return
+  let target = spinSpeed * clamp(steer, -1, 1)
+  let response = target * m.spinRate < 0 ? 14 : 10.8
+  if (!target) {
+    // Open up when the board comes into line. This can brake a
+    // rotation but never steers the rider towards a scoring angle.
+    const across = Math.sin(m.spin - m.spinRate * 0.025)
+    response = 7.8 + 16 * clamp(1.22 - Math.abs(across) * 1.32)
+  } else if (m.lift > 0 && closing > 0 && m.spinRate * target > 0) {
+    // Estimate the remaining flight against the local slope. Extend
+    // the legs if the board is about to turn past the direction of travel.
+    // A held input still turns all the way through contact.
+    const left = (2 * m.lift) / (closing + Math.sqrt(closing * closing + 2 * g * m.lift))
+    const ahead = m.spin + left * m.spinRate
+    const past = Math.sign(target) * (ahead - Math.round(ahead / Math.PI) * Math.PI)
+    const extend = clamp((0.25 - left) / 0.11) * clamp(past / 0.6) * clamp((Math.PI / 2 - past) / 0.5)
+    if (Math.abs(ahead) > Math.PI / 2) target *= 1 - 0.78 * extend
+  }
+  const change = (target - m.spinRate) * ease(response, dt)
+  m.spin += target * dt - change / response
+  m.spinRate += change
+  // A tap commits to a grab. The hand needs time to reach the edge.
+  if (grab && m.grab !== grab) {
+    m.grab = grab
+    m.grabTime = 0
+  }
+  m.grasp = m.grab * clamp((m.lift - 0.08) / (0.24 + 0.32 * clamp((closing - 1.35) / 2.55)))
+  m.grabTime += dt * Math.abs(m.grasp)
 }
 
 // Integrate in world space. A landing on falling terrain happens later
 // than a landing on rising terrain, even at the same takeoff speed.
-export function fly(m, dt, oldHeight, newHeight, slope) {
+export function fly(m, dt, oldHeight, newHeight, slope, steer = 0, grab = 0) {
   releaseEdge(m, dt)
   const clearance = m.lift,
     launchSpeed = m.vertical
   m.lift += oldHeight - newHeight + dt * (launchSpeed - g * dt * 0.5)
   m.vertical -= g * dt
   m.groundSpeed = Math.hypot(m.speed, m.vertical)
-  if (m.lift > 0) return false
+  if (m.lift > 0) {
+    rotateInAir(m, dt, steer, grab, (clearance - m.lift) / dt)
+    return false
+  }
   // Intersect the parabola with the snow crossed during this tick, rather
   // than using extra falling time after the board has already touched down.
   const relative = launchSpeed + (oldHeight - newHeight) / dt
   const time = (relative + Math.sqrt(relative * relative + 2 * g * clearance)) / g
+  rotateInAir(m, time, steer, grab, -relative)
   const vertical = launchSpeed - g * time
   // The knees absorb the component into the landing surface. Preserve
   // tangent velocity, including downhill speed earned during the flight.

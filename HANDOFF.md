@@ -4,6 +4,17 @@
 
 Commit each completed checkpoint and push it to [GitHub main](https://github.com/L0nE-F0x/La-Via-Lattea/tree/main). Netlify automatically deploys that branch. Confirm the live deploy matches the commit and verify the production links before handing it over. The owner plays exclusively on Netlify.
 
+## Checkpoint 16 · A half turn over Kandahar
+
+[Play on Netlify](https://la-via-lattea.netlify.app/) · [Seven riding captures](https://la-via-lattea.netlify.app/progress/#checkpoint-16)
+
+- **Kandahar Nasi bis** — Hold Space or Jump for a full crouch. Steer at takeoff and release near the apex. The rider winds up on the edge, tucks and carries the turn into switch. The yellow nose now trails. Repeat to bring it back around. Hold the turn longer for a 360 or steer against it to slow the rotation. The board follows the same flight path in each case.
+- **Grabs** — Tap Q for an Indy or E for a Melon early enough to reach the edge. The glove goes between the knees or around the thigh, the free arm balances the rider and the legs extend for contact. A late reach earns no grab bonus. A tap of Jump in the final 120 ms queues a small hop once the board has settled.
+- **Landings** — The knees and snow spray respond to the speed into the slope. Turn within 34° of a half or full rotation for spin credit. Landing across the line of travel costs speed and can halve the score. A hard edge catch carries the rider downhill into a short fall. Points appear only after stable contact. Natural crests, caught edges and interrupted landings pay nothing. The leading foot follows the board even on a missed trick.
+- **Coverage** — Simulated 15 inputs at two points on each of 459 runs, in opposite stances at 10 and 14 m/s. A full jump with 0.45 s of steering earned 917 half turns in 918 attempts with no falls. Holding the turn throughout a full jump gave 719 credited 360s and nine edge catches. These samples use the terrain and snow without traffic or obstacles. Browser checks covered two opposite 180s, a 360 on Marmottes, a saved skid on Standard, recovery from an edge catch and a buffered hop on 27 alta.
+- **Checks** — 183 tests passed. The WebGPU and WebGL 2 trips check rotation after release and switch on keyboard and emulated touch. Checked the controls and landing message at 13 screen sizes. The gallery hides the controls and uses six tighter crops. Physical phones remain unverified. Vite still flags the large game chunk.
+- **Next** — Make falls after tree and guest impacts follow the slope and snow friction. Keep the board attached and check the pose against the snow as the rider slides and gets up.
+
 ## Checkpoint 15 · Through the trees
 
 [Play on Netlify](https://la-via-lattea.netlify.app/) · [Seven gameplay captures](https://la-via-lattea.netlify.app/progress/#checkpoint-15)

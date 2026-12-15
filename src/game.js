@@ -23,7 +23,17 @@ import { unloadPose, unloadTime, unloadSpeed } from './unload.js'
 import { bindingChange } from './bindings.js'
 import { chaseView, followSlope, slopeAhead } from './chase.js'
 import { avoid, playerRadius, slideTree, sweepContact } from './contacts.js'
-import { boardRotation, boardSlope, carvePose, landSpin, impactSpeed, wipeout, fallStep } from './riding.js'
+import {
+  boardRotation,
+  boardSlope,
+  carvePose,
+  touchdown,
+  settleLanding,
+  flex,
+  impactSpeed,
+  wipeout,
+  fallStep,
+} from './riding.js'
 import { loadCitRoc } from './lift-hall.js'
 import { createView } from './render.js'
 import { effects } from './effects.js'
@@ -139,7 +149,7 @@ export async function createGame(a, prefs, ui) {
     pin = null,
     exitLift = null,
     guest = null,
-    nextLanding = 0,
+    landingSpray = null,
     finish = null
   let lookDelay = 0,
     chase = {},
@@ -157,7 +167,7 @@ export async function createGame(a, prefs, ui) {
     charge = 0,
     air = 0,
     fall = null,
-    grab = 0
+    jumpUntil = 0
   let run = null,
     ride = null,
     area = a.areas[0],
@@ -182,6 +192,7 @@ export async function createGame(a, prefs, ui) {
     lastSpeech = -100,
     keys = new Set(),
     pendingJump = false,
+    pendingGrab = 0,
     free = false
   let popupTimer,
     nextHUD = 0,
@@ -261,7 +272,7 @@ export async function createGame(a, prefs, ui) {
     // held across a pause, but never carry a jump or grab into a new mode.
     for (const key of keys) if (!keepMovement || !movementKeys.has(key)) keys.delete(key)
     if (!keepStick) stick.reset()
-    charge = 0
+    charge = jumpUntil = pendingGrab = 0
     hop.cancel()
     pendingJump = false
     drag = null
@@ -277,7 +288,8 @@ export async function createGame(a, prefs, ui) {
     change = null
     fall = null
     fx.wipeout.clear()
-    speed = turn = edge = air = grab = offset = viewOffset = lookUp = 0
+    speed = turn = edge = air = offset = viewOffset = lookUp = 0
+    landingSpray = null
     lookDelay = 0
     if (!changingGear) {
       chase = {}
@@ -1040,7 +1052,7 @@ export async function createGame(a, prefs, ui) {
   }
   function changeGear(to) {
     change = bindingChange(mode === 'unload' ? 'skate' : mode, to)
-    charge = 0
+    charge = jumpUntil = pendingGrab = 0
     pendingJump = false
     interact = ''
     nextHUD = 0
@@ -1078,6 +1090,10 @@ export async function createGame(a, prefs, ui) {
     }
     if ((mode === 'skate' || mode === 'unload') && (k === ' ' || k === 'f'))
       return changeGear(k === ' ' ? 'ride' : 'walk')
+    if (mode === 'ride' && (air || pendingJump) && (k === 'q' || k === 'e')) {
+      pendingGrab = k === 'q' ? 1 : -1
+      return
+    }
     if (k === 'e' && !air) use()
     if (k === 'l' && mode === 'walk' && !air) liftList()
     if (k === 'c' && mode === 'walk' && !air) drive()
@@ -1103,7 +1119,10 @@ export async function createGame(a, prefs, ui) {
         if (!pass) reset('walk', p, yaw)
         else startRun(run, Math.max(0, routeS - 4))
       }
-      if (k === ' ' && !air) charge = 0.01
+      if (k === ' ') {
+        if (air) jumpUntil = time + 0.12
+        else charge = 0.01
+      }
       if (!air && branch && k === (branch.side === 'left' ? 'arrowleft' : 'arrowright')) {
         keys.delete(k)
         switchRun()
@@ -1179,7 +1198,8 @@ export async function createGame(a, prefs, ui) {
     fx.wipeout.burst(p, yaw, impact, fall.kind)
     sound.crash(impact)
     pendingJump = false
-    speed = charge = grab = edge = 0
+    speed = charge = jumpUntil = pendingGrab = edge = 0
+    landingSpray = null
     nextHUD = 0
     interact = ''
     $('#toast').classList.remove('show')
@@ -1237,7 +1257,10 @@ export async function createGame(a, prefs, ui) {
     p[1] += fall.vz * dt
     solids()
     air = Math.max(0, air - dt * (3.7 + fall.age * 9.81))
-    body.skidAngle *= Math.exp(-dt * 3)
+    body.skidAngle =
+      fall.kind === 'edge'
+        ? fall.skid * (1 - smooth(0.07, fall.rise + fall.duration, fall.age))
+        : body.skidAngle * Math.exp(-dt * 3)
     body.slip *= Math.exp(-dt * 3)
     body.compression = mix(body.compression, fall.tilt, ease(13, dt))
     if (done) {
@@ -1270,6 +1293,35 @@ export async function createGame(a, prefs, ui) {
       }
     }
     return height
+  }
+  function land() {
+    air = 0
+    yaw = body.yaw
+    const { skid, caught } = touchdown(body)
+    if (caught) {
+      crash({ kind: 'edge' }, Math.hypot(body.impact, body.groundSpeed * Math.sin(skid)))
+      return
+    }
+    sound.land(body.impact)
+    landingSpray = { p: [...p], yaw, speed: body.groundSpeed, skid, impact: body.impact }
+    // As on foot, accept a tap just before touchdown. Wait for purchase
+    // before pushing off, even when the button has already been released.
+    if (time < jumpUntil) {
+      charge = 0.01
+      pendingJump = !down(' ')
+    }
+    jumpUntil = 0
+    nextHUD = 0
+  }
+  function award({ degrees, points, grab, save }) {
+    score += points
+    const trick = grab ? (grab === 1 ? 'Indy' : 'Melon') : 'Ollie'
+    toast(
+      [save && 'Saved', trick, degrees && degrees + '°', body.switch && 'Switch', '+' + points]
+        .filter(Boolean)
+        .join(' · '),
+    )
+    nextHUD = 0
   }
   function advance(dt) {
     const left = clamp(+down('a', 'arrowleft') - down('d', 'arrowright') - stick.x, -1, 1),
@@ -1398,55 +1450,31 @@ export async function createGame(a, prefs, ui) {
         // a slope gravity starts the run with both boots fastened.
         if (!change && !charge && !body.switch && push && !brake && speed < 0.42 && slope.grade < 0.025)
           changeGear('skate')
-        rideStep(body, dt, slope, change ? 0 : left, push && !change, brake || !!change, surface)
-        if (charge) charge = clamp(charge + dt, 0, 0.75)
-        if (pendingJump) {
+        rideStep(body, dt, slope, change ? 0 : left, push && !change, brake || !!change, surface, charge)
+        if (charge && !pendingJump) charge = clamp(charge + dt, 0, 0.75)
+        if (pendingJump && (!body.landing || body.landing.settled)) {
           launch(body, slope, charge, surface)
           pendingJump = false
-          charge = body.spin = grab = 0
+          charge = 0
         } else if (!charge && body.speed >= 8 && oldHeight === H(...p)) crest(body, H, p, oldHeight, dt)
       }
       contacts(dt)
       if (fall) return
       if (body.lift) {
-        if (!body.coastingAir) body.spin += left * dt * 5.9
-        body.edge *= Math.exp(-dt * 5)
-        body.slip *= Math.exp(-dt * 8)
-        if (!body.coastingAir && down('q')) grab = 1
-        else if (!body.coastingAir && down('e')) grab = -1
-        if (fly(body, dt, oldHeight, deck.height(...p), fallLine(deck.height, p))) {
-          sound.land(body.impact)
-          nextLanding = time + (body.coastingAir ? 0.17 : 0.33)
-          if (!body.coastingAir) {
-            const degrees = landSpin(body)
-            const points = 50 + degrees + (grab ? 150 : 0)
-            score += points
-            toast(
-              (grab ? (grab === 1 ? 'Indy' : 'Melon') : 'Ollie') +
-                (degrees ? ' · ' + degrees + '°' : '') +
-                (body.switch ? ' · Switch' : '') +
-                ' · +' +
-                points,
-            )
-          }
-          body.coastingAir = false
-          grab = 0
+        const hand = pendingGrab || (down('q') ? 1 : down('e') ? -1 : 0)
+        pendingGrab = 0
+        if (fly(body, dt, oldHeight, deck.height(...p), fallLine(deck.height, p), left, hand)) {
+          land()
+          if (fall) return
         }
+      } else {
+        const result = settleLanding(body, dt)
+        if (result) award(result)
       }
       speed = body.groundSpeed
       air = body.lift
       edge = body.edge
-      body.compression = mix(
-        body.compression,
-        Math.max(
-          charge / 0.75,
-          clamp((nextLanding - time) * 3.5),
-          air
-            ? 0.5
-            : body.tuck * 0.42 + body.push * 0.21 + body.chatter * (0.09 + 0.07 * Math.sin(time * 38)),
-        ),
-        ease(17, dt),
-      )
+      flex(body, charge, time, dt)
       if (time > routeClock || (!free && run.len - n.s < 2)) {
         routeClock = time + 0.22
         const routes = nearRoutes(a.runs, p, 32)
@@ -1593,6 +1621,7 @@ export async function createGame(a, prefs, ui) {
         ski: 'Skier',
         board: 'Snowboarder',
         walk: 'Pedestrian',
+        edge: 'Caught edge',
         obstacle: 'Obstacle',
       }
       sub = fall.age < fall.rise ? 'Wipeout · ' + obstacle[fall.kind] : 'Getting up'
@@ -1982,7 +2011,9 @@ export async function createGame(a, prefs, ui) {
       clock.open,
       clock.hour,
       surface,
+      landingSpray,
     )
+    landingSpray = null
     fx.wipeout.update(dt)
     if (!fall && (walk || riding) && teacherDistance < 19 && time - lastSpeech > 9) say('school')
     const kind = seated
@@ -2010,7 +2041,7 @@ export async function createGame(a, prefs, ui) {
       rot,
       walk || queue ? step : time * 3,
       walk || queue ? clamp(speed * 0.25) : riding ? clamp(speed / 12) : tram ? 0 : 0.6,
-      sitting ? Math.sin(Math.PI * clamp((time - foodTime) / 1.18)) : grab,
+      sitting ? Math.sin(Math.PI * clamp((time - foodTime) / 1.18)) : body.grasp,
       unloading ? ride.pose.pitch : gliding ? (queue.pose.pitch ?? 0) : tilt,
       boardRotation(body),
       unloading ? ride.pose.roll : gliding ? (queue.pose.roll ?? 0) : crossSlope,
@@ -2034,7 +2065,7 @@ export async function createGame(a, prefs, ui) {
       nextHUD = time + 0.14
       sound.update(
         speed,
-        Math.max(Math.abs(cut), Math.abs(body.slip)),
+        Math.max(Math.abs(cut), Math.abs(body.slip + body.skidAngle)),
         riding ? 'ride' : mode,
         air > 0,
         localHut && distance(p, localHut.p) < 15,

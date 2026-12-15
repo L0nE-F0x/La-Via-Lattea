@@ -2,6 +2,7 @@ import * as T from 'three/webgpu'
 import { normalWorldGeometry, transformNormalToView, vec3 } from 'three/tsl'
 import { clamp, mix, random } from './geometry.js'
 import { darkness } from './daylight.js'
+import { pisteThickness } from './snow-surface.js'
 
 // Integrate a small, turbulent sphere of suspended powder along the view
 // ray. Reuse that optical depth for each billow instead of raymarching
@@ -98,7 +99,7 @@ export function particles(scene, geometry, capacity, map = null) {
 // A free-running world-space particle pool. Chips follow ballistic arcs,
 // mist loses momentum in the air and drifts with the wind. Stopping or
 // jumping cuts off emission but leaves the cloud from the last turn behind.
-export function powderSpray(scene, camera, terrain, prefs) {
+export function powderSpray(scene, camera, terrain, prefs, pisteHeight) {
   const H = terrain.height
   const small = globalThis.matchMedia?.('(pointer:coarse)').matches
   const rng = random(92103)
@@ -127,8 +128,7 @@ export function powderSpray(scene, camera, terrain, prefs) {
     haze = 0,
     lastTime = 0,
     x0 = 0,
-    z0 = 0,
-    airtime = 0
+    z0 = 0
   const snowfall = Array.from({ length: small ? 565 : 1150 }, () => ({
     x: rng() * 40,
     z: rng() * 40,
@@ -171,13 +171,13 @@ export function powderSpray(scene, camera, terrain, prefs) {
       )
     }
   }
-  return function spray(p, t, yaw, edge, slip, speed, riding, air, surface) {
-    const [x, z] = p
+  return function spray(p, t, yaw, edge, slip, speed, riding, air, surface, landing = null) {
+    const [x, z] = landing?.p ?? p
     const elapsed = t - lastTime
     const moved = (x - x0) ** 2 + (z - z0) ** 2
     if (elapsed < 0 || elapsed > 0.6 || moved > 100) {
       for (const item of pool) item.life = 0
-      airtime = haze = cost = 0
+      haze = cost = 0
       x0 = x
       z0 = z
     }
@@ -186,31 +186,50 @@ export function powderSpray(scene, camera, terrain, prefs) {
     clouds.mesh.material.color.setHex(0xffffff).lerp(blue, darkness.value)
     chips.mesh.count = clouds.mesh.count = 0
     flurries(x, z, t)
-    const landing = riding && !air ? clamp(airtime * 1.71) : 0
-    airtime = riding && air ? airtime + dt : 0
     if (riding && !air && (speed > 1 || landing)) {
       const loose = clamp(surface.depth * 2.9 + surface.roughness * 0.37)
-      const pressure = Math.abs(edge)
-      const skid = Math.abs(Math.sin(slip))
-      const load = clamp(0.097 + pressure * (0.46 + 0.22 * surface.grip) + skid * 0.75 + 0.27 * loose)
-      const energy = clamp(speed / 15) * load
       const quality = small || prefs.quality === 'Performance' ? 0.43 : 1
-      cost += quality * ((530 + 830 * loose) * energy * dt + landing * 117)
-      haze += quality * ((75 + 55 * loose) * energy * dt + landing * 18)
+      let broadside, bias, kick
+      if (landing) {
+        // One impulse at the measured contact, even when several physics
+        // ticks fit in one frame. The angle already accounts for switch.
+        yaw = landing.yaw
+        slip = landing.skid
+        speed = landing.speed
+        const impact = clamp(landing.impact / 5)
+        bias = clamp((-Math.sin(slip) * speed) / 8, -1, 1)
+        broadside = Math.abs(bias)
+        const amount = quality * impact * (1 + 0.6 * broadside)
+        cost = Math.round((50 + 22 * loose) * amount)
+        haze = Math.round((6 + 4 * loose) * amount)
+        kick = 0.24 + 0.35 * impact + 0.12 * broadside
+      } else {
+        const pressure = Math.abs(edge)
+        const skid = Math.abs(Math.sin(slip))
+        const load = clamp(0.097 + pressure * (0.46 + 0.22 * surface.grip) + skid * 0.75 + 0.27 * loose)
+        const energy = clamp(speed / 15) * load
+        cost += quality * (530 + 830 * loose) * energy * dt
+        haze += quality * (75 + 55 * loose) * energy * dt
+        // A carve sheds snow at the tail. A sideways stop engages the
+        // whole running length. Let the working edge pick the spray side.
+        broadside = clamp((skid - 0.12) / 0.84)
+        bias = clamp(edge * 3.5, -1, 1)
+        kick = 0.39 + 0.84 * mix(energy, Math.sqrt(energy), broadside)
+      }
+      kick *= 0.95 + 0.28 * loose
       const u = Math.sin(yaw),
         v = Math.cos(yaw)
       const a = Math.sin(yaw + slip),
         b = Math.cos(yaw + slip)
-      // A carve sheds snow at the tail. A sideways stop engages the whole
-      // running length. As the deck rolls through flat, share the spray
-      // between the two edges without letting residual slip pick the side.
-      const broadside = landing ? 0 : clamp((skid - 0.12) / 0.84)
-      const bias = landing ? 0 : clamp(edge * 3.5, -1, 1)
-      const tail = mix(-0.71, -0.63, broadside)
-      const length = mix(0.58, 1.26, broadside)
+      const span = landing ? 1 : broadside
+      const tail = mix(-0.71, -0.63, span)
+      const length = mix(0.58, 1.26, span)
+      // Sample the raised ribbon once for this short burst. Its lip can
+      // still support the rider where the snow has already turned loose.
+      const rise = landing ? (pisteHeight?.(x, z) ?? pisteThickness * surface.groomed) : 0
+      const height = landing ? 0.035 : 0.069 + 0.072 * surface.groomed
       const moisture = surface.wetness
-      const thrust = mix(energy, Math.sqrt(energy), broadside)
-      const kick = (0.39 + 0.84 * thrust + 0.54 * landing) * (0.95 + 0.28 * loose)
+      const lifetime = (1 - 0.29 * moisture) * (landing ? 0.6 : 1)
       const mistAlpha = (0.22 + 0.055 * loose) * (1 - 0.35 * moisture) * (1 - 0.38 * broadside)
       const crystal = (1 + 0.25 * loose) * (1 + 0.52 * broadside)
       while (cost >= 1 || haze >= 1) {
@@ -220,28 +239,29 @@ export function powderSpray(scene, camera, terrain, prefs) {
         const item = pool[cursor]
         cursor = (cursor + 1) % pool.length
         const side = rng() * 2 - 1 < bias ? 1 : -1
-        const fraction = rng()
+        const fraction = landing ? 1 : rng()
         const along = tail + rng() * length
         const contact = 0.135 + 0.038 * along * along
         item.x = mix(x0, x, fraction) + a * along + side * b * contact
         item.z = mix(z0, z, fraction) + b * along - side * a * contact
-        // The reaction is across the deck. As the board swings across
-        // travel that impulse points downhill and the two ends fan apart.
+        // Compression pushes snow out from both edges. A skid throws
+        // more of it in the direction of motion across the deck.
         const high = rng() ** 2
-        const outward = -side * kick * (dust ? 2.37 + 4.94 * rng() : 1.8 + 5.85 * rng())
-        const forward = speed * (0.24 + 0.36 * rng() + 0.24 * broadside)
+        const outward = (landing ? side : -side) * kick * (dust ? 2.37 + 4.94 * rng() : 1.8 + 5.85 * rng())
+        const forward = speed * (landing ? 0.15 + 0.23 * rng() : 0.24 + 0.36 * rng() + 0.24 * broadside)
         const fan = along * broadside * kick * (dust ? 4.6 : 8.5)
         item.vx = u * forward + b * outward + a * fan
         item.vz = v * forward - a * outward + b * fan
         const ground = H(item.x, item.z)
         const slope = (H(item.x + item.vx * 0.14, item.z + item.vz * 0.14) - ground) / 0.14
-        item.y = ground + 0.069 + 0.072 * surface.groomed
+        item.rise = rise
+        item.y = ground + rise + height
         // Keep the veil below the arcing fragments as the edge digs in.
         const loft = dust ? (0.74 + 2.56 * high) * (1 - 0.38 * broadside) : 1.04 + 3.59 * high
         item.vy = slope + kick * loft
         item.dust = dust
         item.age = 0
-        item.life = (dust ? 0.43 + rng() * 0.48 : 0.36 + rng() * 0.47) * (1 - 0.29 * moisture)
+        item.life = (dust ? 0.43 + rng() * 0.48 : 0.36 + rng() * 0.47) * lifetime
         item.size = dust
           ? (0.46 + rng() * 0.67) * (0.84 + 0.24 * loose)
           : (0.004 + rng() ** 3 * 0.013) * crystal
@@ -280,7 +300,7 @@ export function powderSpray(scene, camera, terrain, prefs) {
         item.y += step * (item.vy - 4.905 * step)
         item.vy -= 9.81 * step
       }
-      const ground = H(item.x, item.z)
+      const ground = H(item.x, item.z) + item.rise
       if (item.y < ground) {
         if (!dust) {
           item.life = 0

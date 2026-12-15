@@ -560,6 +560,45 @@ async function play(mobile) {
   await shot(mobile ? 'touchFirstPerson' : 'firstPerson')
   await camera('Chase')
   assert.equal((await state()).mode, 'walk')
+  // Spin off the top of Kandahar Nasi bis. Release the stick or key
+  // while still across the hill, then let the rotation carry into switch.
+  if (mobile) await tap('#radar')
+  else await press('m')
+  await tap('[data-tab="runs"]')
+  await tap('[data-index="86"]')
+  await act('travel:runs86')
+  await until('mode', 'ride')
+  assert.equal((await state()).route, 'Kandahar Nasi bis')
+  const touch = mobile && (await page.context().newCDPSession(page))
+  const finger = async (key, x = 0.5) => {
+    const b = await page.locator('#touch ' + key).boundingBox()
+    await touch.send('Input.dispatchTouchEvent', {
+      type: 'touchStart',
+      touchPoints: [{ x: b.x + b.width * x, y: b.y + b.height * 0.5 }],
+    })
+  }
+  const liftFinger = () => touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  if (mobile) {
+    await finger('[data-key=" "]')
+    await page.waitForFunction(() => document.querySelector('#gauge progress')?.value === 0.75)
+    await liftFinger()
+  } else await hold('Space', 0.8)
+  await page.waitForFunction(() => window.viaLattea.state().air > 0.1)
+  if (mobile) await finger('.stick', 0.04)
+  else await page.keyboard.down('a')
+  await page.waitForFunction(() => window.viaLattea.state().spin > 2.1)
+  if (mobile) await liftFinger()
+  else await page.keyboard.up('a')
+  const released = await state()
+  assert(released.air > 0.15 && !released.switch)
+  await page.waitForFunction((r) => window.viaLattea.state().spin > r + 0.08, released.spin)
+  await until('air', 0)
+  await check('#toast', '180°')
+  await check('#gauge', 'Switch')
+  const landed = await state()
+  assert(landed.switch && !landed.wipeout && Math.cos(landed.boardRotation) < -0.95)
+  await shot(mobile ? 'touchSwitch' : 'switch')
+  if (touch) await touch.detach()
   if (process.env.VULKAN) {
     await act('settings')
     await check('#panel .mini', new URL(url).searchParams.has('webgl') ? 'WebGL 2' : 'WebGPU')

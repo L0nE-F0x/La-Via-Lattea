@@ -6,7 +6,7 @@ import { wipeoutEffects } from './wipeout-effects.js'
 export function effects(view, a, prefs, world) {
   const guests = crowd(view, a, prefs, world)
   const tracks = view.terrain.shade.tracks
-  const spray = powderSpray(view.scene, view.camera, view.terrain, prefs)
+  const spray = powderSpray(view.scene, view.camera, view.terrain, prefs, world.snow.pisteHeight)
   function update(
     p,
     yaw,
@@ -20,12 +20,14 @@ export function effects(view, a, prefs, world) {
     open,
     hour = 9,
     surface = onPiste ? groomedSnow : deepSnow,
+    landing = null,
   ) {
     const riding = mode === 'ride'
     tracks.move(p, hour)
     if (riding && !air && speed > 0.35) tracks.carve(p, yaw + slip, slip, edge, surface)
     else tracks.carve(null)
-    spray(p, t, yaw, edge, slip, speed, riding, air, surface)
+    const contact = landing ? world.snow.sample(landing.p, hour) : surface
+    spray(p, t, yaw, edge, slip, speed, riding, air, contact, landing)
     return guests.update(p, yaw, mode, t, speed, open, hour)
   }
   update.footfall = tracks.footfall

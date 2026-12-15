@@ -31,6 +31,18 @@ test('a skier hit launches independent skis with bindings and a fan of snow', ()
   }
 })
 
+test('a caught edge throws a low fan of snow and leaves all equipment attached', () => {
+  const { fx, skis, soft, part } = setup()
+  fx.burst([0, 0], 0, 14, 'ski')
+  fx.update(0.2)
+  fx.burst([0, 0], 0, 14, 'edge')
+  fx.update(0.23)
+  assert([...skis, ...soft].every((piece) => !piece.visible))
+  assert(part('SnowClumps').count > 0)
+  const mist = part('PowderCloud').count
+  assert(mist > 0 && mist <= 18)
+})
+
 test('ski tips stay above a rolling, banked piste even at 20 frames per second', () => {
   const H = (x, z) => 1500 + 0.28 * x - 0.46 * z + 0.1 * Math.sin(x * 1.4)
   const { fx, skis } = setup(H)

@@ -111,6 +111,20 @@ const easePose = (f, a, b) => {
   return u * u * (3 - 2 * u)
 }
 
+// An Indy reaches between the knees. For a Melon the hand swings
+// outside the thigh first, then closes on the heel edge. Guide the
+// elbow separately so it stays clear as the forearm turns down.
+function grabEdge(s, grip, anchor, wrist, pole, edge) {
+  const approach = easePose(grip, 0, 0.59)
+  const close = easePose(grip, 0.32, 1)
+  const via = s > 0 ? V(0.085, 0.914, 0.39) : V(-0.466, 0.813, -0.41)
+  wrist.lerp(via, approach).lerp(edge, close)
+  wrist.sub(anchor).clampLength(0, 0.597).add(anchor)
+  if (s > 0) pole.lerp(via.set(0.44, 0.6, 0.09), approach)
+  else pole.lerp(via.set(-0.41, 0.85, -0.29), easePose(grip, 0, 0.36))
+  pole.lerp(via.set(-0.65, 0, s), s > 0 ? easePose(grip, 0.23, 0.93) : close)
+}
+
 // Describe the one-foot stance in the same sideways frame as the rider.
 // On the last part of a chair unloading, turn those points into seat space.
 function oneFoot({ stroke = 0, push = 0, stand = 0 }, deck, free) {
@@ -330,14 +344,29 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0) {
       pass.scale.setScalar(clamp(tap * 4))
     }
     lastTime = clock
-    hold = riding && dt > 0 && dt < 0.35 ? mix(hold, grab, 1 - Math.exp(-dt * 19)) : grab
     if (!riding || !detail) carve = null
+    // A late grab still has to travel around the knee. Cap the rate
+    // through the arm sweep even if the button is pressed at the apex.
+    if (riding && dt > 0 && dt < 0.35) {
+      const reach = grab - hold
+      if (carve && grab * reach > 0) hold += clamp(reach, -6 * dt, 6 * dt)
+      else hold = carve && Math.abs(reach) < 0.001 ? grab : mix(hold, grab, 1 - Math.exp(-dt * 19))
+    } else hold = grab
     const cant = carve?.cant ?? 0
     const transfer = carve?.transfer ?? 0
     const brake = carve?.brake ?? 0
     const pressure = carve?.pressure ?? 0
     const sideLoad = Math.sign(cant) * pressure
     const balance = Math.max(pressure, brake, Math.abs(transfer))
+    const wind = carve?.wind ?? 0
+    const coil = Math.abs(wind)
+    const tuckBoard = carve?.float ?? 0
+    const spin = carve?.rotation ?? 0
+    const absorb = carve?.absorb ?? 0
+    const save = carve?.save ?? 0
+    const grip = carve ? Math.abs(hold) : 0
+    const flight = Math.max(coil, tuckBoard, Math.abs(spin), absorb, Math.abs(save), grip)
+    const follow = Math.max(balance, flight)
     const angulation = carve ? carve.lean - cant : 0
     const edge = carve ? 0 : clamp(turn / 0.7, -1, 1),
       push = Math.abs(edge),
@@ -407,6 +436,26 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0) {
         lean += 0.09 * heel + 0.067 * toe + 0.08 * brake
         yaw -= 0.18 * slip * brake + 0.04 * lead * sideLoad
         bank += lead * (0.135 * toe - 0.041 * heel + 0.083 * transfer)
+        if (flight) {
+          // Load the tail and wind the shoulders against the intended turn.
+          // Draw the deck up in flight, then reach down before taking the hit.
+          x += lead * (0.068 * coil + 0.024 * tuckBoard + 0.035 * absorb)
+          h -= 0.035 * coil + 0.094 * tuckBoard + 0.082 * absorb
+          z -= 0.028 * tuckBoard + 0.042 * absorb
+          lean += 0.14 * tuckBoard + 0.111 * absorb
+          yaw += lead * (0.16 * coil + 0.26 * tuckBoard) - 0.43 * wind + 0.29 * spin - 0.29 * save
+          bank += 0.095 * wind - 0.093 * spin + 0.17 * save
+          if (grip) {
+            // Fold at the hip and drop the grabbing shoulder so the glove
+            // can close on either edge without stretching the sleeve.
+            x = mix(x, 0.026 - 0.041 * hold, grip)
+            h = mix(h, 0.525, grip)
+            z = mix(z, -0.298, grip)
+            lean = mix(lean, 1.035, grip)
+            yaw = mix(yaw, -0.36 - 0.105 * lead, grip)
+            bank = mix(bank, -0.291 * hold, grip)
+          }
+        }
       }
     } else if (sit) {
       // Keep both boots under the load line. The pelvis goes back first,
@@ -487,6 +536,8 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0) {
     if (carve) {
       hips.rotation.y += 0.035 * lead * sideLoad - 0.027 * slip * brake
       hips.rotation.z += lead * (0.135 * transfer + 0.22 * Math.max(0, sideLoad))
+      hips.rotation.y += 0.085 * (spin - wind) - 0.109 * save
+      hips.rotation.z -= 0.084 * hold + 0.065 * lead * coil
     }
     if (skatingPose) {
       const { angle, stand, kick } = skatingPose
@@ -518,6 +569,15 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0) {
       // Look down the run over the leading shoulder as the board skids.
       // Remove most of the board roll about the stance axis in neck space.
       neck.rotation.y -= 0.26 * slip * brake
+      if (flight) {
+        // Keep sight of the takeoff, then spot the snow ahead of the board.
+        neck.rotation.x += 0.187 * tuckBoard + 0.076 * absorb
+        const spot = 0.32 * wind + 0.23 * spin - 0.164 * save
+        // The grab itself turns the chest towards the nose. Keep looking
+        // over the other shoulder when travelling tail first.
+        neck.rotation.y = clamp(neck.rotation.y + spot + 0.24 * (1 - lead) * grip, -1.35, 1.35)
+        if (grip) neck.rotateX(0.11 * grip)
+      }
       const axis = stanceAxis.clone().applyQuaternion(torso.quaternion.clone().invert())
       neck.rotateOnWorldAxis(axis, -0.68 * cant)
     }
@@ -615,7 +675,7 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0) {
         .applyQuaternion(hips.quaternion)
         .add(V(x, h, z))
       const toes = V(Math.sin(toe), 0, 1)
-      if (carve) toes.x += s * 0.22 * Math.max(0, sideLoad)
+      if (carve) toes.x += s * (0.22 * Math.max(0, sideLoad) + mix(0.19 * tuckBoard, 0.51, grip))
       if (skatingPose) {
         // Open the knees during the step so they clear as the rear boot
         // comes forward alongside the fixed foot.
@@ -672,9 +732,30 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0) {
           ).add(anchor)
           wrist.lerp(target, balance).sub(anchor).clampLength(0, 0.59).add(anchor)
           pole.lerp(V(s * (0.72 - 0.17 * trail), -0.24, -0.64 + 0.13 * trail), balance)
+          if (flight) {
+            // Sweep out for takeoff and recovery, pulling in the arms to
+            // rotate. The free arm rises to counterbalance a grab.
+            const spread =
+              0.48 - 0.14 * tuckBoard - 0.079 * Math.abs(spin) + 0.055 * Math.abs(save) + 0.138 * grip
+            const sweep = 0.228 * wind - 0.135 * spin + 0.14 * save
+            const stagger = 0.095 * wind - 0.045 * spin + 0.11 * save
+            const raise =
+              0.08 * coil +
+              0.145 * tuckBoard +
+              0.134 * absorb +
+              0.28 * grip +
+              0.13 * trailing * Math.abs(save)
+            target.set(s * spread, -0.22 + s * stagger + raise, 0.081 + s * sweep + 0.09 * tuckBoard)
+            wrist.lerp(target.clampLength(0, 0.59).add(anchor), flight)
+            pole.lerp(target.set(s * 0.74, -0.044, -0.76), flight)
+          }
         }
         // Frontside and backside grabs close on opposite edges.
-        wrist.lerp(V(s * 0.054, 0.182, s * 0.134), Math.max(0, s * hold))
+        if (s * hold > 0) {
+          const edge = V(s * 0.054, 0.182, s * 0.134)
+          if (grip) grabEdge(s, grip, anchor, wrist, pole, edge)
+          else wrist.lerp(edge, s * hold)
+        }
       } else if (sit) {
         wrist.set(
           s * (0.18 + 0.116 * rise + 0.064 * crouch),
@@ -802,10 +883,18 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0) {
         const dx = s * (0.096 + 0.081 * plant)
         const dz = -Math.sqrt(poleLength * poleLength - dx * dx - dy * dy)
         hand.quaternion.setFromUnitVectors(down, V(dx, -dy, dz).multiplyScalar(1 / poleLength))
-      } else if (riding) hand.rotation.set(-0.254 + 0.174 * edge, 0.285 * s, s * 0.414, 'XYZ')
-      else hand.rotation.set(carry && s < 0 ? -0.036 : -0.245 + stride * 0.33 - 0.519 * jog, 0, 0.054 * s)
-      if (balance)
-        hand.quaternion.slerp(fore.quaternion, 0.76 * balance * (2 - balance) * (1 - Math.abs(hold)))
+      } else if (riding) {
+        const grasp = grip && Math.max(0, s * hold)
+        if (grasp)
+          hand.rotation.set(
+            mix(-0.254, 0.145, grasp),
+            0.285 * s * (1 - grasp),
+            s * mix(0.414, 0.12, grasp),
+            'XYZ',
+          )
+        else hand.rotation.set(-0.254 + 0.174 * edge, 0.285 * s, s * 0.414, 'XYZ')
+        if (follow) hand.quaternion.slerp(fore.quaternion, 0.76 * follow * (2 - follow) * (1 - grasp))
+      } else hand.rotation.set(carry && s < 0 ? -0.036 : -0.245 + stride * 0.33 - 0.519 * jog, 0, 0.054 * s)
       if (skatingPose || buckle) {
         const neutral = (skatingPose?.angle ?? 0) + mix(-0.771, -Math.PI / 2, skatingPose?.stand ?? 0)
         hand.rotation.set(
