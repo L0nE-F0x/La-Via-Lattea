@@ -20,6 +20,7 @@ import {
   place,
   blendPose,
 } from './lift-system.js'
+import { belowRope, boardingView, lineAngle, openSpan, terminalAngle } from './lift-view.js'
 import { unloadPose, unloadTime, unloadSpeed } from './unload.js'
 import { bindingChange } from './bindings.js'
 import { chaseView, followSlope, slopeAhead } from './chase.js'
@@ -359,7 +360,6 @@ export async function createGame(a, prefs, ui) {
         ['Mouse', 'Look around'],
         ['V', 'Panorama'],
         ['W', 'Fast forward'],
-        ['E', 'Skip ride'],
       ],
       drive: [
         ['W', 'Accelerate'],
@@ -625,6 +625,16 @@ export async function createGame(a, prefs, ui) {
       return
     }
     const q = carrierAt(ride, t, world.cable)
+    const delta = (q.s - ride.s) * ride.dir
+    // Only sound a crossing at riding speed. A skip or fast forward can
+    // pass several sheaves before a single knock would have finished.
+    if (
+      isChair(ride.type) &&
+      ride.pose?.roller > 0 &&
+      q.roller <= delta &&
+      delta <= ride.l.ops.fast * tick + 1e-6
+    )
+      sound.rollers()
     speed = (ride.l.ops.range(t) - ride.l.ops.range(t - tick)) / tick
     ride.s = q.s
     ride.pose = occupant(q, ride, 0)
@@ -1756,6 +1766,13 @@ export async function createGame(a, prefs, ui) {
       }
     } else if (queue) {
       const wait = queue.r.at - clock.now
+      if (queue.scanned) {
+        $('#shortcuts span:first-child').hidden = true
+        if (wait <= gateLead) {
+          $('#shortcuts span:last-child').hidden = true
+          $('#touch [data-key="f"]').hidden = true
+        }
+      }
       const ahead = queue.ready ? 0 : Math.max(0, Math.floor((wait - gateLead) / queue.st.l.ops.spacing))
       if (!queue.scanned && queue.ready) {
         interact = 'scan'
@@ -1766,7 +1783,7 @@ export async function createGame(a, prefs, ui) {
           ? wait > gateLead
             ? 'Pass accepted'
             : wait > 2
-              ? 'Move to the line'
+              ? 'Moving into place'
               : 'Boarding'
           : queue.ready
             ? 'At the reader'
@@ -1814,6 +1831,7 @@ export async function createGame(a, prefs, ui) {
     const callout = $('#callout'),
       html = prompt ? `<button data-act="interact"><kbd>E</kbd>${safe(prompt)}</button>` : ''
     if (callout.dataset.content !== html) {
+      callout.classList.toggle('skip', interact === 'skip')
       callout.innerHTML = html
       callout.dataset.content = html
     }
@@ -1846,7 +1864,8 @@ export async function createGame(a, prefs, ui) {
     const exitAge = ride ? t - ride.l.ops.trip : 0
     const clearing = unloading ? smooth(0, Math.min(unloadTime(ride), 4.15), exitAge) : 0
     const surfaceLift = lift && ride.l.surface
-    const wideLift = panorama && ride ? smooth(0, -4, exitAge) : 0
+    const onLine = lift && !surfaceLift ? openSpan(ride) : 0
+    const wideLift = panorama && ride ? (surfaceLift ? smooth(0, -4, exitAge) : onLine) : 0
     const gondola = departure?.type === 'gondola'
     const gliding = queue && slidesIn(departure)
     const loading = queue && (gliding || (gondola && t >= -1.35))
@@ -1886,20 +1905,16 @@ export async function createGame(a, prefs, ui) {
       ? plane.pitch * (1 - airborne * 0.7)
       : mix(tilt, surfaceLift ? plane.pitch : 0, ease(20, dt))
     crossSlope = riding ? plane.roll * (1 - airborne) : mix(crossSlope, 0, ease(20, dt))
-    // Pass between the queue posts at close range, then pull out in
-    // front of the bench. The camera crosses the rail inside the hall.
-    const aboveQueue = chair ? 0.76 * smooth(-5.05, -4.04, t) * (1 - smooth(-3.55, -2.2, t)) : 0
-    const loadingAngle = chair
-      ? mix(-0.14, Math.PI * 2 - 3.11, smooth(-5.6, -1.45, t))
-      : -0.14 - (queue?.st.l.surface ? 0 : 2.97 * smooth(-6.5, -1.4, t))
-    const loadingRange = chair
-      ? 3.74 - 1.03 * smooth(-7, -5.5, t) + 3.13 * smooth(-3.72, -1.45, t)
-      : mix(3.74, queue?.st.l.tram ? 14 : 7.4, smooth(-5, -1, t))
+    const loadingView = queue && boardingView(queue.st, departure, t, queue.pose)
     // Keep the camera in front until the three lanes have passed the
     // posts. Swing across the open apron on the way back to chase view.
     const swing = unloading && chair ? smooth(1.45, unloadTime(ride) - 0.1, exitAge) : 0
-    const exitAngle =
-      unloading && chair ? (2 * Math.PI - 3.11 + wrap(ride.end.yaw - camYaw)) * (1 - swing) : -3.11
+    const aerialAngle =
+      unloading && chair
+        ? (2 * Math.PI + terminalAngle(ride) + wrap(ride.end.yaw - camYaw)) * (1 - swing)
+        : lift && !surfaceLift
+          ? lineAngle(ride, onLine, t, panorama)
+          : 0
     // Pass above the skier in the next lane on the way to chase view.
     const aboveSkier = reducedMotion.matches ? 0 : 0.95 * Math.sin(Math.PI * swing) ** 2
     // Track straight through the last hoop of a covered belt before
@@ -1911,11 +1926,9 @@ export async function createGame(a, prefs, ui) {
       (sitting
         ? 1.11
         : queue && prefs.camera !== 'First person'
-          ? loadingAngle
+          ? loadingView.angle
           : lift && !surfaceLift && prefs.camera !== 'First person'
-            ? exitAngle +
-              0.58 * clamp((Math.min(ride.s, ride.l.len - ride.s) - 6) / 19) +
-              wideLift * (0.84 + 0.83 * Math.sin(t * 0.104))
+            ? aerialAngle
             : unloading && carpet && prefs.camera !== 'First person'
               ? wrap(ride.end.yaw - camYaw) * (1 - beltTurn)
               : 0)
@@ -1923,12 +1936,13 @@ export async function createGame(a, prefs, ui) {
     // Give the arrival square a little more headroom on foot. Ease
     // back to the normal walking distance on the way to the lifts.
     const square = walk ? smooth(17, 8, distance(p, area.p)) : 0
+    const wideRoom = queue ? 0 : lift ? (surfaceLift ? smooth(0, 2, t) : Math.max(onLine, clearing)) : 1
     const desired =
-      (prefs.camera === 'Wide' ? 1.52 : 1) *
+      (prefs.camera === 'Wide' ? 1 + 0.52 * wideRoom : 1) *
       (car
         ? 7.8
         : queue
-          ? loadingRange
+          ? loadingView.range
           : tram
             ? 14
             : surfaceLift
@@ -2007,31 +2021,43 @@ export async function createGame(a, prefs, ui) {
       }
       if (unloading) chase.range = range
       const [cx, cz] = point(p, r, -range)
-      const y = Math.max(
-        H(cx, cz) + (carpet ? 1.12 : 1.24),
+      let eye =
         h +
-          (queue
-            ? aboveQueue + mix(2.18, queue.st.l.tram ? 3.5 : 1.55, smooth(-5, -1, t))
-            : tram
-              ? 3.5
-              : carpet
-                ? mix(1.35, 2.13, clearing)
-                : lift
-                  ? mix(mix(1.55, 2.13, clearing), 2.95, wideLift) + aboveSkier
-                  : car
-                    ? 3.65
-                    : 1.5) +
-          (unloading ? Math.sin(cameraSlope) * range * 0.82 : 0),
-      )
+        (queue
+          ? loadingView.height
+          : tram
+            ? 3.5
+            : carpet
+              ? mix(1.35, 2.13, clearing)
+              : lift
+                ? mix(mix(chair ? 1.74 : 1.55, 2.13, clearing), 2.95, wideLift) + aboveSkier
+                : car
+                  ? 3.65
+                  : 1.5) +
+        (unloading ? Math.sin(cameraSlope) * range * 0.82 : 0)
+      if (lift && !surfaceLift && !unloading)
+        eye = belowRope(ride, world.cable, range, r - camYaw, onLine, eye)
+      const y = Math.max(H(cx, cz) + (carpet ? 1.12 : 1.24), eye)
       const offset = shoulder * clamp(range / 3)
       const dx = Math.cos(r) * offset,
         dz = -Math.sin(r) * offset
       cam.set(cx - dx, y, cz - dz)
-      aim.set(
-        p[0] - dx,
-        h + (sitting ? 1.03 : tram ? 2.8 : lift ? 1.33 : car ? 1.71 : 1.05) + lookUp * range,
-        p[1] - dz,
-      )
+      const target = loadingView
+        ? loadingView.target
+        : chair
+          ? mix(0.99, 1.05, clearing)
+          : gondola
+            ? 1.12
+            : sitting
+              ? 1.03
+              : tram
+                ? 2.8
+                : lift
+                  ? 1.33
+                  : car
+                    ? 1.71
+                    : 1.05
+      aim.set(p[0] - dx, h + target + lookUp * range, p[1] - dz)
       if (surfaceLift) aim.y -= 0.51 * smooth(3.6, 2.4, range)
     }
     const lens =
@@ -2069,7 +2095,7 @@ export async function createGame(a, prefs, ui) {
           : sitting
             ? 'seat'
             : 'none'
-    const skating =
+    let skating =
       surfaceLift || (chair && lift && exitAge > -4.6)
         ? { loose: 1, stand: surfaceLift ? 1 - smooth(0, 0.78, t) : 0, level: smooth(-4.6, -1.65, exitAge) }
         : change?.started
@@ -2077,6 +2103,8 @@ export async function createGame(a, prefs, ui) {
           : mode === 'skate'
             ? { loose: 1, stand: body.plant, stroke: body.stroke, push: body.stroke ? 1 : 0 }
             : null
+    if (chair && lift) skating = { ...skating, chair: { t, exitAge, lane: 0 } }
+    if (departure && (gondola || departure.l.tram)) skating = { cabin: { t, type: departure.type } }
     view.draw(
       player,
       kind,
@@ -2086,7 +2114,7 @@ export async function createGame(a, prefs, ui) {
       walk || queue ? step : time * 3,
       walk || queue ? clamp(speed * 0.25) : riding ? (fall ? 0 : clamp(speed / 12)) : tram ? 0 : 0.6,
       sitting ? Math.sin(Math.PI * clamp((time - foodTime) / 1.18)) : body.grasp,
-      unloading ? ride.pose.pitch : gliding ? (queue.pose.pitch ?? 0) : tilt,
+      unloading ? ride.pose.pitch : gliding ? (queue.pose.pitch ?? 0) : chair ? ride.pose.swing : tilt,
       boardRotation(body),
       unloading ? ride.pose.roll : gliding ? (queue.pose.roll ?? 0) : crossSlope,
       !!(lift || loading),

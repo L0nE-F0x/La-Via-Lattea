@@ -1,6 +1,6 @@
 import * as T from 'three/webgpu'
 import { attribute, uniform, vec3 } from 'three/tsl'
-import { terminal } from './lift-hall.js'
+import { terminal, returnRope } from './lift-hall.js'
 import { group, Batch, mesh, V } from './geometry.js'
 import { bearing, point, at, distance } from './routes.js'
 import { glazing } from './lift-carriers.js'
@@ -53,21 +53,37 @@ function support(b, l, node, detail) {
     return
   }
   const size = light ? 0.57 : 1
-  const cross = y + (light ? 0.137 : 0.69)
+  const towEnd = light && node.end
+  const cross = y + (towEnd ? 0.405 : light ? 0.137 : 0.69)
   b.line(steel, 0, -0.45, 0, 0, cross + 0.263, 0, 0.392 * size, 0.253 * size, 10)
   b.box(iron, 0, cross, 0, 2 * half + 0.38, 0.258, 0.42)
   b.box(0x969590, 0, -0.167, 0, 1.22 * size, 1.89, 1.22 * size)
   b.line(light ? yellow : red, 0, 0.2, 0, 0, 1.786, 0, 0.519 * size)
   if (detail) {
     b.line(iron, 0, y - 1.791, 0, 0, y - 1.661, 0, 0.343 * size)
-    for (const k of [-1, 1]) b.line(iron, k * 0.187, 1.77, -0.45, k * 0.187, y + 1, -0.45, 0.025)
-    for (let j = 1.91; j <= y + 0.99; j += 0.345) b.box(steel, 0, j, -0.45, 0.421, 0.034, 0.037)
-    for (const k of [0.43, 0.89]) b.box(steel, 0, cross + k, 0, 2 * half, 0.042, 0.046)
+    const top = towEnd ? y - 0.38 : y + 1
+    for (const k of [-1, 1]) b.line(iron, k * 0.187, 1.77, -0.45, k * 0.187, top, -0.45, 0.025)
+    for (let j = 1.91; j <= top; j += 0.345) b.box(steel, 0, j, -0.45, 0.421, 0.034, 0.037)
+    for (const h of [1.83, y - 0.56]) b.box(iron, 0, h, -0.27, 0.414, 0.044, 0.39)
+    if (!towEnd) for (const k of [0.43, 0.89]) b.box(steel, 0, cross + k, 0, 2 * half, 0.042, 0.046)
   }
-  if (light && node.end) {
-    b.line(iron, 0, y - 0.05, 0, 0, y + 0.22, 0, half, half, 24)
-    b.line(red, 0, y + 0.2, 0, 0, y + 0.6, 0, half + 0.28, half + 0.28, 24)
+  if (towEnd) {
+    // Leave a slot between the lower guard and the cap for the return
+    // rope and its tow clamps. Terminate the ladder below the guard.
+    b.line(iron, 0, y - 0.08, 0, 0, y + 0.245, 0, half - 0.114, half - 0.114, 24)
+    b.line(red, 0, y + 0.232, 0, 0, y + 0.6, 0, half + 0.28, half + 0.28, 24)
     b.line(snow, 0, y + 0.58, 0, 0, y + 0.72, 0, half + 0.295, half + 0.295, 24)
+    if (!detail) return
+    returnRope(b, half, y, node.s ? -1 : 1)
+    b.line(dark, 0, y - 0.107, 0, 0, y - 0.07, 0, half - 0.11, half - 0.11, 24)
+    b.line(steel, 0, y - 0.267, 0, 0, y - 0.098, 0, 0.253, 0.375, 12)
+    for (let j = 0; j < 8; j++) {
+      const angle = (j * Math.PI) / 4
+      const x = Math.sin(angle),
+        z = Math.cos(angle)
+      b.box(steel, x * 0.695, y - 0.132, z * 0.695, 0.071, 0.081, 0.859, 0, angle)
+      b.line(silver, x, y - 0.19, z, x, y - 0.161, z, 0.046, 0.046, 6)
+    }
     return
   }
   for (const side of [-1, 1]) {

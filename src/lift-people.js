@@ -171,6 +171,10 @@ export function passengers(scene, H, traffic = {}) {
       stand,
       scan,
       skis,
+      0,
+      0,
+      1,
+      !carrying && isChair(r.type) ? { chair: { t, exitAge: t - r.l.ops.trip, lane: g.lane } } : null,
     )
   }
   function begin(p) {
@@ -254,9 +258,9 @@ export function passengers(scene, H, traffic = {}) {
         : isChair(r.type)
           ? 1 - smooth(0, 0.64, t) + smooth(-0.66, 0, t - r.l.ops.trip)
           : 0
-    // A chair stays level under its hanger, even on an inclined cable.
-    // The belt, on the other hand, follows the snow right to its lip.
-    if (isChair(r.type)) q = { ...q, pitch: 0 }
+    // Both passengers and equipment follow the suspended seat. Preserve
+    // the terrain angle on a belt and keep enclosed cabin floors level.
+    if (!r.l.surface) q = { ...q, pitch: q.swing ?? 0 }
     for (const g of r.seats) {
       const pose = r.l.carpet ? unloadPose(r, q, g.lane, 0, H) : occupant(q, r, g.lane)
       show(pose, r, g, t, stand)

@@ -631,6 +631,16 @@ a {
   font-weight: 700;
   gap: 12px;
 }
+/* Leave the passengers and their equipment visible during the trip. */
+@media (pointer: fine) and (min-width: 801px) {
+  #callout.skip button {
+    left: 25px;
+    bottom: 23px;
+    transform: none;
+    font-size: 15px;
+    padding: 10px 14px;
+  }
+}
 #callout button:hover {
   background: #183857;
 }

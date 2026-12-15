@@ -1,5 +1,6 @@
 import { Batch, group, V, clamp, mix } from './geometry.js'
 import { dress } from './wardrobe.js'
+import { chairPose, dangle, restGlove } from './chair-pose.js'
 import { attachEquipment, kitPrint } from './equipment.js'
 import { portrait, expression, wearsHat, fittedHead } from './portraits.js'
 import {
@@ -305,6 +306,8 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0) {
   ) {
     express?.(clock, speaking)
     const rise = sit ? clamp(stand) : 0
+    const timing = sit && skating?.chair
+    const chair = timing && rise < 1 ? chairPose(timing, id, rise) : null
     const crouch = rise ? Math.sin(Math.PI * rise) : 0
     const deck = sit && root.children.find((m) => m.userData.liftBoard && m.visible)
     const loose = detail && (riding || deck) ? clamp(skating?.loose ?? 0) : 0
@@ -319,14 +322,20 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0) {
       straps[2] = frontOnly ? easePose(buckle, 0.76, 0.89) : 0
       straps[3] = frontOnly ? easePose(buckle, 0.92, 1) : 0
     }
+    // On a chair, wait for the bench to clear the calves before the
+    // rider brings the loose boot back between the bindings.
     const free = deck
-      ? easePose(rise, 0.56, 1) * loose * (1 - (skating?.stand ?? 0))
+      ? (timing ? easePose(timing.exitAge, 0.22, 0.95) : easePose(rise, 0.56, 1)) *
+        loose *
+        (1 - (skating?.stand ?? 0))
       : easePose(loose, 0.35, 1)
     const boarding = lift || rise > 0 || !!deck
     const tap = walking || rise ? clamp(scan) : 0
-    const turnBack = rise * (index ? easePose(clock, -2.4, -1.1) : 1 - glide)
+    const lookBack = index ? easePose(clock, -2.4, -1.1) : 1 - glide
+    const turnBack = rise * lookBack * (timing ? easePose(timing.t, 0.6, 0) : 1)
     const dt = clock - lastTime
-    if (deck) {
+    if (deck && chair) balanceBoard(deck, chair.hang, timing.t)
+    else if (deck) {
       // The bench moves off a short platform before the tail can swing down.
       if (rise === 1) clearance = -1.25
       else if (!rise && dt > 0) clearance = Math.min(1, clearance + dt / 0.65)
@@ -383,7 +392,8 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0) {
     const jog = walking ? clamp((pace - 0.4) / 0.6) : 0
     // Each push is driven by distance. Load the front leg, drive the
     // loose boot backwards beside the board, then lift it to recover.
-    const slide = glide * rise * clamp(pace / 0.32) * (1 - tap)
+    const coast = timing && index ? easePose(timing.t, 0, -0.65) + easePose(timing.exitAge, 0, 0.65) : 1
+    const slide = glide * rise * clamp(pace / 0.32) * (1 - tap) * coast
     const skate = deck ? slide : 0
     const stroke = (t / (2 * Math.PI)) % 1
     const reach = skate * (easePose(stroke, 0, 0.3) - easePose(stroke, 0.34, 0.85))
@@ -466,6 +476,14 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0) {
       lean = boarding ? 0.071 + 0.05 * rise + 0.43 * crouch : 0.191 + 0.094 * grab
       yaw = shift + 0.245 * turnBack * (1 - tap)
       bank = weight
+      if (chair) {
+        x -= 0.03 * chair.lane * chair.seated
+        h += 0.029 * chair.seated
+        z += 0.032 * chair.seated
+        lean += 0.21 * chair.nod
+        yaw += 0.115 * chair.glance
+        bank -= 0.022 * chair.glance
+      }
       if (glide) {
         h -= 0.048 * slide + 0.036 * reach
         lean += 0.12 * slide
@@ -565,6 +583,10 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0) {
       'XYZ',
     )
     if (ski) neck.rotation.y -= 0.21 * edge + 0.09 * swing
+    if (chair) {
+      neck.rotation.x += chair.nod
+      neck.rotation.y += 0.71 * chair.glance
+    }
     if (carve) {
       // Look down the run over the leading shoulder as the board skids.
       // Remove most of the board roll about the stance axis in neck space.
@@ -598,7 +620,12 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0) {
       neck.rotation.y = 0.045 * Math.sin(clock * 2.4)
       neck.rotation.z += 0.054 * Math.sin(clock * 2.8)
     }
-    for (const { s, shoe, hand, thigh, calf, upper, fore } of limbs) {
+    // Skis are fitted after the actor is created and stay with its pool.
+    if (timing && index && !limbs[0].blade) {
+      limbs[0].blade = root.getObjectByName('LeadSki')
+      limbs[1].blade = root.getObjectByName('RearSki')
+    }
+    for (const { s, shoe, hand, thigh, calf, upper, fore, blade } of limbs) {
       const stride = Math.cos(t - 0.43) * s * moving
       const gesture =
         speaking && clock < 2.16 && s === (id % 2 ? -1 : 1)
@@ -631,6 +658,7 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0) {
             toePitch = (1 - rise) * 0.152 + 0.32 * recovery
           }
         }
+        if (chair && (!deck || s > 0)) toePitch = dangle(foot, s, deck, chair)
       } else if (ski) {
         toe = s * (0.023 - 0.018 * glideSpeed)
         foot.x = s * (0.141 + 0.022 * push)
@@ -670,11 +698,18 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0) {
         shoe.rotation.copy(deck.rotation)
         shoe.rotateY(Math.PI / 2 + front.yaw)
       }
+      if (blade) {
+        // The boot sole is 41 mm above and 19 mm ahead of the ski pivot.
+        // Pooled actors must also return to the neutral pose on the apron.
+        blade.quaternion.copy(shoe.quaternion)
+        blade.position.set(0, -0.041, -0.019).applyQuaternion(shoe.quaternion).add(foot)
+      }
       const ankle = V(0, 0.117, 0).applyQuaternion(shoe.quaternion).add(foot)
       const hip = V(s * 0.099, 0, 0)
         .applyQuaternion(hips.quaternion)
         .add(V(x, h, z))
       const toes = V(Math.sin(toe), 0, 1)
+      if (chair) toes.x = mix(toes.x, s * 0.14, chair.seated)
       if (carve) toes.x += s * (0.22 * Math.max(0, sideLoad) + mix(0.19 * tuckBoard, 0.51, grip))
       if (skatingPose) {
         // Open the knees during the step so they clear as the rear boot
@@ -683,7 +718,7 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0) {
         toes.lerp(V(Math.sin(toe + outward), 0, Math.cos(toe + outward)), free)
       }
       const knee = bend(hip, ankle, toes, 0.434, 0.422)
-      if (sit) knee.lerp(V(0.16 * s, 0.597, 0.408), clamp(1 - 4 * rise))
+      if (sit && !chair) knee.lerp(V(0.16 * s, 0.597, 0.408), clamp(1 - 4 * rise))
       connect(thigh, hip, knee)
       connect(calf, knee, ankle)
       if (skatingPose) {
@@ -700,6 +735,7 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0) {
         .add(torso.position)
       const wrist = anchor.clone()
       const pole = V(s * 0.45, -0.18, -1)
+      let rest = 0
       const plant = ski ? clamp(s * (0.68 * swing - 0.85 * edge)) : 0
       if (riding) {
         if (s > 0) {
@@ -772,6 +808,7 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0) {
           wrist.x += (1 - rise) * (shift * 0.19 + 0.018 * s * idle)
           wrist.z += (1 - rise) * (0.029 * Math.sin(0.85 * clock + s * index))
         }
+        if (chair) rest = restGlove(wrist, pole, s, chair)
         if (utensil && s < 0) {
           const bite = clamp(grab)
           utensil.visible = !boarding && bite > 0.001
@@ -814,6 +851,22 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0) {
         if (carry && s < 0) {
           carry.position.set(-0.377, h - 0.311, 0.039 - 0.056 * stride)
           carry.rotation.set(-0.134 + 0.052 * stride, -0.172, Math.PI / 2, 'YXZ')
+          if (skating?.cabin) {
+            // Tip the nose up, then bring the board across the chest
+            // for the narrow gondola. Stay alongside in the wider tram
+            // where the next passenger is directly ahead.
+            const lift = easePose(skating.cabin.t, -7.85, -6.21)
+            const angle = skating.cabin.type === 'gondola' ? 1.29 : 0.31
+            const turn = angle * easePose(skating.cabin.t, -6.64, -4.83)
+            const reach = 0.377 - 0.018 * lift
+            carry.rotation.x = mix(carry.rotation.x, -Math.PI / 2, lift)
+            carry.rotation.y = turn - 0.172 * (1 - lift)
+            carry.position.set(
+              -reach * Math.cos(turn),
+              mix(carry.position.y, 0.911 + 0.005 * stride, lift),
+              reach * Math.sin(turn) + carry.position.z * (1 - lift),
+            )
+          }
           wrist.copy(palm).applyQuaternion(carry.quaternion).add(carry.position)
         }
       }
@@ -865,7 +918,8 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0) {
         pole.lerp(V(0.47, -1, -0.18), tap)
       }
       const elbow = bend(anchor, wrist, pole, 0.321, 0.283)
-      if (sit) elbow.lerp(V(0.264 * s, 0.727 + 0.077 * grab, 0.105 + 0.104 * grab), clamp(1 - 4 * rise))
+      if (sit && !chair)
+        elbow.lerp(V(0.264 * s, 0.727 + 0.077 * grab, 0.105 + 0.104 * grab), clamp(1 - 4 * rise))
       connect(upper, anchor, elbow)
       connect(fore, elbow, wrist)
       // In seat space the limb endpoints have turned through a quarter
@@ -873,6 +927,13 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0) {
       if (deck && free) for (const part of [thigh, calf, upper, fore]) part.rotateY((free * Math.PI) / 2)
       hand.position.copy(wrist)
       if (gesture) hand.rotation.set(-0.245 - 1.73 * gesture, 0.716 * gesture * s, s * 0.06, 'YXZ')
+      else if (rest)
+        hand.rotation.set(
+          -1.346 - 0.15 * rest,
+          s * mix(-0.654, -1.24, rest),
+          s * mix(0.117, -0.065, rest),
+          'XYZ',
+        )
       else if (sit)
         hand.rotation.set(mix(-1.346 - 0.47 * grab, -0.231, rise), -0.654 * s * (1 - rise), 0.117 * s, 'XYZ')
       else if (ski) {

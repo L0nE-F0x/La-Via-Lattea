@@ -66,7 +66,7 @@ export function liftScene(scene, a, H, ribbon, cable, traffic) {
     if (d > 700) return
     const set = pool(type)
     temp.position.set(q.x, q.y, q.z)
-    temp.rotation.y = q.yaw
+    temp.rotation.set(q.swing ?? 0, q.yaw, 0, 'YXZ')
     temp.scale.y = l.surface ? (q.h - q.y) / l.drop : 1
     if (d < 48) {
       if (set.near.length <= set.used) {

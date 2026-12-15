@@ -15,6 +15,14 @@ export function smooth(a, b, x) {
 export const isChair = (type) => type === 'chair_lift' || type === 'six'
 export const slidesIn = (r) => isChair(r.type) || !!r.l.surface
 
+// Step response of a lightly damped hanging bench. Evaluating at trip
+// time keeps the same motion through skips and changes of detail level.
+function settle(t) {
+  if (t <= 0) return 0
+  if (t >= 11) return 1
+  return 1 - Math.exp(-0.68 * t) * (Math.cos(1.7 * t) + 0.4 * Math.sin(1.7 * t))
+}
+
 // A carrier is identified by its departure index on the closed rope. A
 // dispatch keeps its passengers through the approach, trip and unloading.
 export function schedule(l, index) {
@@ -36,6 +44,16 @@ export function schedule(l, index) {
     if (t <= a) return t * slow
     if (t < a + b) return lead + (t - a) * (slow + ((t - a) * (fast - slow)) / (2 * b))
     return lead + ramp + (t - a - b) * fast
+  }
+  function swing(t, roller) {
+    // Equal and opposite acceleration pulses as the chair leaves its
+    // guide and slows for the next one. Let the guide take out the sway.
+    const remaining = trip - t
+    if (t <= a || remaining <= 2.1) return 0
+    const launch = settle(t - a) - settle(t - a - b)
+    const brake = settle(a + b - remaining) - settle(a - remaining)
+    const bump = roller < 4 ? 0.012 * Math.sin(roller * halfPi) * smooth(4, 0, roller) : 0
+    return (0.043 * (launch - brake) + bump) * smooth(2.1, 3.8, remaining)
   }
   const range = (t) =>
     t < 0
@@ -96,6 +114,7 @@ export function schedule(l, index) {
     slots,
     spacing,
     range,
+    swing,
     number,
     start,
     departure,
@@ -108,8 +127,23 @@ export function carrierAt(r, t, cable) {
   const { l, dir } = r,
     op = l.ops
   const s = op.range(t)
-  if (t <= op.trip || l.tram || l.carpet)
-    return { ...cable(l, dir > 0 ? s : l.len - s, dir), s: dir > 0 ? s : l.len - s }
+  if (t <= op.trip || l.tram || l.carpet) {
+    const along = dir > 0 ? s : l.len - s
+    const q = cable(l, along, dir)
+    q.s = along
+    if (isChair(r.type)) {
+      // Rotate the whole suspended assembly around the rope. Keep its
+      // pitch separate from the pitch of the grip over the sheaves.
+      q.swing = op.swing(t, q.roller)
+      if (q.swing) {
+        const shift = -l.drop * Math.sin(q.swing)
+        q.x += shift * Math.sin(q.yaw)
+        q.z += shift * Math.cos(q.yaw)
+        q.y += l.drop * (1 - Math.cos(q.swing))
+      }
+    }
+    return q
+  }
   const dwell = r.type === 'six' ? 0 : op.dwell
   if (t <= op.trip + dwell) return cable(l, dir > 0 ? l.len - op.pickup : op.pickup, dir)
   if (t >= op.half - dwell) return cable(l, dir > 0 ? l.len - op.pickup : op.pickup, -dir)
@@ -146,9 +180,17 @@ export function platformFor(l, dir, H, cable) {
   const rail = l.surface ? 4.6 : l.tram ? 6.2 : 7.65
   const q = cable(l, top ? l.len - l.ops.pickup : l.ops.pickup, dir)
   const ground = (u, v) => H(...world(u, v))
+  // On a cross slope the far end of the reader can be several metres
+  // below the seat. Start the climb back in the fenced queue, and let
+  // snow above the loading deck carry the rider down to the level lane.
+  const foot = Math.min(ground(rail - 1.9, -4), ground(rail + 1.9, -4))
+  const rampStart = -clamp(5.8 * (q.y - foot), 4.55, 16.3)
   const height = (u, v) => {
-    return mix(ground(u, v) + 0.09, q.y, smooth(-4, 0.25, v))
+    const snow = ground(u, v) + 0.09
+    if (l.surface) return snow
+    return mix(snow, Math.max(snow, q.y), smooth(rampStart, 0.2, v))
   }
+  const header = Math.max(height(rail - 2, gateV), height(rail + 2, gateV), height(rail, -2.4) - 0.69) + 2.44
   const gate = world(rail, gateV)
   const entrance = world(rail, -17.8)
   const lane = world(rail, -11)
@@ -180,6 +222,8 @@ export function platformFor(l, dir, H, cable) {
     box,
     center,
     rail,
+    header,
+    rampStart,
     gate,
     entrance,
     lane,
@@ -246,16 +290,21 @@ export function blendPose(a, b, f) {
 // Sample the snow in the direction of the skis, including the curved
 // approach. The boarding apron flattens out at the carrier floor.
 export function alignGlide(st, q, t) {
-  const blend = smooth(-3.8, -5.2, t)
+  const blend = smooth(-2, -3.3, t)
   if (!blend) return q
   const height = (x, z) => {
     const probe = place(q, x, z)
     return st.height(...st.local([probe.x, probe.z]))
   }
-  const pitch = Math.atan2(height(0, -0.32) - height(0, 1.2), 1.52)
-  const roll = Math.atan2(height(0.33, 0.45) - height(-0.33, 0.45), 0.66)
-  q.pitch = clamp(pitch, -0.32, 0.32) * blend
-  q.roll = clamp(roll, -0.24, 0.24) * blend
+  const back = height(0, -0.52)
+  const front = height(0, 1.19)
+  const pitch = Math.atan2(back - front, 1.71)
+  const roll = Math.atan2(height(0.33, 0.34) - height(-0.33, 0.34), 0.66)
+  q.pitch = clamp(pitch, -0.54, 0.54) * blend
+  q.roll = clamp(roll, -0.38, 0.38) * blend
+  // At the foot of the ramp the tips touch first. Lift the middle
+  // only as far as the rigid board needs to bridge the hollow.
+  q.y += Math.max(0, mix(back, front, 0.52 / 1.71) - q.y) * blend
   return q
 }
 // A group shuffles forwards one row at a time. The gate releases them
@@ -271,7 +320,10 @@ export function approach(st, r, lane, t, extra = 0) {
   const cabin = r.l.tram || r.type === 'gondola'
   const across = smooth(-6.4, cabin ? -4 : -2.54, t)
   const u = mix(u0, st.l.gauge + (cabin ? 2.08 + 0.65 * (lane + 1) : seatOffset(r, lane)), across)
-  const v = mix(mix(z0, -0.35, walk), st.l.ops.pickup, across)
+  // Stagger the outer lanes through the bend. Ski tips and the rider's
+  // loose boot need room side by side before lining up at the bench.
+  const stagger = isChair(r.type) ? 0.34 * lane * Math.sin(Math.PI * across) : 0
+  const v = mix(mix(z0, -0.35, walk), st.l.ops.pickup, across) + stagger
   const [x, z] = st.world(u, v)
   const turn = -(cabin ? halfPi : 1.18) * smooth(-6.45, -4.69, t) * (cabin ? 1 : 1 - smooth(-4.06, -2.72, t))
   const q = { x, z, y: st.height(u, v), yaw: st.yaw + turn }

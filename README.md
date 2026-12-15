@@ -2,11 +2,13 @@
 
 A work-in-progress Three.js snowboard game in the Cottian Alps. Start in Sestriere, ride a lift or drive the pass to Montgenèvre. Chrome and other current browsers use WebGPU where available, with WebGL 2 as a fallback.
 
+[See the latest captures from this branch](GALLERY.md)
+
 ## Play
 
 [Play Via Lattea on Netlify](https://la-via-lattea.netlify.app/) · [Browse the checkpoint gallery](https://la-via-lattea.netlify.app/progress/)
 
-Audio is pre-rendered and works without an API account.
+Voices and music are pre-rendered. The browser adds sounds such as the knock of a chair passing a tower. Audio works without an API account.
 
 ### Controls
 

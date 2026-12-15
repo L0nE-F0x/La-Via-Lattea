@@ -4,6 +4,20 @@
 
 Commit each completed checkpoint and push it to [GitHub main](https://github.com/L0nE-F0x/La-Via-Lattea/tree/main). Netlify automatically deploys that branch. Confirm the live deploy matches the commit and verify the production links before handing it over. The owner plays exclusively on Netlify.
 
+## Checkpoint 19 · Up on the wire
+
+[Play on Netlify](https://la-via-lattea.netlify.app/) · [Seven lift captures](https://la-via-lattea.netlify.app/progress/#checkpoint-19) · [Branch gallery](GALLERY.md)
+
+- **Cit Roc and Garnel** — The view passes below the reader and swings around the group inside the piers. A continuous snow ramp follows the approach, with ski marks through the bend. Scan and exit hints leave the screen as each action expires. The skip button clears the riders on desktop. Wide and Panorama ease in before the next hall.
+- **On the line** — The cable leaves the stations level and takes up the slope through the guide wheels. The Cit Roc nameplate follows the canopy, the centre post has a protective wrap and the return ropes continue round the wheels. Timber halls clear the grips on steep lines. The bench swings from the grip under acceleration and braking. Listen for four knocks at a support when riding at normal speed.
+- **Passengers** — Riders glance around, set a glove on the lowered bar and lift it away before the bar opens. Skis move with the boots. The loose boot clears the bench on the way out. The board turns upright through the gondola and tram doors and stows automatically. The Pattemouche camera follows the open side of the lattice towers in both directions.
+- **Coverage** — The station tests cover 124 non-carpet ends, including 86 aerial ends. A separate sweep across 126 boarding sequences, including both carriers on mixed lines, found no cuts in 26,586 views from the camera to the rider. Another 72,720 views covered ten seconds at both ends of aerial trips in Chase and Wide, with and without Panorama. These checks cover the static gate, station and rope geometry. They exclude moving people, other cabins, the carpet tunnels, nearby scenery and manual camera turns. Joint contact and seat motion are approximations.
+- **Cost** — Compared with 18 at the lower end of each of the 79 lifts, the nearby station, gate and cable geometry gained 84,288 bytes at Cit Roc and at most 472,572 bytes at Nuova Nube. The number of meshes rose by at most one. These counts cover vertex and index buffers for the static lift structures, excluding textures, terrain ribbons, people and moving carriers.
+- **Checks** — 223 tests and the Vite build passed. The WebGPU and WebGL 2 trips both passed on desktop and emulated touch. In the built game, keyboard and emulated touch trips from the ticket office reached the Cit Roc ramp with the rear foot loose. The first tower produced four audio events 86 ms apart and fast-forward added none. The timing was checked in the browser. Listening on speakers, physical phones and sustained frame rates remain unverified. Vite still warns about the main game chunk.
+- **Gallery** — Seven cropped browser captures total 1.11 MB. All 123 gallery images decoded, all 88 links resolved and social card checks passed. The branch gallery pairs two existing WebPs per checkpoint from 12 to 19. Keep it up to date alongside the public gallery.
+- **Release** — Before this push Netlify had skipped 17 and 18 because account credits were exceeded. The live game and gallery served 16. Check the published commit and verify the deferred village, falls and lift changes on Netlify before marking them live.
+- **Next** — Review the first visit from the title screen to the pass window on desktop and phones. Check the composition in both orientations and how easily a new rider can find the first lift.
+
 ## Checkpoint 18 · Catching an edge
 
 [Play on Netlify](https://la-via-lattea.netlify.app/) · [Seven riding captures](https://la-via-lattea.netlify.app/progress/#checkpoint-18)

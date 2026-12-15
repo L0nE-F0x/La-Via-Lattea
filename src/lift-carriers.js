@@ -434,7 +434,7 @@ function tow(b, truck, platter) {
 export function fitHanger(root, l, q) {
   const hanger = root.children[1]
   if (l.surface) hanger.scale.y = (q.h - q.y - 2.02) / (l.drop - 2.02)
-  else hanger.rotation.x = q.pitch || 0
+  else hanger.rotation.x = (q.pitch ?? 0) - (q.swing ?? 0)
 }
 
 const armLength = 0.16

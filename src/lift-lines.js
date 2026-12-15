@@ -36,6 +36,22 @@ function platform(l, H, p, yaw, summit) {
   return level
 }
 
+// The terminal guide carries the grip level over both platforms. Through
+// the last bank of tyres, progressively take up the gradient of the span.
+// Measure rise and sag on this same curve when solving terrain clearance.
+const flat = 3.4
+const transition = 4
+function riseDistance(d) {
+  const z = Math.max(0, d - flat)
+  return z < transition ? (z * z) / (2 * transition) : z - transition / 2
+}
+function spanFraction(a, b, d, surface) {
+  const span = b.s - a.s
+  if (surface || (!a.end && !b.end) || span < 2 * (flat + transition)) return d / span
+  if (a.end) return riseDistance(d) / riseDistance(span)
+  return 1 - riseDistance(span - d) / riseDistance(span)
+}
+
 // Include each change of direction in the mapped route, even on an otherwise
 // long straight ropeway. Passenger motion and the drawn rope share these knots.
 function profile(l, H) {
@@ -66,15 +82,21 @@ function profile(l, H) {
     const a = nodes[i - 1],
       b = nodes[i],
       span = b.s - a.s
-    for (let j = 2; j < span; j += 2) {
-      const f = j / span,
+    const terminal = !l.surface && (a.end || b.end)
+    const step = terminal ? 1 : 2
+    for (let j = step; j < span; j += step) {
+      const f = spanFraction(a, b, j, l.surface),
         s = a.s + j,
         p = at(l, s)
       const r = mix(a.yaw, a.yaw + wrap(b.yaw - a.yaw), f) + halfPi
       const ground = Math.max(H(...point(p, r, -l.gauge)), H(...point(p, r, l.gauge)))
       const clear = l.surface ? -0.2 : Math.min(4.2, 0.2 + 0.086 * Math.min(s, l.len - s))
-      if (!l.surface && (a.end || b.end)) {
-        const cabin = Math.max(cabinLimit(l, H, p, r - halfPi), cabinLimit(l, H, p, r + halfPi))
+      if (terminal) {
+        const cabin = Math.max(
+          cabinLimit(l, H, p, r - halfPi),
+          cabinLimit(l, H, p, r + halfPi),
+          ground + Math.min(0.32, clear),
+        )
         const gap = cabin + l.drop + sag(span, f) - mix(a.h, b.h, f)
         if (gap > 0) {
           a.h += (gap * (1 - f)) / ((1 - f) ** 2 + f ** 2)
@@ -96,14 +118,20 @@ function profile(l, H) {
     const a = nodes[i - 1],
       b = nodes[i],
       span = b.s - a.s
-    const n = Math.ceil(span / (l.tram ? 12 : 8))
-    knots.push(a)
-    for (let j = 1; j < n; j++) {
-      const f = j / n,
-        s = mix(a.s, b.s, f)
+    const offset = !l.surface && span >= 2 * (flat + transition) ? flat + transition : 0
+    const start = a.end ? offset : 0
+    const end = b.end ? span - offset : span
+    const n = Math.ceil((end - start) / (l.tram ? 12 : 8))
+    function knot(d) {
+      const f = spanFraction(a, b, d, l.surface)
+      const s = a.s + d
       const yaw = bearing(at(l, s - 4), at(l, s + 4))
       knots.push({ p: at(l, s), yaw, s, h: mix(a.h, b.h, f) - sag(span, f) })
     }
+    knots.push(a)
+    if (start) for (let j = 0; j <= transition; j++) knot(flat + j)
+    for (let j = 1; j < n; j++) knot(mix(start, end, j / n))
+    if (end < span) for (let j = transition; j >= 0; j--) knot(span - flat - j)
   }
   knots.push(nodes.at(-1))
   l.rope = knots
@@ -339,8 +367,21 @@ export function liftLines(a, H) {
       z = mix(A[1], B[1], f),
       h = mix(a.h, b.h, f)
     const yaw = a.yaw + wrap(b.yaw - a.yaw) * f + (dir < 0 ? Math.PI : 0)
-    const pitch = -Math.atan2(dir * (b.h - a.h), b.s - a.s)
-    return { x, z, y: l.surface ? H(x, z) + 0.11 : h - l.drop, h, yaw, pitch }
+    // A grip spans both inclines as its wheels cross a support. Blend
+    // their slopes over the wheelbase, keeping the pivot on the rope.
+    const slope = (u, v) => (v.h - u.h) / (v.s - u.s)
+    const reach = l.tram ? 1.98 : 0.51
+    const lead = Math.min(reach, (b.s - a.s) / 2)
+    let grade = slope(a, b)
+    if (!l.surface) {
+      if (i && s - a.s < lead) grade = mix(grade, slope(nodes[i - 1], a), 0.5 * (1 - (s - a.s) / lead))
+      else if (j + 1 < nodes.length && b.s - s < lead)
+        grade = mix(grade, slope(b, nodes[j + 1]), 0.5 * (1 - (b.s - s) / lead))
+    }
+    const pitch = -Math.atan(dir * grade)
+    const pole = dir > 0 ? a : b
+    const roller = pole.end === false ? dir * (s - pole.s) : Infinity
+    return { x, z, y: l.surface ? H(x, z) + 0.11 : h - l.drop, h, yaw, pitch, roller }
   }
   return { stations, lanes, start, footprints, liftClear, buildings, landing, cable }
 }

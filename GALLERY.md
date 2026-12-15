@@ -1,0 +1,51 @@
+# Via Lattea · On the mountain
+
+[Play on Netlify](https://la-via-lattea.netlify.app/) · These browser captures show builds on this branch, which can be ahead of the live game. Open any picture for the full view.
+
+## 19 · Up on the wire
+
+<a href="public/progress/19/cit-roc.webp"><img width="49%" src="public/progress/19/cit-roc.webp" alt="Three riders swing out from the red and white canopy at Cit Roc"></a> <a href="public/progress/19/pattemouche.webp"><img width="49%" src="public/progress/19/pattemouche.webp" alt="A red cable car climbs over the rooftops of Pattemouche"></a>
+
+Share a chair out of Sestriere or watch the village fall away through the windows of the Pattemouche cable car.
+
+## 18 · Catching an edge
+
+<a href="public/progress/18/kandahar.webp"><img width="49%" src="public/progress/18/kandahar.webp" alt="A snowboarder slides on one hip above a wide valley on Kandahar Nasi bis"></a> <a href="public/progress/18/skis.webp"><img width="49%" src="public/progress/18/skis.webp" alt="Two red skis tumble through the air over a fallen pair on Standard"></a>
+
+Dig in your heels to slow a slide on Kandahar Nasi bis. On Standard, a pair of skis takes flight.
+
+## 17 · A day in the village
+
+<a href="public/progress/17/first-lift.webp"><img width="49%" src="public/progress/17/first-lift.webp" alt="Boot prints lead from a red car to the sunlit skipass window at Sestriere"></a> <a href="public/progress/17/hearth.webp"><img width="49%" src="public/progress/17/hearth.webp" alt="A log fire glows between bookshelves in the blue lounge at Hotel Larice"></a>
+
+Pick up a pass as the first light hits the square. After the lifts close, warm up by the fire at Hotel Larice.
+
+## 16 · A little air
+
+<a href="public/progress/16/indy.webp"><img width="49%" src="public/progress/16/indy.webp" alt="A rider grabs the toe edge of the board above the tracks on Kandahar Nasi bis"></a> <a href="public/progress/16/sunset.webp"><img width="49%" src="public/progress/16/sunset.webp" alt="The sun slips behind the ridge as a snowboarder turns in midair over Piste 1"></a>
+
+Tuck into an Indy above Kandahar Nasi bis. Save one last jump for sunset on Piste 1.
+
+## 15 · Through the pines
+
+<a href="public/progress/15/boughs.webp"><img width="49%" src="public/progress/15/boughs.webp" alt="A rider ducks beside a low branch heavy with snow on 2001"></a> <a href="public/progress/15/skyline.webp"><img width="49%" src="public/progress/15/skyline.webp" alt="An open slope at Sansicario overlooks layers of blue mountains"></a>
+
+Skim the branches on 2001, then take in the view from 79 alta.
+
+## 14 · From heel to toe
+
+<a href="public/progress/14/heels.webp"><img width="49%" src="public/progress/14/heels.webp" alt="A long shadow follows a rider leaning back over the heel edge"></a> <a href="public/progress/14/toes.webp"><img width="49%" src="public/progress/14/toes.webp" alt="A snowboarder reaches towards the snow beside a skier in red"></a>
+
+Sink low into a heel turn and roll onto your toes for the next arc.
+
+## 13 · One foot free
+
+<a href="public/progress/13/cit-roc.webp"><img width="49%" src="public/progress/13/cit-roc.webp" alt="Two skiers flank the snowboarder gliding away from the upper station at Cit Roc"></a> <a href="public/progress/13/binding.webp"><img width="49%" src="public/progress/13/binding.webp" alt="A gloved hand fastens the rear binding on a blue and yellow board"></a>
+
+Glide clear of the chair with one boot loose. Strap in when you’re ready to turn downhill.
+
+## 12 · Last light
+
+<a href="public/progress/12/sunset.webp"><img width="49%" src="public/progress/12/sunset.webp" alt="Sunlight catches the spray behind the board on Piste 1"></a> <a href="public/progress/12/alpenglow.webp"><img width="49%" src="public/progress/12/alpenglow.webp" alt="Pink light on Kandahar Agnelli above the village at dusk"></a>
+
+Follow the last patch of sun down Piste 1 and watch the lights come on in Sestriere.

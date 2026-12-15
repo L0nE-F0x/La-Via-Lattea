@@ -53,6 +53,24 @@ export const sound = {
     source.connect(filter).connect(gain).connect(ctx.destination)
     source.start()
   },
+  rollers() {
+    if (!this.enabled || !ctx || ctx.state !== 'running') return
+    // Each pair of wheels sends a soft knock down the hanger.
+    for (const delay of [0, 0.086, 0.172, 0.258]) {
+      const tone = ctx.createOscillator()
+      const gain = ctx.createGain()
+      const t = ctx.currentTime + delay
+      tone.type = 'triangle'
+      tone.frequency.setValueAtTime(151, t)
+      tone.frequency.exponentialRampToValueAtTime(64, t + 0.065)
+      gain.gain.setValueAtTime(0, t)
+      gain.gain.linearRampToValueAtTime(delay === 0 ? 0.069 : 0.045, t + 0.005)
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.106)
+      tone.connect(gain).connect(ctx.destination)
+      tone.start(t)
+      tone.stop(t + 0.12)
+    }
+  },
   buckle(toe) {
     if (!sound.enabled || !ctx || ctx.state !== 'running') return
     // A short pair of ratchet teeth under the glove. The second click

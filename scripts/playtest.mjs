@@ -80,6 +80,7 @@ async function play(mobile) {
     await until('scanned', true)
     const row = await state()
     if (label) {
+      await page.locator('#shortcuts span:first-child').waitFor({ state: 'hidden' })
       await page.waitForTimeout(410)
       await shot(label + 'Reader')
     }
@@ -87,6 +88,19 @@ async function play(mobile) {
     const seated = await state()
     assert.equal(seated.mode, 'lift')
     assert.equal(seated.liftBoard, boardAtReader)
+    // Keep the skip action clear of the keyboard hints and touch controls.
+    const skip = page.locator('#callout.skip button')
+    await skip.waitFor({ state: 'visible' })
+    assert(
+      await skip.evaluate((button) => {
+        const a = button.getBoundingClientRect()
+        return [...document.querySelectorAll('#shortcuts, #touch button')].every((el) => {
+          const b = el.getBoundingClientRect()
+          return !b.width || b.right <= a.left || b.left >= a.right || b.top >= a.bottom || b.bottom <= a.top
+        })
+      }),
+      'ride controls overlap',
+    )
     assert.equal(seated.departure, row.departure)
     assert.deepEqual(seated.passengers, row.passengers)
   }

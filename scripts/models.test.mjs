@@ -126,7 +126,7 @@ test('speech returns to neutral and distant guests retain their headgear colour'
   }
 })
 
-test('carriers keep their grip on the rope and their floor level in both directions', () => {
+test('carriers keep their grip on the rope and enclosed floors level in both directions', () => {
   const models = carriers()
   for (const [name, type] of [
     ['Cit Roc', 'six'],
@@ -141,12 +141,14 @@ test('carriers keep their grip on the rope and their floor level in both directi
       for (const f of [0, 0.02, 0.33, 0.67, 0.98, 1]) {
         const q = carrierAt(r, l.ops.trip * f, cable)
         root.position.set(q.x, q.y, q.z)
-        root.rotation.y = q.yaw
+        root.rotation.set(q.swing ?? 0, q.yaw, 0, 'YXZ')
         fitHanger(root, l, q)
         const [body, grip] = root.children
-        near(grip.getWorldPosition(V()).y, q.h)
-        near(grip.rotation.x, q.pitch)
+        const line = cable(l, q.s, dir)
+        near(grip.getWorldPosition(V()).distanceTo(V(line.x, line.h, line.z)), 0)
+        near(grip.rotation.x + root.rotation.x, line.pitch)
         near(body.rotation.x, 0)
+        if (type !== 'six') near(root.rotation.x, 0)
       }
       if (type === 'six') {
         assert.deepEqual(

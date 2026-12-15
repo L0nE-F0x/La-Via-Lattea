@@ -1,6 +1,6 @@
 import * as T from 'three/webgpu'
 import { group, Batch, label, mesh, mix } from './geometry.js'
-import { gateV, isChair, queueAt, release, smooth } from './lift-system.js'
+import { approach, gateV, isChair, place, queueAt, release, smooth } from './lift-system.js'
 import { unloadHeight } from './unload.js'
 
 const ink = 0x18273a,
@@ -22,14 +22,15 @@ function exitRamp(b, st) {
   const vertices = [],
     indices = []
   const width = columns.length + 2
-  for (let j = 0; j <= 24; j++) {
-    const v = 3.05 - j * 0.37
+  // Bank the far edge into the snow beneath the incoming chair.
+  for (let j = -1; j <= 24; j++) {
+    const v = j < 0 ? 4.92 : 3.05 - j * 0.37
     for (let i = -1; i <= columns.length; i++) {
       const u = columns[i] ?? (i < 0 ? -4.98 : -0.24)
-      const y = columns[i] === undefined ? st.ground(u, v) - datum - 0.18 : height(u, v)
+      const y = j < 0 || columns[i] === undefined ? st.ground(u, v) - datum - 0.18 : height(u, v)
       const n = vertices.length / 3
       vertices.push(u, y, v)
-      if (j && i >= 0) indices.push(n - width - 1, n - width, n, n - width - 1, n, n - 1)
+      if (j >= 0 && i >= 0) indices.push(n - width - 1, n - width, n, n - width - 1, n, n - 1)
     }
   }
   const ramp = new T.BufferGeometry()
@@ -46,6 +47,89 @@ function exitRamp(b, st) {
       b.line(0x367cae, u, height(u, v), v, u, height(u, v - 0.5), v - 0.5, 0.034, 0.034, 6)
     }
   }
+}
+
+// One continuous surface from the fenced approach to the pickup line.
+// A pair of strips share the edge along the inside of the queue. Only
+// the narrow one extends downhill to reach a low reader on steep bases.
+function boardingRamp(b, st, low, lip) {
+  const split = st.rail - 2
+  const rowsToFence = 20
+  const step = (lip + 4.55) / rowsToFence
+  const strip = (left, right, start, n) => {
+    const positions = [],
+      indices = []
+    const rows = Math.round((lip - start) / step)
+    for (let j = 0; j <= rows; j++) {
+      const v = lip - j * step
+      for (let i = 0; i <= n; i++) {
+        const u = mix(left, right, i / n)
+        const h = st.height(u, v) - st.q.y - 0.041
+        const k = positions.length / 3
+        positions.push(u, h, v)
+        if (i && j) indices.push(k - n - 2, k - n - 1, k, k - n - 2, k, k - 1)
+      }
+    }
+    const ramp = new T.BufferGeometry()
+    ramp.setAttribute('position', new T.Float32BufferAttribute(positions, 3))
+    ramp.setIndex(indices)
+    ramp.computeVertexNormals()
+    b.add(ramp, 0xe2ebf6)
+    // Skirting on the outside and across the back closes every exposed
+    // edge down to the survey surface, even on the high side of a turn.
+    function skirt(a, c) {
+      const floor = (i) => st.ground(positions[i], positions[i + 2]) - st.q.y - 0.28
+      const k = b.p.length / 3
+      for (const [i, bottom] of [
+        [a, false],
+        [c, false],
+        [c, true],
+        [a, true],
+      ]) {
+        b.p.push(positions[i], bottom ? floor(i) : positions[i + 1], positions[i + 2])
+        b.n.push(Math.sign(positions[c + 2] - positions[a + 2]), 0, Math.sign(positions[a] - positions[c]))
+        b.c.push(0.42, 0.49, 0.56)
+      }
+      b.i.push(k, k + 1, k + 2, k, k + 2, k + 3)
+    }
+    const stride = (n + 1) * 3
+    for (let j = 0; j < rows; j++) {
+      const k = j * stride
+      if (left === low || j >= rowsToFence) skirt(k, k + stride)
+      if (left === split) skirt(k + 3 * n + stride, k + 3 * n)
+    }
+    for (let i = 0; i < n; i++) skirt(rows * stride + i * 3, rows * stride + i * 3 + 3)
+  }
+  strip(low, split, -4.55, 10)
+  strip(split, st.rail + 2, st.rampStart - 0.24, 8)
+  // A flush stripe ends at the actual boarding lanes, before the rail.
+  const w = split - low
+  b.box(orange, low + w / 2, -0.036, 1.81, w, 0.013, 0.21)
+  if (isChair(st.l.type) || st.l.type === 'mixed_lift') skiMarks(b, st)
+}
+
+// A few shallow, broken grooves along the two outer skiers' paths. Fit
+// each ribbon to the snow and soften its edges with vertex colour.
+function skiMarks(b, st) {
+  const l = st.l
+  const type = l.citRoc || l.type === 'mixed_lift' ? 'six' : l.type
+  const tint = new T.Color(0xe2ebf6)
+  for (const lane of [-1, 1])
+    for (const side of [-1, 1]) {
+      for (let i = 0; i <= 34; i++) {
+        const q = approach(st, { l, type }, lane, -7.35 + 0.14 * i)
+        for (const j of [-1, 0, 1]) {
+          const ski = place(q, side * 0.163 + 0.061 * j, 0.45)
+          const [x, z] = st.local([ski.x, ski.z])
+          const shade = j ? 1 : 0.83 + 0.07 * Math.sin(i * 0.51 + lane * side)
+          const k = b.p.length / 3
+          b.p.push(x, st.height(x, z) - st.q.y - 0.034, z)
+          b.n.push(0, 1, 0)
+          b.c.push(tint.r * shade, tint.g * shade, tint.b * (0.56 + 0.44 * shade))
+          if (i && j > -1) b.i.push(k - 4, k - 1, k, k - 4, k, k - 3)
+        }
+      }
+    }
 }
 
 // Everything uses the platform's local frame, including the reader the
@@ -107,7 +191,7 @@ export function gate(parent, st) {
       prev = [u, h, v]
     }
   }
-  const head = Math.max(y(rail - 2, gateV), y(rail + 2, gateV)) + 2.44
+  const head = st.header - datum
   for (const side of [-1, 1]) {
     const x = rail + side * 2.02
     barrier(x, -16.3, x, gateV, 5)
@@ -131,8 +215,8 @@ export function gate(parent, st) {
     if (openExit) exitRamp(b, st)
     barrier(openExit ? -0.36 : -end, -5.06, rail - 2.02, -5.06, openExit ? 3 : 5, true)
     barrier(-end, -5.06, -end, -1.34, 2)
-    barrier(rail + 2.02, gateV, rail + 2.02, 1.7, 3)
-    barrier(rail + 2.02, 1.7, end, 1.7, 2)
+    barrier(rail + 2.02, gateV, rail + 2.02, 2.85, 3)
+    barrier(rail + 2.02, 2.85, end, 2.85, 2)
     // Packed snow rising to the pickup line. The loading apron terminates
     // at the edge of a cabin, leaving room for its undercarriage.
     const low = l.tram ? 1.65 : l.type === 'gondola' ? l.gauge + 1.36 : 0.53
@@ -163,31 +247,17 @@ export function gate(parent, st) {
       b.box(silver, u, -0.082, lip + 0.056, w, 0.047, 0.147)
       b.box(white, u, -0.04, lip + 0.009, w, 0.047, 0.116)
     }
-    for (let j = 0; j < 22; j++) {
-      const v = -4.55 + j * 0.345
-      for (let i = 0; i < 6; i++) {
-        const x = low + ((i + 0.5) * width) / 6
-        const a = y(x, v),
-          c = y(x, v + 0.345)
-        const deck = (a + c) * 0.5
-        const pitch = -Math.atan2(c - a, 0.345)
-        b.box(
-          j === 18 ? 0xff7023 : 0xe2ebf6,
-          x,
-          deck - 0.076,
-          v + 0.1725,
-          width / 6 + 0.001,
-          0.081,
-          Math.hypot(0.345, c - a) + 0.013,
-          pitch,
-        )
-        b.box(0xa8b7c3, x, deck - 1.1, v + 0.1725, width / 6, 1.948, 0.346)
-      }
-    }
+    boardingRamp(b, st, low, lip)
   }
   b.box(ink, rail, head, gateV, 4.37, 0.64, 0.235)
     .box(orange, rail, head - 0.33, gateV, 4.36, 0.052, 0.24)
     .box(white, rail, head + 0.352, gateV, 4.48, 0.086, 0.32)
+  // The departing chair looks straight at the rear of the header.
+  for (const side of [-1, 1]) {
+    b.box(0x485c71, rail, head + side * 0.19, gateV + 0.13, 4.17, 0.043, 0.043)
+    for (const inset of [0.76, 2.02])
+      b.box(steel, rail + side * inset, head, gateV + 0.155, 0.094, 0.51, 0.049)
+  }
   st.sign ??= label(l.name.toUpperCase() + '   /   ' + (st.dir === 1 ? '↑' : '↓'), '#13263b', '#fff9e2')
   const sign = mesh(new T.PlaneGeometry(4.2, 0.62), st.sign, root, rail, head, gateV - 0.121)
   sign.rotation.y = Math.PI
