@@ -57,7 +57,7 @@ export function trunk(instanced) {
     p.setXYZ(i, x * r + 0.056 * Math.sin(y * 0.9), y, z * r + 0.035 * Math.sin(y * 1.1))
   }
   wood.computeVertexNormals()
-  return instanced(wood, new T.MeshLambertMaterial({ map: bark }), 340, true)
+  return instanced(wood, new T.MeshLambertMaterial({ map: bark }), 480, true)
 }
 
 // Four boughs per species share an atlas. Each fan of needles or bare tips
@@ -351,8 +351,8 @@ export function conifer(instanced, species, small, crust) {
     mat.normalNode = normalViewGeometry
     return mat
   }
-  const close = instanced(leaves, material(brush(atlas), 0.29, true), 175, true)
-  const far = instanced(distant.geometry, material(distant.map, 0.19), small ? 7400 : 21000)
+  const close = instanced(leaves, material(brush(atlas), 0.29, true), 215, true)
+  const far = instanced(distant.geometry, material(distant.map, 0.19), small ? 16000 : 35000)
   const branches = instanced(branch, crust, 110)
   return { close, far, branches }
 }

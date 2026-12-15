@@ -6,9 +6,16 @@ const relief = new Image()
 const colors = ['#4ed797', '#329afe', '#ff525c', '#171d2c', '#f59f43']
 const types = ['Beginner', 'Blue', 'Red', 'Black', 'Itinerary']
 const shortTypes = ['Green', 'Blue', 'Red', 'Black', 'Off-piste']
-const sections = { areas: 'Bases', lifts: 'Lifts', runs: 'Pistes', huts: 'Chalets' }
-const travelLabels = { areas: 'Visit base', lifts: 'Go to lift', runs: 'Ride piste', huts: 'Visit chalet' }
-const tabIcons = { areas: 'mountain-snow', huts: 'utensils', lifts: 'cable-car' }
+const sections = { areas: 'Bases', lifts: 'Lifts', runs: 'Pistes', huts: 'Chalets', doors: 'Places' }
+const travelLabels = {
+  areas: 'Visit base',
+  lifts: 'Go to lift',
+  runs: 'Ride piste',
+  huts: 'Visit chalet',
+  doors: 'Go to door',
+}
+const tabIcons = { areas: 'mountain-snow', huts: 'utensils', lifts: 'cable-car', doors: 'home' }
+const places = { shop: 'Ski shop', cafe: 'Café', lodge: 'Hotel lounge' }
 
 const PIN_COLOR = '#ffd43b'
 const PIN_DARK = '#081728'
@@ -329,6 +336,9 @@ function paint(c, a, x, z, scale, opts = {}) {
   }
 
   // 5. Chalets / Huts
+  if (tab === 'doors' || (compact && scale > 0.45)) {
+    for (const door of a.doors || []) dot(door.p, '#9bf4db', compact ? 3.2 : 4, PIN_DARK, 1.4)
+  }
   if (compact || scale > 0.085 || tab === 'huts') {
     const hr = compact ? 5.2 : tab === 'huts' ? 4.2 : 3.2
     for (const ht of a.huts) dot(ht.p, '#ffc267', hr, PIN_DARK, compact ? 2.2 : 1.4)
@@ -745,6 +755,7 @@ export function openMap(panel, a, pos, { icon, refresh, primary }) {
   panel.querySelector('p').outerHTML = `<section class="atlas">
     <aside class="atlas-side">
       <nav role="tablist" aria-label="Map categories">${Object.entries(sections)
+        .filter(([key]) => a[key])
         .map(
           ([key, label]) =>
             `<button type="button" role="tab" data-tab="${key}">${label}<span class="tab-n">${a[key].length}</span></button>`,
@@ -992,7 +1003,7 @@ export function openMap(panel, a, pos, { icon, refresh, primary }) {
 
   function itemSubtitle(k, r) {
     const areaName = k === 'areas' ? '' : a.areas[r.area]?.name
-    const kind = k === 'runs' ? types[r.diff] : k === 'lifts' ? prettyType(r.type) : ''
+    const kind = k === 'runs' ? types[r.diff] : k === 'lifts' ? prettyType(r.type) : places[r.kind] || ''
     const alt = formatAlt(r.h)
     const len = r.len ? formatDist(r.len) : ''
     return [areaName, kind, alt, len].filter(Boolean).join(' · ')
@@ -1020,7 +1031,7 @@ export function openMap(panel, a, pos, { icon, refresh, primary }) {
         : icon(tabIcons[tab])
     const meta = [
       tab === 'areas' ? '' : a.areas[r.area]?.name,
-      tab === 'runs' ? types[r.diff] : tab === 'lifts' ? prettyType(r.type) : '',
+      tab === 'runs' ? types[r.diff] : tab === 'lifts' ? prettyType(r.type) : places[r.kind] || '',
       r.len ? formatDist(r.len) : '',
       d !== null ? formatDist(d) + ' away' : '',
     ]
@@ -1084,6 +1095,7 @@ export function openMap(panel, a, pos, { icon, refresh, primary }) {
         const hay = [
           r.name,
           displayName(tab, r),
+          places[r.kind] || '',
           a.areas[r.area]?.name || '',
           types[r.diff] || '',
           shortTypes[r.diff] || '',
@@ -1171,7 +1183,7 @@ export function openMap(panel, a, pos, { icon, refresh, primary }) {
     let pick = null
     const order = [...new Set([tab, 'areas', 'huts', 'lifts', 'runs'])]
     for (const k of order) {
-      const isPointCat = k === 'areas' || k === 'huts'
+      const isPointCat = k === 'areas' || k === 'huts' || k === 'doors'
       a[k].forEach((item, i) => {
         if (k === 'runs' && tab === 'runs' && diffFilter !== null && item.diff !== diffFilter) return
         const dd = Array.isArray(item.p[0]) ? nearest(item, p).d : distance(item.p, p)

@@ -3,8 +3,8 @@ import { bearing, distance, point, wrap } from './routes.js'
 import { slideTree } from './contacts.js'
 
 const names = [
-  'Marta',
   'Enzo',
+  'Marta',
   'Luca',
   'Chloé',
   'Sofia',
@@ -60,6 +60,7 @@ export function residents(atlas, world, H, free) {
           kind: 'walk',
           local: true,
           id,
+          variant: Math.floor(id / 7),
           name: names[id],
           home,
           loop,

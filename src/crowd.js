@@ -1,9 +1,11 @@
+import { fitCrowd } from './crowd-lod.js'
 import * as T from 'three/webgpu'
 import { cameraPosition, positionWorld } from 'three/tsl'
 import { Batch, V, clamp } from './geometry.js'
 import { person, guestScale } from './people.js'
 import { outfits, trousers, yokes } from './snowgear.js'
 import { distantHead } from './portraits.js'
+import { equipWalker, packProxy } from './travelling-gear.js'
 import { distance, nearRoutes } from './routes.js'
 import { demand } from './resort.js'
 import { residents } from './residents.js'
@@ -16,7 +18,7 @@ farMaterial.opacityNode = cameraPosition.distance(positionWorld).smoothstep(315,
 const walkerMaterial = new T.MeshLambertNodeMaterial({ vertexColors: true, transparent: true })
 walkerMaterial.opacityNode = cameraPosition.distance(positionWorld).smoothstep(99, 149).oneMinus()
 const orb = new T.IcosahedronGeometry(1, 1)
-function silhouette(kind, i) {
+function silhouette(kind, i, carry) {
   const b = new Batch(),
     coat = outfits[i],
     pants = trousers[i]
@@ -36,7 +38,8 @@ function silhouette(kind, i) {
     new T.Quaternion().setFromAxisAngle(V(1, 0, 0), walk ? 0 : 0.279),
   )
   b.add(orb, yokes[i], 0, h + 0.402, z, 0.255, 0.1, 0.213)
-  distantHead(b, i, kind, h + (walk ? 0.683 : 0.615), z * 1.82)
+  if (carry) packProxy(b, carry, coat)
+  distantHead(b, i, carry || kind, h + (walk ? 0.683 : 0.615), z * 1.82)
   if (board) b.box(0x193647, 0, 0.019, 0, 0.273, 0.061, 1.58)
   for (const side of [-1, 1]) {
     const x = side * 0.128
@@ -55,20 +58,30 @@ function silhouette(kind, i) {
 function performers(scene, H, prefs) {
   const batches = new Map(),
     temp = new T.Object3D()
-  function collection(g) {
-    const key = g.kind + g.outfit
+  function collection(g, carry) {
+    const key = (carry ? 'carry-' + carry : g.kind) + g.outfit + ':' + (g.variant ?? 0)
     if (!batches.has(key)) {
       const material = g.kind === 'walk' ? walkerMaterial : farMaterial
-      const far = new T.InstancedMesh(silhouette(g.kind, g.outfit), material, 512)
+      const far = new T.InstancedMesh(silhouette(carry ? 'walk' : g.kind, g.outfit, carry), material, 512)
       far.count = 0
+      fitCrowd(
+        far,
+        carry ? 'walk' : g.kind,
+        g.outfit,
+        g.variant,
+        g.kind !== 'walk',
+        carry,
+        !carry && g.kind === 'ski',
+      )
       far.frustumCulled = false
       scene.add(far)
       batches.set(key, { models: [], used: 0, far })
     }
     return batches.get(key)
   }
-  function add(group, g) {
-    const actor = person(g.kind, g.outfit)
+  function add(group, g, carry) {
+    const actor = person(carry ? 'walk' : g.kind, g.outfit, carry ? 'carry-' + carry : '', g.variant)
+    if (carry) equipWalker(actor, carry, g.outfit)
     actor.root.visible = false
     scene.add(actor.root)
     group.models.push(actor)
@@ -92,12 +105,13 @@ function performers(scene, H, prefs) {
       created = 0
     for (const { g, q, d } of visitors) {
       const { x, z, yaw, speed, turn } = q
-      const walk = g.kind === 'walk'
-      const group = collection(g),
+      const carry = q.walk && g.kind !== 'walk' ? g.kind : null
+      const walk = g.kind === 'walk' || q.walk
+      const group = collection(g, carry),
         { far, models } = group
       const full = d < (g.full ? 50 : 43) && (used < budget || d < 4.1)
       if (full && group.used === models.length && (created < 1 || d < 4.1) && models.length < 4) {
-        add(group, g)
+        add(group, g, carry)
         created++
       }
       g.full = full && group.used < models.length
@@ -123,7 +137,7 @@ function performers(scene, H, prefs) {
       const pace = walk ? speed * 0.25 : clamp(speed / 12)
       actor.pose(
         turn,
-        g.local ? g.step : t * (walk ? 6.5 : 1),
+        g.local ? g.step : walk ? q.step / (g.scale ?? 1) : t,
         pace,
         0,
         0,
@@ -132,6 +146,7 @@ function performers(scene, H, prefs) {
         false,
         { pitch, roll },
       )
+      actor.carry?.(q.carry)
       if (g.local) locals.push({ ...actor, contact: g.contact, name: g.name, id: g.id })
     }
     for (const { far, used, models } of batches.values()) {
@@ -167,7 +182,7 @@ export function crowd({ scene, terrain, trunks, camera }, a, prefs, world) {
   function emit(g, q) {
     const d = Math.hypot(observer[0] - q.x, observer[1] - q.z)
     if (g.kind !== 'walk') {
-      const current = d <= 18 && q.speed > 0.55 ? [q.x, q.z] : null
+      const current = !q.walk && d <= 18 && q.speed > 0.55 ? [q.x, q.z] : null
       if (g.lastTrack && current && distance(g.lastTrack, current) < 2.45)
         terrain.shade.tracks.skier(g.lastTrack, current, q.yaw, g.kind === 'ski')
       g.lastTrack = current
@@ -176,8 +191,8 @@ export function crowd({ scene, terrain, trunks, camera }, a, prefs, world) {
     if (g.teacher) teacher = Math.min(teacher, d)
     visitors.push({ g, q, d, priority: d * (g.full ? 0.77 : 1) })
   }
-  world.traffic.arrival = (guest, q, skis, age) => {
-    incoming.push({ guest, q, skis, age })
+  world.traffic.arrival = (guest, q, skis, age, carried) => {
+    incoming.push({ guest, q, skis, age, carried })
   }
 
   function update(p, yaw, mode, t, speed, open, hour) {
@@ -198,10 +213,17 @@ export function crowd({ scene, terrain, trunks, camera }, a, prefs, world) {
     }
     const level = open ? demand(hour) : 0
     for (const run of active) for (const entry of run.roster) advance(entry, t, level, observed, emit)
-    for (const { guest, q, skis, age } of incoming) {
+    for (const { guest, q, skis, age, carried } of incoming) {
       const seed = guest.outfit + Math.trunc(t * 7)
-      const track = afterLift(q, skis, seed, tracks, H, free)
-      after.push({ track, started: t - age, seed, kind: skis ? 'ski' : 'walk', outfit: guest.outfit })
+      const track = afterLift(q, skis && !carried, seed, tracks, H, free)
+      after.push({
+        track,
+        started: t - age,
+        seed,
+        leaving: carried,
+        kind: skis ? 'ski' : 'walk',
+        outfit: guest.outfit,
+      })
     }
     incoming.length = 0
     for (let i = after.length - 1; i >= 0; i--) {
@@ -217,7 +239,7 @@ export function crowd({ scene, terrain, trunks, camera }, a, prefs, world) {
         // pause, continue from the same spot instead of stacking arrivals.
         g.track = afterLift(
           { ...pose, y: H(pose.x, pose.z) },
-          g.kind === 'ski',
+          g.kind === 'ski' && !g.leaving,
           ++g.seed,
           tracks,
           H,

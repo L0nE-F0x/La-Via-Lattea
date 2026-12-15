@@ -1,5 +1,7 @@
 import { Batch, group, V, clamp, mix } from './geometry.js'
-import { portrait, expression, wearsHat, pietro } from './portraits.js'
+import { dress } from './wardrobe.js'
+import { attachEquipment } from './equipment.js'
+import { portrait, expression, wearsHat, fittedHead } from './portraits.js'
 import {
   steel,
   outfits,
@@ -138,13 +140,14 @@ export function guestScale(frame, id, scale = 1) {
   frame.scale.set([1, 0.948, 0.89, 1.07, 1.01, 0.91, 1.08, 0.98][id], height, height).multiplyScalar(scale)
 }
 
-export function person(kind = 'board', index = 0, setting = '') {
+export function person(kind = 'board', index = 0, setting = '', variant = 0) {
   const riding = kind === 'board',
     walking = kind === 'walk',
     sit = kind === 'seat',
     ski = kind === 'ski',
     detail = index === 0
   const id = index % outfits.length
+  const load = typeof document !== 'undefined' && setting !== 'sample'
   const root = group(),
     frame = group(root),
     stance = group(frame),
@@ -158,7 +161,8 @@ export function person(kind = 'board', index = 0, setting = '') {
   if (riding) stance.rotation.y = Math.PI / 2
   const coat = outfits[id],
     pants = trousers[id]
-  const local = (walking || sit) && setting !== 'lift' && index !== 0
+  const packed = setting === 'carry-ski' || setting === 'carry-board'
+  const local = (walking || sit) && setting !== 'lift' && !packed && index !== 0
   const material = detail || local ? textile : undefined
   const piece = (part, make) => rigid(part + ':' + id + ':' + !!material, make, stance, material)
   const hips = piece('hips', () => new Batch().ball(pants, 0, 0, 0, 0.18, 0.125, 0.134))
@@ -181,15 +185,20 @@ export function person(kind = 'board', index = 0, setting = '') {
     if (glass) bake(glass, node, lens)
     return node
   }
-  const hat = !!index && ((sit && setting !== 'lift') || wearsHat(kind, id))
-  const helmet = head(hat, (walking && id !== 0) || (riding && id === 4))
-  if (setting === 'ticket')
-    pietro(helmet)
+  const hat = !!index && !packed && ((sit && setting !== 'lift') || wearsHat(kind, id))
+  const helmet = head(
+    hat,
+    (walking && !packed && id !== 0) || ((riding || setting === 'carry-board') && id === 4),
+  )
+  if (load) {
+    fittedHead(helmet, id, !local, variant)
       .then((animate) => {
-        express = animate
+        if (animate) express = animate
       })
-      .catch((error) => console.warn('Using fallback ticket guest', error))
+      .catch((error) => console.warn('Using fallback portrait', error))
+  }
   const bareHead = detail && sit ? head(true, true) : null
+  if (bareHead && load) fittedHead(bareHead, 0, false)
   const carrying = walking && detail
   const limbs = [-1, 1].map((s) => ({
     s,
@@ -203,9 +212,28 @@ export function person(kind = 'board', index = 0, setting = '') {
     fore: piece('fore' + s, () => limb(coat, false, true, detail || local, s)),
   }))
   for (const { s, shoe, hand } of limbs) {
+    const buckles = ski || setting === 'carry-ski' || setting === 'lift'
+    if (buckles) shoe.scale.x = s
+    if (load) attachEquipment(shoe, buckles ? 'hardboot' : 'softboot')
+    if (ski) {
+      const blade = rigid(
+        'skiBlade',
+        () =>
+          new Batch()
+            .box(0xdc3727, 0, 0.021, 0, 0.093, 0.04, 1.53)
+            .box(0x173442, 0, 0.054, 0.806, 0.094, 0.039, 0.14, -0.4),
+        shoe,
+      )
+      blade.position.y = -0.039
+      if (load) attachEquipment(blade, 'ski')
+    }
     shoe.name = s < 0 ? 'LeadBoot' : 'RearBoot'
     hand.name = s < 0 ? 'CarryGlove' : 'PassGlove'
   }
+  if (load)
+    dress(stance, torso, hips, limbs, outerwear, id, variant).catch((error) =>
+      console.warn('Using fallback clothing', error),
+    )
   const settle = detail ? drape(outerwear, torso, hips, limbs) : null
   let utensil, carry, pass
   if (sit && detail) {
@@ -216,12 +244,8 @@ export function person(kind = 'board', index = 0, setting = '') {
     f.ball(0xdf983e, 0, 0.01, 0.215, 0.023, 0.019, 0.021)
     utensil = bake(f, stance, shell)
   }
-  if (riding || (walking && detail)) {
-    const deck = new Batch()
-    board(deck)
-    highbacks(deck, riding ? 2 : 0, detail)
-    const snowboard = bake(deck, walking ? stance : frame, detail ? shell : undefined)
-    snowboard.name = 'Snowboard'
+  if (setting !== 'sample' && (riding || (walking && detail))) {
+    const snowboard = fittedBoard(walking ? stance : frame, riding ? 2 : 0, detail, id)
     if (walking) carry = snowboard
   }
 
@@ -242,6 +266,8 @@ export function person(kind = 'board', index = 0, setting = '') {
     stand = 0,
     scan = 0,
     equip = 0,
+    jump = 0,
+    landing = 0,
   ) {
     express?.(clock, speaking)
     const rise = sit ? clamp(stand) : 0
@@ -274,6 +300,7 @@ export function person(kind = 'board', index = 0, setting = '') {
     const edge = clamp(turn / 0.7, -1, 1),
       push = Math.abs(edge),
       speed = clamp(pace)
+    const tuck = walking ? easePose(jump, 0, 0.48) : 0
     const moving =
       (walking ? 1 - easePose(place, 0, 0.23) : rise && !deck ? easePose(rise, 0.67, 1) : 0) *
       clamp((pace - 0.11) / 0.26)
@@ -344,6 +371,11 @@ export function person(kind = 'board', index = 0, setting = '') {
       bank = mix(bank, weight, riseUp) - 0.087 * descend
       putDown(carry, place)
     }
+    if (walking) {
+      h -= 0.09 * tuck + 0.148 * landing
+      lean += 0.18 * tuck + 0.22 * landing
+      bank += 0.05 * tuck
+    }
     yaw += 0.161 * tap
     bank -= 0.061 * tap
     hips.position.set(x, h - 0.021, z)
@@ -412,6 +444,11 @@ export function person(kind = 'board', index = 0, setting = '') {
         foot.z = key(0) + (1 - moving) * (0.052 * s)
         foot.y = Math.max(0, key(1)) + foot.x * Math.tan(roll) - foot.z * Math.tan(pitch)
         toePitch = key(2) + pitch
+        if (tuck) {
+          foot.z = mix(foot.z, s * 0.15 - 0.026, tuck)
+          foot.y = mix(foot.y, 0.127 - s * 0.056, tuck)
+          toePitch = mix(toePitch, 0.226 - s * 0.14, tuck)
+        }
         if (place) {
           const bind = easePose(place, 0.55, 1)
           foot.x = mix(foot.x, -leadX * s, easePose(place, 0, 0.58))
@@ -495,6 +532,7 @@ export function person(kind = 'board', index = 0, setting = '') {
             0.083 - stride * (0.242 + 0.061 * jog) + 0.117 * jog,
           ),
         )
+        if (tuck && s > 0) wrist.add(V(0.121, 0.245, 0.21).multiplyScalar(tuck))
         if (gesture > 0) {
           wrist.lerp(V(s * 0.43, 1.231, 0.222), gesture)
           pole.lerp(V(s * 0.3, -0.87, -0.21), gesture)
@@ -555,10 +593,11 @@ export function person(kind = 'board', index = 0, setting = '') {
           hand.rotation.z * (1 - tap),
         )
     }
-    settle?.()
+    if (outerwear.visible) settle?.()
   }
   pose()
   lastTime = undefined
+  if (setting === 'sample') return { root, pose, frame, torso, hips, limbs, helmet }
   return { root, pose }
 }
 
@@ -570,12 +609,20 @@ function balanceBoard(m, drop = 1, time = 0) {
   m.position.set(leadX, front.y, 0.47).sub(V().copy(front).applyQuaternion(m.quaternion))
 }
 
-export function liftBoard() {
+function fittedBoard(parent, locked, detail, id = 0) {
   const b = new Batch()
   board(b)
-  highbacks(b, 1)
-  const m = bake(b, null, shell)
+  const m = bake(b, parent, detail ? shell : undefined)
   m.name = 'Snowboard'
+  const bindings = new Batch()
+  highbacks(bindings, locked, detail)
+  bake(bindings, m, detail ? shell : undefined)
+  attachEquipment(m, id % 2 ? 'freestyle' : 'board')
+  return m
+}
+
+export function liftBoard() {
+  const m = fittedBoard(null, 1, true)
   m.userData.liftBoard = true
   balanceBoard(m)
   return m

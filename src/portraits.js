@@ -1,5 +1,6 @@
 import * as T from 'three/webgpu'
 import { Batch, clamp } from './geometry.js'
+import { loadModel } from './resort-models.js'
 import { loft } from './snowgear.js'
 
 const liner = 0x141a26,
@@ -288,13 +289,25 @@ function words(t) {
   }
 }
 
-// Only the adult beside the ticket counter gets this portrait. The head
-// turns on the existing neck pivot even when the asset is unavailable.
-export async function pietro(helmet) {
-  const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js')
-  const { scene } = await new GLTFLoader().loadAsync('./pietro.glb')
-  const near = scene.getObjectByName('Pietro'),
-    far = scene.getObjectByName('PietroDistant')
+// Keep heads independent of jackets. LOD state and expressions belong to
+// the actor, texture and vertex data belong to the shared GLB.
+const villagers = [
+  ['nico', 'pietro', 'gioia', 'matteo', 'celine', 'noemie', 'kenji', 'mara'],
+  ['nico', 'mara', 'pietro', 'gioia', 'matteo', 'celine', 'nico', 'noemie'],
+]
+const riders = ['alessio', 'pietro', 'lou', 'alessio', 'celine', 'lou', 'kenji', 'lou']
+
+export function headStyle(id, active, variant = 0) {
+  return active ? riders[id] : villagers[variant % 2][id]
+}
+
+export async function fittedHead(helmet, id, active, variant = 0) {
+  const key = headStyle(id, active, variant)
+  const scene = await loadModel(key)
+  if (!scene) return
+  const label = key[0].toUpperCase() + key.slice(1)
+  const near = scene.getObjectByName(label).clone()
+  const far = scene.getObjectByName(label + 'Distant').clone()
   const { Speak, Blink } = near.morphTargetDictionary
   const head = new T.LOD()
   for (const part of [near, far]) part.castShadow = part.receiveShadow = true
@@ -306,7 +319,7 @@ export async function pietro(helmet) {
   return (clock, speaking) => {
     const { vowel, blink } = words(clock)
     near.morphTargetInfluences[Speak] = speaking ? vowel : 0
-    near.morphTargetInfluences[Blink] = blink
+    if (Blink !== undefined) near.morphTargetInfluences[Blink] = blink
   }
 }
 

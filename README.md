@@ -12,7 +12,7 @@ Audio is pre-rendered and works without an API account.
 
 | On foot | On the board | On a lift |
 | --- | --- | --- |
-| WASD moves relative to the camera. Hold Shift to run. | A and D carve. Hold W to skate at low speed or tuck at speed. | W fast-forwards. |
+| WASD moves relative to the camera. Hold Shift to run. Tap Space to jump. | A and D carve. Hold W to skate at low speed or tuck at speed. | W fast-forwards. |
 | Move the mouse to look or turn with ← and →. | Hold S to set an edge and stop. Release to slide. | E skips to the other station and leaves you on foot. |
 | E talks to a local, opens the station guide or orders lunch. | Hold and release Space to jump. A and D spin in the air. Q and E grab. | At the top, E opens the piste list and the option to ride back down on a chair or enclosed lift. |
 | L lists nearby lifts. C starts the drive. | R returns to the route with a pass. | Move the mouse to look around. V switches to a wide panorama. |
@@ -21,7 +21,13 @@ Mouse movement turns the view immediately. Move up to look up. Click the snow fo
 
 F switches between walking and riding. Strap in on a slope and gravity starts the descent. A piste is guidance on the radar. You can traverse, leave the groomed snow and rejoin a run. M opens the map. Choose **Pin** to get directions while staying in place, or choose the orange travel button to jump to a location. The route planner estimates transfers and walking distances. A straight segment may cross an obstacle.
 
-On touch, drag the left stick to move. Push to the rim to run on foot or pull back to brake on the board. Drag on the scene to look around. The buttons on the right change with your activity.
+On touch, tap **Jump** on foot or drag the left stick to move. Push to the rim to run on foot or pull back to brake on the board. Drag on the scene to look around. The buttons on the right change with your activity.
+
+### Walking around town
+
+Open **Map → Places** for 146 café, ski shop and hotel doors across the nine bases. Use **Pin** for directions or travel to the pavement. Press **E** by the brass lanterns to enter. Walk up to the counter for espresso or a pass, or to the fireplace to choose the time of day. **F** takes you outside. At a mountain hut, walk past the left side of the terrace tables to the arch. The names and interiors are fictional. Each venue shares one of three layouts, with a view rendered from its own threshold on entry and when the light changes.
+
+Guests carry gear across long flats and in the lift queue. They can coast through a short flat stretch if they have enough speed. They stop to change gear when a sustained downhill starts or ends.
 
 ### Queues and time of day
 
@@ -63,6 +69,11 @@ The project code uses the MIT license. The following data and assets have separa
 - The Cit Roc canopy is an original Blender model. [LEITNER’s Cit Roc photographs](https://www.leitner.com/unternehmen/referenzen/detail/cd6c-cit-roc/) informed the shell and six-seat layout. The game reuses the shell at both stations. The interior, weathering and machinery are interpretations. The demo keeps its own service times and passenger counts.
 - The Piazza Agnelli facades use the existing mapped outlines, radii and levels. [Aerial views of Torre Rossa](https://www.localteam.it/video/sotto-sequestro-torre-rossa-di-sestriere-immagini-drone-dellhotel-1768211015925), [winter views of the hotel](https://www.slopestar.se/sestriere/hotel-torre-rossa) and [historical photographs of the square](https://www.laboratorioaltevalli.it/blog/un-po-di-storia/il-1-gennaio-1935-nasceva-il-comune-di-sestriere) informed the window spacing, plaster, cornices and gallery. The game contains no photo textures from these sources.
 - `public/pietro.glb` is a game-specific portrait outside the MIT code license. One private Meshy 7.5 text-to-3D job with Meshy 7 texturing on 15 December 2026 used **30 API credits** for a fictional adult guest with a helmet and goggles. The input was original text. The job used no image uploads and the asset stayed off Meshy Community. The [paid-plan ownership terms](https://help.meshy.ai/en/articles/10137554-what-is-the-ownership-of-the-generated-models) and [commercial-use terms](https://help.meshy.ai/en/articles/16102098-can-i-use-meshy-assets-commercially) apply to the resort demo. The two detail levels are derivatives of that one model.
+- Checkpoint 10 used **750 additional Meshy API credits** on 16 December 2026 for 25 more private models under the same project terms. The inputs were original text. No image uploads or Meshy Community releases were used. These game GLBs and their combined distance model are excluded from the MIT code license. Each name below corresponds to a file in `public/`.
+  - Nine portraits include `alessio`, `celine`, `gioia`, `kenji`, `lou`, `mara`, `matteo`, `nico` and `noemie`. The four outfits are `rider`, `shell`, `puffer` and `anorak`.
+  - The five equipment models are `softboot`, `hardboot`, `ski`, `snowboard` and `freestyle`.
+  - The scenery models are `car`, `spruce`, `fir`, `chalet`, `cabin`, `lodge` and `hotel`.
+  - `guests.glb` contains simplified parts from the character and equipment models including Pietro. Its colours are sampled from the original surfaces in Blender.
 - Elevation and relief contain modified Copernicus DEM data. Copernicus DEM GLO-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA. All rights reserved. [Data and terms](https://registry.opendata.aws/copernicus-dem/).
 - Menu images are from the project owner's supplied concept art. Audio was generated for this game using ElevenLabs. Both are provided for the game and excluded from the source code license. Barlow, Barlow Condensed and Anton are distributed by Fontsource under their respective open font licenses.
 - Reference maps from [Vialattea](https://www.vialattea.it/piste-e-impianti/) and [Montgenèvre](https://montgenevre.com/hiver/ski/plan-des-pistes). Independent project.
@@ -86,11 +97,13 @@ The first step caches Piemonte GeoTIFFs and building data, French IGN tiles and 
 
 ## Rebuilding the character and lift models
 
-Both GLBs ship with the game. Development, tests and Netlify use those files directly. Blender 5.3 can regenerate them offline. The portrait needs the original private GLB from the authoring machine.
+The GLBs ship with the game. Development, tests and Netlify use those files directly. Blender 5.3 can regenerate them offline. The Meshy exports need the private inputs on the authoring machine, with each new model in `c10/<name>/source.glb`.
 
 ```sh
 blender --background --factory-startup --python-exit-code 1 -P scripts/cit_roc.py
 blender --background --factory-startup --python-exit-code 1 -P scripts/pietro.py -- "$HOME/.local/share/via-lattea/authoring/pietro-source.glb"
+blender --background --factory-startup --python-exit-code 1 -P scripts/resort_models.py -- "$HOME/.local/share/via-lattea/authoring/c10"
+blender --background --factory-startup --python-exit-code 1 -P scripts/crowd.py
 ```
 
 | Game asset | Near / distant triangles | Placement and materials |
@@ -98,7 +111,9 @@ blender --background --factory-startup --python-exit-code 1 -P scripts/pietro.py
 | Pietro | 12,224 / 1,450 | Eye-line pivot, +Z forward, 0.368 m tall before character scaling. One material and one embedded 1024 px JPEG. The near head has Speak and Blink morph targets. |
 | Cit Roc | 2,144 / 360 | Origin at the return wheel on the cable, +Z towards the line. The shell spans 9.52 m and starts 1.04 m above the rope. One vertex-coloured material. |
 
-The character script cleans and reduces the source, preserves the face, refines the eyelids and lip seam and builds the expressions. The canopy script generates the shape and surface colours from scratch. Keep the original download, API responses and credentials outside the repository. The runtime has procedural fallbacks for both models.
+The character script cleans and reduces the source, preserves the face, refines the eyelids and lip seam and builds the expressions. The canopy script generates the shape and surface colours from scratch. Keep the original download, API responses and credentials outside the repository. The runtime keeps procedural fallbacks for models that cannot load.
+
+The four clothing meshes use a shared rest pose. `src/wardrobe.js` fits ten joint transforms to it, keeping the boots, gloves and neck on the same animated anchors as the pass and board. Three coat cuts combine with seven guest palettes. The crowd pack samples the same poses and colours for instancing at a distance. `src/facades.js` selects the building model by aspect ratio and floor count. The exported base spans a unit footprint, with roof overhangs and balconies outside the walls.
 
 ## Testing and checkpoints
 
@@ -106,7 +121,7 @@ For development, run `npm ci` and `npm run dev`. At each completed checkpoint, c
 
 Run `npm test` for geometry, contacts, junctions, movement, navigation, lift clearance, dispatch continuity, queue timing and downhill starts. For the desktop and touch browser playthrough run `npx playwright install chromium`, then `npm run build` and `npm run playtest`. Set GAME_URL to the deployed URL to check a production checkpoint. Optional CAPTURES writes screenshots to that directory. The browser tests exercise real input and sample `window.viaLattea.state()` to check motion and transitions. Set VULKAN=1 for a local Linux WebGPU test where Chromium supports Vulkan.
 
-`scripts/models.test.mjs` checks boot, glove and pass contact, passenger equipment, lift pivots, tower bounds and both GLBs. The browser trip exercises both directions and the panoramic view on Cit Roc, Sestriere – Fraiteve and Pattemouche – Anfiteatro. To exercise WebGL 2 locally, run `npx vite preview --host 127.0.0.1 --port 4190` and use `GAME_URL='http://127.0.0.1:4190/?webgl' VULKAN=1 npm run playtest` in another terminal.
+`scripts/models.test.mjs` checks boot, glove and pass contact, passenger equipment, lift pivots, tower bounds and the exported GLBs. The browser trip exercises both directions and the panoramic view on Cit Roc, Sestriere – Fraiteve and Pattemouche – Anfiteatro. To exercise WebGL 2 locally, run `npx vite preview --host 127.0.0.1 --port 4190` and use `GAME_URL='http://127.0.0.1:4190/?webgl' VULKAN=1 npm run playtest` in another terminal.
 
 This checkpoint has 459 mapped segments totalling about 272 km. The 943 directed transfers come from shared track points and intersections within 3.5 m in plan view. This can treat a grade-separated crossing as a turn. The data is a simulation snapshot with gaps. It includes 79 lift lines including carpets and 19 refreshment stops.
 

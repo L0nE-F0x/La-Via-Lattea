@@ -276,7 +276,7 @@ export function ticketDetails(counter) {
     counter.add(root)
     root.position.set(4.48 + 1.14 * i, 0, 2.514 + i * 0.631)
     root.rotation.y = i ? -1.935 : 1.016
-    root.scale.setScalar(i ? 0.748 : 1)
+    root.scale.setScalar(i ? 0.974 : 1)
   })
   // A single terrain-conforming decal for soft contact shadows, including on low quality.
   const shade = document.createElement('canvas')

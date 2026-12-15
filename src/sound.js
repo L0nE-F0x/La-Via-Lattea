@@ -56,7 +56,7 @@ export const sound = {
   update(speed, edge, mode, airborne, nearCafe) {
     if (!this.enabled) return
     loop('theme', this.music ? (voice && !voice.paused ? 0.055 : 0.14) : 0)
-    loop('air', 0.19 + Math.min(0.4, speed * 0.014))
+    loop('air', mode === 'inside' ? 0.018 : 0.19 + Math.min(0.4, speed * 0.014))
     loop(
       'snow',
       mode === 'ride' && !airborne ? Math.min(0.8, speed * 0.026 + edge * 0.28 * Math.min(speed / 4, 1)) : 0,

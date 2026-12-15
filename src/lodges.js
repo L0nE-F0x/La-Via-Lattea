@@ -1,3 +1,4 @@
+import { facade, facades } from './facades.js'
 import * as T from 'three/webgpu'
 import { Batch, mesh, random } from './geometry.js'
 import { sheet } from './craft.js'
@@ -283,6 +284,11 @@ function lodge(w, d, f, seed) {
 export function village(parent) {
   const nearby = new Map()
   const active = new Set()
+  const detailed = facades(parent, (id) => {
+    if (!nearby.has(id)) return
+    remove(nearby.get(id))
+    nearby.delete(id)
+  })
   let far, b
   function remove(m) {
     m.removeFromParent()
@@ -290,11 +296,40 @@ export function village(parent) {
   }
   return {
     begin() {
+      detailed.begin()
       active.clear()
       b = new Buildings()
     },
-    add(x, z, h, w, d, r, f, i, detail) {
+    add(x, z, h, w, d, r, f, i, detail, door) {
       if (!detail) return shell(b, x, h, z, w, d, r, f, i, false)
+      const yaw = door?.yaw ?? r + (w < d ? Math.PI / 2 : 0) + (i % 2 ? Math.PI : 0)
+      const flip = Math.abs(Math.sin(yaw - r)) > 0.5
+      const width = flip ? d : w,
+        depth = flip ? w : d
+      // Only a centred entrance can overlay a modelled doorway. Preserve
+      // the exact original walls wherever a shop is in an off-centre bay.
+      const offset = door
+        ? Math.abs((door.wall[0] - x) * Math.cos(yaw) - (door.wall[1] - z) * Math.sin(yaw))
+        : 0
+      const key = offset < 0.3 && facade(width, depth, f, i)
+      if (key) {
+        const base = door?.h ?? h
+        for (let k = 0; k < 4; k++) {
+          const face = frame(b, x, base, z, r + (k * Math.PI) / 2)
+          const span = k % 2 ? d : w
+          face.panel(
+            0xc3b49f,
+            (k % 2 ? w : d) / 2,
+            span,
+            -6.24,
+            6.32,
+            rows.basement,
+            Math.ceil(span / 4),
+            i % 8,
+          )
+        }
+        if (detailed.add(key, i, x, base, z, yaw, width, depth, f)) return
+      }
       active.add(i)
       if (!nearby.has(i)) {
         const house = mesh(lodge(w, d, f, i), lodgeMaterial, parent, x, h, z)
@@ -303,6 +338,7 @@ export function village(parent) {
       }
     },
     finish() {
+      detailed.finish()
       for (const [id, house] of nearby) {
         if (active.has(id)) continue
         remove(house)

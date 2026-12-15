@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { Quaternion } from 'three/webgpu'
 import { Batch, V } from '../src/geometry.js'
+import { cut, skinSuit } from '../src/wardrobe.js'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { person, liftBoard } from '../src/people.js'
 import { bindingSide } from '../src/snowgear.js'
 import { portrait, distantHead, wearsHat, expression } from '../src/portraits.js'
@@ -183,8 +185,15 @@ function glb(name) {
   return (name) => {
     const part = data.meshes[data.nodes.find((n) => n.name === name).mesh]
     const [p] = part.primitives
+    const pos = data.accessors[p.attributes.POSITION]
+    const buf = data.bufferViews[pos.bufferView]
+    const start = 28 + bytes.readUInt32LE(12) + (buf.byteOffset ?? 0) + (pos.byteOffset ?? 0)
+    assert.equal(pos.componentType, 5126)
+    assert.equal(buf.byteStride ?? 12, 12)
     return {
-      ...data.accessors[p.attributes.POSITION],
+      ...pos,
+      positions: new Float32Array(bytes.buffer, bytes.byteOffset + start, pos.count * 3),
+      colors: p.attributes.COLOR_0 !== undefined,
       triangles: data.accessors[p.indices].count / 3,
       keys: part.extras?.targetNames,
     }
@@ -208,4 +217,116 @@ test('the two self-contained Blender exports share scale and origin between deta
       assert(near.min[1] > 1 && near.max[2] > 8 && near.min[2] < -4)
     }
   }
+})
+
+test('ground-floor masonry sits on all four sides of the surveyed foundation', () => {
+  for (const key of ['hotel', 'cabin', 'chalet', 'lodge']) {
+    const g = glb(key)(key[0].toUpperCase() + key.slice(1))
+    near(g.min[1], 0)
+    near(g.max[1], 1)
+    const p = g.positions
+    // Sample both corners of the front and rear. A projecting porch can
+    // leave metres of daylight under a lodge if used as the wall line.
+    for (const x of [-0.5, 0.5])
+      for (const z of [-0.5, 0.5]) {
+        let delta = Infinity
+        for (let i = 0; i < p.length; i += 3)
+          if (p[i + 1] < 0.04) delta = Math.min(delta, Math.hypot(p[i] - x, p[i + 2] - z))
+        assert(delta < 0.023, key + ' street corner error ' + delta)
+      }
+  }
+})
+
+test('board and ski lengths, boot soles, car contact and conifer scales match their rigs', () => {
+  for (const [label, length] of [
+    ['Snowboard', 1.692],
+    ['Freestyle', 1.692],
+    ['Ski', 1.6],
+    ['Car', 4.4],
+    ['Hardboot', 0.336],
+    ['Softboot', 0.336],
+  ]) {
+    const g = glb(label.toLowerCase())(label)
+    assert(Math.abs(g.max[2] - g.min[2] - length) < 0.002, label)
+    assert(g.min[1] >= -0.0001 && g.min[1] < 0.012)
+    if (label === 'Car' || label.endsWith('boot')) continue
+    let highest = 0
+    const p = g.positions
+    for (let i = 0; i < p.length; i += 3) if (Math.abs(p[i + 2]) < 0.36) highest = Math.max(highest, p[i + 1])
+    assert(Math.abs(highest - 0.036) < 0.002, label + ' deck height ' + highest)
+    assert(g.max[1] > 0.1)
+  }
+  for (const name of ['Fir', 'Spruce']) {
+    const tree = glb(name.toLowerCase())(name)
+    near(tree.min[1], 0)
+    near(tree.max[1], 12)
+    assert(tree.triangles < 3000)
+  }
+})
+
+test('each generated portrait retains speech and eye-line alignment when simplified', () => {
+  const far = glb('guests')
+  for (const label of [
+    'Pietro',
+    'Gioia',
+    'Matteo',
+    'Celine',
+    'Noemie',
+    'Kenji',
+    'Mara',
+    'Alessio',
+    'Lou',
+    'Nico',
+  ]) {
+    const read = glb(label.toLowerCase()),
+      head = read(label)
+    assert.deepEqual(head.keys, ['Speak', 'Blink'])
+    const small = far(label)
+    assert(small.colors && small.triangles <= 180)
+    for (const lod of [read(label + 'Distant'), small]) {
+      assert(lod.triangles < head.triangles * 0.4)
+      assert(Math.abs(lod.max[1] - head.max[1]) < 0.025, label)
+      assert(Math.abs(lod.min[1] - head.min[1]) < 0.025, label)
+    }
+  }
+})
+
+test('all 21 guest colour and cut combinations follow the same moving joints', async () => {
+  const pack = await new GLTFLoader().parseAsync(
+    Uint8Array.from(readFileSync('public/guests.glb')).buffer,
+    '',
+  )
+  const looks = new Set()
+  for (let id = 1; id <= 7; id++) {
+    for (let variant = 0; variant < 3; variant++) {
+      const name = cut(id, variant)
+      const g = glb(name)(name[0].toUpperCase() + name.slice(1))
+      assert(g.max[0] > 0.78 && g.min[0] < -0.78 && g.max[1] > 1.5)
+      const rig = person('walk', id, 'sample')
+      const skin = skinSuit(
+        pack.scene.getObjectByName(name[0].toUpperCase() + name.slice(1)),
+        'distant-' + name,
+        id,
+        rig,
+      )
+      looks.add(skin.geometry)
+      const { position, skinWeight } = skin.geometry.attributes
+      const left = V()
+      for (const step of [0, 2.2]) {
+        rig.pose(0, step, 0.8)
+        rig.root.updateMatrixWorld()
+        left.set(0, 0, 0)
+        for (let i = 0; i < position.count; i++) {
+          const v = skin.applyBoneTransform(i, V().fromBufferAttribute(position, i))
+          assert(Number.isFinite(v.length()) && v.length() < 2.3)
+          near(skinWeight.getX(i) + skinWeight.getY(i) + skinWeight.getZ(i) + skinWeight.getW(i), 1)
+          if (position.getX(i) < -0.7) left.copy(v)
+        }
+        assert(left.distanceTo(rig.limbs[0].hand.getWorldPosition(V())) < 0.2)
+      }
+    }
+  }
+  assert.equal(looks.size, 21)
+  const rider = glb('rider')('Rider')
+  assert(rider.triangles < 15000 && rider.max[1] > 1.5)
 })

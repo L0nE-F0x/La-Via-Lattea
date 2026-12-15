@@ -91,6 +91,9 @@ async function play(mobile) {
     if (!failures.includes(e.message)) console.error(e)
     failures.push(e.message)
   })
+  page.on('console', (m) => {
+    if (m.text().includes('Using fallback')) failures.push(m.text().slice(0, 180))
+  })
   page.on('response', (r) => {
     if (r.status() >= 400) failures.push(r.status() + ' ' + r.url())
   })
@@ -98,6 +101,12 @@ async function play(mobile) {
   await page.evaluate(() => document.fonts.ready)
   await act('start')
   await check('#callout button', 'Talk to ticket seller')
+  if (mobile) await tap('#touch [data-key=" "]')
+  else await press('Space')
+  await page.waitForFunction(() => window.viaLattea.state().air > 0.32)
+  assert.equal((await state()).mode, 'walk')
+  await shot(mobile ? 'touchJump' : 'footJump')
+  await until('air', 0)
   if (mobile) {
     const stick = await page.locator('.stick').boundingBox()
     const cdp = await page.context().newCDPSession(page)
@@ -382,6 +391,32 @@ async function play(mobile) {
     await act('interact')
     await until('mode', 'walk')
   }
+  // The map drops players outside. Walk to a furnished counter, then
+  // leave and check that room movement did not displace the outdoor avatar.
+  if (mobile) await tap('#radar')
+  else await press('m')
+  await tap('[data-tab="doors"]')
+  await tap('[data-index="0"]')
+  await act('travel:doors0')
+  await until('interact', 'enter')
+  const entry = await state()
+  await act('interact')
+  await until('mode', 'inside')
+  await until('interact', 'outside')
+  await shot(mobile ? 'touchShop' : 'shop')
+  if (mobile) {
+    await tap('#touch [data-key=" "]')
+    await page.waitForFunction(() => window.viaLattea.state().air > 0.2)
+    await until('air', 0)
+    await tap('#touch [data-key="f"]')
+  } else {
+    await hold('w', 1.56)
+    assert((await state()).interiorPosition[1] > 0)
+    await until('interact', 'lift')
+    await press('f')
+  }
+  await until('mode', 'walk')
+  assert.deepEqual((await state()).p, entry.p)
   await page.close()
 }
 try {

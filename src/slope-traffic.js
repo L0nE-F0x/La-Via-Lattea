@@ -108,15 +108,69 @@ export function waypoints(line, seed, H, free, lesson = false, width = 1) {
   return points
 }
 
-// Integrate kinetic energy over elevation changes. A backward pass caps
-// speed before bends and gives even a steep run a controlled final stop.
-export function timedPath(input, H, maxSpeed, launch = 3.1) {
+// A downhill rider may coast across a short bench on stored momentum. A
+// longer run-out needs a stop, and a sustained descent to put the gear back
+// on. Look ahead along the route rather than using the cross-slope gradient.
+const walkSpeed = 1.46
+const changeTime = 1.64
+function flatFinish(path, i) {
+  const end = path[i],
+    prior = path[Math.max(0, i - 3)]
+  return end.h >= prior.h - 0.046 * (end.s - prior.s)
+}
+
+// v² = u² + 2gΔh, less snow friction and drag per metre.
+function availableEnergy(v2, drop, len) {
+  return v2 + 19.62 * drop - len * (0.73 + 0.009 * v2)
+}
+
+function travelModes(path, gear, launch) {
+  let riding = false,
+    coast = 0,
+    nextStart = 0,
+    first = 0,
+    energy = launch * launch
+  for (let i = 0; i + 1 < path.length; i++) {
+    const n = path[i],
+      next = path[i + 1]
+    const drop = n.h - next.h
+    let j = i + 1
+    while (j + 1 < path.length && path[j].s - n.s < 17) j++
+    const span = path[j].s - n.s
+    const grade = (n.h - path[j].h) / span
+    const descent = grade > 0.071 && drop > 0.041 * next.len && span >= 11
+    if (!riding && gear && descent && n.s >= nextStart) {
+      first = i
+      riding = true
+      coast = 0
+      if (i) energy = 0
+    }
+    if (riding) {
+      energy = Math.min(next.speed ** 2, availableEnergy(energy, drop, next.len))
+      // Filter small bumps from the DEM. Never replace lost kinetic
+      // energy with a guaranteed minimum ski speed across the village.
+      coast = grade < 0.046 ? coast + next.len : 0
+      if (energy <= 0 || (energy < 4 && grade < 0.038) || (coast > 28 && span > 8)) {
+        riding = false
+        // A DEM ripple is too short to justify two equipment changes.
+        if (n.s - path[first].s < 11) for (let k = first; k < i; k++) path[k].walk = true
+        nextStart = n.s + 9
+      }
+    }
+    n.walk = !riding
+  }
+  path.at(-1).walk = path.at(-2).walk || flatFinish(path, path.length - 1)
+}
+
+// Time each leg once. Stop to change equipment, ease to a halt before
+// bends, then accelerate from rest using the available drop on the snow.
+export function timedPath(input, H, maxSpeed, launch = 3.1, startOnFoot) {
   const path = []
   for (const p of input) {
     const prev = path.at(-1)
     const len = prev ? distance(prev.p, p) : 0
     if (prev && len < 0.045) continue
-    path.push({ p, len, h: H(...p), speed: maxSpeed, time: 0 })
+    path.push({ p, len, s: (prev?.s ?? 0) + len, h: H(...p), speed: maxSpeed, time: 0 })
   }
   if (path.length < 2) return null
   for (let i = 0; i < path.length; i++) {
@@ -129,6 +183,14 @@ export function timedPath(input, H, maxSpeed, launch = 3.1) {
     n.curve = bend / Math.max(1, n.len)
     n.speed = Math.min(maxSpeed, Math.sqrt(5.6 / Math.max(0.001, Math.abs(n.curve))))
   }
+  travelModes(path, maxSpeed > walkSpeed, launch)
+  for (let i = 0; i < path.length; i++) {
+    const n = path[i]
+    const change = i ? n.walk !== path[i - 1].walk : startOnFoot !== undefined && startOnFoot !== n.walk
+    n.hold = change ? changeTime : 0
+    if (change) n.speed = 0
+    else if (n.walk) n.speed = Math.min(walkSpeed, n.speed)
+  }
   path.at(-1).speed = 0
   for (let i = path.length - 2; i >= 0; i--) {
     const n = path[i],
@@ -136,19 +198,39 @@ export function timedPath(input, H, maxSpeed, launch = 3.1) {
     n.speed = Math.min(n.speed, Math.sqrt(next.speed ** 2 + 6.2 * next.len))
   }
   path[0].speed = Math.min(path[0].speed, launch)
+  path[0].time = path[0].hold
   for (let i = 1; i < path.length; i++) {
     const n = path[i],
       prev = path[i - 1]
     const v2 = prev.speed ** 2
-    const available = v2 + 19.62 * (prev.h - n.h) - n.len * (0.73 + 0.009 * v2)
-    n.speed = Math.min(n.speed, Math.sqrt(Math.max(7.84, available)))
-    n.time = prev.time + (2 * n.len) / (prev.speed + n.speed)
+    const available = availableEnergy(v2, prev.h - n.h, n.len)
+    if (!prev.walk) n.speed = Math.min(n.speed, Math.sqrt(Math.max(0, available)))
+    const speedSum = prev.speed + n.speed
+    // A short footpath between stops has no intermediate sample. Use a
+    // smooth standstill-to-standstill stride for this one interval.
+    const duration = speedSum ? (2 * n.len) / speedSum : (1.5 * n.len) / walkSpeed
+    n.time = prev.time + duration + n.hold
   }
   return { path, duration: path.at(-1).time }
 }
 
+function changing(n, age) {
+  const t = clamp(1 - (n.time - age) / n.hold)
+  const lift = t * t * (3 - 2 * t)
+  return {
+    x: n.p[0],
+    z: n.p[1],
+    yaw: n.yaw,
+    speed: 0,
+    turn: 0,
+    walk: true,
+    carry: n.walk ? lift : 1 - lift,
+    step: n.s * 4.76,
+  }
+}
+
 // Constant tangential acceleration and cubic Hermite interpolation. Time
-// and position belong to this guest; no player-relative distance enters here.
+// and position belong to this guest, independent of the observer.
 export function sampleJourney(track, age) {
   const { path } = track
   if (path.length === 1) {
@@ -156,8 +238,9 @@ export function sampleJourney(track, age) {
       p: [x, z],
       yaw,
     } = path[0]
-    return { x, z, yaw, speed: 0, turn: 0 }
+    return { x, z, yaw, speed: 0, turn: 0, walk: true, step: 0 }
   }
+  if (path[0].hold && age <= path[0].time) return changing(path[0], age)
   let lo = 0,
     hi = path.length - 1
   while (hi > lo + 1) {
@@ -167,10 +250,12 @@ export function sampleJourney(track, age) {
   }
   const a = path[lo],
     b = path[hi],
-    dt = b.time - a.time
+    dt = b.time - b.hold - a.time
+  if (b.hold && age >= b.time - b.hold) return changing(b, age)
   const t = clamp((age - a.time) / dt)
-  const speed = mix(a.speed, b.speed, t)
-  const u = clamp((t * dt * (a.speed + speed) * 0.5) / b.len),
+  const stationary = !(a.speed + b.speed)
+  const speed = stationary ? (6 * t * (1 - t) * b.len) / dt : mix(a.speed, b.speed, t)
+  const u = stationary ? t * t * (3 - 2 * t) : clamp((t * dt * (a.speed + speed) * 0.5) / b.len),
     v = 1 - u
   const delta = u * u * (3 - 2 * u)
   const forward = b.len * u * v
@@ -181,8 +266,8 @@ export function sampleJourney(track, age) {
   const heading = (axis, fn) =>
     (6 * u * v * (b.p[axis] - a.p[axis])) / b.len + v * (1 - 3 * u) * fn(a.yaw) + u * (3 * u - 2) * fn(b.yaw)
   const yaw = Math.atan2(heading(0, sin), heading(1, cos))
-  const turn = clamp((-mix(a.curve, b.curve, u) * speed * speed) / 9.81, -0.65, 0.65)
-  return { x, z, yaw, speed, turn }
+  const turn = a.walk ? 0 : clamp((-mix(a.curve, b.curve, u) * speed * speed) / 9.81, -0.65, 0.65)
+  return { x, z, yaw, speed, turn, walk: a.walk, step: (a.s + u * b.len) * 4.76 }
 }
 
 // A course retains its roster through culling, changes in demand and
@@ -230,6 +315,7 @@ export function course(line, id, H, free) {
         squad.push({
           kind: rng() < 0.61 ? 'ski' : 'board',
           outfit: 1 + Math.floor(rng() * 7),
+          variant: (seed + j) % 3,
           scale: rng() < 0.159 ? 0.719 : 1,
           delay: 0,
         })
@@ -284,14 +370,26 @@ export function advance(entry, now, demand, observed, emit) {
   for (let i = 0; i < squad.length; i++) {
     const person = squad[i]
     const time = age + squad.at(-1).delay - person.delay
-    const stop = track.path[entry.slot - i].time
-    const tail = stop === track.duration ? 0 : Math.min(2.15, stop)
+    const index = entry.slot - i
+    const goal = track.path[index]
+    // A reserved stopping place may be partway through a run-out, or
+    // just where the group ahead straps back in. Stay on foot there.
+    const stop = goal.time - goal.hold
+    const park = goal.walk || goal.hold > 0 || flatFinish(track.path, index)
+    const tail = goal.speed === 0 ? 0 : Math.min(2.15, stop)
     const brake = tail ? clamp((time - stop + tail) / (2 * tail)) : 0
-    const pose = sampleJourney(track, brake ? stop - tail * (1 - brake) ** 2 : time)
+    const pose = sampleJourney(track, brake ? stop - tail * (1 - brake) ** 2 : Math.min(time, stop))
     pose.speed *= 1 - brake
     pose.turn *= 1 - brake
+    if (park && time >= stop + tail) {
+      const arrivingOnFoot = track.path[index - 1].walk
+      pose.walk = true
+      pose.turn = 0
+      const f = clamp((time - stop - tail) / changeTime)
+      pose.carry = arrivingOnFoot ? 1 : f * f * (3 - 2 * f)
+    }
     // Set an edge across the fall line during the final skidding stop.
-    const skid = clamp(1 - (stop + tail - time) / 1.17)
+    const skid = park || pose.walk ? 0 : clamp(1 - (stop + tail - time) / 1.17)
     pose.yaw += (person.outfit % 2 ? 1 : -1) * 1.26 * skid * skid * (3 - 2 * skid)
     emit(person, pose)
   }
@@ -315,7 +413,7 @@ export function afterLift(q, skis, seed, tracks, H, free, resume = false) {
       for (let i = 0; i < path.length - 10; i += 2) {
         const n = path[i],
           d = distance(n.p, p)
-        if (d < 7 || d > best || n.h > q.y + 2) continue
+        if (n.walk || d < 7 || d > best || n.h > q.y + 2) continue
         const heading = bearing(points.at(-1), n.p)
         const turn = Math.abs(wrap(heading - q.yaw))
         const merge = Math.abs(wrap(n.yaw - heading))
@@ -361,7 +459,13 @@ export function afterLift(q, skis, seed, tracks, H, free, resume = false) {
     }
   }
   // If even a short shuffle is blocked, stay at the unload until unseen.
-  const track = timedPath(points, H, skis ? 10.8 : 1.47, resume ? 0.24 : skis ? 2.26 : 1.46)
+  const track = timedPath(
+    points,
+    H,
+    skis ? 10.8 : walkSpeed,
+    resume ? 0 : skis ? 2.26 : walkSpeed,
+    !skis || (resume && q.walk),
+  )
   if (!track) return { duration: 0, path: [{ p, yaw: q.yaw }] }
   return track
 }

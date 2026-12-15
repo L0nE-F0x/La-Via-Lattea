@@ -40,14 +40,14 @@ export function motion(yaw, speed = 0) {
 
 // Face the direction of the input independently of the orbit camera. Use a
 // normalized stick so that diagonals and cardinal directions cover equal ground.
-export function walkStep(m, dt, heading, left, forward, hurry, slope) {
+export function walkStep(m, dt, heading, left, forward, hurry, slope, airborne = false) {
   const length = Math.hypot(left, forward)
   const target = heading + Math.atan2(left, forward)
   const sin = Math.sin(target),
     cos = Math.cos(target)
   const uphill = -(slope.dx * sin + slope.dz * cos)
   const pace = ((hurry ? 4.95 : 2.64) * Math.min(1, length)) / (1 + Math.max(0, uphill) * 1.8)
-  const response = ease(length ? 13 : 21, dt)
+  const response = ease(airborne ? (length ? 2.15 : 0.55) : length ? 13 : 21, dt)
   m.vx = mix(m.vx, sin * pace, response)
   m.vz = mix(m.vz, cos * pace, response)
   if (length) m.yaw += wrap(target - m.yaw) * ease(16, dt)

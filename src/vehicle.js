@@ -1,3 +1,4 @@
+import { loadModel } from './resort-models.js'
 import * as T from 'three/webgpu'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { Batch, mesh, group, V } from './geometry.js'
@@ -248,7 +249,16 @@ export function buildCar(scene) {
   roofRack(b)
   lights(b)
   const mat = new T.MeshPhongMaterial({ vertexColors: true, shininess: 42, specular: 0x414657 })
-  mesh(b.geom(), mat, car)
+  const fallback = mesh(b.geom(), mat, car)
+  if (typeof document !== 'undefined')
+    loadModel('car').then((scene) => {
+      const body = scene?.getObjectByName('Car')
+      if (!body) return
+      car.add(body.clone())
+      fallback.removeFromParent()
+      fallback.geometry.dispose()
+      mat.dispose()
+    })
   groundContact(car)
   return car
 }

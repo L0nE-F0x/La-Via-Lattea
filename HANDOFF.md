@@ -4,6 +4,34 @@
 
 Commit each completed checkpoint and push it to [GitHub main](https://github.com/L0nE-F0x/La-Via-Lattea/tree/main). Netlify automatically deploys that branch. Confirm the live deploy matches the commit and verify the production links before handing it over. The owner plays exclusively on Netlify.
 
+## Checkpoint 10 · Through the woods and into town
+
+[Play on Netlify](https://la-via-lattea.netlify.app/) · [13 gameplay captures](https://la-via-lattea.netlify.app/progress/#checkpoint-10)
+
+- **Sestriere.** Tap Space or the touch Jump button on foot. Running carries momentum through takeoff. The jump also works indoors. Walk up to the Cit Roc queue and watch passengers carry skis to the platform. On the mountain, short flat sections can be coasted on momentum. Long flats and uphill links switch to walking, with a stop to change gear.
+- **Villages.** Map → Places lists 146 entrances across all nine bases, including 18 in Sestriere. The brass lanterns mark playable doors. Press E to enter, walk to the counter or hearth and press F to leave. There are three shared first-person layouts with a local view captured at the door. Try Caffè Stella in Borgata, Hotel Pino in Sestriere, Sci & Tavole in Sansicario and Caffè Luna in Montgenèvre. Hut entrances are at the inner arch by the terrace. Names and services are fictional.
+- **Buildings and woods.** Four modelled exteriors fit 2,219 of the 3,066 ordinary building footprints after the landmark exclusions, including 35 with centred playable doors. Their detailed versions stream within 185 m. Other buildings retain their earlier exteriors. The basement aligns to the wall behind the porch. Check the downhill foundation at the Sansicario shop. On piste 2001 above Sauze d’Oulx, look across the valley for the denser treeline. Survey masks and clearances protect trails, lift lines and doorways.
+- **People.** Ten portraits including Pietro, four outerwear meshes, two boot types, two board designs and one ski share the existing motion and contact system. Three guest jacket cuts mix with seven palettes. At distance, instanced poses use a lightweight pack derived from the same files. The geometry and texture fallbacks keep travel possible during loading. The original car is the fallback for the red crossover.
+- **Credits.** All 25 new Meshy jobs succeeded at 30 credits each. The 750-credit allowance is exhausted. Including Pietro, the project has used 780 credits. No further generation is covered by this approval. Keep originals, job records and credentials private. See [rebuilding the models](README.md#rebuilding-the-character-and-lift-models) and [asset terms](README.md#sources-and-reuse).
+
+### Desktop comparison
+
+The same WebGPU High, Clear, 1480 × 832 Cit Roc entrance at 10:00 as checkpoint 9. Each sample covers 160 advancing frames. The three samples follow 1.5 seconds of settling time. Memory is measured through Chrome DevTools after garbage collection.
+
+| Metric | Checkpoint 9 | Checkpoint 10 |
+| --- | ---: | ---: |
+| Median frame interval | 16.7 ms | 16.7 ms |
+| 95th percentile across samples | 16.7–16.8 ms | 16.7–16.8 ms |
+| Used JavaScript heap | 53.7–54.6 MB | 59.0–59.7 MB |
+| Backing storage | 184.5 MB | 204.5–205.3 MB |
+| Encoded resource bodies | 16.37 MB | 25.71 MB |
+
+The desktop measurements hit the display refresh limit. The forest placement comparison counted 58% more desktop trees and 59% more mobile trees across 11 views. The browser runs use emulated touch. Physical phones and long sessions still need review.
+
+**Verification.** The 77 tests cover contacts, jumping, flat traffic, lift transfers, forest clearances, entrances and model bounds. The production build and desktop and touch trips passed in WebGPU and WebGL 2. Separate street-level checks covered all three interior types and included visits in Italy and France. The Blender rebuild reproduced the 25 new exports and the combined crowd pack byte for byte.
+
+**Next review.** Try a busy queue on a physical phone, particularly the first trip following a cold load. Check the French and Italian shop names with staff before using real venues. Additional rooms, unique landmarks and interior occupants can build on the door index and the cached layouts.
+
 ## Desktop checkpoint 9 · People, lifts and Sestriere
 
 [Play on Netlify](https://la-via-lattea.netlify.app/) · [Checkpoint 9 gallery](https://la-via-lattea.netlify.app/progress/#checkpoint-9)

@@ -29,7 +29,7 @@ function film(renderer, scene, camera) {
 }
 
 export async function createView(prefs, houses) {
-  let renderer, pipeline
+  let renderer, pipeline, street
   async function setup(forceWebGL) {
     renderer = new T.WebGPURenderer({
       antialias: prefs.quality === 'High',
@@ -37,7 +37,7 @@ export async function createView(prefs, houses) {
       forceWebGL,
     })
     await renderer.init()
-    pipeline = null
+    pipeline = street = null
     renderer.shadowMap.type = T.PCFShadowMap
     renderer.domElement.id = 'game'
     document.body.prepend(renderer.domElement)
@@ -118,6 +118,8 @@ export async function createView(prefs, houses) {
     scan = 0,
     showBoard = lift,
     equip = 0,
+    jump = 0,
+    landing = 0,
   ) {
     board.visible = showBoard
     if (!ready) return
@@ -145,6 +147,8 @@ export async function createView(prefs, houses) {
           stand,
           scan,
           equip,
+          jump,
+          landing,
         )
       }
     }
@@ -157,6 +161,31 @@ export async function createView(prefs, houses) {
     trunks,
     camera,
     draw,
+    drawInterior(room, hour) {
+      if (!ready) return
+      // One view from the threshold supplies every window. The exterior
+      // is stationary indoors. Refresh on entry, light changes or recovery.
+      const light = Math.floor(hour * 2)
+      if (room.lightSlot !== light || room.windows.map !== street?.texture) {
+        if (!street) street = new T.RenderTarget(1280, 512)
+        const outside = new T.PerspectiveCamera(58, 2.5, 0.21, 29500)
+        const [x, z] = room.outside,
+          yaw = room.door.yaw
+        outside.position.set(x + 0.58 * Math.sin(yaw), room.height + 2.09, z + 0.58 * Math.cos(yaw))
+        outside.rotation.set(-0.028, yaw + Math.PI, 0, 'YXZ')
+        terrain.setHour(hour)
+        for (const actor of Object.values(actors)) actor.root.visible = false
+        renderer.setRenderTarget(street)
+        try {
+          renderer.render(scene, outside)
+        } finally {
+          renderer.setRenderTarget(null)
+        }
+        room.windows.map = street.texture
+        room.lightSlot = light
+      }
+      renderer.render(room.scene, room.camera)
+    },
     configure,
     setHour: terrain.setHour,
     setResort: terrain.setResort,

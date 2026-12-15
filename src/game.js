@@ -1,3 +1,6 @@
+import { doorAt } from './entrances.js'
+import { interiors, moveInside, viewInside } from './interiors.js'
+import { footJump } from './foot-jump.js'
 import { createSnowSurface } from './snow-surface.js'
 import { activity, clockText, hours, resortClock } from './resort.js'
 import {
@@ -91,6 +94,8 @@ export async function createGame(a, prefs, ui) {
   a.runs.forEach(prepare)
   const snow = createSnowSurface(a.runs)
   const world = scenery(view, a, snow)
+  const enterRoom = interiors()
+  let room = null
   const clock = resortClock()
   view.setResort(world, a.lifts)
   const resetService = () => {
@@ -105,6 +110,7 @@ export async function createGame(a, prefs, ui) {
   const deck = terraceAccess(hut, H)
   const fx = effects(view, a, prefs, world, deck)
   view.terrain.walkHeight = deck.height
+  const hop = footJump()
   const stick = thumbstick($('#touch'), ui.paused)
   let body = motion(0),
     pin = null,
@@ -164,6 +170,8 @@ export async function createGame(a, prefs, ui) {
   const pos = () => ({ p, rot: yaw, route: mode === 'ride' && !free ? run : null, s: routeS, pin })
   const snapshot = () => ({
     ...pos(),
+    interior: room?.door.name,
+    interiorPosition: room && [...room.p],
     p: [...p],
     pin: pin && { ...pin, p: [...pin.p] },
     mode,
@@ -225,12 +233,15 @@ export async function createGame(a, prefs, ui) {
     for (const key of keys) if (!keepMovement || !movementKeys.has(key)) keys.delete(key)
     if (!keepStick) stick.reset()
     charge = 0
+    hop.cancel()
     pendingJump = false
     drag = null
   }
   function reset(next, q, r, changingGear = false) {
     clear(changingGear, changingGear)
+    hop.reset()
     mode = next
+    room = null
     p = [...q]
     yaw = camYaw = r
     body = motion(r)
@@ -252,9 +263,17 @@ export async function createGame(a, prefs, ui) {
   }
   function hudKeys() {
     const def = {
+      inside: [
+        ['WASD', 'Walk'],
+        ['Mouse', 'Look'],
+        ['Space', 'Jump'],
+        ['E', 'Interact'],
+        ['F', 'Leave'],
+      ],
       walk: [
         ['WASD', 'Walk'],
         ['Shift', 'Run'],
+        ['Space', 'Jump'],
         ['Mouse', 'Look'],
         ['E', 'Interact'],
         ['L', 'Lifts'],
@@ -294,7 +313,8 @@ export async function createGame(a, prefs, ui) {
     }[mode]
     $('#shortcuts').innerHTML = def.map(([k, v]) => `<span><kbd>${k}</kbd>${v}</span>`).join('')
     const buttons = {
-      walk: ['l', 'c', 'f'],
+      inside: [' ', 'f'],
+      walk: [' ', 'l', 'c', 'f'],
       ride: [' ', 'q', 'e', 'f', 'r'],
       drive: [],
       queue: ['w', 'f'],
@@ -306,14 +326,14 @@ export async function createGame(a, prefs, ui) {
       v: 'View',
       l: 'Lifts',
       c: 'Car',
-      f: mode === 'queue' ? 'Exit' : mode === 'walk' ? 'Ride' : 'Walk',
+      f: mode === 'queue' || mode === 'inside' ? 'Exit' : mode === 'walk' ? 'Ride' : 'Walk',
       ' ': 'Jump',
       r: 'Reset',
       q: 'Indy',
       e: 'Melon',
     }
     const joystick =
-      mode === 'walk' || mode === 'ride' || mode === 'drive'
+      mode === 'walk' || mode === 'inside' || mode === 'ride' || mode === 'drive'
         ? '<button class="stick" aria-label="Drag to move or steer"></button>'
         : ''
     const touch = $('#touch')
@@ -749,6 +769,7 @@ export async function createGame(a, prefs, ui) {
     const item = a[key][n]
     if (key === 'areas') return visit(item)
     setArea(a.areas[item.area])
+    if (key === 'doors') return reset('walk', item.p, item.yaw + Math.PI)
     if (key === 'huts') return restaurant(item, true)
     if (key === 'lifts' || key === 'runs') {
       if (!pass) {
@@ -820,8 +841,41 @@ export async function createGame(a, prefs, ui) {
         break
     }
   }
+  function entrance() {
+    if (localHut) {
+      const [u, v] = deck.local(p)
+      // The arched chalet entrance is beyond the left end of the terrace tables.
+      if (v > -3.2 && Math.hypot(u + 4.65, v + 3.44) < 2.3)
+        return { name: localHut.name, yaw: hut.rotation.y, kind: 'cafe' }
+    }
+    return doorAt(a.doors, p)
+  }
+  function leaveRoom() {
+    // Keep the outdoor position fixed while the camera moves in room space.
+    reset('walk', p, room.door.yaw)
+    sound.click(430)
+  }
   function use() {
+    if (air && (mode === 'walk' || mode === 'inside')) return
     switch (interact) {
+      case 'enter': {
+        const door = entrance()
+        if (!door) return
+        reset('inside', p, 0)
+        room = enterRoom(door, p, deck.height(...p))
+        sound.click(620)
+        return
+      }
+      case 'outside':
+        return leaveRoom()
+      case 'coffee':
+        if (money < (pass ? 2 : 67)) return toast(pass ? 'Wallet empty' : 'Keep €65 for the lift pass')
+        money -= 2
+        sound.click(940)
+        toast('Espresso · €2')
+        return
+      case 'rest':
+        return timePanel()
       case 'pass':
         tickets('liftList')
         break
@@ -891,6 +945,7 @@ export async function createGame(a, prefs, ui) {
   }
   function press(k) {
     if (ui.paused()) return
+    if (k === ' ' && (mode === 'walk' || mode === 'inside') && !keys.has(k)) hop.press()
     keys.add(k)
     if (k === 'alt' && document.pointerLockElement) document.exitPointerLock()
     if (k === 't') return timePanel()
@@ -900,9 +955,10 @@ export async function createGame(a, prefs, ui) {
       return
     }
     if (k === 'e' && !air) use()
-    if (k === 'l' && mode === 'walk') liftList()
-    if (k === 'c' && mode === 'walk') drive()
+    if (k === 'l' && mode === 'walk' && !air) liftList()
+    if (k === 'c' && mode === 'walk' && !air) drive()
     if (k === 'f' && !air) {
+      if (room) return leaveRoom()
       if (queue) {
         if (!queue.scanned || queue.r.at - clock.now > gateLead)
           reset('walk', queue.st.entrance, queue.st.yaw)
@@ -1027,6 +1083,18 @@ export async function createGame(a, prefs, ui) {
       }
     }
   }
+  function stepHop(dt, ground) {
+    const height = hop.step(dt, ground)
+    if (air > 0 && !height) {
+      const deck = mode === 'inside' || isOnDeck()
+      sound.step(deck)
+      if (!deck) {
+        fx.footfall(p, yaw, -1)
+        fx.footfall(p, yaw, 1)
+      }
+    }
+    return height
+  }
   function advance(dt) {
     const left = clamp(+down('a', 'arrowleft') - down('d', 'arrowright') - stick.x, -1, 1),
       push = down('w', 'arrowup') || stick.y < -0.35,
@@ -1041,6 +1109,27 @@ export async function createGame(a, prefs, ui) {
     const scale = Number(prefs.clockRate)
     advanceClock(dt * rate, scale ? (rate - 1 + scale) / rate : 0)
     turn = mix(turn, left, ease(9, dt))
+    if (room) {
+      camYaw += (+down('arrowleft') - down('arrowright')) * dt * 2.2
+      yaw = camYaw + viewOffset
+      walkStep(
+        body,
+        dt,
+        yaw,
+        +down('a') - down('d') - stick.x,
+        +down('w', 'arrowup') - down('s', 'arrowdown') - stick.y,
+        down('shift') || stick.run,
+        { dx: 0, dz: 0 },
+        air > 0,
+      )
+      const d = moveInside(room, body, dt)
+      air = stepHop(dt, 0)
+      speed = body.speed
+      const phase = step
+      if (!air) step += d * 4.4
+      if (Math.floor(phase / Math.PI) !== Math.floor(step / Math.PI)) sound.step(true)
+      return
+    }
     if (mode === 'walk') {
       const orbit = +down('arrowleft') - down('arrowright')
       camYaw += orbit * dt * 2.2
@@ -1052,11 +1141,13 @@ export async function createGame(a, prefs, ui) {
         +down('w', 'arrowup') - down('s', 'arrowdown') - stick.y,
         down('shift') || stick.run,
         fallLine(deck.height, p),
+        air > 0,
       )
       const d = contacts(dt)
+      air = stepHop(dt, deck.height(...p))
       const stride = 1.32 + 1.12 * clamp((speed - 1.6) / 2.4)
       const phase = step
-      step += (Math.PI * 2 * Math.min(d, dt * speed)) / stride
+      if (!air) step += (Math.PI * 2 * Math.min(d, dt * speed)) / stride
       if (Math.floor(phase / Math.PI) !== Math.floor(step / Math.PI)) {
         const wood = isOnDeck()
         sound.step(wood)
@@ -1230,34 +1321,53 @@ export async function createGame(a, prefs, ui) {
     if (walking && area !== near && distance(near.p, p) < 55) setArea(near)
     const nearTown = distance(p, near.p) < 105
     $('#resortTime').textContent = clockText(clock.hour)
-    const title = queue
-      ? queue.st.l.name
-      : mode === 'drive'
-        ? driveDir === 1
-          ? 'To Montgenèvre'
-          : 'To Sestriere'
-        : mode === 'meal'
-          ? localHut.name
-          : mode === 'lift'
-            ? ride.l.name
-            : riding
-              ? surface.kind === 'powder'
-                ? 'Off piste'
-                : free
-                  ? 'On piste'
-                  : routeName(run)
-              : d < 11
-                ? cafe.name
-                : atSummit
-                  ? exitLift.name
-                  : near.name
+    const title = room
+      ? room.door.name
+      : queue
+        ? queue.st.l.name
+        : mode === 'drive'
+          ? driveDir === 1
+            ? 'To Montgenèvre'
+            : 'To Sestriere'
+          : mode === 'meal'
+            ? localHut.name
+            : mode === 'lift'
+              ? ride.l.name
+              : riding
+                ? surface.kind === 'powder'
+                  ? 'Off piste'
+                  : free
+                    ? 'On piste'
+                    : routeName(run)
+                : d < 11
+                  ? cafe.name
+                  : atSummit
+                    ? exitLift.name
+                    : near.name
     const h = Math.round(ride ? world.cable(ride.l, ride.s, ride.dir).y : deck.height(...p) + air)
     $('#place').innerHTML =
       `<div class="mini">${fr ? 'France' : 'Italy'} · ${h.toLocaleString('en-US')} m</div><h3>${safe(title)}</h3><div class="balance">${pass ? 'Day pass' : 'No pass'} · €${money} · ${score} pts</div>`
     let prompt = '',
       sub = ''
     interact = ''
-    if (walking || riding) {
+    if (room) {
+      const [x, z] = room.p
+      if (Math.hypot(x, z + 4) < 2) {
+        interact = 'outside'
+        prompt = 'Go outside'
+      } else if (z > 0 && Math.abs(x) < 2.7) {
+        if (room.door.kind === 'cafe') {
+          interact = 'coffee'
+          prompt = 'Order espresso · €2'
+        } else if (room.door.kind === 'shop') {
+          interact = 'lift'
+          prompt = pass ? 'Browse nearby lifts' : 'Buy day pass'
+        } else {
+          interact = 'rest'
+          prompt = 'Rest by the fire'
+        }
+      } else sub = 'F · Leave ' + safe(room.door.name)
+    } else if (walking || riding) {
       nearGate = world.stations.find(
         (st) => distance(p, st.entrance) < 3.45 || (queueDistance(st, p) < 1.89 && st.local(p)[1] < gateV),
       )
@@ -1266,6 +1376,7 @@ export async function createGame(a, prefs, ui) {
       guest = fx.locals
         .filter((g) => distance(g.contact, p) < 2.6)
         .sort((a, b) => distance(a.contact, p) - distance(b.contact, p))[0]
+      const door = walking && entrance()
       const diner = walking && isOnDeck() && closest(deck.diners, p, (g) => g.contact)
       if (nearGate && (walking || speed < 3)) {
         interact = clock.open ? 'join' : 'closed'
@@ -1276,6 +1387,9 @@ export async function createGame(a, prefs, ui) {
             ' · ~' +
             Math.ceil(queueAt(nearGate, clock.now, clock.hour).wait) +
             ' s wait'
+      } else if (door) {
+        interact = 'enter'
+        prompt = 'Enter ' + door.name
       } else if (diner && distance(diner.contact, p) < 2.05) {
         guest = diner
         interact = 'chat'
@@ -1405,6 +1519,15 @@ export async function createGame(a, prefs, ui) {
     ui.drawRadar(a, pos())
   }
   function render(dt) {
+    if (room) {
+      viewInside(room, view, camYaw + viewOffset, lookUp, air, step, speed, time, clock.hour)
+      if (time >= nextHUD) {
+        hud()
+        nextHUD = time + 0.14
+        sound.update(speed, 0, mode, air > 0, room.door.kind === 'cafe')
+      }
+      return
+    }
     const walk = mode === 'walk',
       riding = mode === 'ride',
       lift = mode === 'lift',
@@ -1606,6 +1729,8 @@ export async function createGame(a, prefs, ui) {
       tap,
       !!(seated && chair),
       queue && chair ? smooth(-3.1, -1.27, t) : 0,
+      walk ? air : 0,
+      walk ? hop.bend : 0,
     )
     if (time >= nextHUD) {
       hud(surface)

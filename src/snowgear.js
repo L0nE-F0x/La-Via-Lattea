@@ -519,8 +519,7 @@ export function boots(ski, detail) {
         0.004,
       )
   }
-  if (ski)
-    l.box(0xdc3727, 0, -0.002, 0, 0.093, 0.04, 1.53).box(navy, 0, 0.031, 0.806, 0.094, 0.039, 0.14, -0.4)
+  if (ski) l.box(navy, 0, 0.012, 0.221, 0.102, 0.055, 0.086).box(navy, 0, 0.025, -0.134, 0.103, 0.08, 0.074)
   return l
 }
 // Axis y runs from joint (0) to the next joint (-1). Fuller ends at

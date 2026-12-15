@@ -1,4 +1,5 @@
 import * as T from 'three/webgpu'
+import { forest, nearStructure } from './forest.js'
 import { conifer, trunk } from './conifers.js'
 import { positionWorld, texture, vec2, vec3 } from 'three/tsl'
 import { Batch, V, random, clamp } from './geometry.js'
@@ -48,6 +49,16 @@ function snowbank(seed, slab) {
   }
   return b.geom()
 }
+// Restrict transfers to the occupied prefix of each instance buffer.
+function upload(mesh) {
+  if (!mesh?.count) return
+  for (const attr of [mesh.instanceMatrix, mesh.instanceColor]) {
+    if (!attr) continue
+    attr.clearUpdateRanges()
+    attr.addUpdateRange(0, mesh.count * attr.itemSize)
+    attr.needsUpdate = true
+  }
+}
 export function woodland(scene, terrain, houses = [], contacts = []) {
   const { height, land, shade } = terrain
   const small = matchMedia('(pointer:coarse)').matches
@@ -59,6 +70,7 @@ export function woodland(scene, terrain, houses = [], contacts = []) {
     scene.add(mesh)
     return mesh
   }
+  const visit = forest(terrain, small)
   const trunks = trunk(instanced)
   const stoneMat = new T.MeshLambertNodeMaterial({ vertexColors: true })
   const st = positionWorld.xz.add(positionWorld.y.mul(vec2(0.43, 1.67)))
@@ -73,20 +85,59 @@ export function woodland(scene, terrain, houses = [], contacts = []) {
     tint = new T.Color()
   let px = 1e6,
     pz = 1e6
+  // Check the art pack at build time so a missing model costs no request.
+  // Begin fetching after the first forest frame, keeping the procedural
+  // evergreen on screen until its replacement is ready.
+  let firstFrame = true
+  async function loadTrees() {
+    const files = Object.keys(import.meta.glob('/public/{spruce,fir}.glb'))
+    if (!files.length) return
+    const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js')
+    const loader = new GLTFLoader()
+    for (const path of files) {
+      const file = path.split('/').pop()
+      const type = trees[file === 'spruce.glb' ? 0 : 1]
+      loader
+        .loadAsync('./' + file)
+        .then(({ scene: model }) => {
+          const mesh = model.getObjectByProperty('isMesh', true)
+          if (!mesh || Array.isArray(mesh.material)) return
+          model.updateMatrixWorld()
+          const geometry = mesh.geometry.applyMatrix4(mesh.matrixWorld)
+          geometry.computeBoundingBox()
+          const box = geometry.boundingBox
+          const scale = 12 / (box.max.y - box.min.y)
+          if (!Number.isFinite(scale)) return
+          geometry.translate(0, -box.min.y, 0).scale(scale, scale, scale)
+          type.detail = instanced(geometry, mesh.material, small ? 12 : 24, true)
+          if (mesh.material.map) mesh.material.map.anisotropy = 4
+          type.detail.name = mesh.name
+          type.detail.setColorAt(0, new T.Color())
+          type.detail.count = 0
+          px = Infinity
+        })
+        .catch(() => {})
+    }
+  }
   const lastLight = V()
-  const extent = small ? 76 : 119
+  const step = small ? 13 : 18
   return (x, z) => {
     const light = shade.direction.value
     // Reuse the far shadow atlas while the sky moves. Only the close
     // shadow map follows the sun exactly between these updates.
-    if (Math.hypot(x - px, z - pz) < 25 && lastLight.dot(light) > 0.998) return
+    if (Math.hypot(x - px, z - pz) < step && lastLight.dot(light) > 0.998) return
     px = x
     pz = z
     lastLight.copy(light)
     contacts.length = 0
     shade.reset(x, z)
-    trees.forEach(({ close, far, branches }) => {
+    if (firstFrame && typeof window !== 'undefined') {
+      firstFrame = false
+      requestAnimationFrame(() => loadTrees().catch(() => {}))
+    }
+    trees.forEach(({ close, far, branches, detail }) => {
       close.count = far.count = branches.count = 0
+      if (detail) detail.count = 0
     })
     trunks.count = rocks.count = banks.count = 0
     function placeBank(mesh, X, Z, h, size, angle, thickness) {
@@ -100,52 +151,56 @@ export function woodland(scene, terrain, houses = [], contacts = []) {
       mesh.setMatrixAt(mesh.count++, obj.matrix)
       return true
     }
-    for (let a = Math.floor(x / 7) - extent; a < x / 7 + extent; a++)
-      for (let b = Math.floor(z / 7) - extent; b < z / 7 + extent; b++) {
-        const rng = random(Math.imul(a, 7049383) ^ Math.imul(b, 85115771))
-        const X = (a + rng()) * 7,
-          Z = (b + rng()) * 7,
-          d2 = (X - x) ** 2 + (Z - z) ** 2
-        const mask = land(X, Z)
-        if (mask > 1 || d2 > (7 * extent) ** 2) continue
-        const edge =
-          (mask === 0 || d2 < 170 ** 2) &&
-          (land(X + 8, Z) === 3 || land(X - 8, Z) === 3 || land(X, Z - 8) === 3 || land(X, Z + 8) === 3)
-        const pick = rng()
-        const limit = mask === 1 ? 0.86 : edge ? 0.37 : 0.061
-        if ((pick > limit && d2 > 170 ** 2) || terrain.liftClear?.(X, Z)) continue
-        const h = height(X, Z)
-        if (pick <= limit && h <= 2240 + rng() * 118) {
-          plant(X, Z, h, d2, rng, 1)
-          if (d2 < 57 ** 2) placeBank(banks, X, Z, h, 0.56 + rng() * 0.53, rng() * 6.28, 0.8 + rng() * 0.4)
-        } else if (d2 < (small ? 108 : 170) ** 2 && rng() < (edge ? 0.41 : h > 2200 ? 0.163 : 0.054)) {
-          const size = 0.34 + rng() ** 2 * (h > 2240 ? 1.86 : 1.28)
-          const placed = placeBank(rocks, X, Z, h, size, rng() * 6.28, 0.45 + rng() * 0.79)
-          if (placed && d2 < 45 ** 2) contacts.push([X, Z, 0.26 + 0.86 * size])
-        }
-      }
-    function plant(X, Z, h, d2, rng, size) {
-      // Denser powder accumulates in sheltered stands near the tree line.
+    visit(x, z, plant, (X, Z, h, d2, seed, size) => {
+      const rng = random(seed)
+      if (placeBank(rocks, X, Z, h, size, rng() * 6.28, 0.45 + rng() * 0.79) && d2 < 45 ** 2)
+        contacts.push([X, Z, 0.26 + 0.86 * size])
+    })
+    function plant(X, Z, h, d2, seed, k) {
+      const rng = random(seed)
       const species = rng()
       const type =
-          trees[species > 0.76 ? 2 : species < clamp(0.39 + (h - 2000) * 0.00045, 0.19, 0.56) ? 1 : 0],
-        m = d2 < (small ? 35 : 61) ** 2 ? type.close : type.far
-      if (m.count >= m.instanceMatrix.count) return
-      const k = size * (0.48 + rng() * 0.99) * clamp((2420 - h) / 210, 0.45, 1)
+        trees[species > 0.815 ? 2 : species < clamp(0.39 + (h - 2000) * 0.00038, 0.27, 0.51) ? 1 : 0]
+      const close = d2 < ((small ? 30 : 49) * clamp(k, 0.71, 1)) ** 2
+      const detail = type.detail
+      const detailed =
+        close && detail && k > 0.66 && (seed >>> 0) % 5 === 0 && detail.count < detail.instanceMatrix.count
+      let m = detailed
+        ? detail
+        : close && type.close.count < type.close.instanceMatrix.count
+          ? type.close
+          : type.far
+      if (m.count >= m.instanceMatrix.count) {
+        m = trees.find(({ far }) => far.count < far.instanceMatrix.count)?.far
+        if (!m) return
+      }
       if (d2 < 45 ** 2) contacts.push([X, Z, 0.33 + 0.21 * k])
-      const breadth = 0.79 + rng() * 0.57
-      obj.position.set(X, h - 0.49 * k, Z)
-      obj.scale.set(k * breadth, k, k * breadth)
-      obj.rotation.set((rng() - 0.5) * 0.11, rng() * 6.28, (rng() - 0.5) * 0.11)
-      obj.updateMatrix()
-      m.setColorAt(m.count, tint.setScalar(0.47 + rng() * 0.75))
+      const breadth = 0.79 + rng() * 0.49
+      // Rotate around Y and shear the crown slightly in the wind.
+      // Compose directly for the tens of thousands of distant trees.
+      const leanX = (rng() - 0.5) * 0.088 * k,
+        yaw = rng() * 6.28,
+        leanZ = (rng() - 0.5) * 0.088 * k
+      const c = Math.cos(yaw) * k * breadth,
+        s = Math.sin(yaw) * k * breadth
+      obj.matrix.set(c, leanX, s, X, 0, k, 0, h - 0.49 * k, -s, leanZ, c, Z, 0, 0, 0, 1)
+      const shadeK = 0.69 + rng() * 0.45
+      m.setColorAt(
+        m.count,
+        tint.setRGB(shadeK * (0.91 + rng() * 0.15), shadeK, shadeK * (0.89 + rng() * 0.19)),
+      )
       m.setMatrixAt(m.count++, obj.matrix)
       if (m === type.close && trunks.count < trunks.instanceMatrix.count)
         trunks.setMatrixAt(trunks.count++, obj.matrix)
-      if (d2 < (small ? 25 : 33) ** 2 && type.branches.count < type.branches.instanceMatrix.count) {
+      if (
+        !detailed &&
+        d2 < (small ? 15 : 22) ** 2 &&
+        type.branches.count < type.branches.instanceMatrix.count
+      ) {
         type.branches.setMatrixAt(type.branches.count++, obj.matrix)
       }
       shade.tree(X, Z, k)
+      if (d2 < 48 ** 2) placeBank(banks, X, Z, h, (0.56 + rng() * 0.53) * k, rng() * 6.28, 0.8 + rng() * 0.4)
     }
     // Small gardens and stands around the town. Keep mapped buildings, road
     // verges, stations and piste clearings free of additional trees.
@@ -161,24 +216,24 @@ export function woodland(scene, terrain, houses = [], contacts = []) {
         for (let i = 0; i < nTrees; i++) {
           const u = centerX + (rng() - 0.5) * 19,
             v = centerZ + (rng() - 0.5) * 19
-          if (land(u, v) !== 0 || terrain.liftClear?.(u, v)) continue
+          if (land(u, v) !== 0 || nearStructure(land, u, v) || terrain.liftClear?.(u, v)) continue
           const d2 = (u - x) ** 2 + (v - z) ** 2
           if (d2 > 1430 ** 2) continue
-          plant(u, v, height(u, v), d2, random(Math.imul(u * 100, 131071) ^ Math.imul(v * 100, 524287)), 1.04)
+          const seed = Math.imul(u * 100, 131071) ^ Math.imul(v * 100, 524287)
+          plant(u, v, height(u, v), d2, seed, 0.54 + random(seed)() * 0.79)
         }
       }
       shade.house(X, Z, w, d, rot, n)
     }
     shade.texture.needsUpdate = true
-    for (const { close, far, branches } of trees) {
-      branches.instanceMatrix.needsUpdate = true
-      close.instanceMatrix.needsUpdate = far.instanceMatrix.needsUpdate = true
-      if (close.instanceColor) close.instanceColor.needsUpdate = true
-      if (far.instanceColor) far.instanceColor.needsUpdate = true
+    for (const { close, far, branches, detail } of trees) {
+      upload(close)
+      upload(far)
+      upload(branches)
+      upload(detail)
     }
-    trunks.instanceMatrix.needsUpdate =
-      rocks.instanceMatrix.needsUpdate =
-      banks.instanceMatrix.needsUpdate =
-        true
+    upload(trunks)
+    upload(rocks)
+    upload(banks)
   }
 }

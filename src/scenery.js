@@ -1,3 +1,5 @@
+import { entrances, approachMask } from './entrances.js'
+import { storefronts } from './storefronts.js'
 import { piazza } from './piazza.js'
 import { addChurch } from './church.js'
 import { townMask } from './quarter.js'
@@ -170,14 +172,16 @@ export function scenery(view, a, snow) {
     lanes = [],
     barriers = []
   const lines = liftLines(a, H)
-  // The Sestriere outlines include wider slopes than the woodland mask.
-  const onPiste = (x, z) => x > -470 && x < 1370 && z > 80 && z < 1600 && snow?.contains(x, z)
-  view.terrain.liftClear = (x, z) =>
-    lines.liftClear(x, z) ||
-    inTown(x, z) ||
-    onPiste(x, z) ||
+  a.doors = entrances(a, lines, H)
+  const entries = new Map(a.doors.map((d) => [d.building, d]))
+  const atDoor = approachMask(a.doors)
+  const showDoors = storefronts(scene, a.doors)
+  view.terrain.forestClear = (x, z) =>
+    lines.liftClear(x, z) || inTown(x, z) || snow?.contains(x, z) || atDoor(x, z)
+  view.terrain.temporaryClear = (x, z) =>
     (Math.abs(x - hut.position.x) < 14 && Math.abs(z - hut.position.z) < 14) ||
     (Math.abs(x - counter.position.x) < 10 && Math.abs(z - counter.position.z) < 10)
+  view.terrain.liftClear = (x, z) => view.terrain.forestClear(x, z) || view.terrain.temporaryClear(x, z)
   function refreshTown() {
     bx = Infinity
   }
@@ -189,6 +193,7 @@ export function scenery(view, a, snow) {
     bx = x
     bz = z
     townCenter([x, z])
+    showDoors(x, z)
     houses.begin()
     solids.length = lanes.length = barriers.length = 0
     for (const st of lines.stations)
@@ -197,6 +202,9 @@ export function scenery(view, a, snow) {
         if (!st.l.surface) barriers.push(...st.blocks.slice(0, -1))
       }
     solids.push(...office.obstacles)
+    for (const { wall, yaw } of a.doors) {
+      if (Math.hypot(x - wall[0], z - wall[1]) < 220) solids.push([...point(wall, yaw, 0.25), 2.7, 0.52, yaw])
+    }
     for (const box of lines.footprints)
       if (Math.hypot(x - box[0], z - box[1]) < 225 + Math.hypot(box[2], box[3]) / 2) solids.push(box)
     for (let i = 0; i < lines.buildings.length; i++) {
@@ -210,7 +218,7 @@ export function scenery(view, a, snow) {
         continue
       const h = H(X, Z)
       if (dist < 235) solids.push(lines.buildings[i])
-      houses.add(X, Z, h, w, d, r, f, i, dist <= 185)
+      houses.add(X, Z, h, w, d, r, f, i, dist <= 185, entries.get(i))
     }
     houses.finish()
   }
