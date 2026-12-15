@@ -4,6 +4,17 @@
 
 Commit each completed checkpoint and push it to [GitHub main](https://github.com/L0nE-F0x/La-Via-Lattea/tree/main). Netlify automatically deploys that branch. Confirm the live deploy matches the commit and verify the production links before handing it over. The owner plays exclusively on Netlify.
 
+## Checkpoint 14 · From heel to toe
+
+[Play on Netlify](https://la-via-lattea.netlify.app/) · [Seven riding captures](https://la-via-lattea.netlify.app/progress/#checkpoint-14)
+
+- **Linked turns** — On Kandahar Nasi bis, let the board gather speed, then hold D and ease over to A. The ankles roll the board first, the hips follow and the rider shifts weight from the leading foot towards the tail. Heel and toe turns bend the knees and move the hands differently. A half turn swaps the leading boot and the edges while steering stays relative to travel.
+- **Braking** — Hold S or pull back on the stick. The edge loads as the board turns sideways, even without steering. At rest on a slope it settles across the hill. Release to slide downhill. Snow sprays from the working edge and leaves a wider mark during the stop. The contact shadow follows the edge over the raised piste and its margins.
+- **Touch** — On landscape phones the station button sits beside the stick while riding or skating. Checked eight emulated viewport sizes from 540 × 320 landscape to 1024 × 768 and 390 × 844 portrait. Physical phones remain unverified.
+- **Checks** — 145 automated tests passed, including both boot positions, linked turns, stops from 24 headings, switch, snow spray and track shape. Chromium trips passed on WebGPU and WebGL 2 with keyboard and emulated touch. A separate browser trip checked a regular stop on Kandahar Nasi bis, a switch stop on Marmottes and braking in powder on ex pista 7. Vite still reports the large game chunk.
+- **Terrain samples** — A separate movement simulation ran four pairs of turns and stops per mapped run at two positions and two times of day. All 1,836 trials held still, and all 1,782 stops above a 4.6% grade settled across the slope on the uphill edge. These samples omit obstacles, other people and jumps. The gallery uses seven browser captures with the controls hidden, six cropped for closer views.
+- **Next** — Carry angular momentum through takeoff and use impact speed and remaining rotation to distinguish a clean landing, a skid and a caught edge. Preserve switch landings and jumping on foot.
+
 ## Checkpoint 13 · One foot free
 
 [Play on Netlify](https://la-via-lattea.netlify.app/) · [Seven gameplay captures](https://la-via-lattea.netlify.app/progress/#checkpoint-13)

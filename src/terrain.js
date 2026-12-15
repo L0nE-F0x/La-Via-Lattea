@@ -334,8 +334,10 @@ export async function mountains(scene) {
     patch(small ? 48 : 24, 3648, 864, 96)
     patch(96, small ? 12576 : 17472, 3648)
   }
-  function focus(p, kind, heading) {
-    body.value.set(p.x, p.z)
+  function focus(p, kind, heading, cant = 0) {
+    // The darkest part of the contact shadow sits under the engaged edge.
+    const offset = 0.125 * clamp(cant * 3, -1, 1)
+    body.value.set(p.x + Math.cos(heading) * offset, p.z - Math.sin(heading) * offset)
     const altitude = p.y - height(p.x, p.z)
     edgeVector.value.set(Math.sin(heading), Math.cos(heading))
     edgePressure.value = kind === 'board' ? clamp(1 - (altitude - 0.08) * 5) * 0.73 : 0

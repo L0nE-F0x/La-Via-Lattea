@@ -53,6 +53,7 @@ function properties(groomed, texture, { wear, wetness, frost }) {
 
 export const groomedSnow = properties(1, 0.5, snowConditions(9))
 export const deepSnow = properties(0, 0.5, snowConditions(9))
+export const pisteThickness = 0.07
 
 // The selected route doesn't say what's under the board. Index all piste
 // segments once and take the union at junctions, including unselected runs.
@@ -103,8 +104,13 @@ export function createSnowSurface(runs) {
   function groomedAt(x, z) {
     return smooth(0.6, 3.65, insideDistance(x, z, 3.65))
   }
+  // A groomer's last pass stops short of the shoulder, but the raised
+  // snow continues out to the ribbon edge. Ease over the lip separately.
+  function pisteHeight(x, z) {
+    return pisteThickness * smooth(0, 0.55, insideDistance(x, z, 0.55))
+  }
   function sample([x, z], hour) {
     return properties(groomedAt(x, z), snowTexture(x, z), snowConditions(hour))
   }
-  return { sample, contains, groomedAt }
+  return { sample, contains, groomedAt, pisteHeight }
 }

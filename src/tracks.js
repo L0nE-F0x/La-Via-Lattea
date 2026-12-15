@@ -18,7 +18,7 @@ export function snowTracks(small = false) {
   // Keep the rider's marks independent of crowd size.
   const player = { items: Array(1600), cursor: 0, count: 0 }
   const guests = { items: Array(3000), cursor: 0, count: 0 }
-  let last, hour
+  let lastX, lastZ, hour
   function paint(i, height) {
     // Leave the trough unbroken at the shared end of two segments.
     if (height < 0) bytes[i] = Math.min(bytes[i], Math.max(0, 128 + height))
@@ -30,16 +30,23 @@ export function snowTracks(small = false) {
     const z = (mark.z - origin.value.y) * scale + (n - 1) * 0.5
     const dx = mark.dx * scale,
       dz = mark.dz * scale
-    const extent = mark.foot ? 0.22 * scale : mark.radius * scale * (mark.board ? 2.02 : 1.74)
-    const left = Math.max(0, Math.ceil(x + Math.min(0, dx) - extent))
-    const top = Math.max(0, Math.ceil(z + Math.min(0, dz) - extent))
-    const right = Math.min(n - 1, Math.floor(x + Math.max(0, dx) + extent))
-    const bottom = Math.min(n - 1, Math.floor(z + Math.max(0, dz) + extent))
+    const radius = mark.foot ? 0 : mark.radius * scale
+    const extent = mark.foot ? 0.22 * scale : radius * (mark.board ? 2.02 : 1.74)
+    const len = mark.board ? Math.sqrt(dx * dx + dz * dz) : 1
+    const s = dx / len,
+      c = dz / len
+    const span = mark.board ? mark.skid * 0.54 * scale : 0
+    const reachX = extent + (span ? span * Math.abs(c + mark.sweep * s) : 0)
+    const reachZ = extent + (span ? span * Math.abs(mark.sweep * c - s) : 0)
+    const left = Math.max(0, Math.ceil(x + Math.min(0, dx) - reachX))
+    const top = Math.max(0, Math.ceil(z + Math.min(0, dz) - reachZ))
+    const right = Math.min(n - 1, Math.floor(x + Math.max(0, dx) + reachX))
+    const bottom = Math.min(n - 1, Math.floor(z + Math.max(0, dz) + reachZ))
     if (left > right || top > bottom) return
     const inv = 1 / (dx * dx + dz * dz || 1)
     const ox = Math.round(origin.value.x * scale),
       oz = Math.round(origin.value.y * scale)
-    const transition = mark.board ? mark.radius * scale * 1.3 : 0
+    const transition = radius * 1.3
     for (let j = top; j <= bottom; j++)
       for (let i = left; i <= right; i++) {
         const u = i - x,
@@ -58,36 +65,43 @@ export function snowTracks(small = false) {
           else if (d < 1.49) paint(index, 29 * clamp((1.49 - d) * 2))
           continue
         }
-        const t = clamp((u * dx + v * dz) * inv)
-        const a = u - dx * t,
-          b = v - dz * t
-        const d = Math.sqrt(a * a + b * b) / (mark.radius * scale)
-        const outer = (dz * u - dx * v) * mark.side > 0
         if (mark.board) {
-          if (d > 2) continue
-          // The uphill steel edge cuts a narrow line. The rest of the
-          // base smears a shallower bed, pushing clods onto the far lip.
+          // Sweep the contact patch along this segment. When the board
+          // swings across travel the scar widens along the steel, ending
+          // in a short angled bank where the rider comes to a stop.
+          const across = u * c - v * s
+          const offset = clamp(across, -span, span)
+          const along = u * s + v * c - offset * mark.sweep
+          const end = along - clamp(along, 0, len)
+          const d2 = (across - offset) ** 2 + end * end
+          if (d2 > 4 * radius * radius) continue
+          const d = Math.sqrt(d2) / radius
+          const outer = 0.5 + 0.5 * (Math.sign(across) * mark.side + Math.sign(end) * mark.skid)
           // Seed from world texels so a recentered atlas replays exactly.
           let hash = Math.imul(i + ox, 374761393) + Math.imul(j + oz, 668265263)
           hash = Math.imul(hash ^ (hash >>> 13), 1274126177)
           const grain = ((hash ^ (hash >>> 16)) & 255) / 255
           const loose = mark.loose
           const softness = grain * loose
-          const profile = d * (outer ? 1 - 0.139 * softness : 1 + mark.bite * 0.21)
+          const profile = d * (1 - 0.139 * softness * outer + mark.bite * 0.21 * (1 - outer))
           if (profile < 1) {
             const line = clamp(1 - Math.abs(profile - 0.655) * 3.3)
-            const cut = !outer ? line * mark.bite * 0.4 : 0
+            const cut = line * mark.bite * 0.4 * (1 - outer)
             const bed = 0.54 + 0.25 * (1 - profile * profile) + (softness - 0.5 * loose) * 0.21
             paint(index, -mark.pressure * (cut + bed) * clamp((1 - profile) * transition + 0.19))
           } else {
-            const width = outer ? 0.37 + 0.187 * softness : 0.296
-            const height = outer ? 0.76 + 0.42 * grain : 0.39 + 0.26 * grain
+            const width = 0.296 + (0.074 + 0.187 * softness) * outer
+            const height = 0.39 + 0.26 * grain + (0.37 + 0.16 * grain) * outer
             const rim = clamp(1 - Math.abs(profile - (1 + width * 0.91)) / width)
             paint(index, rim * mark.pressure * height)
           }
           continue
         }
-        const side = outer ? 1 : 0.52
+        const t = clamp((u * dx + v * dz) * inv)
+        const a = u - dx * t,
+          b = v - dz * t
+        const d = Math.sqrt(a * a + b * b) / radius
+        const side = (dz * u - dx * v) * mark.side > 0 ? 1 : 0.52
         if (d <= 1) paint(index, -mark.pressure * (0.49 + 0.51 * clamp(1 - d * d)))
         else if (d < 1.7) paint(index, (1 - Math.abs(d - 1.35) / 0.35) * mark.pressure * side)
       }
@@ -104,7 +118,7 @@ export function snowTracks(small = false) {
     hour = time
     if (groomed) {
       player.count = guests.count = 0
-      last = null
+      lastX = undefined
     }
     const dx = p[0] - origin.value.x,
       dz = p[1] - origin.value.y
@@ -131,38 +145,42 @@ export function snowTracks(small = false) {
   }
   function carve(p, yaw, slip, edge, surface) {
     if (!p) {
-      last = null
+      lastX = undefined
       return
     }
     const cant = clamp(edge, -1, 1)
     const x = p[0] + Math.cos(yaw) * cant * 0.09
     const z = p[1] - Math.sin(yaw) * cant * 0.09
-    if (last) {
-      const dx = x - last.x,
-        dz = z - last.z
+    if (lastX !== undefined) {
+      const dx = x - lastX,
+        dz = z - lastZ
       const d = dx * dx + dz * dz
       if (d < 0.073 ** 2) return
       if (d < 4.8 ** 2) {
-        const skid = clamp(Math.abs(slip) * 1.23)
-        const bite = Math.abs(cant) * (1 - 0.71 * skid)
+        const cross = Math.sin(slip)
+        const skid = clamp((Math.abs(cross) - 0.1) / 0.86)
+        const bite = Math.abs(cant) * (1 - 0.71 * skid) * (0.8 + 0.2 * surface.grip)
         const loose = clamp(surface.powder * 0.82 + skid * 0.67 + surface.roughness * 0.18)
-        const radius = Math.max(1.49 / scale, 0.131 - 0.071 * bite + 0.071 * surface.powder + 0.226 * skid)
+        const radius = Math.max(1.49 / scale, 0.131 - 0.071 * bite + 0.071 * surface.powder)
         const pressure = 69 + 29 * surface.powder + 21 * bite + 13 * skid
         stamp({
-          x: last.x,
-          z: last.z,
+          x: lastX,
+          z: lastZ,
           dx,
           dz,
           radius,
           pressure,
-          side: -Math.sign(edge + slip),
+          side: -cant * (1 - skid),
+          sweep: cross * Math.cos(slip),
+          skid,
           board: true,
           bite,
           loose,
         })
       }
     }
-    last = { x, z }
+    lastX = x
+    lastZ = z
   }
   function skier([x, z], [u, v], yaw, skis) {
     const dx = u - x,

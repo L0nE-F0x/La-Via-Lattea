@@ -123,11 +123,12 @@ export async function createView(prefs, houses) {
     landing = 0,
     fall = null,
     skating = null,
+    carve = null,
   ) {
     board.visible = showBoard
     if (!ready) return
     terrain.move(p.x, p.z)
-    terrain.focus(p, kind, rot)
+    terrain.focus(p, kind, rot + spin, carve?.cant)
     trees(p.x, p.z, p.y)
     camera.position.copy(cam)
     camera.lookAt(aim)
@@ -157,6 +158,7 @@ export async function createView(prefs, houses) {
           landing,
           lead,
           skating,
+          carve,
         )
         if (fall) {
           const { age, side, rise, duration, tilt } = fall

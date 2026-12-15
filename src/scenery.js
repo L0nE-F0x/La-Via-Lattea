@@ -1,4 +1,5 @@
 import { pisteSigns } from './piste-signs.js'
+import { pisteThickness } from './snow-surface.js'
 import { entrances, approachMask } from './entrances.js'
 import { storefronts } from './storefronts.js'
 import { piazza } from './piazza.js'
@@ -18,7 +19,7 @@ const white = 0xfafaff,
   red = 0xdb3014,
   yellow = 0xffb214,
   navy = 0x112638
-export function ribbon(line, width, material, height, step = 1.75, lift = 0.07, start = 0, end) {
+export function ribbon(line, width, material, height, step = 1.75, lift = pisteThickness, start = 0, end) {
   if (!line.s) prepare(line)
   end ??= line.len
   const pos = [],
@@ -288,7 +289,7 @@ export function scenery(view, a, snow) {
         high = Math.min(r.len, s + 415)
       // Clip the mesh only. Keep tangents, widths and groomer marks in the
       // full run's distance coordinates as the player moves down the hill.
-      nearby.add(ribbon(r, r.width, surface, H, 1.75, 0.07, low, high))
+      nearby.add(ribbon(r, r.width, surface, H, 1.75, pisteThickness, low, high))
       for (let j = Math.ceil(low / 52) * 52; j < high; j += 52) {
         const rot = bearing(at(r, j - 7), at(r, j + 7)),
           halfWidth = widthAt(r, j) * 0.5

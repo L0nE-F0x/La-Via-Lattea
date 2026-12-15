@@ -45,6 +45,7 @@ A glancing hit can redirect you. Hard hits with other guests, tree trunks, rocks
 
 ### Reading the slope
 
+- With the yellow tip leading, D puts you on your heels and A on your toes. The edges swap when you ride switch. Hold S or pull back on the stick to turn the board across the slope and stop. Release to slide again.
 - Look for paired signs on the edge of the piste at 131 forks. Each panel uses the run's difficulty colour. At the top of the longer Kandahar Agnelli, follow the left bend to stay on that run or take the right branch onto Standard. The arrow in the prompt selects the branch even if both runs curve in the same direction.
 - Select a piste on the map. Move the pointer across its elevation profile or focus the graph and use the arrow keys. The yellow point follows the selected position. The summary shows the net descent and steepest section over roughly 50 m. The live graph readout shows altitude, local angle along the line and distance from the start.
 - The board gauge shows speed along the surface, local fall-line angle and snow condition. Traversing across a steep hillside can feel much slower than pointing straight down it. Tucking reduces aerodynamic drag. A carve trades speed for grip. Release the edge on a steep enough slope and the board slides on its own.

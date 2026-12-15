@@ -30,6 +30,7 @@ const [front, rear] = bindingSide
 const leadX = -0.163
 const palm = V(0.218, 0.068, 0)
 const boardNormal = V(0, 0, 1)
+const stanceAxis = V(1, 0, 0)
 
 // A passenger pool owns the poses, but rigid panels can share the same
 // buffers across seats, outfits and journeys. Never cache a deforming mesh.
@@ -286,6 +287,7 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0) {
     landing = 0,
     lead = 1,
     skating = null,
+    carve = null,
   ) {
     express?.(clock, speaking)
     const rise = sit ? clamp(stand) : 0
@@ -329,7 +331,15 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0) {
     }
     lastTime = clock
     hold = riding && dt > 0 && dt < 0.35 ? mix(hold, grab, 1 - Math.exp(-dt * 19)) : grab
-    const edge = clamp(turn / 0.7, -1, 1),
+    if (!riding || !detail) carve = null
+    const cant = carve?.cant ?? 0
+    const transfer = carve?.transfer ?? 0
+    const brake = carve?.brake ?? 0
+    const pressure = carve?.pressure ?? 0
+    const sideLoad = Math.sign(cant) * pressure
+    const balance = Math.max(pressure, brake, Math.abs(transfer))
+    const angulation = carve ? carve.lean - cant : 0
+    const edge = carve ? 0 : clamp(turn / 0.7, -1, 1),
       push = Math.abs(edge),
       speed = clamp(pace)
     // The skier's phase follows distance travelled. The inside boot
@@ -369,8 +379,9 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0) {
     if (riding) {
       // Sideways on the board. The front (-X) boot points at the
       // saffron tip (+Z in the travel frame). Rotate about the loaded edge.
-      const angle = edge * (0.218 + 0.284 * speed) * (1 - Math.max(free, buckle))
+      const angle = carve ? -cant : edge * (0.218 + 0.284 * speed) * (1 - Math.max(free, buckle))
       frame.rotation.z = angle
+      frame.position.x = 0.135 * Math.sign(cant) * (1 - Math.cos(cant))
       frame.position.y = 0.135 * Math.abs(Math.sin(angle))
       h =
         0.859 -
@@ -383,6 +394,20 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0) {
       lean = 0.265 + 0.178 * speed + 0.087 * push + 0.335 * load + 0.08 * Math.abs(hold)
       yaw = -0.787 * lead - 0.162 * edge + 0.166 * hold - 0.174 * slip
       bank = 0.009 - 0.146 * edge - 0.118 * hold
+      if (carve) {
+        // Drive the shins into the tongues on toes. Sit lower and
+        // farther back on heels, closing the hips to keep the chest up.
+        const toe = Math.max(0, cant)
+        const heel = Math.max(0, -cant)
+        h -= pressure * (0.052 + 0.016 * heel - 0.025 * toe - 0.017 * load) + 0.014 * brake
+        // Open the knees as the toe edge bites to clear the snow.
+        h += toe * (0.029 * speed + 0.025 * brake) + 0.064 * heel * brake
+        x -= lead * (0.089 * transfer - 0.024 * brake)
+        z += 0.107 * toe - heel * (0.099 - 0.032 * brake) + 0.41 * angulation
+        lean += 0.09 * heel + 0.067 * toe + 0.08 * brake
+        yaw -= 0.18 * slip * brake + 0.04 * lead * sideLoad
+        bank += lead * (0.135 * toe - 0.041 * heel + 0.083 * transfer)
+      }
     } else if (sit) {
       // Keep both boots under the load line. The pelvis goes back first,
       // with the chest coming forward to balance until the seat takes weight.
@@ -459,6 +484,10 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0) {
           ? 0.36 * rise
           : 0
     hips.rotation.z = riding ? -0.075 * edge : 0.047 * sway
+    if (carve) {
+      hips.rotation.y += 0.035 * lead * sideLoad - 0.027 * slip * brake
+      hips.rotation.z += lead * (0.135 * transfer + 0.22 * Math.max(0, sideLoad))
+    }
     if (skatingPose) {
       const { angle, stand, kick } = skatingPose
       hips.rotation.y = mix(
@@ -475,6 +504,8 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0) {
     }
     torso.position.set(x, h + breathe, z)
     torso.rotation.set(lean, yaw, bank, 'YXZ')
+    // The deck can tip much farther than the rider, especially at a stop.
+    if (carve) torso.rotateOnWorldAxis(stanceAxis, 0.7 * angulation)
     const glance = Math.sin(clock * (0.54 + 0.029 * index) + index) * (0.2 - 0.125 * moving)
     neck.rotation.set(
       -lean * 0.83 + 0.022 * idle,
@@ -483,6 +514,13 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0) {
       'XYZ',
     )
     if (ski) neck.rotation.y -= 0.21 * edge + 0.09 * swing
+    if (carve) {
+      // Look down the run over the leading shoulder as the board skids.
+      // Remove most of the board roll about the stance axis in neck space.
+      neck.rotation.y -= 0.26 * slip * brake
+      const axis = stanceAxis.clone().applyQuaternion(torso.quaternion.clone().invert())
+      neck.rotateOnWorldAxis(axis, -0.68 * cant)
+    }
     if (skatingPose) {
       const ahead = -Math.PI / 2 + skatingPose.angle - yaw
       neck.rotation.y = mix(neck.rotation.y, ahead + look * skatingPose.stand, free)
@@ -577,6 +615,7 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0) {
         .applyQuaternion(hips.quaternion)
         .add(V(x, h, z))
       const toes = V(Math.sin(toe), 0, 1)
+      if (carve) toes.x += s * 0.22 * Math.max(0, sideLoad)
       if (skatingPose) {
         // Open the knees during the step so they clear as the rear boot
         // comes forward alongside the fixed foot.
@@ -608,11 +647,31 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0) {
           wrist.add(
             V(0.448 + 0.075 * load, -0.29 - 0.119 * edge + 0.142 * load, 0.187 + 0.023 * idle + 0.018 * load),
           )
-          pole.set(0.87, -0.16, 0.7 * load - 0.18)
+          // Keep the elbow guide clear of the shoulder-to-wrist axis
+          // throughout the tuck, including the start of an edge change.
+          pole.set(0.87, -0.16, (carve ? 0.22 : 0.7) * load - 0.18)
         } else {
           const low = clamp(0.327 - edge * 0.49)
           wrist.add(V(-0.502 + 0.26 * low, -0.237 - 0.3 * low, -0.14 + 0.038 * idle - 0.139 * edge))
           pole.set(-0.18, -0.24, -1)
+        }
+        if (carve) {
+          // The forward hand leads a heel turn, the trailing hand drops
+          // towards the snow on toes. Swap their roles when riding switch.
+          const trail = s * lead
+          const inside = trail * sideLoad
+          const trailing = (1 + trail) / 2
+          const reach = 0.42 + 0.021 * trail - 0.05 * inside + 0.036 * pressure - 0.035 * transfer * trail
+          // In a tuck the trailing glove arcs up and over the bent knee.
+          const arc = 0.18 + 0.21 * (1 - lead) * (1 - balance)
+          const lift = load * (0.08 + arc * trailing) + 0.065 * brake * trailing
+          const target = V(
+            s * reach,
+            -0.335 + 0.02 * trail - 0.065 * inside + 0.046 * pressure + lift,
+            0.035 + 0.171 * trail + 0.086 * sideLoad + 0.048 * brake + 0.021 * idle,
+          ).add(anchor)
+          wrist.lerp(target, balance).sub(anchor).clampLength(0, 0.59).add(anchor)
+          pole.lerp(V(s * (0.72 - 0.17 * trail), -0.24, -0.64 + 0.13 * trail), balance)
         }
         // Frontside and backside grabs close on opposite edges.
         wrist.lerp(V(s * 0.054, 0.182, s * 0.134), Math.max(0, s * hold))
@@ -745,6 +804,8 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0) {
         hand.quaternion.setFromUnitVectors(down, V(dx, -dy, dz).multiplyScalar(1 / poleLength))
       } else if (riding) hand.rotation.set(-0.254 + 0.174 * edge, 0.285 * s, s * 0.414, 'XYZ')
       else hand.rotation.set(carry && s < 0 ? -0.036 : -0.245 + stride * 0.33 - 0.519 * jog, 0, 0.054 * s)
+      if (balance)
+        hand.quaternion.slerp(fore.quaternion, 0.76 * balance * (2 - balance) * (1 - Math.abs(hold)))
       if (skatingPose || buckle) {
         const neutral = (skatingPose?.angle ?? 0) + mix(-0.771, -Math.PI / 2, skatingPose?.stand ?? 0)
         hand.rotation.set(

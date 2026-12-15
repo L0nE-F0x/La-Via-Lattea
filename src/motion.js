@@ -23,6 +23,10 @@ export function motion(yaw, speed = 0) {
     groundSpeed: speed,
     metric: 0,
     edge: 0,
+    cant: 0,
+    lean: 0,
+    transfer: 0,
+    twist: 0,
     braking: 0,
     stroke: 0,
     push: 0,
@@ -110,6 +114,27 @@ export function skateStep(m, dt, slope, steer, pushing, brake, surface) {
   return !brake && previous < 0.22 && m.stroke >= 0.22
 }
 
+// Positive angles load the left edge in the direction of travel. The
+// ankles tip the deck first. The hips follow as the edge takes the load.
+function loadEdge(m, dt, force, grip, tracking, stop) {
+  const limit = 0.43 + 0.4 * grip
+  const angle = Math.atan(force)
+  const cant = clamp(angle * 1.09, -limit, limit)
+  const lead = 2.9 * Math.abs(cant - m.cant) - 0.48 * Math.abs(cant) - 0.47 * stop
+  m.transfer = mix(m.transfer, tracking * clamp(lead, -1, 1), ease(11, dt))
+  m.cant = mix(m.cant, cant, ease(19, dt))
+  m.lean = mix(m.lean, cant * (0.69 + 0.12 * tracking), ease(12, dt))
+}
+
+export function releaseEdge(m, dt) {
+  const decay = Math.exp(-dt * 11)
+  m.cant *= decay
+  m.lean *= decay
+  m.transfer *= decay
+  m.twist *= decay
+  m.braking *= decay
+}
+
 export function rideStep(m, dt, slope, steer, tuck, brake, surface) {
   const { dx, dz } = slope
   const { grip, roughness, drag, powder, depth, wetness } = snowUnderfoot(surface)
@@ -124,18 +149,41 @@ export function rideStep(m, dt, slope, steer, tuck, brake, surface) {
   m.edge = mix(m.edge, input, ease(input ? 9.1 - powder * 2.2 : 12, dt))
   const pressure = Math.abs(m.edge)
   if (!brake && pressure > 0.12) m.skid = Math.sign(m.edge)
+  // A diagonal stick pull can choose a side from straight running.
+  // Commit to that edge until release, even if steering crosses centre.
+  if (brake && m.braking < 0.06 && Math.abs(m.slip) < 0.3) {
+    if (pressure > 0.12) m.skid = Math.sign(m.edge)
+    else if (Math.abs(input) > 0.12) m.skid = Math.sign(input)
+    else if (Math.abs(m.cant) > 0.12) m.skid = Math.sign(m.cant)
+  }
   m.braking = mix(m.braking, brake ? 1 : 0, ease(brake ? 12 : 15, dt))
   const stop = m.braking * (brake ? 1 : clamp(speed / 1.5))
   const nose = m.edge * tracking * (0.11 + 0.19 * (1 - grip) + 0.04 * pressure)
-  m.slip = mix(m.slip, mix(nose, m.skid * 1.31, m.braking), ease(13, dt))
+  let target = mix(nose, m.skid * 1.31, m.braking)
+  if (brake && speed < 3.8 && normalLength > 1.001) {
+    // Settle onto the nearest contour regardless of which way the rider
+    // approached it. Both directions along the contour are valid.
+    const contour = Math.atan2(dx, dz) + Math.PI / 2
+    const delta = 2 * (contour - m.yaw - m.slip)
+    const align = 0.5 * Math.atan2(Math.sin(delta), Math.cos(delta))
+    target = mix(target, m.slip + align, stop ** 3 * (1 - tracking))
+  }
+  m.slip += clamp(wrap(target - m.slip) * ease(13, dt), -6.2 * dt, 6.2 * dt)
+  // Limit the shoulder turn when velocity reverses underneath the rider.
+  const twist = clamp(m.slip, -Math.PI / 2, Math.PI / 2)
+  m.twist += clamp(twist - m.twist, -6.2 * dt, 6.2 * dt)
   m.chatter = roughness * clamp(speed / 13) * (0.44 + 0.36 * pressure + 0.2 * stop)
   const pushing = tuck && !brake
   const low = pushing ? clamp((speed - 3) / 4) * (1 - 0.38 * pressure) : 0
   m.tuck = mix(m.tuck, low, ease(4.6, dt))
 
-  // Static edge hold. Releasing it allows gravity to act on the next tick,
-  // including a sideslip from a board that was stopped across the slope.
+  // As momentum runs out, support the component of gravity across the
+  // deck. This keeps the uphill edge set even with no steering input.
+  const skid = m.slip + m.skidAngle
+  const uphill = dz * Math.sin(m.yaw + skid) - dx * Math.cos(m.yaw + skid)
+  const hold = stop * uphill
   if (brake && speed < 0.12) {
+    loadEdge(m, dt, hold, grip, 0, stop)
     groundVelocity(m, m.yaw, 0, dx, dz)
     return
   }
@@ -145,7 +193,8 @@ export function rideStep(m, dt, slope, steer, tuck, brake, surface) {
   // Changing heading or pitch alone cannot create kinetic energy.
   const radius = 2.1 + (speed * speed) / (12.8 * grip)
   const angular = speed / radius + 0.92 * (1 - tracking)
-  const turn = (m.edge * angular * dt * (1 - 0.58 * stop) * metric ** 2) / normalLength
+  const rate = m.edge * angular * (1 - 0.58 * stop)
+  const turn = (rate * dt * metric ** 2) / normalLength
   const middle = m.yaw + turn * 0.5
   const sx = Math.sin(middle),
     sz = Math.cos(middle)
@@ -156,7 +205,9 @@ export function rideStep(m, dt, slope, steer, tuck, brake, surface) {
   // Project gravity onto two orthogonal tangents, along the course and
   // across it. Without momentum, both components act freely. At speed a
   // planted edge resists the cross-slope force and holds a traverse.
-  const bite = tracking * clamp((0.79 + 0.24 * pressure) * grip)
+  // Keep the braking edge planted through the last metre. Free lateral
+  // drift here can swing the nose downhill in a single frame at rest.
+  const bite = mix(tracking * clamp((0.79 + 0.24 * pressure) * grip), 1, stop * (1 - tracking))
   const along = speed + dt * ((g * grade) / stretch)
   const lateral = (dt * normalLoad * cross * (1 - bite)) / stretch
   const vx = sx * along + ((sz + dz * grade) * lateral) / normalLength
@@ -173,10 +224,20 @@ export function rideStep(m, dt, slope, steer, tuck, brake, surface) {
   // With a broadside stop the rider loads the uphill edge harder as the
   // pitch increases. Powder gives way under that edge but piles up in front.
   const dig = 0.45 * clamp(grade / stretch)
-  const scrape = stop * (normalLoad * (0.93 - 0.12 * powder - 0.055 * roughness) + g * dig)
+  const across = Math.sin(skid)
+  const dragEdge = stop * (0.56 + 0.44 * Math.abs(across))
+  const scrape = dragEdge * (normalLoad * (0.93 - 0.12 * powder - 0.055 * roughness) + g * dig)
+  // Resolve the turn and braking reactions onto the same edge. Gravity
+  // supplies some of the turn downhill, and opposes it on a traverse.
+  const side = (speed * rate) / normalLoad - (cross * bite) / stretch
+  const load = side * Math.cos(skid) + (scrape / normalLoad) * across
+  loadEdge(m, dt, mix(load, hold, stop * (1 - tracking)), grip, tracking, stop)
   const loss = base + air + plough + carve + scrape + speed * 1.9 * Math.sin(m.skidAngle) ** 2
   const next = Math.max(0, Math.hypot(along, lateral) - loss * dt)
   const yaw = next ? m.yaw + wrap(heading - m.yaw) : m.yaw + turn
+  // At rest gravity can redirect the velocity by half a turn in one
+  // tick. Let the board sideslip until the nose catches up.
+  if (speed < 1.5) m.slip = wrap(m.slip - wrap(yaw - m.yaw - turn) * (1 - speed / 1.5))
   groundVelocity(m, yaw, next, dx, dz)
 }
 
@@ -227,6 +288,7 @@ export function crest(m, H, [x, z], height, dt) {
 // Integrate in world space. A landing on falling terrain happens later
 // than a landing on rising terrain, even at the same takeoff speed.
 export function fly(m, dt, oldHeight, newHeight, slope) {
+  releaseEdge(m, dt)
   const clearance = m.lift,
     launchSpeed = m.vertical
   m.lift += oldHeight - newHeight + dt * (launchSpeed - g * dt * 0.5)

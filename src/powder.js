@@ -190,48 +190,62 @@ export function powderSpray(scene, camera, terrain, prefs) {
     airtime = riding && air ? airtime + dt : 0
     if (riding && !air && (speed > 1 || landing)) {
       const loose = clamp(surface.depth * 2.9 + surface.roughness * 0.37)
-      const skid = clamp(Math.abs(slip) * 1.4)
-      const load = clamp(0.097 + Math.abs(edge) * 0.68 + skid * 0.75 + 0.27 * loose)
+      const pressure = Math.abs(edge)
+      const skid = Math.abs(Math.sin(slip))
+      const load = clamp(0.097 + pressure * (0.46 + 0.22 * surface.grip) + skid * 0.75 + 0.27 * loose)
       const energy = clamp(speed / 15) * load
       const quality = small || prefs.quality === 'Performance' ? 0.43 : 1
       cost += quality * ((530 + 830 * loose) * energy * dt + landing * 117)
       haze += quality * ((75 + 55 * loose) * energy * dt + landing * 18)
       const u = Math.sin(yaw),
-        v = Math.cos(yaw),
-        turn = edge + slip
+        v = Math.cos(yaw)
       const a = Math.sin(yaw + slip),
         b = Math.cos(yaw + slip)
+      // A carve sheds snow at the tail. A sideways stop engages the whole
+      // running length. As the deck rolls through flat, share the spray
+      // between the two edges without letting residual slip pick the side.
+      const broadside = landing ? 0 : clamp((skid - 0.12) / 0.84)
+      const bias = landing ? 0 : clamp(edge * 3.5, -1, 1)
+      const tail = mix(-0.71, -0.63, broadside)
+      const length = mix(0.58, 1.26, broadside)
       const moisture = surface.wetness
-      const kick = (0.39 + 0.84 * energy + 0.54 * landing) * (0.95 + 0.28 * loose)
+      const thrust = mix(energy, Math.sqrt(energy), broadside)
+      const kick = (0.39 + 0.84 * thrust + 0.54 * landing) * (0.95 + 0.28 * loose)
+      const mistAlpha = (0.22 + 0.055 * loose) * (1 - 0.35 * moisture) * (1 - 0.38 * broadside)
+      const crystal = (1 + 0.25 * loose) * (1 + 0.52 * broadside)
       while (cost >= 1 || haze >= 1) {
         const dust = haze >= 1
         if (dust) haze--
         else cost--
         const item = pool[cursor]
         cursor = (cursor + 1) % pool.length
-        const side = landing || Math.abs(turn) < 0.12 ? (rng() < 0.5 ? 1 : -1) : -Math.sign(turn)
+        const side = rng() * 2 - 1 < bias ? 1 : -1
         const fraction = rng()
-        const along = -(0.13 + rng() * 0.59) + skid * rng() * 0.5
-        item.x = mix(x0, x, fraction) + a * along + side * b * 0.125
-        item.z = mix(z0, z, fraction) + b * along - side * a * 0.125
-        // Most powder shears sideways just off the tail. A smaller fan of
-        // dense fragments keeps its momentum and arcs over the low plume.
+        const along = tail + rng() * length
+        const contact = 0.135 + 0.038 * along * along
+        item.x = mix(x0, x, fraction) + a * along + side * b * contact
+        item.z = mix(z0, z, fraction) + b * along - side * a * contact
+        // The reaction is across the deck. As the board swings across
+        // travel that impulse points downhill and the two ends fan apart.
         const high = rng() ** 2
-        const outward = side * kick * (dust ? 2.37 + 4.94 * rng() : 1.8 + 5.85 * rng())
-        const forward = speed * (0.24 + 0.36 * rng())
-        item.vx = u * forward + v * outward
-        item.vz = v * forward - u * outward
+        const outward = -side * kick * (dust ? 2.37 + 4.94 * rng() : 1.8 + 5.85 * rng())
+        const forward = speed * (0.24 + 0.36 * rng() + 0.24 * broadside)
+        const fan = along * broadside * kick * (dust ? 4.6 : 8.5)
+        item.vx = u * forward + b * outward + a * fan
+        item.vz = v * forward - a * outward + b * fan
         const ground = H(item.x, item.z)
         const slope = (H(item.x + item.vx * 0.14, item.z + item.vz * 0.14) - ground) / 0.14
         item.y = ground + 0.069 + 0.072 * surface.groomed
-        item.vy = slope + kick * ((dust ? 0.74 : 1.04) + (dust ? 2.56 : 3.59) * high)
+        // Keep the veil below the arcing fragments as the edge digs in.
+        const loft = dust ? (0.74 + 2.56 * high) * (1 - 0.38 * broadside) : 1.04 + 3.59 * high
+        item.vy = slope + kick * loft
         item.dust = dust
         item.age = 0
         item.life = (dust ? 0.43 + rng() * 0.48 : 0.36 + rng() * 0.47) * (1 - 0.29 * moisture)
         item.size = dust
           ? (0.46 + rng() * 0.67) * (0.84 + 0.24 * loose)
-          : (0.004 + rng() ** 3 * 0.013) * (1 + 0.25 * loose)
-        item.alpha = dust ? (0.22 + 0.055 * loose) * (1 - 0.35 * moisture) : 0.65 + 0.32 * rng()
+          : (0.004 + rng() ** 3 * 0.013) * crystal
+        item.alpha = dust ? mistAlpha : 0.65 + 0.32 * rng()
         item.phase = 6.28 * rng()
         item.born = dt * (1 - fraction)
       }

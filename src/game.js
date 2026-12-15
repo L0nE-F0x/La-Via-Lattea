@@ -22,7 +22,7 @@ import {
 import { unloadPose, unloadTime, unloadSpeed } from './unload.js'
 import { bindingChange } from './bindings.js'
 import { avoid, slideTree, clearRange, sweepContact } from './contacts.js'
-import { boardRotation, landSpin, impactSpeed, wipeout, fallStep } from './riding.js'
+import { boardRotation, boardSlope, carvePose, landSpin, impactSpeed, wipeout, fallStep } from './riding.js'
 import { loadCitRoc } from './lift-hall.js'
 import { createView } from './render.js'
 import { effects } from './effects.js'
@@ -49,6 +49,7 @@ import {
   fly,
   launch,
   motion,
+  releaseEdge,
   rideStep,
   skateStep,
   tick,
@@ -1345,6 +1346,7 @@ export async function createGame(a, prefs, ui) {
       // Both boots must be still before reaching for a buckle.
       const done = change.step(dt, speed, sound.buckle)
       body.plant *= Math.exp(-dt * 10)
+      releaseEdge(body, dt)
       body.slip *= Math.exp(-dt * 8)
       edge *= Math.exp(-dt * 10)
       if (change.to === 'ride') {
@@ -1789,9 +1791,11 @@ export async function createGame(a, prefs, ui) {
         ? ride.pose.y
         : sitting
           ? hut.position.y
-          : deck.height(...p) + (riding ? mix(0.036, 0.093, surface.groomed) : 0.025)
+          : deck.height(...p) + (riding ? 0.008 + snow.pisteHeight(...p) : 0.025)
     const player = V(p[0], h + air, p[1])
     const rot = lift ? ride.pose.yaw : yaw + (riding ? body.slip : 0)
+    const carve = mode === 'ride' && !fall ? carvePose(body) : null
+    const cut = carve ? Math.sign(body.cant) * carve.pressure : edge
     const scanTime = queue?.scanned ? clock.now - queue.tap : -1
     const tap = smooth(0, 0.38, scanTime) * (1 - smooth(0.77, 1.18, scanTime))
     const rise = chair
@@ -1802,10 +1806,14 @@ export async function createGame(a, prefs, ui) {
           ? 1
           : 0
     const slope = fallLine(deck.height, p, 0.83)
-    const grade = slope.dx * Math.sin(rot) + slope.dz * Math.cos(rot)
-    const across = slope.dz * Math.sin(rot) - slope.dx * Math.cos(rot)
-    tilt = mix(tilt, riding || surfaceLift ? Math.atan(grade) * (air ? 0.3 : 1) : 0, ease(20, dt))
-    crossSlope = mix(crossSlope, riding && !air ? Math.atan(across) : 0, ease(20, dt))
+    const plane = boardSlope(slope, rot)
+    // Keep both ends tangent as the nose swings across the slope. Only
+    // ease away from the snow once the deck has clearance in the air.
+    const airborne = smooth(0, 0.38, air)
+    tilt = riding
+      ? plane.pitch * (1 - airborne * 0.7)
+      : mix(tilt, surfaceLift ? plane.pitch : 0, ease(20, dt))
+    crossSlope = riding ? plane.roll * (1 - airborne) : mix(crossSlope, 0, ease(20, dt))
     // Pass between the queue posts at close range, then pull out in
     // front of the bench. The camera crosses the rail inside the hall.
     const aboveQueue = chair ? 0.76 * smooth(-5.05, -4.04, t) * (1 - smooth(-3.55, -2.2, t)) : 0
@@ -1953,7 +1961,7 @@ export async function createGame(a, prefs, ui) {
       riding ? 'ride' : mode,
       time,
       speed,
-      edge,
+      cut,
       air,
       body.slip + body.skidAngle,
       surface.groomed >= 0.5,
@@ -1994,7 +2002,7 @@ export async function createGame(a, prefs, ui) {
       unloading ? ride.pose.roll : gliding ? (queue.pose.roll ?? 0) : crossSlope,
       !!(lift || loading),
       edge,
-      body.slip,
+      carve ? body.twist : body.slip,
       body.compression,
       time,
       rise,
@@ -2005,13 +2013,14 @@ export async function createGame(a, prefs, ui) {
       walk ? hop.bend : 0,
       fall,
       skating,
+      carve,
     )
     if (time >= nextHUD) {
       hud(surface)
       nextHUD = time + 0.14
       sound.update(
         speed,
-        Math.max(Math.abs(edge), Math.abs(body.slip)),
+        Math.max(Math.abs(cut), Math.abs(body.slip)),
         riding ? 'ride' : mode,
         air > 0,
         localHut && distance(p, localHut.p) < 15,

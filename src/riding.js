@@ -1,5 +1,30 @@
 import { clamp } from './geometry.js'
 
+// For a YXZ rotation, pitch foreshortens the vertical component of the
+// roll axis. Resolve both angles from one snow normal after steering.
+export function boardSlope({ dx, dz }, yaw) {
+  const s = Math.sin(yaw),
+    c = Math.cos(yaw)
+  const grade = dx * s + dz * c
+  return {
+    pitch: Math.atan(grade),
+    roll: Math.atan2(dz * s - dx * c, Math.hypot(1, grade)),
+  }
+}
+
+// A switch landing exchanges heel and toe. The path, spray and boot
+// weighting stay relative to travel until the final pose.
+export function carvePose(m) {
+  const lead = m.switch ? -1 : 1
+  return {
+    cant: m.cant * lead,
+    lean: m.lean * lead,
+    pressure: clamp(Math.abs(m.cant) / 0.83),
+    brake: m.braking,
+    transfer: m.transfer,
+  }
+}
+
 // Travel heading is the velocity, never the nose of the board. Apply this
 // rotation around the local snow normal after aligning to the slope.
 export function boardRotation(m) {
@@ -45,6 +70,7 @@ export function wipeout(m, hit, impact) {
   hit.body?.hit(m.vx, m.vz)
   m.vx = m.vz = m.speed = m.groundSpeed = m.vertical = m.lift = 0
   m.edge = m.push = m.tuck = m.chatter = m.braking = 0
+  m.cant = m.lean = m.transfer = m.twist = 0
   m.coastingAir = false
   landSpin(m)
   return fall
