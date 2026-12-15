@@ -1,42 +1,67 @@
 <!doctype html>
-<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Via Lattea · Alpine Snowboarding</title>
-<link rel="icon" href="/summit.svg"><link rel="stylesheet" href="/src/style.css">
-</head>
-<body>
-<main id="home">
-  <div id="photos"><img class="selected" alt="" src="/art/02.webp"></div>
-  <div class="shading"></div>
-  <canvas id="flakes"></canvas>
-  <div class="brand"><img src="/summit.svg" alt="Mountain emblem"></div>
-  <section class="splash">
-    <div class="eyebrow"><i class="slashes"></i> Alpine snowboarding</div>
-    <h1>Via<br>Lattea</h1>
-    <button class="primary start" data-act="start"><span>Start riding <i data-lucide="arrow-right"></i></span></button>
-    <div class="secondary">
-      <button data-act="map"><i data-lucide="map"></i>Piste map</button>
-      <button data-act="controls"><i data-lucide="gamepad-2"></i>Controls</button>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <title>Via Lattea · Alpine Snowboarding</title>
+    <link rel="icon" href="/summit.svg" />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <main id="home">
+      <div id="photos"><img class="selected" alt="" src="/art/02.webp" /></div>
+      <div class="shading"></div>
+      <canvas id="flakes"></canvas>
+      <div class="brand"><img src="/summit.svg" alt="Mountain emblem" /></div>
+      <section class="splash">
+        <div class="eyebrow"><i class="slashes"></i> Alpine snowboarding</div>
+        <h1>Via<br />Lattea</h1>
+        <button class="primary start" data-act="start">
+          <span>Start riding <i data-lucide="arrow-right"></i></span>
+        </button>
+        <div class="secondary">
+          <button data-act="map"><i data-lucide="map"></i>Piste map</button>
+          <button data-act="controls"><i data-lucide="gamepad-2"></i>Controls</button>
+        </div>
+      </section>
+      <footer>
+        <div class="location">
+          <i data-lucide="map-pin"></i><b>Sestriere, Italy</b><em></em>2,035 m<em></em
+          ><i data-lucide="sun"></i>−4°C
+        </div>
+        <div class="gallery">
+          <div id="pages"></div>
+          <button data-act="prev" aria-label="Previous scene"><i data-lucide="chevron-left"></i></button
+          ><button data-act="next" aria-label="Next scene"><i data-lucide="chevron-right"></i></button>
+        </div>
+      </footer>
+    </main>
+    <div id="play" hidden>
+      <div class="place" id="place"></div>
+      <div id="objective"></div>
+      <div id="callout"></div>
+      <div id="toast"></div>
+      <div id="gauge"></div>
+      <button id="radar" data-act="map" title="Piste map (M)">
+        <canvas width="380" height="380"></canvas><kbd>M</kbd>
+      </button>
+      <div id="shortcuts"></div>
+      <div id="touch"></div>
     </div>
-  </section>
-  <footer><div class="location"><i data-lucide="map-pin"></i><b>Sestriere, Italy</b><em></em>2,035 m<em></em><i data-lucide="sun"></i>−4°C</div>
-  <div class="gallery"><div id="pages"></div><button data-act="prev" aria-label="Previous scene"><i data-lucide="chevron-left"></i></button><button data-act="next" aria-label="Next scene"><i data-lucide="chevron-right"></i></button></div></footer>
-</main>
-<div id="play" hidden>
- <div class="place" id="place"></div>
- <div id="objective"></div>
- <div id="callout"></div>
- <div id="toast"></div>
- <div id="gauge"></div>
- <button id="radar" data-act="map" title="Piste map (M)"><canvas width="380" height="380"></canvas><kbd>M</kbd></button>
- <div id="shortcuts"></div>
- <div id="touch"></div>
-</div>
-<header id="tools">
-  <button class="ingame" data-act="map" title="Piste map (M)"><i data-lucide="map"></i></button>
-  <button data-act="audio" title="Sound" id="volume"><i data-lucide="volume-2"></i></button>
-  <button data-act="settings" title="Settings"><i data-lucide="settings"></i></button>
-  <button data-act="full" title="Toggle fullscreen"><i data-lucide="maximize"></i></button>
-  <button class="ingame" data-act="pause" title="Pause (Esc)"><i data-lucide="pause"></i></button>
-</header>
-<dialog id="panel"></dialog><div id="loading" hidden><div class="eyebrow"><i class="slashes"></i> Sestriere · 2,035 m</div><h2>Via Lattea</h2><progress></progress><p>Preparing the mountains…</p></div>
-<script type="module" src="/src/main.js"></script></body></html>
+    <header id="tools">
+      <button class="ingame" data-act="map" title="Piste map (M)"><i data-lucide="map"></i></button>
+      <button data-act="audio" title="Sound" id="volume"><i data-lucide="volume-2"></i></button>
+      <button data-act="settings" title="Settings"><i data-lucide="settings"></i></button>
+      <button data-act="full" title="Toggle fullscreen"><i data-lucide="maximize"></i></button>
+      <button class="ingame" data-act="pause" title="Pause (Esc)"><i data-lucide="pause"></i></button>
+    </header>
+    <dialog id="panel"></dialog>
+    <div id="loading" hidden>
+      <div class="eyebrow"><i class="slashes"></i> Sestriere · 2,035 m</div>
+      <h2>Via Lattea</h2>
+      <progress></progress>
+      <p>Preparing the mountains…</p>
+    </div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

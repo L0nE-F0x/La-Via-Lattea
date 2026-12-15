@@ -1,23 +1,151 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Via Lattea · Playtest log</title>
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<style>
-*{box-sizing:border-box}body{background:#0c1e31;color:#f6f8ff;font:16px/1.55 system-ui,sans-serif;margin:auto;max-width:1200px;padding:4vw}
-header{display:flex;gap:15px;align-items:center;margin-bottom:46px}
-header img{width:62px}b,small,h1,h2,a{text-transform:uppercase}small,b,a{font-weight:800;letter-spacing:.1em;font-size:13px}a{color:white;text-decoration:none;background:#ef4e18;padding:10px 22px;margin-left:auto;transform:skew(-7deg)}
-small{color:#fc8653}h1,h2{font-style:italic;line-height:1;letter-spacing:-.06em;margin:10px 0 24px}
-h1{font-size:clamp(42px,6vw,75px)}h2{font-size:32px}
-p{max-width:68ch;color:#c4d5ea}section{border-top:1px solid #ffffff33;margin-top:40px;padding-top:30px}
-figure{margin:20px 0}figure img{width:100%;border-radius:9px}
-figcaption{color:#a9c0dd;font-size:14px}div{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px}
-</style></head><body><header><img src="/summit.svg" alt=""><b>Via Lattea</b><a href="/">Play now →</a></header>
-<small>Playtest log · 15 December 2026</small>
-<h1>On the mountain</h1>
-<p>Updates from the playable build. All the images on this page are browser captures. On a phone, turn sideways for the widest view.</p>
-<section><small>02 · In the game</small><h2>Carving and chairlifts</h2>
-<p>The rider now bends at the knees and hips. Trees cast shadows across the snow, and the lift camera faces the passengers. At Baita Gimont, try a hot meal on the raised terrace.</p>
-<figure><img src="carve.webp" alt="Riding above Sestriere"><figcaption>Kandahar Agnelli · Sestriere</figcaption></figure>
-<div><figure><img src="lift.webp" alt="Three passengers ascending on a chairlift"><figcaption>Cit Roc</figcaption></figure><figure><img src="meal.webp" alt="Lunch on a chalet terrace"><figcaption>Baita Gimont</figcaption></figure></div>
-<p>The independent visual comparison still favors the supplied concept art for detail and lighting. The distant buildings, crowds and snow spray need more work.</p></section>
-<section><small>01 · First playable build</small><h2>Across the border</h2><p>The map contains 455 downhill segments, 79 lift lines including carpets, and 19 chalet stops. The mapped lines cover about 272 km, with gaps in the resort network. This is a game map for exploration. Prices and travel times are fictional.</p>
-<figure><img src="map.webp" alt="Map of the French and Italian sectors"></figure></section>
-</body></html>
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Via Lattea · Playtest log</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        background: #0c1e31;
+        color: #f6f8ff;
+        font:
+          16px/1.55 system-ui,
+          sans-serif;
+        margin: auto;
+        max-width: 1200px;
+        padding: 4vw;
+      }
+      header {
+        display: flex;
+        gap: 15px;
+        align-items: center;
+        margin-bottom: 46px;
+      }
+      header img {
+        width: 62px;
+      }
+      b,
+      small,
+      h1,
+      h2,
+      a {
+        text-transform: uppercase;
+      }
+      small,
+      b,
+      a {
+        font-weight: 800;
+        letter-spacing: 0.1em;
+        font-size: 13px;
+      }
+      a {
+        color: white;
+        text-decoration: none;
+        background: #ef4e18;
+        padding: 10px 22px;
+        margin-left: auto;
+        transform: skew(-7deg);
+      }
+      small {
+        color: #fc8653;
+      }
+      h1,
+      h2 {
+        font-style: italic;
+        line-height: 1;
+        letter-spacing: -0.06em;
+        margin: 10px 0 24px;
+      }
+      h1 {
+        font-size: clamp(42px, 6vw, 75px);
+      }
+      h2 {
+        font-size: 32px;
+      }
+      p {
+        max-width: 68ch;
+        color: #c4d5ea;
+      }
+      section {
+        border-top: 1px solid #ffffff33;
+        margin-top: 40px;
+        padding-top: 30px;
+      }
+      figure {
+        margin: 20px 0;
+      }
+      figure img {
+        width: 100%;
+        border-radius: 9px;
+      }
+      figcaption {
+        color: #a9c0dd;
+        font-size: 14px;
+      }
+      div {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+        gap: 16px;
+      }
+    </style>
+  </head>
+  <body>
+    <header><img src="/summit.svg" alt="" /><b>Via Lattea</b><a href="/">Play now →</a></header>
+    <small>Playtest log · 15 December 2026</small>
+    <h1>On the mountain</h1>
+    <p>
+      Updates from the playable build. All the images on this page are browser captures. On a phone, turn sideways
+      for the widest view.
+    </p>
+    <section>
+      <small>03 · Route connections</small>
+      <h2>Make the turn onto Standard</h2>
+      <p>Open Piste map, select Pistes and search for Kandahar Agnelli. Ride the longer section marked 2253 m and choose Standard when the turn appears. An orange line on the minimap shows your route. Hold and release Space to jump and hold Q in the air for an Indy.</p>
+      <div>
+       <figure><img src="junction.webp" alt="Branch from Kandahar Agnelli to Standard"><figcaption>Standard turn · Sestriere</figcaption></figure>
+       <figure><img src="trick.webp" alt="Rider in midair"><figcaption>Indy · Standard</figcaption></figure>
+      </div>
+      <p>The new map reads 459 segments, of which 309 have a name or number. The 943 directed connections are inferred from mapped geometry. They can include crossings without a sign or a groomed junction. Some links are still missing.</p>
+      <p>Browser tests covered a Cit Roc ascent, the Standard branch, an Indy, lunch at Baita Gimont and a trip to Montgenèvre. The touch test used a phone-sized browser. Performance on a physical phone remains unverified.</p>
+    </section>
+    <section>
+      <small>02 · In the game</small>
+      <h2>Carving and chairlifts</h2>
+      <p>
+        The rider now bends at the knees and hips. Trees cast shadows across the snow, and the lift camera faces
+        the passengers. At Baita Gimont, try a hot meal on the raised terrace.
+      </p>
+      <figure>
+        <img src="carve.webp" alt="Riding above Sestriere" />
+        <figcaption>Kandahar Agnelli · Sestriere</figcaption>
+      </figure>
+      <div>
+        <figure>
+          <img src="lift.webp" alt="Three passengers ascending on a chairlift" />
+          <figcaption>Cit Roc</figcaption>
+        </figure>
+        <figure>
+          <img src="meal.webp" alt="Lunch on a chalet terrace" />
+          <figcaption>Baita Gimont</figcaption>
+        </figure>
+      </div>
+      <p>
+        The independent visual comparison still favors the supplied concept art for detail and lighting. The
+        distant buildings, crowds and snow spray need more work.
+      </p>
+    </section>
+    <section>
+      <small>01 · First playable build</small>
+      <h2>Across the border</h2>
+      <p>
+        The first map contained 455 downhill segments, 79 lift lines including carpets, and 19 chalet stops. The mapped
+        lines cover about 272 km, with gaps in the resort network. This is a game map for exploration. Prices and
+        travel times are fictional.
+      </p>
+      <figure><img src="map.webp" alt="Map of the French and Italian sectors" /></figure>
+    </section>
+  </body>
+</html>
