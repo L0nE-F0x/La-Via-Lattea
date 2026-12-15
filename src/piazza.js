@@ -3,6 +3,7 @@ import * as T from 'three/webgpu'
 import { mesh } from './geometry.js'
 import { Buildings, frame } from './lodges.js'
 import { lodgeMaterial, rows } from './village-material.js'
+import { tower, rossa } from './towers.js'
 import { elevations } from './quarter.js'
 
 const snow = 0xf6f9ff
@@ -36,7 +37,7 @@ function arcade(box, length, seed, shops, x, y, z, angle) {
   box(0xe1c590, 0, 2.38, 1.35, length, 0.047, 0.106)
 }
 
-function frontage(b, building, seed, H, shops) {
+function frontage(b, building, seed, H, shops, wing) {
   const { p, use } = building
   const shop = use === 'shop',
     hotel = use === 'hotel'
@@ -44,7 +45,7 @@ function frontage(b, building, seed, H, shops) {
   const ground = hs[hs.length >> 1]
   const rise = building.height ?? (hotel ? 14 : shop ? 7 : 5.8)
   const roof = Math.max(hs.at(-1) + 2.2, ground + rise)
-  const tint = hotel ? 0xf2eae2 : plaster[seed % 4]
+  const tint = wing ? 0xfffdf9 : hotel ? 0xf2eae2 : plaster[seed % 4]
   const edges = elevations(p)
   for (const [j, [x, z, len, , angle]] of edges.entries()) {
     if (len < 0.001) continue
@@ -57,9 +58,26 @@ function frontage(b, building, seed, H, shops) {
     const bottom = hs[0] - base - 3
     panel(0xb8aa94, 0, len, bottom, -bottom, rows.basement, n, seed % 8)
     for (let level = 0; level < f; level++) {
-      const row = len < 1.6 ? rows.basement : !level ? rows.stone : hotel ? rows.hotel : rows.plaster
+      const row =
+        len < 1.6
+          ? rows.basement
+          : !level
+            ? rows.stone
+            : wing
+              ? rows.plaster
+              : hotel
+                ? rows.hotel
+                : rows.plaster
       panel(level ? tint : 0xffffff, 0, len, level * pitch, pitch, row, n, (j + level * 3 + seed) % 8)
-      if (level && len > 2.5) {
+      if (wing && level && len > 2.5) {
+        // The stucco wing beside Torre Rossa has deep sills and timber eaves.
+        for (let k = 0; k < n; k++) {
+          const u = len * ((k + 0.5) / n - 0.5)
+          box(iron, u, (level + 0.278) * pitch, 0.074, (0.57 * len) / n, 0.1, 0.25)
+          box(snow, u, (level + 0.278) * pitch + 0.084, 0.082, (0.58 * len) / n, 0.078, 0.26)
+          if (level === f - 1) box(timber, u, roof - base - 0.35, 0.116, 0.14, 0.16, 0.61)
+        }
+      } else if (level && len > 2.5) {
         box(iron, 0, level * pitch, 0.03, len + 0.04, 0.12, 0.18)
         box(snow, 0, level * pitch + 0.1, 0.056, len, 0.074, 0.22)
         if (hotel && len > 8) {
@@ -85,14 +103,19 @@ function frontage(b, building, seed, H, shops) {
 
 // Static detail survives a neighbourhood rebuild. Split the piazza into
 // blocks to keep most of the geometry outside the camera and shadow frusta.
-export function piazza(scene, quarter, H) {
+export function piazza(scene, quarter, H, towers) {
+  // Keep both landmarks visible from the slopes when street detail is culled.
+  for (const [x, z, color, radius, floors] of towers)
+    mesh(tower(new Buildings(), color, radius, floors), lodgeMaterial, scene, x, H(x, z), z)
+  const red = towers.find((t) => t[2] === rossa)
   const blocks = new Map()
   const shops = shopfronts()
   for (const [i, b] of quarter.entries()) {
     if (b.use === 'church') continue
     const key = Math.floor(b.p[0][0] / 110) + 32 * Math.floor(b.p[0][1] / 95)
     if (!blocks.has(key)) blocks.set(key, new Buildings())
-    frontage(blocks.get(key), b, i, H, shops)
+    const wing = red && b.use === 'hotel' && b.p.some(([x, z]) => Math.hypot(x - red[0], z - red[1]) < red[3])
+    frontage(blocks.get(key), b, i, H, shops, wing)
   }
   const meshes = [...blocks.values()].map((b) => mesh(b.geom(), lodgeMaterial, scene))
   meshes.push(shops.finish(scene))

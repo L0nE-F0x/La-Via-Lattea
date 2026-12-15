@@ -31,7 +31,7 @@ export function glazing() {
     reflection.abs().smoothstep(0.025, 0.56),
   )
   mat.colorNode = tint.mul(mix(0.68, 1, reflection.smoothstep(-0.2, 0.1)))
-  mat.opacityNode = cos.oneMinus().pow(2.5).mul(0.63).add(0.22)
+  mat.opacityNode = cos.oneMinus().pow(2.5).mul(0.52).add(0.31)
   return mat
 }
 
@@ -62,12 +62,39 @@ function wheel(b, x, y, z, r) {
     b.line(col, x - w, y, z, x + w, y, z, r * k, r * k, 14)
 }
 function grip(b) {
-  b.box(graphite, 0, 3.47, 0, 0.22, 0.14, 0.77)
-  b.box(steel, 0, 3.53, 0, 0.178, 0.105, 0.54)
+  // Rope centre at the local pitch pivot. The carriage rollers are
+  // outboard so the inboard jaw can pass the return wheel.
+  padded(b, graphite, 0.055, 3.465, 0, 0.21, 0.154, 0.69, 0.043)
+  b.line(steel, 0.067, 3.568, -0.366, 0.067, 3.568, 0.366, 0.061)
+  b.line(ink, 0.154, 3.63, -0.435, 0.154, 3.63, 0.435, 0.044)
   for (const s of [-1, 1]) {
-    wheel(b, 0, 3.64, s * 0.29, 0.114)
-    b.line(graphite, -0.136, 3.46, s * 0.166, 0.136, 3.46, s * 0.166, 0.051)
+    wheel(b, 0.173, 3.674, s * 0.383, 0.119)
+    b.box(silver, 0.164, 3.556, s * 0.223, 0.093, 0.19, 0.149, s * 0.42)
+    b.box(steel, 0.021, 3.556, s * 0.204, 0.122, 0.112, 0.16)
+    b.line(graphite, -0.046, 3.46, s * 0.166, 0.203, 3.46, s * 0.166, 0.053)
+    b.line(silver, 0.188, 3.46, s * 0.166, 0.221, 3.46, s * 0.166, 0.029, 0.029, 6)
+    b.box(0xbfc5c3, 0.109, 3.629, s * 0.391, 0.067, 0.041, 0.26)
+    b.box(ink, 0.114, 3.656, s * 0.493, 0.079, 0.028, 0.046)
   }
+  // Spring pack with two bright end caps, pivot boss, and release lever.
+  b.line(steel, 0.142, 3.512, 0, 0.313, 3.69, 0, 0.042)
+  b.line(silver, 0.308, 3.69, 0, 0.403, 3.69, 0, 0.024)
+  b.line(ink, 0.343, 3.69, 0, 0.397, 3.69, 0, 0.071)
+  for (let i = 0; i <= 8; i++) {
+    const z = (i - 4) * 0.026
+    b.line(
+      i === 0 || i === 8 ? gold : i % 2 ? graphite : steel,
+      0.192,
+      3.505,
+      z - 0.011,
+      0.192,
+      3.505,
+      z + 0.011,
+      0.064,
+    )
+  }
+  b.line(ink, -0.069, 3.396, 0, 0.111, 3.396, 0, 0.09)
+  b.line(silver, -0.081, 3.396, 0, 0.125, 3.396, 0, 0.046, 0.046, 6)
 }
 
 const hingeY = 1.19,
@@ -85,6 +112,16 @@ function chair(b, seats, bar) {
     padded(b, ink, u, 1.133, -0.301, 0.587, 0.15, 0.166, 0.05, -0.128)
     b.box(tomato, u, 1.072, -0.21, 0.512, 0.02, 0.021, -0.128)
     b.box(steel, u, 0.44, 0.264, 0.477, 0.014, 0.017)
+    // Stitched vinyl bolsters. These flank the existing seat centre
+    // instead of raising the cushion into the passenger.
+    for (const side of [-1, 1]) {
+      const edge = u + side * 0.258
+      b.line(0x34465a, edge, 0.578, -0.148, edge, 1.041, -0.205, 0.034)
+      b.line(0x415267, edge, 0.522, -0.119, edge, 0.522, 0.204, 0.019)
+      b.box(steel, edge, 0.82, -0.397, 0.035, 0.677, 0.038, -0.128)
+    }
+    b.box(0x364354, u, 0.824, -0.177, 0.371, 0.019, 0.011, -0.128)
+    b.box(ink, u, 0.405, 0.257, 0.323, 0.045, 0.034)
     bar.line(ink, u - 0.268, 0.849, 0.547, u + 0.268, 0.849, 0.547, 0.049)
     for (const s of [-1, 1]) bar.line(tomato, u + s * 0.251, 0.849, 0.547, u + s * 0.246, 0.849, 0.547, 0.05)
   }
@@ -118,6 +155,12 @@ function chair(b, seats, bar) {
     b.line(silver, s * 0.366, 2.109, -0.119, s * 0.366, 2.109, 0.119, 0.033)
   }
   b.box(steel, 0, 2.174, 0, 1.063, 0.14, 0.163)
+  for (const s of [-1, 1]) {
+    b.line(silver, s * 0.692, 2.109, 0, -0.159, 2.395, 0, 0.045, 0.085, 8)
+    b.box(silver, s * 0.461, 2.169, 0, 0.112, 0.153, 0.193)
+    for (const z of [-0.106, 0.106])
+      b.line(graphite, s * 0.461, 2.17, z, s * 0.461, 2.17, z * 1.12, 0.033, 0.033, 6)
+  }
   tube(b, steel, 0.074, [
     [0.34, 2.204, 0],
     [0.074, 2.253, 0],
@@ -126,6 +169,8 @@ function chair(b, seats, bar) {
     [-0.184, 2.96, 0],
     [0, 3.406, 0],
   ])
+  b.line(graphite, -0.215, 2.96, -0.065, -0.035, 3.379, -0.065, 0.012)
+  b.line(steel, -0.034, 3.327, -0.035, 0, 3.398, -0.035, 0.089)
   for (const [x, y] of [
     [-0.163, 2.39],
     [-0.258, 2.64],
@@ -256,6 +301,22 @@ function gondola(b, g, doors) {
     [0, 2.865, -0.306],
     [0, 3.436, 0],
   ])
+  // Curved cheek plates reinforce the gondola neck. Bolts sit through
+  // both webs, with a wide foot bolted to the roof saddle.
+  for (const s of [-1, 1]) {
+    const x = s * 0.102
+    b.box(graphite, x, 2.048, 0.063, 0.083, 0.103, 0.839)
+    for (const z of [-0.234, 0.294]) b.line(silver, x, 2.082, z, x, 2.146, z, 0.036, 0.036, 6)
+    tube(b, 0x8293a7, 0.024, [
+      [x, 2.081, 0.302],
+      [x, 2.277, -0.171],
+      [x, 2.582, -0.289],
+      [x, 2.928, -0.256],
+      [x, 3.368, -0.037],
+    ])
+    for (let i = 0; i < 4; i++) b.box(ink, s * 0.723, 2.063, i * 0.113 - 0.19, 0.319, 0.022, 0.051)
+    for (let j = 0; j < 3; j++) b.box(ink, s * 0.726, -0.151 + j * 0.041, 1.016, 0.34, 0.019, 0.015)
+  }
   for (const [y, z] of [
     [2.073, 0.108],
     [2.411, -0.311],
@@ -320,13 +381,46 @@ function tram(b, g, truck, doors) {
     b.box(steel, s * 0.441, 2.866, 0, 0.34, 0.32, 2.43)
     b.box(steel, s * 0.441, 4.842, 0, 0.34, 0.32, 1.32)
     b.line(steel, s * 0.67, 2.52, -1.287, s * 0.67, 5.09, -0.56, 0.025)
+    // The access ladder is fixed to the hanger. The two bogies
+    // above it pitch with the track while the cabin stays vertical.
+    const x = s * 0.64
+    b.line(graphite, x, 2.51, 0.786, x, 5.044, 0.242, 0.027)
+    b.line(graphite, x, 2.51, 1.287, x, 5.044, 0.743, 0.027)
+    for (let j = 0; j < 10; j++) {
+      const y = 2.61 + j * 0.258,
+        z = 0.763 - 0.055 * j
+      b.line(silver, x, y, z, x, y, z + 0.504, 0.018)
+    }
+    for (const side of [-1, 1]) {
+      b.box(graphite, s * 0.446, 2.55, side * 1.209, 0.55, 0.125, 0.596)
+      for (const z of [1.03, 1.36]) b.line(silver, x, 2.58, z * side, x, 2.662, z * side, 0.049, 0.049, 6)
+      for (let i = 0; i < 5; i++) {
+        const h = 2.897 + i * 0.483,
+          z = 1.146 - i * 0.136
+        b.line(graphite, s * 0.594, h, side * z, s * 0.674, h, side * z, 0.045, 0.045, 6)
+      }
+      truck.box(0x554f4d, s * 0.44, 5.374, side * 1.56, 0.113, 0.142, 1.883)
+      truck.line(steel, s * 0.558, 5.532, side * 0.618, s * 0.558, 5.532, side * 2.51, 0.037)
+      truck.line(graphite, s * 0.512, 5.311, side * 1.602, s * 0.512, 5.547, side * 1.602, 0.084)
+    }
     truck.box(graphite, s * 0.333, 5.228, 0, 0.241, 0.215, 5.074)
     for (const side of [-1, 1]) {
       truck.box(steel, s * 0.333, 5.48, side * 1.571, 0.087, 0.361, 1.712)
-      for (let i = 0; i < 4; i++) wheel(truck, s * 0.333, 5.665, side * (2.203 - 0.431 * i), 0.214)
+      for (let i = 0; i < 4; i++) {
+        const z = side * (2.203 - 0.431 * i)
+        wheel(truck, s * 0.333, 5.665, z, 0.214)
+        truck.line(steel, s * 0.433, 5.666, z, s * 0.514, 5.666, z, 0.043, 0.043, 6)
+        truck.line(graphite, s * 0.478, 5.666, z, s * 0.478, 5.36, z + side * (i % 2 ? 0.146 : -0.146), 0.043)
+      }
     }
   }
   truck.box(steel, 0, 5.23, 0, 1.316, 0.321, 1.974)
+  truck.line(graphite, -0.714, 5.185, 0, 0.714, 5.185, 0, 0.197)
+  truck.line(steel, -0.743, 5.185, 0, 0.743, 5.185, 0, 0.111, 0.111, 8)
+  for (const s of [-1, 1]) {
+    truck.line(steel, s * 0.628, 5.836, -0.619, s * 0.628, 5.836, 0.619, 0.019)
+    for (const z of [-0.619, 0, 0.619]) truck.line(steel, s * 0.628, 5.33, z, s * 0.628, 5.836, z, 0.023)
+  }
 }
 
 function tow(b, truck, platter) {

@@ -14,6 +14,7 @@ import {
   blendPose,
 } from './lift-system.js'
 import { avoid, slideTree, clearRange } from './contacts.js'
+import { loadCitRoc } from './lift-hall.js'
 import { createView } from './render.js'
 import { effects } from './effects.js'
 import { scenery } from './scenery.js'
@@ -82,7 +83,10 @@ const options = (items, act, name, hint) =>
     )
     .join('')
 export async function createGame(a, prefs, ui) {
-  const view = await createView(prefs, a.houses),
+  const [view] = await Promise.all([
+      createView(prefs, a.houses),
+      loadCitRoc().catch((error) => console.warn('Using fallback Cit Roc canopy', error)),
+    ]),
     H = view.terrain.height
   a.runs.forEach(prepare)
   const snow = createSnowSurface(a.runs)

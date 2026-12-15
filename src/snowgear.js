@@ -8,6 +8,14 @@ export const navy = 0x162538,
   warm = 0xffe6cb,
   saffron = 0xffaf13
 export const outfits = [0xec4219, 0x018997, 0xffb315, 0xdb1935, 0x0c63d8, 0x71368e, 0x237169, 0xec6626]
+export const trousers = [0x293854, 0x194457, 0x173442, 0x3c344b, 0x194998, 0x472f45, 0x273e4a, 0x354764]
+export const yokes = [warm, 0x133f57, navy, warm, outfits[4], 0xb6496a, 0xcab38a, outfits[7]]
+export const faceMaterial = new T.MeshPhongMaterial({
+  vertexColors: true,
+  side: T.DoubleSide,
+  shininess: 14,
+  specular: 0x201b1a,
+})
 export const textile = new T.MeshPhongMaterial({
   vertexColors: true,
   side: T.DoubleSide,
@@ -24,8 +32,8 @@ export const shell = new T.MeshPhongMaterial({
 export const lens = new T.MeshPhongMaterial({
   vertexColors: true,
   side: T.DoubleSide,
-  shininess: 48,
-  specular: 0xe5cebc,
+  shininess: 84,
+  specular: 0x626676,
 })
 // A tile of spun fibres and wider warp threads. Oblique UV axes hide
 // projection seams on rounded sleeves and folded cloth.
@@ -168,37 +176,87 @@ export function passCard() {
   return card
 }
 
-// Same hardware on the carried board and the chair. The front ankle strap
-// closes over the instep when the rider clips in.
-export const frontBinding = -0.309
-export function highbacks(deck, clipped = false) {
-  for (const s of [-1, 1]) {
-    const b = new Batch()
-    const locked = clipped && s > 0
-    b.box(binding, 0, 0.055, 0, 0.219, 0.036, 0.17)
-    b.box(navy, -0.119, 0.145, 0, 0.031, 0.195, 0.155, 0, 0, 0.25)
-    b.box(0x49556a, -0.141, 0.234, 0, 0.026, 0.048, 0.143, 0, 0, 0.25)
-    for (const k of [-1, 1]) {
-      const side = 0.081 * k
-      b.line(binding, 0.11, 0.062, side, -0.108, 0.084, side, 0.013)
-      b.line(steel, -0.102, 0.103, side, -0.102, 0.103, side + k * 0.011, 0.017)
-      b.line(binding, -0.102, 0.105, side, 0.071, locked ? 0.213 : 0.144, side, 0.023)
+// In board space +Z is the saffron nose and +X the toe edge. The boot
+// origins sit directly on the footbeds, also when only one foot is attached.
+export const bindingSide = [
+  { x: -0.038, y: 0.062, z: 0.298, yaw: -0.309 },
+  { x: -0.038, y: 0.062, z: -0.298, yaw: 0.187 },
+]
+export function highbacks(deck, locked = 0, detail = true) {
+  bindingSide.forEach(({ x, y, z, yaw }, i) => {
+    const b = new Batch(),
+      closed = i < locked,
+      side = i ? 1 : -1
+    b.box(binding, 0, -0.014, 0.041, 0.175, 0.026, 0.282)
+    b.box(0x49556a, 0, -0.004, 0.044, 0.151, 0.008, 0.258)
+    // The calf cup wraps around the heel with an open central slot.
+    for (const s of [-1, 1]) {
+      b.line(binding, s * 0.083, 0.009, 0.162, s * 0.083, 0.048, -0.091, 0.014)
+      b.line(navy, s * 0.083, 0.049, -0.091, s * 0.05, 0.214, -0.127, 0.028, 0.035, 6)
+      b.line(steel, s * 0.081, 0.061, -0.083, s * 0.098, 0.061, -0.083, 0.016, 0.016, 8)
+      if (detail) b.line(0x647185, s * 0.073, 0.087, -0.117, s * 0.045, 0.196, -0.146, 0.007, 0.006, 5)
     }
-    b.box(0x394458, 0.067, locked ? 0.221 : 0.147, 0, 0.046, 0.024, 0.169, 0, 0, -0.61)
-    b.box(steel, 0.077, locked ? 0.233 : 0.157, -0.047, 0.031, 0.016, 0.047, 0, 0, -0.61)
-    const angle = s > 0 ? frontBinding : 0.187
+    b.box(binding, 0, 0.202, -0.131, 0.142, 0.062, 0.033, -0.21)
+    b.box(0x41526b, 0, 0.211, -0.151, 0.127, 0.021, 0.009, -0.21)
+    // Two straps arc over the instep and the toe. The ratchet stays on
+    // the outside of each boot when the board changes hands.
+    for (const toe of [false, true]) {
+      const h = closed ? (toe ? 0.111 : 0.173) : 0.082
+      const end = closed ? 0.054 : 0.114
+      const z = toe ? 0.162 : 0.067
+      const tint = toe ? binding : 0x394458
+      for (const s of [-1, 1]) {
+        if (!closed) {
+          // Splay the loose straps clear of the descending sole.
+          b.line(tint, s * 0.086, 0.033, toe ? 0.135 : -0.048, s * end, h, z, 0.016, 0.022, 6)
+          continue
+        }
+        b.line(tint, s * 0.086, 0.033, toe ? 0.135 : -0.048, s * 0.065, h - 0.013, z, 0.016, 0.022, 6)
+        b.line(tint, s * 0.065, h - 0.013, z, 0, h, z, 0.022, 0.024, 6)
+      }
+      if (detail) {
+        b.box(steel, side * end, h + 0.007, z, 0.045, 0.016, 0.046, 0.46, 0, -side * 0.23)
+        b.box(jet, side * end, h + 0.017, z, 0.025, 0.009, 0.023, 0.46, 0, -side * 0.23)
+        b.box(saffron, side * end, h + 0.022, z, 0.006, 0.005, 0.018, 0.46)
+      }
+    }
     deck.add(
       b.geom(),
       0xffffff,
-      0,
-      0,
-      0.298 * s,
+      x,
+      y,
+      z,
       1,
       1,
       1,
-      new T.Quaternion().setFromAxisAngle(V(0, 1, 0), angle),
+      new T.Quaternion().setFromAxisAngle(V(0, 1, 0), Math.PI / 2 + yaw),
     )
+  })
+}
+
+function crease(b, panels, rows, length, sleeve) {
+  for (let j = 0; j < panels; j++) {
+    const a = (j * Math.PI * 2) / panels
+    for (let i = 2; i < rows - 2; i++) {
+      const k = (i * panels + j) * 3
+      const y = b.p[k + 1],
+        u = sleeve ? -y : (y + 0.089) / length
+      const diagonal = 3.4 * Math.sin(a * 2 + u * 2.9) + 1.6 * Math.sin(a * 4 - u * 4)
+      const tension = Math.cos(u * 31 + diagonal)
+      const fold =
+        0.47 * tension +
+        0.35 * Math.cos(u * 48 - 2.7 * Math.sin(a * 3 + u * 2)) +
+        0.18 * Math.sin(6 * a + u * 12)
+      const pinch = sleeve ? clamp(1 - Math.abs(u - 0.79) * 1.17) : clamp(1 - Math.abs(u - 0.28) * 2.45)
+      const bulge = (sleeve ? 0.011 : 0.017) * fold * pinch
+      b.p[k] += Math.sin(a) * bulge
+      b.p[k + 2] += Math.cos(a) * bulge
+      for (let axis = 0; axis < 3; axis++) b.c[k + axis] *= 1 + (0.31 * fold - 0.08) * pinch
+    }
   }
+  const surface = b.geom()
+  surface.computeVertexNormals()
+  b.n = Array.from(surface.attributes.normal.array)
 }
 
 function hemMotion(points) {
@@ -225,6 +283,8 @@ export function drape(mesh, torso, hips, legs) {
     rest.push(i, x, y, z, f * f * (3 - 2 * f), clamp(0.5 + x * 3.7), clamp((z + 0.024) / 0.16))
   }
   const points = new Float32Array(rest)
+  const normal = mesh.geometry.attributes.normal
+  const normals = normal.array.slice()
   const p = V(),
     inverse = new T.Quaternion()
   const gather = ({ thigh, calf }) => {
@@ -248,8 +308,12 @@ export function drape(mesh, torso, hips, legs) {
       attr.array[i] = mix(points[j + 1], p.x, weight)
       attr.array[i + 1] = mix(points[j + 2], p.y, weight)
       attr.array[i + 2] = mix(points[j + 3], p.z, weight)
+      p.fromArray(normals, i).applyQuaternion(inverse)
+      normal.array[i] = mix(normals[i], p.x, weight)
+      normal.array[i + 1] = mix(normals[i + 1], p.y, weight)
+      normal.array[i + 2] = mix(normals[i + 2], p.z, weight)
     }
-    attr.needsUpdate = true
+    normal.needsUpdate = attr.needsUpdate = true
   }
 }
 
@@ -259,7 +323,7 @@ export function jacket(index, kind) {
   const b = new Batch(),
     coat = outfits[index],
     detail = !index || kind === 'walk'
-  const yoke = [warm, 0x133f57, navy, warm, coat, 0xb6496a, 0xcab38a, coat][index]
+  const yoke = yokes[index]
   const base = [
     [-0.089, 0.001, 0.001],
     [-0.086, 0.218, 0.181, -0.014, coat, 0.32],
@@ -281,7 +345,7 @@ export function jacket(index, kind) {
     [0.512, 0.14, 0.122, 0.008, coat, 0.61],
     [0.522, 0.005, 0.009],
   ]
-  const panels = detail ? 48 : 16
+  const panels = detail ? 52 : 16
   loft(b, coat, base, panels, 0.036)
   // Cloth drawn across the shoulder blades, compressed above each hip.
   // Sculpt the folds before stitching so the trims stay on the fabric.
@@ -298,6 +362,11 @@ export function jacket(index, kind) {
       const shadow = clamp(1 - 0.39 * clamp((Math.abs(x) - 0.127) * 12) - back * clamp((i - 13) * 0.19))
       for (let axis = 0; axis < 3; axis++) b.c[k + axis] *= shadow
     }
+  }
+  // Pinches radiate from the side seams across the small of the back.
+  // Rebuild the normals after shaping so the folds catch the winter sun.
+  if (detail) {
+    crease(b, panels, base.length, 0.63, false)
   }
   // Stitch the zip to the actual seam of the folded shell.
   const seam = (i, theta = 0, n = panels, offset = 0) => {
@@ -413,7 +482,7 @@ export function jacket(index, kind) {
   }
   return b
 }
-export function boots(riding, ski, s, detail) {
+export function boots(ski, detail) {
   const l = new Batch()
   loft(
     l,
@@ -450,23 +519,6 @@ export function boots(riding, ski, s, detail) {
         0.004,
       )
   }
-  if (riding) {
-    l.box(0x151d2b, 0, 0.015, 0.022, 0.185, 0.028, 0.295)
-    l.box(0x202632, 0, 0.135, -0.123, 0.158, 0.23, 0.034, -0.21)
-    l.box(0x4e5863, 0, 0.228, -0.149, 0.146, 0.059, 0.022, -0.21)
-    for (const a of [-1, 1]) {
-      l.line(0x171e29, a * 0.083, 0.025, 0.152, a * 0.083, 0.066, -0.105, 0.017)
-      l.line(binding, a * 0.082, 0.134, -0.089, a * 0.072, 0.169, 0.064, 0.031)
-      if (detail) {
-        l.line(steel, 0.076 * a, 0.105, 0.158, 0.076 * a, 0.052, 0.12, 0.012)
-        l.line(steel, 0.033 * a, 0.042, -0.099, 0.04 * a, 0.149, -0.146, 0.009)
-        l.line(steel, 0.076 * a, 0.107, -0.092, 0.096 * a, 0.107, -0.092, 0.019)
-      }
-    }
-    l.box(0x475564, 0, 0.159, 0.072, 0.17, 0.029, 0.057, 0.56)
-    l.box(binding, 0, 0.11, 0.147, 0.148, 0.033, 0.041, 0.34)
-    l.box(steel, s * 0.046, 0.181, 0.079, 0.044, 0.013, 0.047, 0.53)
-  }
   if (ski)
     l.box(0xdc3727, 0, -0.002, 0, 0.093, 0.04, 1.53).box(navy, 0, 0.031, 0.806, 0.094, 0.039, 0.14, -0.4)
   return l
@@ -475,7 +527,7 @@ export function boots(riding, ski, s, detail) {
 // elbows and knees conceal the articulation when the rider compresses.
 export function limb(c, upper, arm, detail, s) {
   const b = new Batch(),
-    r = arm ? (upper ? 0.084 : 0.074) : upper ? 0.111 : 0.105
+    r = arm ? (upper ? 0.089 : 0.079) : upper ? 0.111 : 0.105
   const profile = upper
     ? [
         [-1.24, 0.13],
@@ -525,6 +577,7 @@ export function limb(c, upper, arm, detail, s) {
     detail ? 28 : 10,
     detail ? (arm ? 0.051 : 0.063) : 0.045,
   )
+  if (detail) crease(b, 28, profile.length, 1, true)
   if (!arm && upper) {
     const flap = detail ? 0x293957 : 0x334662
     b.box(c, s * 0.103, -0.514, 0.002, 0.028, 0.243, 0.145)
@@ -548,16 +601,22 @@ export function limb(c, upper, arm, detail, s) {
   }
   return b
 }
-export function gloves(s, detail, ski) {
+export function gloves(s, detail, ski, carrying) {
   const b = new Batch()
   b.line(binding, 0, 0.045, 0, 0, -0.05, 0.001, 0.069, 0.054)
   b.line(jet, 0, -0.024, 0, 0, -0.039, 0.001, 0.067, 0.065)
   b.ball(0x212632, 0, -0.091, 0.012, 0.043, detail ? 0.058 : 0.079, 0.057)
-  b.ball(jet, -s * 0.036, -0.086, 0.054, 0.026, 0.063, 0.025, -0.72)
+  if (carrying) {
+    // Thumb is on the base, the fingertips curl onto the top sheet.
+    b.line(jet, 0.026, -0.062, 0.046, 0.069, -0.108, 0.041, 0.025, 0.018, 7)
+    b.ball(jet, 0.068, -0.114, 0.041, 0.017, 0.024, 0.017)
+  } else b.ball(jet, -s * 0.036, -0.086, 0.054, 0.026, 0.063, 0.025, -0.72)
   if (detail)
     for (let j = 0; j < 4; j++) {
       const z = (j - 1.5) * 0.026 + 0.013
-      b.line(0x141b26, s * 0.007, -0.115, z, -s * 0.012, -0.185 + Math.abs(j - 2) * 0.009, z, 0.018, 0.014, 6)
+      const y = -0.171 + Math.abs(j - 2) * 0.008
+      b.line(0x141b26, s * 0.007, -0.115, z, -s * 0.009, y + 0.023, z, 0.018, 0.016, 6)
+      b.line(0x141b26, -s * 0.009, y + 0.023, z, -s * (carrying ? 0.014 : 0.029), y, z, 0.016, 0.014, 6)
       b.ball(0x364050, s * 0.034, -0.117, z, 0.012, 0.017, 0.015)
     }
   if (detail) {

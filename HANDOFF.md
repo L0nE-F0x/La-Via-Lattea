@@ -1,12 +1,42 @@
 # Via Lattea handoff · 15 December 2026
 
-## Start here next session · Meshy and Blender
+## Publishing every checkpoint
+
+Commit each completed checkpoint and push it to [GitHub main](https://github.com/L0nE-F0x/La-Via-Lattea/tree/main). Netlify automatically deploys that branch. Confirm the live deploy matches the commit and verify the production links before handing it over. The owner plays exclusively on Netlify.
+
+## Desktop checkpoint 9 · People, lifts and Sestriere
+
+[Play on Netlify](https://la-via-lattea.netlify.app/) · [Checkpoint 9 gallery](https://la-via-lattea.netlify.app/progress/#checkpoint-9)
+
+1. **People.** Walk forward from the Sestriere start and talk to Pietro in the white helmet. He has a detailed head with speech and blink shapes and a simpler version beyond 12 m. The same actor plays Luc in France. Other guests still use the procedural faces. Check the orange rider’s glove on the board, the pass at the reader and the leading boot through pickup and unloading. The new binding positions are shared across all three boards in `src/snowgear.js`. The arm and leg motion remains procedural.
+2. **Lifts.** Buy a pass and ride Cit Roc at 10:00. Compare the grip on the pitched cable, rollers under the canopy and passengers on the chair. Six places are modelled, with the existing group limit of two guests plus the player. V changes the view. Stay aboard to see the approach and take the return trip from the station guide. Repeat on Sestriere – Fraiteve and Pattemouche – Anfiteatro. The return wheels rotate. Individual small rollers are static. At arrival the game still places the player on foot at the clear exit.
+3. **Town.** From the piazza, face the gap between Torre Rossa and Sant’Edoardo. The comparison in the gallery uses the same spot as checkpoint 8. The windows, glazed top floor, adjacent stucco wing and ribs of the white tower are interpretations of photographs. The atlas, surveyed outlines, tower roof heights and collision edges are unchanged.
+
+**Asset record.** One approved Meshy generation used all 30 credits for Pietro. The terminal, equipment and towers used no generation credits. Keep the private input GLB on the authoring machine. The [model rebuild instructions](README.md#rebuilding-the-character-and-lift-models) and [sources and reuse](README.md#sources-and-reuse) cover both game exports. Re-running the Blender scripts offline reproduced both files byte for byte.
+
+**Desktop comparison.** Chromium on the same desktop GPU, WebGPU High, Clear, 1480 × 832, standing at the Cit Roc entrance at 10:00. Each preview used a fresh page, a 1.5 s settling period and three samples of 160 animation frames with the simulation advancing. Memory readings are post-GC Chrome DevTools values. Encoded resource bodies include everything fetched through that point in the trip. MB here means one million bytes.
+
+| Metric | Checkpoint 8 | Checkpoint 9 |
+| --- | ---: | ---: |
+| Median frame interval | 16.7 ms | 16.7 ms |
+| 95th percentile across samples | 16.7–16.8 ms | 16.7–16.8 ms |
+| Used JavaScript heap | 55.0–55.5 MB | 53.7–54.6 MB |
+| Backing storage | 184.6 MB | 184.5 MB |
+| Encoded resource bodies | 15.41 MB | 16.37 MB |
+
+These measurements describe the desktop queue at the display refresh limit. GPU memory, long sessions and real phone performance remain unmeasured. The browser tests use emulated touch. Check a physical phone before increasing the number of detailed portraits.
+
+**Verification.** `npm test` passed 57 tests. The production build and both desktop and touch playthroughs passed with WebGPU and WebGL 2. The scripted trips check both directions and the panorama for all three lifts. Separate browser checks rode through both Cit Roc arrivals without skipping and verified the conversation and boarding with both new GLB requests blocked.
+
+**Next review.** Compare the two terminals with local staff, especially the upper station, which currently reuses the lower shell. Check the board tail and seated posture from the side on steep approaches. Review the hotel wing at street level before revising any additional shops. No more Meshy spend is included in this checkpoint.
+
+## Checkpoint 9 brief · Meshy and Blender
 
 The next pass focuses on **human characters, lift machinery and distinctive resort architecture**. Use the player's live checkpoint 8 feedback first. They know Sestriere well and want to show the game to people who work at the resort. Match recognizable places, believable movement and equipment contact in actual gameplay. The longer-term ticketing and advertising ideas can wait.
 
 [Play the main branch on Netlify](https://la-via-lattea.netlify.app/) · [Checkpoint images](https://la-via-lattea.netlify.app/progress/) · [Map and terrain credits](https://la-via-lattea.netlify.app/data.html)
 
-### First comparison
+### Original comparison plan
 
 Use the local `Concept Art & Visual References/Art/` folder. Compare the same framing and lighting before and after each change. Start with a close-up at the Sestriere ticket office, the Cit Roc queue and loading platform, then carve toward the two towers. The folder is excluded from Git. A clean checkout still has the game and the browser captures in `public/progress/`.
 

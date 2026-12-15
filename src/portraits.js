@@ -8,136 +8,191 @@ const skin = [0xd99b78, 0xe0a179, 0xeab582, 0xb8754d, 0xb57451, 0xe0a88d, 0x864b
 const hair = [0x5a3826, 0x69391e, 0xbb7336, 0x392225, 0x322220, 0x71322b, 0x2b1d19, 0x956544]
 const helmets = [0x384866, 0xe8f1f6, 0xf8e9da, 0x68b3ba, 0x19355e, 0x743458, 0x25464d, 0xebab31]
 const wool = [0x273042, 0xf3dfba, 0xaa2e2d, 0x214750, 0x253754, 0xe3b272, 0xf3cea2, 0xa63128]
+export const wearsHat = (kind, id) => kind === 'walk' && [2, 3, 5, 7].includes(id)
+// Keep the silhouette and colours of the full outfit in the instanced
+// batches. Coordinates are relative to the eye line.
+const distant = new T.IcosahedronGeometry(1, 1)
+export function distantHead(b, id, kind, y, z) {
+  const hat = wearsHat(kind, id)
+  const raised = kind === 'walk' || (kind === 'board' && id === 4)
+  b.add(distant, hat ? hair[id] : earpiece, 0, y, z, 0.121, 0.137, 0.133)
+  if (raised) b.add(distant, skin[id], 0, y - 0.031, z + 0.054, 0.105, 0.101, 0.08)
+  b.add(distant, hat ? wool[id] : helmets[id], 0, y + 0.076, z - 0.011, 0.136, 0.103, 0.149)
+  if (!hat) b.box(id % 2 ? 0x71afe9 : 0xffb12c, 0, y + (raised ? 0.097 : 0), z + 0.127, 0.208, 0.075, 0.06)
+}
 const oval = new T.SphereGeometry(1, 8, 5)
 
+// Build the nose, eye sockets, smile creases and chin into the same surface.
+// Only faces seen in conversation get the closely spaced rings.
 function face(b, id, open, hat) {
   const tint = skin[id],
     locks = hair[id]
-  const beard = id === 0 || id === 1 || id === 4 || id === 6
+  const beard = [0, 1, 4, 6].includes(id)
   const braid = id === 5
-  const stubble = beard
-    ? new T.Color(tint).lerp(new T.Color(locks), id === 1 ? 0.56 : id === 0 ? 0.68 : 0.78)
-    : tint
-  // Eye line at y = 0. A rounded forehead narrows through cheeks, jaw, chin.
-  loft(
-    b,
-    tint,
-    [
-      [-0.127, 0.012, 0.021, 0.069, stubble, 0.49],
-      [-0.121, 0.041, 0.054, 0.048, stubble, 0.71],
-      [-0.111, 0.059, 0.073, 0.034, stubble, 0.85],
-      [-0.096, 0.074, 0.087, 0.021, stubble],
-      [-0.086, 0.081, 0.093, 0.015, stubble],
-      [-0.075, 0.087, 0.096, 0.011, tint, 0.94],
-      [-0.062, 0.092, 0.099, 0.008],
-      [-0.048, 0.098, 0.103, 0.007],
-      [-0.036, 0.101, 0.107, 0.005],
-      [-0.023, 0.102, 0.111, 0.002],
-      [-0.013, 0.101, 0.108, 0.002, tint, 0.92],
-      [0.002, 0.1, 0.106, 0.003, tint, 0.87],
-      [0.014, 0.103, 0.111, 0.002, tint, 0.95],
-      [0.026, 0.104, 0.113, 0.001],
-      [0.05, 0.104, 0.113, -0.001, tint, 0.89],
-      [0.069, 0.101, 0.113, -0.006],
-      [0.098, 0.083, 0.089, -0.01],
-      [0.119, 0.025, 0.044, -0.017],
-    ],
-    open ? 40 : 20,
-  )
-  // Cold-reddened cheeks, with a little shadow below the orbital ridge.
-  const blush = new T.Color(0xe15a47),
-    base = new T.Color(),
-    whiskers = new T.Color(locks)
+  const blush = new T.Color(0xdb493d),
+    shade = new T.Color(locks)
+  const lip = new T.Color(tint).lerp(new T.Color(0x942a2b), beard ? 0.52 : 0.63)
+  const base = new T.Color(),
+    dark = 0x2a1b20
+  const rings = [
+    [-0.132, 0.004, 0.009, 0.066],
+    [-0.125, 0.036, 0.046, 0.048],
+    [-0.11, 0.059, 0.073, 0.026],
+    [-0.088, 0.078, 0.093, 0.01],
+    [-0.067, 0.088, 0.101, 0.004],
+    [-0.04, 0.096, 0.108, 0.001],
+    [-0.02, 0.098, 0.111, 0],
+    [0, 0.098, 0.109, 0],
+    [0.025, 0.101, 0.113, -0.001],
+    [0.055, 0.1, 0.114, -0.005],
+    [0.092, 0.087, 0.098, -0.01],
+    [0.122, 0.032, 0.04, -0.016],
+  ]
+  const rows = []
+  for (let i = 1; i < rings.length; i++) {
+    const count = open && i < 10 ? 4 : 2
+    for (let j = 0; j < count; j++) rows.push(rings[i - 1].map((v, k) => v + ((rings[i][k] - v) * j) / count))
+  }
+  rows.push(rings.at(-1))
+  const n = open ? 64 : 30
+  loft(b, tint, rows, n)
   const jaw = b.p.length
   for (let i = 0; i < jaw; i += 3) {
     const x = Math.abs(b.p[i]),
       y = b.p[i + 1],
       z = b.p[i + 2]
-    const width = clamp((-y - 0.032) / 0.071)
-    b.p[i] *= 1 + width * (beard ? 0.073 : -0.051)
+    b.p[i] *= 1 + clamp((-y - 0.03) / 0.068) * (beard ? 0.108 : -0.058)
     if (z < 0.016) continue
-    const cheek = Math.exp(-(((x - 0.062) / 0.032) ** 2 + ((y + 0.041) / 0.022) ** 2))
-    const socket = Math.exp(-(((x - 0.042) / 0.028) ** 2 + ((y - 0.002) / 0.015) ** 2))
-    const temple = clamp((x - 0.07) / 0.03)
-    const chin = Math.exp(-((x / 0.035) ** 2 + ((y + 0.106) / 0.017) ** 2))
-    const bridge = Math.exp(-((x / 0.021) ** 2 + ((y + 0.027) / 0.037) ** 2))
-    const brow = Math.exp(-(((x - 0.04) / 0.039) ** 2 + ((y - 0.021) / 0.014) ** 2))
-    const shade = 1 + 0.068 * brow + 0.097 * cheek - 0.39 * socket - temple * 0.23 - clamp(y * 4.7, 0, 0.31)
-    base
-      .fromArray(b.c, i)
-      .lerp(blush, cheek * 0.45)
-      .multiplyScalar(shade)
+    const bump = (u, v, w, h) => Math.exp(-(((x - u) / w) ** 2 + ((y - v) / h) ** 2))
+    const cheek = bump(0.056, -0.036, 0.029, 0.024),
+      socket = bump(0.038, 0, 0.027, 0.014)
+    const brow = bump(0.037, 0.018, 0.03, 0.011),
+      temple = clamp((x - 0.067) / 0.03)
+    const bridge = bump(0, -0.019, 0.013, 0.035),
+      tip = bump(0, -0.042, 0.014, 0.011)
+    const nostril = bump(0.014, -0.047, 0.009, 0.007),
+      chin = bump(0, -0.106, 0.033, 0.016)
+    const smile = bump(0.036 - (y + 0.067) * 0.62, -0.065, 0.004, 0.019)
+    const mouth = bump(0, -0.075, 0.039, 0.018)
+    b.p[i + 2] +=
+      0.009 * cheek -
+      0.004 * socket +
+      0.005 * brow +
+      0.017 * bridge +
+      0.019 * tip +
+      0.012 * nostril +
+      0.008 * chin +
+      0.008 * mouth -
+      0.0018 * smile -
+      0.003 * bump(0, -0.095, 0.018, 0.006)
+    base.set(tint).lerp(blush, 0.38 * cheek + 0.28 * tip + 0.22 * nostril)
+    base.multiplyScalar(
+      (1 - 0.26 * temple - 0.25 * clamp((y - 0.017) / 0.027)) *
+        (1 +
+          0.06 * cheek -
+          0.45 * socket -
+          0.23 * smile -
+          0.32 * bump(0, -0.055, 0.019, 0.005) -
+          0.23 * bump(0.041, -0.012, 0.021, 0.006)),
+    )
     if (beard) {
-      const sideburn = clamp((x - 0.042) / 0.046) * clamp((-y + 0.011) / 0.055)
-      const shadow = clamp((-y - 0.063) / 0.033)
-      base.lerp(whiskers, clamp(0.68 * sideburn + 0.36 * shadow))
+      const edge = clamp((-y - 0.085 + x * 0.61 + 0.002 * Math.cos(x * 620)) / 0.015)
+      const stubble = clamp(
+        edge + 0.89 * bump(0.012, -0.065, 0.02, 0.006) + 0.65 * bump(0, -0.094, 0.015, 0.007),
+      )
+      const grain = 0.95 + 0.05 * Math.sin(i * i * 1.37)
+      base.lerp(shade, stubble * grain * (id === 1 ? 0.97 : 0.73))
     }
     base.toArray(b.c, i)
-    b.p[i + 2] += 0.007 * cheek - 0.0035 * socket + 0.004 * chin + 0.006 * bridge + 0.003 * brow
   }
-  b.add(oval, 0x232533, 0, -0.13, -0.008, 0.079, 0.063, 0.076)
-  // Form the bridge and tip together, with small wings and recessed nostrils.
-  loft(
-    b,
-    tint,
-    [
-      [-0.057, 0.007, 0.005, 0.107, tint, 0.68],
-      [-0.049, 0.014, 0.016, 0.116, tint, 0.86],
-      [-0.042, 0.016, 0.018, 0.118],
-      [-0.036, 0.014, 0.015, 0.118],
-      [-0.012, 0.011, 0.01, 0.109],
-      [0.017, 0.014, 0.006, 0.105],
-    ],
-    10,
-  )
-  const lip = new T.Color(tint).lerp(new T.Color(0xb43831), beard ? 0.51 : 0.63)
-  const mouth = b.p.length
-  b.add(oval, lip, 0, -0.086, 0.111, 0.023, 0.0042, 0.005)
-  b.add(oval, 0x4d2223, 0, -0.079, 0.11, 0.029, 0.0052, 0.006)
+  // The light must track the sculpted surface, including the sides of the bridge.
+  const surface = b.geom()
+  surface.computeVertexNormals()
+  b.n = Array.from(surface.attributes.normal.array)
+  b.add(oval, 0x232533, 0, -0.135, -0.011, 0.071, 0.069, 0.069)
   for (const s of [-1, 1]) {
-    b.line(0x692c25, 0, -0.079, 0.11, s * 0.021, -0.078, 0.108, 0.005, 0.004, 7)
-    const corner = open ? -0.072 + 0.0014 * s : -0.076
-    b.line(0x682726, s * 0.021, -0.078, 0.109, s * 0.034, corner, 0.102, 0.0038, 0.0016, 6)
-    if (open) {
-      b.line(0xffe6d9, 0, -0.077, 0.116, s * 0.024, -0.075, 0.112, 0.0023, 0.0019, 7)
-      b.line(lip, 0, -0.074, 0.114, s * 0.014, -0.072, 0.114, 0.0015, 0.0022, 6)
-      b.line(lip, s * 0.014, -0.072, 0.114, s * 0.031, corner, 0.105, 0.0022, 0.0009, 6)
-    }
+    b.add(oval, 0x652f27, s * 0.011, -0.051, 0.122, 0.004, 0.0019, 0.002)
   }
+
+  // Curved ribbons follow the cheeks. The inner lip opens around the
+  // teeth, leaving both corners attached when the jaw drops.
+  const mouth = b.p.length
+  function band(columns, rows, vertex) {
+    const p = [],
+      c = [],
+      idx = []
+    for (let i = 0; i <= columns; i++)
+      for (let j = 0; j < rows; j++) {
+        const [x, y, z, t] = vertex(i / columns, j)
+        p.push(x, y, z)
+        base.set(t)
+        c.push(base.r, base.g, base.b)
+        const k = p.length / 3 - 1
+        if (i && j) idx.push(k - rows - 1, k - 1, k, k - rows - 1, k, k - rows)
+      }
+    const g = new T.BufferGeometry()
+    for (const [key, values] of Object.entries({ position: p, color: c }))
+      g.setAttribute(key, new T.Float32BufferAttribute(values, 3))
+    g.setIndex(idx)
+    g.computeVertexNormals()
+    b.add(g, 0xffffff)
+  }
+  band(18, 7, (f, j) => {
+    const u = f * 2 - 1,
+      a = 1 - u * u
+    const y = -0.0715 - (open ? 0.006 : 0.004) * a + 0.001 * u
+    const z = 0.115 - u * u * 0.01
+    const height = [-0.009, -0.006, -0.0045, -0.0015, open ? 0.002 : 0, 0.004, 0.0055][j]
+    const depth = [-0.003, 0.002, 0, 0.0004, 0.001, 0.002, -0.004][j]
+    return [
+      u * 0.033,
+      y + a * height,
+      z + a * depth,
+      [lip, lip, 0x582626, 0x381c21, open ? 0xffead4 : dark, lip, lip][j],
+    ]
+  })
   const features = b.p.length
-  if (open) {
-    const dark = 0x301e1d
+  if (open)
     for (const s of [-1, 1]) {
-      // Sclera, iris, pupils and two light catches per eye.
-      b.add(oval, 0xecd9ce, s * 0.039, -0.003, 0.101, 0.021, 0.0098, 0.008)
-      b.add(oval, 0x271c25, s * 0.039, -0.003, 0.108, 0.0094, 0.0095, 0.004)
-      b.add(oval, id % 3 ? 0x84513b : 0x488090, s * 0.039, -0.004, 0.11, 0.008, 0.008, 0.0035)
-      b.add(oval, 0x141322, s * 0.039, -0.003, 0.112, 0.0051, 0.0064, 0.003)
-      b.add(oval, 0xfff8ef, s * 0.038 - 0.003, 0.001, 0.115, 0.0027, 0.0024, 0.0016)
-      b.add(oval, 0xe0ccb6, s * 0.038 + 0.004, -0.008, 0.113, 0.0014, 0.0014, 0.001)
-      const lid = new T.Color(tint).lerp(new T.Color(dark), 0.29)
-      b.line(lid, s * 0.02, -0.004, 0.108, s * 0.037, -0.014, 0.106, 0.001, 0.0021, 6)
-      b.line(lid, s * 0.037, -0.014, 0.106, s * 0.058, -0.006, 0.099, 0.0021, 0.001, 6)
-      b.line(dark, s * 0.017, -0.004, 0.11, s * 0.029, 0.0045, 0.111, 0.0014, 0.002, 6)
-      b.line(dark, s * 0.029, 0.0045, 0.111, s * 0.043, 0.007, 0.109, 0.002, 0.0029, 6)
-      b.line(dark, s * 0.043, 0.007, 0.109, s * 0.055, 0.004, 0.104, 0.0029, 0.0026, 6)
-      b.line(dark, s * 0.055, 0.004, 0.104, s * 0.066, -0.002, 0.093, 0.0026, 0.001, 6)
+      const iris = [0x586976, 0x3b6968, 0x8f542a, 0x4a8595, 0x694831, 0x456454, 0x643722, 0x715635][id]
+      const lid = new T.Color(tint).lerp(new T.Color(dark), 0.36)
+      // Almond-shaped eyelids wrap around the eyeball, tapering into
+      // the temple. Reverse the left strip to keep both normals outward.
+      band(16, 7, (f, j) => {
+        const u = (2 * f - 1) * s,
+          a = 1 - u * u
+        const x = 0.037 + u * 0.02,
+          y = -0.003 + 0.0015 * u
+        const z = 0.108 - u * 0.009 - u * u * 0.004
+        return [
+          s * x,
+          y + a * [-0.01, -0.006, -0.004, 0, 0.004, 0.007, 0.011][j],
+          z + a * [-0.003, 0.0004, 0, 0.001, 0, 0.0021, 0.0003][j],
+          [tint, lid, 0xb48b78, 0xf3d8c4, 0xaf8e80, dark, lid][j],
+        ]
+      })
+      b.add(oval, dark, s * 0.036, -0.003, 0.109, 0.0085, 0.0069, 0.0037)
+      b.add(oval, iris, s * 0.036, -0.0036, 0.11, 0.007, 0.0057, 0.0035)
+      b.add(oval, 0x141322, s * 0.036, -0.0029, 0.111, 0.0045, 0.0045, 0.0033)
+      b.add(oval, 0xfffaf1, s * 0.036 - 0.002, 0.0001, 0.114, 0.0019, 0.0017, 0.001)
     }
-  }
   const brows = b.p.length
   if (open)
     for (const s of [-1, 1]) {
-      const arch = (id % 2 ? 0.025 : 0.027) + s * 0.0015
-      const brow = new T.Color(locks).multiplyScalar(0.65)
-      b.line(brow, s * 0.018, 0.022, 0.114, s * 0.031, 0.024, 0.112, 0.0031, 0.0043, 7)
-      b.line(brow, s * 0.031, 0.024, 0.112, s * 0.047, arch, 0.106, 0.0043, 0.0043, 7)
-      b.line(brow, s * 0.047, arch, 0.106, s * 0.057, arch - 0.003, 0.099, 0.0043, 0.003, 7)
-      b.line(brow, s * 0.057, arch - 0.003, 0.099, s * 0.069, 0.015, 0.088, 0.003, 0.001, 7)
+      const brow = new T.Color(locks).multiplyScalar(0.61)
+      band(10, 3, (f, j) => {
+        const t = s > 0 ? f : 1 - f
+        const h = 0.019 + 0.005 * Math.sin(t * 3.9) + s * 0.0015 + (id % 3) * 0.001
+        return [
+          s * (0.016 + t * 0.052),
+          h + (j - 1) * (0.004 - 0.0036 * t * t),
+          0.116 - 0.01 * t - 0.021 * t * t + (j === 1 ? 0.001 : 0),
+          j === 2 ? locks : brow,
+        ]
+      })
     }
   const end = b.p.length
   for (const s of [-1, 1]) {
-    b.add(oval, tint, 0.012 * s, -0.046, 0.116, 0.011, 0.007, 0.011)
-    b.add(oval, 0x6c3a32, 0.011 * s, -0.051, 0.122, 0.005, 0.0025, 0.003)
     if (hat) {
       b.add(oval, tint, s * 0.098, -0.032, -0.004, 0.015, 0.034, 0.022)
       b.add(oval, lip, s * 0.108, -0.033, -0.003, 0.006, 0.017, 0.013)
@@ -172,6 +227,22 @@ function face(b, id, open, hat) {
         )
       }
     } else {
+      if (open) {
+        // Dark hair escapes under the liner, above each temple.
+        for (let i = 0; i < 7; i++) {
+          const x = 0.067 + i * 0.004
+          b.add(
+            oval,
+            i % 3 ? locks : shade.clone().multiplyScalar(1.5),
+            s * x,
+            0.033 - i * 0.005,
+            0.073 - i * 0.009,
+            0.01,
+            0.025 + 0.005 * Math.sin(i * 2 + id),
+            0.015,
+          )
+        }
+      }
       b.add(oval, earpiece, 0.106 * s, -0.032, -0.005, 0.025, 0.063, 0.053)
       b.add(oval, liner, 0.117 * s, -0.034, -0.004, 0.017, 0.049, 0.041)
       b.line(liner, s * 0.106, -0.059, 0.016, s * 0.052, -0.121, 0.039, 0.008, 0.011, 6)
@@ -208,6 +279,37 @@ function face(b, id, open, hat) {
   return { jaw, mouth, features, brows, end }
 }
 
+function words(t) {
+  const chatter = clamp((2.57 - t) * 3) * clamp(t * 7)
+  return {
+    vowel: chatter * clamp(0.44 + 0.32 * Math.sin(23 * t) + 0.24 * Math.sin(14 * t)),
+    blink: clamp(1.24 - Math.abs(((t + 1.85) % 3.73) - 3.24) / 0.096),
+    emphasis: 0.005 * chatter * Math.sin(t * 5),
+  }
+}
+
+// Only the adult beside the ticket counter gets this portrait. The head
+// turns on the existing neck pivot even when the asset is unavailable.
+export async function pietro(helmet) {
+  const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js')
+  const { scene } = await new GLTFLoader().loadAsync('./pietro.glb')
+  const near = scene.getObjectByName('Pietro'),
+    far = scene.getObjectByName('PietroDistant')
+  const { Speak, Blink } = near.morphTargetDictionary
+  const head = new T.LOD()
+  for (const part of [near, far]) part.castShadow = part.receiveShadow = true
+  head.addLevel(near, 0)
+  head.addLevel(far, 12, 0.14)
+  for (const child of helmet.children) child.geometry.dispose()
+  helmet.clear()
+  helmet.add(head)
+  return (clock, speaking) => {
+    const { vowel, blink } = words(clock)
+    near.morphTargetInfluences[Speak] = speaking ? vowel : 0
+    near.morphTargetInfluences[Blink] = blink
+  }
+}
+
 // Deform only the face vertices while speaking. The game already pauses
 // the rest of the crowd during a conversation. Idle actors cost no uploads.
 export function expression(geometry, zones) {
@@ -218,18 +320,15 @@ export function expression(geometry, zones) {
   return (clock, speaking) => {
     if (!active && !speaking) return
     const t = speaking ? clock : 0
-    const chatter = clamp((2.57 - t) * 3) * clamp(t * 7)
-    const vowel = chatter * clamp(0.44 + 0.32 * Math.sin(23 * t) + 0.24 * Math.sin(14 * t))
-    const blink = 0.87 * clamp(1.28 - Math.abs(((t + 2.23) % 3.73) - 3.62) / 0.094)
-    if (!active && !chatter && !blink) return
-    active = !!(chatter || blink)
-    const emphasis = 0.005 * chatter * Math.sin(t * 5)
+    const { vowel, blink, emphasis } = words(t)
+    if (!active && !vowel && !blink && !emphasis) return
+    active = !!(vowel || blink || emphasis)
     for (let i = 0; i < jaw; i += 3)
-      pos.array[i + 1] = rest[i + 1] - 0.006 * vowel * clamp((-rest[i + 1] - 0.06) / 0.054)
+      pos.array[i + 1] = rest[i + 1] - 0.004 * vowel * clamp((-rest[i + 1] - 0.06) / 0.054)
     for (let i = mouth; i < features; i += 3) {
       const y = rest[i + 1]
-      pos.array[i + 1] = y - 0.009 * vowel * clamp((-y - 0.076) / 0.009)
-      pos.array[i] = rest[i] * (1 - vowel * 0.105)
+      pos.array[i + 1] = y - 0.008 * vowel * clamp((-y - 0.076) / 0.006)
+      pos.array[i] = rest[i] * (1 - vowel * 0.061)
     }
     for (let i = features; i < brows; i += 3) pos.array[i + 1] = rest[i + 1] - (rest[i + 1] + 0.006) * blink
     for (let i = brows; i < end; i += 3) pos.array[i + 1] = rest[i + 1] + emphasis
@@ -345,7 +444,7 @@ export function portrait(id, hat, raised) {
       [0.166, 0.045, 0.06, -0.009, c, 1.24],
       [0.171, 0.002, 0.002, -0.01, c, 1.27],
     ],
-    id ? 16 : 32,
+    raised || !id ? 32 : 16,
   )
   // Sweep the front rim above the brows when goggles are parked.
   if (raised)
@@ -354,6 +453,23 @@ export function portrait(id, hat, raised) {
         z = b.p[i + 2]
       b.p[i + 1] += clamp((z - 0.04) / 0.066) * clamp((0.09 - y) / 0.075) * 0.055
     }
+  if (raised) {
+    for (const s of [-1, 1]) {
+      for (let j = 0; j < 3; j++)
+        b.ball(
+          0x182232,
+          s * (0.042 + 0.023 * j),
+          0.149 - j * 0.013,
+          -0.028,
+          0.006,
+          0.007,
+          0.028,
+          0.04,
+          0,
+          -s * 0.43,
+        )
+    }
+  }
   if (!raised) b.ball(c, 0, 0.052, 0.106, 0.12, 0.014, 0.064)
   const y = raised ? 0.096 : 0.007
   loft(

@@ -1,8 +1,9 @@
 import * as T from 'three/webgpu'
 import { cameraPosition, positionWorld } from 'three/tsl'
 import { Batch, V, clamp } from './geometry.js'
-import { person } from './people.js'
-import { outfits } from './snowgear.js'
+import { person, guestScale } from './people.js'
+import { outfits, trousers, yokes } from './snowgear.js'
+import { distantHead } from './portraits.js'
 import { distance, nearRoutes } from './routes.js'
 import { demand } from './resort.js'
 import { residents } from './residents.js'
@@ -18,7 +19,7 @@ const orb = new T.IcosahedronGeometry(1, 1)
 function silhouette(kind, i) {
   const b = new Batch(),
     coat = outfits[i],
-    pants = [0, 0x194457, 0x173442, 0x3c344b, 0x194998, 0x472f45, 0x273e4a, 0x354764][i]
+    pants = trousers[i]
   const walk = kind === 'walk',
     board = kind === 'board',
     h = walk ? 0.934 : 0.765
@@ -29,13 +30,13 @@ function silhouette(kind, i) {
     0,
     h + 0.286,
     z,
-    0.277,
-    0.425,
+    0.239,
+    0.37,
     0.231,
     new T.Quaternion().setFromAxisAngle(V(1, 0, 0), walk ? 0 : 0.279),
   )
-  b.add(orb, walk ? 0x623d2b : 0x242f40, 0, h + 0.707, z * 1.82, 0.173, 0.187, 0.186)
-  b.box(walk ? 0xe4b798 : 0xbdd3dd, 0, h + 0.701, z * 1.82 + 0.147, 0.25, 0.102, 0.086)
+  b.add(orb, yokes[i], 0, h + 0.402, z, 0.255, 0.1, 0.213)
+  distantHead(b, i, kind, h + (walk ? 0.683 : 0.615), z * 1.82)
   if (board) b.box(0x193647, 0, 0.019, 0, 0.273, 0.061, 1.58)
   for (const side of [-1, 1]) {
     const x = side * 0.128
@@ -110,6 +111,7 @@ function performers(scene, H, prefs) {
       node.scale.setScalar(g.scale ?? 1)
       node.rotation.set(walk ? 0 : pitch, yaw, walk ? 0 : roll + (actor ? 0 : turn * 0.28), 'YXZ')
       if (!actor) {
+        guestScale(node, g.outfit, g.scale ?? 1)
         if (far.count < far.instanceMatrix.count) {
           node.updateMatrix()
           far.setMatrixAt(far.count++, node.matrix)

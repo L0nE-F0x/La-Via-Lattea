@@ -1,8 +1,9 @@
 import * as T from 'three/webgpu'
 import { attribute, cameraPosition, positionWorld } from 'three/tsl'
 import { Batch, mix, clamp } from './geometry.js'
-import { person } from './people.js'
-import { outfits } from './snowgear.js'
+import { guestScale, person } from './people.js'
+import { outfits, trousers, yokes } from './snowgear.js'
+import { distantHead } from './portraits.js'
 import { isChair, approach, smooth, occupant, place, blendPose, queueAt, release } from './lift-system.js'
 
 // Retain the same jacket, equipment and lane from the back of the queue
@@ -23,19 +24,21 @@ function guest(outfit, tram, skis) {
   }
   return g
 }
-function proxy(tint, standing, skis) {
+function proxy(outfit, standing, skis, tram) {
+  const tint = outfits[outfit],
+    pants = trousers[outfit]
   const b = new Batch(),
     h = standing ? 0.95 : 0.61,
-    z = standing ? 0.41 : 0
+    z = standing && !tram ? 0.41 : 0
   const orb = new T.IcosahedronGeometry(1, 1)
-  b.add(orb, tint, 0, h + 0.27, z, 0.28, 0.43, 0.244)
-    .add(orb, 0x26364b, 0, h + 0.716, z + 0.045, 0.17, 0.183, 0.17)
-    .box(0xefa943, 0, h + 0.732, z + 0.194, 0.222, 0.07, 0.052)
+  b.add(orb, tint, 0, h + 0.25, z, 0.24, 0.36, 0.2)
+  b.add(orb, yokes[outfit], 0, h + 0.4, z, 0.25, 0.1, 0.205)
+  distantHead(b, outfit, tram ? 'walk' : 'seat', h + 0.681, z + 0.05)
   for (const s of [-1, 1]) {
     const x = s * 0.151
     b.line(tint, x * 1.3, h + 0.46, z, x * 1.9, h + 0.03, z + 0.18, 0.101, 0.078, 6)
-    b.line(0x1a2c42, x, h, z, x, h * 0.54, 0.395, 0.122, 0.1, 6)
-    b.line(0x1a2c42, x, h * 0.54, 0.395, x, 0.04, 0.451, 0.1, 0.09, 6)
+    b.line(pants, x, h, z, x, h * 0.54, tram ? 0.09 : 0.395, 0.122, 0.1, 6)
+    b.line(pants, x, h * 0.54, tram ? 0.09 : 0.395, x, 0.04, tram ? 0 : 0.451, 0.1, 0.09, 6)
     if (skis) b.box(tint, x, 0.012, 0.46, 0.117, 0.046, 1.54)
   }
   return b.geom()
@@ -59,11 +62,11 @@ export function passengers(scene, H, traffic = {}) {
     // outside them, including the walk to and from each platform.
     if (d > 48 && !skis && t >= 0 && t < r.l.ops.trip) return
     const far = d > 32 || visibility < 1
-    const key = far ? 'proxy' + outfit + (stand > 0.5) + skis : r.type + outfit
+    const key = far ? 'proxy' + outfit + (stand > 0.5) + skis + r.l.tram : r.type + outfit
     if (!pool.has(key)) {
       const group = { near: [], used: 0 }
       if (far) {
-        group.far = new T.InstancedMesh(proxy(outfits[outfit], stand > 0.5, skis), material, 128)
+        group.far = new T.InstancedMesh(proxy(outfit, stand > 0.5, skis, r.l.tram), material, 128)
         group.far.geometry.setAttribute(
           'visibility',
           new T.InstancedBufferAttribute(new Float32Array(128), 1),
@@ -79,7 +82,9 @@ export function passengers(scene, H, traffic = {}) {
       const batch = group.far
       if (batch.count >= batch.instanceMatrix.count) return
       temp.position.set(q.x, q.y, q.z)
-      temp.rotation.y = q.yaw
+      if (r.l.tram) guestScale(temp, outfit)
+      else temp.scale.setScalar(1)
+      temp.rotation.set(q.pitch ?? 0, q.yaw, 0, 'YXZ')
       temp.updateMatrix()
       batch.geometry.attributes.visibility.setX(batch.count, visibility)
       batch.setMatrixAt(batch.count++, temp.matrix)

@@ -1,8 +1,9 @@
 import { Batch, group, V, clamp, mix } from './geometry.js'
-import { portrait, expression } from './portraits.js'
+import { portrait, expression, wearsHat, pietro } from './portraits.js'
 import {
   steel,
   outfits,
+  trousers,
   textile,
   shell,
   lens,
@@ -10,7 +11,8 @@ import {
   board,
   passCard,
   highbacks,
-  frontBinding,
+  bindingSide,
+  faceMaterial,
   jacket,
   drape,
   gloves,
@@ -19,6 +21,22 @@ import {
 } from './snowgear.js'
 
 export { board }
+
+const front = bindingSide[0]
+const leadX = -0.163,
+  platformYaw = -0.74
+const palm = V(0.218, 0.068, 0)
+const boardNormal = V(0, 0, 1)
+
+// A passenger pool owns the poses, but rigid panels can share the same
+// buffers across seats, outfits and journeys. Never cache a deforming mesh.
+const parts = new Map()
+function rigid(key, build, parent, material) {
+  if (!parts.has(key)) parts.set(key, bake(build(), null, material))
+  const mesh = parts.get(key).clone()
+  parent.add(mesh)
+  return mesh
+}
 
 const down = V(0, -1, 0),
   delta = V()
@@ -89,19 +107,20 @@ const easePose = (f, a, b) => {
   return u * u * (3 - 2 * u)
 }
 
-// Swing the carried board out in front before turning it underneath the
-// leading boot. The long tail clears the shins while the rider crouches.
-// Position and Euler angles are in the walker's frame, relative to the sole.
+// Lower the board alongside the lead foot. Swing the tail behind the
+// free boot before sliding the deck under the raised sole. Coordinates
+// are in the walker’s frame, relative to the sole.
 const placement = [
   [-0.377, 0.629, 0.039, -0.134, -0.172, Math.PI / 2],
-  [-0.433, 0.607, 0.352, -0.152, -0.01, 1.362],
-  [-0.432, 0.498, 0.667, -0.093, 0.144, 1.135],
-  [-0.44, 0.363, 1.319, -0.027, -0.076, 0.867],
-  [0.072, 0.132, 0.967, 0, -1.31, 0.406],
-  [0.274, 0.017, 0.267, 0, -0.952, 0.054],
-  [0.347, 0, -0.163, 0, -0.753, 0],
+  [-0.414, 0.564, 0.062, -0.126, -0.169, 1.43],
+  [-0.484, 0.399, 0.068, -0.092, -0.286, 1.162],
+  [-0.509, 0.246, 0.022, -0.064, -0.475, 0.748],
+  [-0.549, 0.114, -0.159, -0.021, -0.681, 0.405],
+  [-0.436, 0.03, -0.396, 0, platformYaw, 0.102],
+  [-0.218, 0.005, -0.332, 0, platformYaw, 0],
 ]
 function putDown(m, f) {
+  f = Math.min(1, f / 0.84)
   const n = placement.length,
     i = Math.floor(n * f)
   balanceBoard(m, 0)
@@ -112,6 +131,11 @@ function putDown(m, f) {
   const k = (j) => mix(a[j], b[j], n * f - i)
   m.position.set(k(0), k(1), k(2))
   m.rotation.set(k(3), k(4), k(5), 'YXZ')
+}
+
+export function guestScale(frame, id, scale = 1) {
+  const height = [1, 0.964, 0.921, 1.027, 1.044, 0.955, 1, 0.979][id]
+  frame.scale.set([1, 0.948, 0.89, 1.07, 1.01, 0.91, 1.08, 0.98][id], height, height).multiplyScalar(scale)
 }
 
 export function person(kind = 'board', index = 0, setting = '') {
@@ -129,42 +153,59 @@ export function person(kind = 'board', index = 0, setting = '') {
   // Shape variation lives under root so that small learners and lift
   // passengers can still be placed by the parent at a known seat height.
   if (!sit && index) {
-    const height = [1, 0.964, 0.921, 1.027, 1.044, 0.955, 1, 0.979][id]
-    frame.scale.set([1, 0.948, 0.89, 1.07, 1.01, 0.91, 1.08, 0.98][id], height, height)
+    guestScale(frame, id)
   }
   if (riding) stance.rotation.y = Math.PI / 2
   const coat = outfits[id],
-    pants = [0x293854, 0x194457, 0x173442, 0x3c344b, 0x194998, 0x472f45, 0x273e4a, 0x354764][id]
+    pants = trousers[id]
   const local = (walking || sit) && setting !== 'lift' && index !== 0
   const material = detail || local ? textile : undefined
-  const piece = (b) => bake(b, stance, material)
-  const hips = piece(new Batch().ball(pants, 0, 0, 0, 0.18, 0.125, 0.134))
+  const piece = (part, make) => rigid(part + ':' + id + ':' + !!material, make, stance, material)
+  const hips = piece('hips', () => new Batch().ball(pants, 0, 0, 0, 0.18, 0.125, 0.134))
   const parka = jacket(id, kind)
   const outerwear = bake(parka, torso, material),
     fitHem = parka.fitHem
   let express
   function head(hat, raised) {
     const node = group(neck)
+    node.scale.set(0.94, 0.96, 0.96)
     const { b, glass, zones } = portrait(id, hat, raised)
-    const model = bake(b, node, detail || local ? (hat ? textile : shell) : undefined)
+    const model = bake(
+      b,
+      node,
+      hat && (detail || local) ? textile : local ? faceMaterial : detail ? shell : undefined,
+    )
     // Keep the hat textured without applying the knit weave to skin.
     if (hat && model.material === textile) model.geometry.attributes.uv.array.fill(0.5, 0, 2 * zones.capStart)
     if (local && index) express = expression(model.geometry, zones)
     if (glass) bake(glass, node, lens)
     return node
   }
-  const hat = !!index && ((sit && setting !== 'lift') || (walking && [2, 3, 5, 7].includes(id)))
+  const hat = !!index && ((sit && setting !== 'lift') || wearsHat(kind, id))
   const helmet = head(hat, (walking && id !== 0) || (riding && id === 4))
+  if (setting === 'ticket')
+    pietro(helmet)
+      .then((animate) => {
+        express = animate
+      })
+      .catch((error) => console.warn('Using fallback ticket guest', error))
   const bareHead = detail && sit ? head(true, true) : null
+  const carrying = walking && detail
   const limbs = [-1, 1].map((s) => ({
     s,
-    shoe: bake(boots(riding, ski, s, detail), stance, detail ? shell : undefined),
-    hand: piece(gloves(s, detail || local, ski)),
-    thigh: piece(limb(pants, true, false, detail, s)),
-    calf: piece(limb(pants, false, false, detail, s)),
-    upper: piece(limb(coat, true, true, detail || local, s)),
-    fore: piece(limb(coat, false, true, detail || local, s)),
+    shoe: rigid('boot:' + ski + ':' + detail, () => boots(ski, detail), stance, detail ? shell : undefined),
+    hand: piece('glove:' + s + ':' + ski + ':' + carrying, () =>
+      gloves(s, detail || local, ski, carrying && s < 0),
+    ),
+    thigh: piece('thigh' + s, () => limb(pants, true, false, detail, s)),
+    calf: piece('calf' + s, () => limb(pants, false, false, detail, s)),
+    upper: piece('upper' + s, () => limb(coat, true, true, detail || local, s)),
+    fore: piece('fore' + s, () => limb(coat, false, true, detail || local, s)),
   }))
+  for (const { s, shoe, hand } of limbs) {
+    shoe.name = s < 0 ? 'LeadBoot' : 'RearBoot'
+    hand.name = s < 0 ? 'CarryGlove' : 'PassGlove'
+  }
   const settle = detail ? drape(outerwear, torso, hips, limbs) : null
   let utensil, carry, pass
   if (sit && detail) {
@@ -178,10 +219,10 @@ export function person(kind = 'board', index = 0, setting = '') {
   if (riding || (walking && detail)) {
     const deck = new Batch()
     board(deck)
-    if (walking) {
-      highbacks(deck)
-      carry = bake(deck, stance, shell)
-    } else bake(deck, frame, detail ? shell : undefined)
+    highbacks(deck, riding ? 2 : 0, detail)
+    const snowboard = bake(deck, walking ? stance : frame, detail ? shell : undefined)
+    snowboard.name = 'Snowboard'
+    if (walking) carry = snowboard
   }
 
   let hold = 0,
@@ -214,10 +255,16 @@ export function person(kind = 'board', index = 0, setting = '') {
     const dt = clock - lastTime
     if (deck) {
       // The bench moves off a short platform before the tail can swing down.
-      clearance = rise > 0 ? -1.25 : dt > 0 ? Math.min(1, clearance + dt / 0.65) : clearance
-      balanceBoard(deck, easePose(clearance, 0, 1), clock)
+      if (rise === 1) clearance = -1.25
+      else if (!rise && dt > 0) clearance = Math.min(1, clearance + dt / 0.65)
+      // On arrival lift the tail progressively as the rider stands.
+      const drop = easePose(clearance, 0, 1) * (1 - easePose(rise, 0, 0.56))
+      balanceBoard(deck, drop, clock)
     }
-    if (tap && !pass) pass = bake(passCard(), limbs[1].hand, shell)
+    if (tap && !pass) {
+      pass = bake(passCard(), limbs[1].hand, shell)
+      pass.name = 'DayPass'
+    }
     if (pass) {
       pass.visible = tap > 0.01
       pass.scale.setScalar(clamp(tap * 4))
@@ -255,16 +302,16 @@ export function person(kind = 'board', index = 0, setting = '') {
       frame.rotation.z = angle
       frame.position.y = 0.135 * Math.abs(Math.sin(angle))
       h =
-        0.833 -
+        0.859 -
         speed * 0.081 -
-        push * 0.108 -
+        push * 0.089 -
         load * (0.099 + 0.022 * Math.abs(hold)) -
         Math.abs(slip) * 0.032
-      x = -0.023 - 0.021 * speed + 0.043 * load + 0.047 * edge
-      z = -0.125 - 0.068 * speed - 0.036 * push - 0.075 * load
+      x = -0.024 - 0.028 * speed + 0.043 * load + 0.061 * edge
+      z = -0.119 - 0.059 * speed - 0.044 * edge - 0.069 * load
       lean = 0.265 + 0.178 * speed + 0.087 * push + 0.335 * load + 0.08 * Math.abs(hold)
-      yaw = -0.848 - 0.037 * edge + 0.166 * hold - 0.144 * slip
-      bank = 0.009 - 0.262 * edge - 0.118 * hold
+      yaw = -0.787 - 0.162 * edge + 0.166 * hold - 0.174 * slip
+      bank = 0.009 - 0.146 * edge - 0.118 * hold
     } else if (sit) {
       // Keep both boots under the load line. The pelvis goes back first,
       // with the chest coming forward to balance until the seat takes weight.
@@ -300,13 +347,16 @@ export function person(kind = 'board', index = 0, setting = '') {
     yaw += 0.161 * tap
     bank -= 0.061 * tap
     hips.position.set(x, h - 0.021, z)
-    hips.rotation.y = walking ? -yaw * 0.63 * (1 - place) : 0
+    // Counter-rotate about the weight-bearing leg, independent of
+    // the shoulders. Boots remain constrained in the stance frame.
+    hips.rotation.y = walking ? -yaw * 0.69 * (1 - place) : riding ? -0.23 - 0.119 * edge - 0.1 * slip : 0
+    hips.rotation.z = riding ? -0.075 * edge : 0.047 * sway
     torso.position.set(x, h + breathe, z)
     torso.rotation.set(lean, yaw, bank, 'YXZ')
     const glance = Math.sin(clock * (0.54 + 0.029 * index) + index) * (0.2 - 0.125 * moving)
     neck.rotation.set(
       -lean * 0.83 + 0.022 * idle,
-      riding ? -0.647 - 0.111 * edge - 0.162 * slip : sit ? look - yaw + 1.07 * turnBack : glance - yaw,
+      riding ? -0.71 - 0.05 * edge - 0.132 * slip : sit ? look - yaw + 1.07 * turnBack : glance - yaw,
       -0.67 * bank + (riding ? 0.132 * edge : 0),
       'XYZ',
     )
@@ -333,10 +383,11 @@ export function person(kind = 'board', index = 0, setting = '') {
         toe = 0.053 * s,
         toePitch = 0
       if (riding) {
-        toe = s < 0 ? frontBinding : 0.187
-        foot.set(0.292 * s, 0.035, -0.034)
+        const binding = bindingSide[s < 0 ? 0 : 1]
+        toe = binding.yaw
+        foot.set(-binding.z, binding.y, binding.x)
       } else if (sit) {
-        foot.set(0.163 * s, 0, 0.47)
+        foot.set(-leadX * s, 0, 0.47)
         toe = boarding ? 0 : toe
         if (moving) {
           const key = ((((t * 6) / Math.PI + (s > 0 ? 0 : 6)) % 12) + 12) % 12
@@ -345,11 +396,11 @@ export function person(kind = 'board', index = 0, setting = '') {
           toePitch = moving * footKey(walkCycle, key, 2)
         }
         if (deck) {
-          if (s > 0) {
-            foot.y = 0.073
-            toe = deck.rotation.y + Math.PI / 2 + frontBinding
+          if (s < 0) {
+            foot.y = front.y
+            toe = deck.rotation.y + Math.PI / 2 + front.yaw
           } else {
-            foot.z -= 0.125
+            foot.z += 0.09
             foot.y = (1 - rise) * 0.039
             toePitch = (1 - rise) * 0.152
           }
@@ -362,20 +413,20 @@ export function person(kind = 'board', index = 0, setting = '') {
         foot.y = Math.max(0, key(1)) + foot.x * Math.tan(roll) - foot.z * Math.tan(pitch)
         toePitch = key(2) + pitch
         if (place) {
-          const bind = easePose(place, 0.535, 0.979)
-          foot.x = mix(foot.x, 0.163 * s, easePose(place, 0, 0.58))
-          foot.z = mix(foot.z, s > 0 ? 0 : -0.125, easePose(place, 0, 0.68))
+          const bind = easePose(place, 0.55, 1)
+          foot.x = mix(foot.x, -leadX * s, easePose(place, 0, 0.58))
+          foot.z = mix(foot.z, s < 0 ? 0 : 0.09, easePose(place, 0, 0.68))
           foot.y = mix(foot.y, 0, easePose(place, 0, 0.37))
           toePitch *= 1 - easePose(place, 0, 0.37)
-          toe = mix(toe, s > 0 ? Math.PI / 2 - 0.74 + frontBinding : 0, bind)
-          if (s > 0) foot.y += 0.073 * bind + 0.222 * Math.sin(Math.PI * bind)
+          toe = mix(toe, s < 0 ? Math.PI / 2 + platformYaw + front.yaw : 0, easePose(place, 0.54, 0.83))
+          if (s < 0) foot.y += front.y * bind + 0.278 * Math.sin(Math.PI * bind)
         }
       }
       shoe.position.copy(foot)
       shoe.rotation.set(toePitch, toe, roll, 'ZXY')
-      if (deck && s > 0) {
+      if (deck && s < 0) {
         shoe.rotation.copy(deck.rotation)
-        shoe.rotateY(Math.PI / 2 + frontBinding)
+        shoe.rotateY(Math.PI / 2 + front.yaw)
       }
       const ankle = V(0, 0.117, 0).applyQuaternion(shoe.quaternion).add(foot)
       const hip = V(s * 0.099, 0, 0)
@@ -386,7 +437,7 @@ export function person(kind = 'board', index = 0, setting = '') {
       connect(thigh, hip, knee)
       connect(calf, knee, ankle)
 
-      const anchor = V(s * 0.193, 0.413, 0)
+      const anchor = V(s * 0.183, 0.409 + s * (riding ? 0.022 * edge : 0.009 * sway), 0)
         .applyQuaternion(torso.quaternion)
         .add(torso.position)
       const wrist = anchor.clone()
@@ -395,16 +446,12 @@ export function person(kind = 'board', index = 0, setting = '') {
         if (s > 0) {
           // Open the trailing elbow to clear the rear knee in a deep tuck.
           wrist.add(
-            V(
-              0.422 + 0.104 * load,
-              -0.337 - 0.035 * edge + 0.184 * load,
-              0.187 + 0.023 * idle + 0.018 * load,
-            ),
+            V(0.448 + 0.075 * load, -0.29 - 0.119 * edge + 0.142 * load, 0.187 + 0.023 * idle + 0.018 * load),
           )
           pole.set(0.87, -0.16, 0.7 * load - 0.18)
         } else {
-          const low = clamp(0.392 - edge * 0.36)
-          wrist.add(V(-0.473 + 0.237 * low, -0.278 - 0.263 * low, -0.14 + 0.038 * idle - 0.139 * edge))
+          const low = clamp(0.327 - edge * 0.49)
+          wrist.add(V(-0.502 + 0.26 * low, -0.237 - 0.3 * low, -0.14 + 0.038 * idle - 0.139 * edge))
           pole.set(-0.18, -0.24, -1)
         }
         // Frontside and backside grabs close on opposite edges.
@@ -453,16 +500,15 @@ export function person(kind = 'board', index = 0, setting = '') {
           pole.lerp(V(s * 0.3, -0.87, -0.21), gesture)
         }
         if (carry && s < 0) {
-          wrist.set(-0.346, h - 0.11, 0.039 - 0.056 * stride)
           if (!place) {
-            carry.position.set(-0.377, wrist.y - 0.201, wrist.z)
+            carry.position.set(-0.377, h - 0.311, 0.039 - 0.056 * stride)
             carry.rotation.set(-0.134 + 0.052 * stride, -0.172, Math.PI / 2, 'YXZ')
-          } else {
-            wrist
-              .set(0.201, -0.031, -0.594 * easePose(place, 0.155, 0.448))
-              .applyQuaternion(carry.quaternion)
-              .add(carry.position)
-            wrist.lerp(V(-0.276, 0.47, 0.311), easePose(place, 0.42, 0.625))
+          }
+          wrist.copy(palm)
+          wrist.z += 0.138 * easePose(place, 0.19, 0.47)
+          wrist.applyQuaternion(carry.quaternion).add(carry.position)
+          if (place) {
+            wrist.lerp(V(-0.276, 0.47, 0.311), easePose(place, 0.442, 0.655))
             wrist.lerp(V(-0.296, 0.794, 0.089), easePose(place, 0.65, 1))
             delta.subVectors(wrist, anchor).clampLength(0.07, 0.614)
             wrist.copy(anchor).add(delta)
@@ -495,6 +541,13 @@ export function person(kind = 'board', index = 0, setting = '') {
       else if (ski) hand.rotation.set(0.018, 0, s * 0.104)
       else if (riding) hand.rotation.set(-0.254 + 0.174 * edge, 0.285 * s, s * 0.414)
       else hand.rotation.set(carry && s < 0 ? -0.036 : -0.245 + stride * 0.33 - 0.519 * jog, 0, 0.054 * s)
+      if (carry && s < 0) {
+        const release = easePose(place, 0.32, 0.54)
+        const rest = hand.quaternion.clone()
+        hand.quaternion.copy(carry.quaternion)
+        hand.rotateOnAxis(boardNormal, -Math.PI / 2)
+        hand.quaternion.slerp(rest, release)
+      }
       if (tap && s > 0)
         hand.rotation.set(
           mix(hand.rotation.x, -Math.PI / 2, tap),
@@ -513,15 +566,16 @@ export function person(kind = 'board', index = 0, setting = '') {
 // settling, the snowboard swings across the chair and its tail drops.
 function balanceBoard(m, drop = 1, time = 0) {
   const swing = 0.018 * Math.sin(1.73 * time)
-  m.rotation.set((-0.178 + swing) * drop, mix(-0.74, -1.04 + 2 * swing, drop), 0, 'YXZ')
-  m.position.set(0.163, 0.073, 0.47).sub(V(0, 0.073, 0.298).applyQuaternion(m.quaternion))
+  m.rotation.set((-0.178 + swing) * drop, mix(platformYaw, -0.82 + 2 * swing, drop), 0, 'YXZ')
+  m.position.set(leadX, front.y, 0.47).sub(V().copy(front).applyQuaternion(m.quaternion))
 }
 
 export function liftBoard() {
   const b = new Batch()
   board(b)
-  highbacks(b, true)
+  highbacks(b, 1)
   const m = bake(b, null, shell)
+  m.name = 'Snowboard'
   m.userData.liftBoard = true
   balanceBoard(m)
   return m

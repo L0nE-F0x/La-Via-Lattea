@@ -4,7 +4,9 @@ A work-in-progress Three.js snowboard game in the Cottian Alps. Start in Sestrie
 
 ## Play
 
-Run `npm ci` and `npm run dev`. For a production build run `npm run build`. Netlify publishes `dist` from the main branch. Audio is pre-rendered and works without an API account.
+[Play Via Lattea on Netlify](https://la-via-lattea.netlify.app/) · [Browse the checkpoint gallery](https://la-via-lattea.netlify.app/progress/)
+
+Audio is pre-rendered and works without an API account.
 
 ### Controls
 
@@ -58,6 +60,9 @@ The project code uses the MIT license. The following data and assets have separa
 - Regione Piemonte [ICE 2009–2011 DTM 5](https://www.geoportale.piemonte.it/geonetwork/auth/api/records/r_piemon%3A224de2ac-023e-441c-9ae0-ea493b217a8e) and [BDTRE 2026](https://www.geoportale.piemonte.it/geonetwork/geonetwork/api/records/r_piemon%3Ada9b12ba-866a-4f0f-8704-5b7b753e4f15), both [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). We resampled the terrain and simplified selected Sestriere building footprints.
 - French terrain © IGN [RGE ALTI®](https://www.data.gouv.fr/datasets/rge-alti-r), Géoplateforme, retrieved 2026-12-15 under [Licence Ouverte 2.0](https://www.etalab.gouv.fr/licence-ouverte-open-licence/). Resampled and blended into the regional grid.
 - Sant’Edoardo is an original Blender reconstruction based on the BDTRE footprint, [Vallesusa Tesori](https://www.vallesusa-tesori.it/en/luoghi/comune-di-sestriere/) and [Uappala Sestriere](https://www.uappalasestriere.com/le-nostre-escursioni/chiesa-di-sant%27edoardo) visual references. Its materials are generated locally.
+- The Cit Roc canopy is an original Blender model. [LEITNER’s Cit Roc photographs](https://www.leitner.com/unternehmen/referenzen/detail/cd6c-cit-roc/) informed the shell and six-seat layout. The game reuses the shell at both stations. The interior, weathering and machinery are interpretations. The demo keeps its own service times and passenger counts.
+- The Piazza Agnelli facades use the existing mapped outlines, radii and levels. [Aerial views of Torre Rossa](https://www.localteam.it/video/sotto-sequestro-torre-rossa-di-sestriere-immagini-drone-dellhotel-1768211015925), [winter views of the hotel](https://www.slopestar.se/sestriere/hotel-torre-rossa) and [historical photographs of the square](https://www.laboratorioaltevalli.it/blog/un-po-di-storia/il-1-gennaio-1935-nasceva-il-comune-di-sestriere) informed the window spacing, plaster, cornices and gallery. The game contains no photo textures from these sources.
+- `public/pietro.glb` is a game-specific portrait outside the MIT code license. One private Meshy 7.5 text-to-3D job with Meshy 7 texturing on 15 December 2026 used **30 API credits** for a fictional adult guest with a helmet and goggles. The input was original text. The job used no image uploads and the asset stayed off Meshy Community. The [paid-plan ownership terms](https://help.meshy.ai/en/articles/10137554-what-is-the-ownership-of-the-generated-models) and [commercial-use terms](https://help.meshy.ai/en/articles/16102098-can-i-use-meshy-assets-commercially) apply to the resort demo. The two detail levels are derivatives of that one model.
 - Elevation and relief contain modified Copernicus DEM data. Copernicus DEM GLO-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA. All rights reserved. [Data and terms](https://registry.opendata.aws/copernicus-dem/).
 - Menu images are from the project owner's supplied concept art. Audio was generated for this game using ElevenLabs. Both are provided for the game and excluded from the source code license. Barlow, Barlow Condensed and Anton are distributed by Fontsource under their respective open font licenses.
 - Reference maps from [Vialattea](https://www.vialattea.it/piste-e-impianti/) and [Montgenèvre](https://montgenevre.com/hiver/ski/plan-des-pistes). Independent project.
@@ -79,11 +84,29 @@ node scripts/alignment.mjs CACHE_DIR
 
 The first step caches Piemonte GeoTIFFs and building data, French IGN tiles and the Sestriere map extract. The remaining commands run offline. For the church alone run `blender --background --factory-startup -P scripts/church.py`. No asset service account is needed.
 
+## Rebuilding the character and lift models
+
+Both GLBs ship with the game. Development, tests and Netlify use those files directly. Blender 5.3 can regenerate them offline. The portrait needs the original private GLB from the authoring machine.
+
+```sh
+blender --background --factory-startup --python-exit-code 1 -P scripts/cit_roc.py
+blender --background --factory-startup --python-exit-code 1 -P scripts/pietro.py -- "$HOME/.local/share/via-lattea/authoring/pietro-source.glb"
+```
+
+| Game asset | Near / distant triangles | Placement and materials |
+| --- | ---: | --- |
+| Pietro | 12,224 / 1,450 | Eye-line pivot, +Z forward, 0.368 m tall before character scaling. One material and one embedded 1024 px JPEG. The near head has Speak and Blink morph targets. |
+| Cit Roc | 2,144 / 360 | Origin at the return wheel on the cable, +Z towards the line. The shell spans 9.52 m and starts 1.04 m above the rope. One vertex-coloured material. |
+
+The character script cleans and reduces the source, preserves the face, refines the eyelids and lip seam and builds the expressions. The canopy script generates the shape and surface colours from scratch. Keep the original download, API responses and credentials outside the repository. The runtime has procedural fallbacks for both models.
+
 ## Testing and checkpoints
 
-[Play the latest deployment](https://la-via-lattea.netlify.app/) or open the [playtest log](https://la-via-lattea.netlify.app/progress/).
+For development, run `npm ci` and `npm run dev`. At each completed checkpoint, commit and push to `origin/main`. Netlify runs `npm run build` and publishes `dist`. Verify the deployed commit and the live game before sharing the Netlify links.
 
 Run `npm test` for geometry, contacts, junctions, movement, navigation, lift clearance, dispatch continuity, queue timing and downhill starts. For the desktop and touch browser playthrough run `npx playwright install chromium`, then `npm run build` and `npm run playtest`. Set GAME_URL to the deployed URL to check a production checkpoint. Optional CAPTURES writes screenshots to that directory. The browser tests exercise real input and sample `window.viaLattea.state()` to check motion and transitions. Set VULKAN=1 for a local Linux WebGPU test where Chromium supports Vulkan.
+
+`scripts/models.test.mjs` checks boot, glove and pass contact, passenger equipment, lift pivots, tower bounds and both GLBs. The browser trip exercises both directions and the panoramic view on Cit Roc, Sestriere – Fraiteve and Pattemouche – Anfiteatro. To exercise WebGL 2 locally, run `npx vite preview --host 127.0.0.1 --port 4190` and use `GAME_URL='http://127.0.0.1:4190/?webgl' VULKAN=1 npm run playtest` in another terminal.
 
 This checkpoint has 459 mapped segments totalling about 272 km. The 943 directed transfers come from shared track points and intersections within 3.5 m in plan view. This can treat a grade-separated crossing as a turn. The data is a simulation snapshot with gaps. It includes 79 lift lines including carpets and 19 refreshment stops.
 

@@ -6,64 +6,15 @@ import { buildCar } from './vehicle.js'
 import { baitaShell } from './lodges.js'
 import { village, ticketDetails, terrace } from './architecture.js'
 import * as T from 'three/webgpu'
-import { V, Batch, group, mesh, solid, random, disposeGroup } from './geometry.js'
+import { V, Batch, group, mesh, solid, disposeGroup } from './geometry.js'
 import { point, bearing, distance, prepare, at, nearest, smoothRoad, widthAt } from './routes.js'
 import { liftScene } from './lifts.js'
 import { liftLines } from './lift-lines.js'
 
-const wood = 0x583424,
-  white = 0xfafaff,
-  metal = 0x435364,
+const white = 0xfafaff,
   red = 0xdb3014,
   yellow = 0xffb214,
   navy = 0x112638
-function tower(x, z, h, c, radius, floors) {
-  const b = new Batch(),
-    rng = random(521)
-  b.line(c, x, h - 5, z, x, h + 34, z, 13, 13, 84)
-  const height = 34 / floors
-  for (let j = 0; j < floors; j++) {
-    const y = h + (j + 0.5) * height
-    b.line(wood, x, y - 0.45 * height, z, x, y - 0.42 * height, z, 13.055, 13.055, 84)
-    for (let i = 0; i < 28; i++) {
-      const r = (i * Math.PI) / 14
-      function panel(col, dy, depth, w, height) {
-        b.box(
-          col,
-          x + Math.sin(r) * depth,
-          y + (dy * 10) / floors,
-          z + Math.cos(r) * depth,
-          w,
-          (height * 10) / floors,
-          0.11,
-          0,
-          r,
-        )
-      }
-      panel(0x372e32, 0, 13, 1.62, 1.99)
-      panel(rng() < 0.093 ? 0xffc378 : 0x415973, 0, 13.066, 1.42, 1.81)
-      panel(0x8093a8, 0.64, 13.08, 1.43, 0.46)
-      panel(metal, 0, 13.1, 0.093, 1.84)
-      panel(white, -0.93, 13.17, 1.79, 0.129)
-    }
-  }
-  b.line(metal, x, h + 33.75, z, x, h + 34.15, z, 13.7, 13.7, 64)
-  b.line(white, x, h + 34.15, z, x, h + 34.54, z, 13.8, 13.8, 64)
-  b.line(metal, x, h + 34.54, z, x, h + 36, z, 9, 9, 48)
-  b.line(white, x, h + 36, z, x, h + 36.5, z, 9.4, 9.4, 48)
-  for (let i = 0; i < 56; i++) {
-    const r = (i * Math.PI) / 28,
-      X = x + Math.sin(r) * 12.7,
-      Z = z + Math.cos(r) * 12.7
-    b.line(metal, X, h + 34.53, Z, X, h + 35.52, Z, 0.059)
-    b.box(metal, X, h + 35.52, Z, 1.46, 0.11, 0.12, 0, r)
-  }
-  const model = b.geom()
-  model.translate(-x, -h, -z)
-  model.scale(radius / 13, (floors * 3.05) / 34, radius / 13)
-  model.translate(x, h, z)
-  return model
-}
 export function ribbon(line, width, material, height, step = 1.75, lift = 0.07, start = 0, end) {
   if (!line.s) prepare(line)
   end ??= line.len
@@ -178,11 +129,9 @@ export function scenery(view, a, snow) {
     counter = group(scene),
     buildings = group(scene),
     nearby = group(scene)
-  const townCenter = piazza(scene, a.quarter, H)
+  const townCenter = piazza(scene, a.quarter, H, a.towers)
   const inTown = townMask(a.quarter)
   addChurch(scene, H).catch((error) => console.warn('Sant’Edoardo model failed to load', error))
-  for (const [x, z, c, radius, floors] of a.towers)
-    mesh(tower(x, z, H(x, z), c, radius, floors), solid, scene)
   const road = prepare({ p: smoothRoad(a.road) }),
     vehicle = buildCar(scene)
   const runMat = new T.MeshLambertNodeMaterial({ side: T.DoubleSide })

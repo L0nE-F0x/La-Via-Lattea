@@ -13,7 +13,7 @@ function cabinLimit(l, H, p, r) {
   const [w, d, clear] = l.tram
     ? [1.58, 3.81, 0.34]
     : l.type === 'chair_lift'
-      ? [1.58, 0.34, 0.04]
+      ? [l.citRoc ? 1.95 : 1.58, 0.34, 0.04]
       : [1.31, 1.07, 0.39]
   let level = -Infinity
   for (const u of [-w, w])
@@ -121,6 +121,7 @@ export function liftLines(a, H) {
     prepare(l)
     l.surface = /drag|bar|platter|rope|magic/.test(l.type)
     l.carpet = l.type === 'magic_carpet'
+    l.citRoc = l.name === 'Cit Roc' && l.type === 'chair_lift'
     l.tram = l.type === 'cable_car'
     // Horizontal half-spacing and vertical height of the grip above the boots.
     l.gauge = l.carpet || l.tram ? 0 : l.surface ? 1.28 : 2.55
@@ -138,6 +139,10 @@ export function liftLines(a, H) {
     for (const node of l.poles) {
       const { p, end, yaw } = node
       if (end && !l.surface) {
+        if (l.citRoc) {
+          footprints.push([...point(p, yaw, node.s ? -3.8 : 3.8), 0.9, 1.6, yaw])
+          continue
+        }
         // Permanent posts. The boarding lane has its own controlled entry.
         for (const side of [-1, 1])
           for (const d of [-3.5, 3.5])

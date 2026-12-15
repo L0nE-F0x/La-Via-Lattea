@@ -317,6 +317,7 @@ async function play(mobile) {
     await act('close')
     assert((await state()).onDeck)
     for (const [name, label] of [
+      ['Cit Roc', 'six'],
       ['Sestriere - Fraiteve', 'gondola'],
       ['Pattemouche-Anfiteatro', 'tram'],
     ]) {
@@ -324,12 +325,20 @@ async function play(mobile) {
       await board()
       await hold('w', 1.55)
       await shot(label)
+      await press('v')
+      assert.equal((await state()).panorama, true)
+      await shot(label + 'Panorama')
       await act('interact')
       await until('interact', 'station')
       await press('e')
       await tap('[data-act^="down:"]')
       await board()
       assert.equal((await state()).direction, -1)
+      await hold('w', 1.55)
+      await shot(label + 'Return')
+      await press('v')
+      assert.equal((await state()).panorama, true)
+      await shot(label + 'ReturnPanorama')
       await act('interact')
       await until('mode', 'walk')
     }

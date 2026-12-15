@@ -271,7 +271,7 @@ export function ticketDetails(counter) {
   }
   gear.ball(snow, 0, -0.028, 0.25, 1.39, 0.121, 0.395)
   gear.bake(skis)
-  const visitors = [person('walk', 1), person('walk', 2)]
+  const visitors = [person('walk', 1, 'ticket'), person('walk', 2)]
   visitors.forEach(({ root }, i) => {
     counter.add(root)
     root.position.set(4.48 + 1.14 * i, 0, 2.514 + i * 0.631)

@@ -527,6 +527,13 @@ function bullwheel(radius) {
       r = radius * 0.545
     b.box(iron, s * r, 0.014, c * r, 0.093, 0.237, radius - 0.72, 0, a)
     b.box(metal, s * r, -0.106, c * r, 0.163, 0.043, radius - 0.72, 0, a)
+    // Spoke gussets, bolt heads, and scuffed inspection marks make
+    // rotation legible to a rider directly underneath the wheel.
+    const outer = radius - 0.431
+    b.box(0x697a87, s * outer, -0.136, c * outer, 0.33, 0.051, 0.313, 0, a)
+    b.line(silver, s * outer, -0.198, c * outer, s * outer, -0.138, c * outer, 0.049, 0.049, 6)
+    if (i % 3 === 0)
+      b.box(0xe9dfb6, s * (radius - 0.216), -0.128, c * (radius - 0.216), 0.247, 0.03, 0.164, 0, a)
     b.line(ink, s * 0.462, -0.269, c * 0.462, s * 0.462, -0.238, c * 0.462, 0.042, 0.042, 6)
   }
   const g = b.geom()
@@ -562,9 +569,144 @@ function distant(b, x, y) {
   }
 }
 
+// The terminal at Cit Roc has a curved silver shell and one central
+// support. Both ends use the same cable-space model, facing outwards.
+let canopy
+export async function loadCitRoc() {
+  const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js')
+  const { scene } = await new GLTFLoader().loadAsync('./cit-roc.glb')
+  const parts = ['Canopy', 'CanopyDistant'].map((name) => scene.getObjectByName(name))
+  for (const part of parts) {
+    part.geometry.userData.shared = true
+    part.castShadow = part.receiveShadow = true
+  }
+  canopy = parts
+}
+
+function citRoc(parent, l, node, detail, H, y) {
+  const model = group(parent, 0, y, 0)
+  model.rotation.y = node.s ? Math.PI : 0
+  const b = new Batch()
+  const ground = H(...point(node.p, node.yaw, node.s ? -3.8 : 3.8)) - node.h
+  b.box(0xb2ada8, 0, (ground + 0.39) / 2, 3.8, 0.87, 1.39 - ground, 1.6)
+  b.box(iron, 0, 0.84, 3.8, 1.04, 0.49, 1.94)
+  if (canopy) model.add(canopy[detail ? 0 : 1].clone())
+  else {
+    // The dispatch hall remains usable on an interrupted download.
+    b.box(silver, 0, 1.54, 2, 8.8, 1, 12.5)
+    b.box(ink, 0, 2.8, 2, 8.5, 1.52, 12.3)
+    b.box(snow, 0, 3.63, 2, 8.53, 0.18, 12.34)
+  }
+  // The straight rope ends at the pole centres. Continue it around
+  // the return half of the sheave along the same arc as carrierAt().
+  for (let i = 0; i < 28; i++) {
+    const a = (i * Math.PI) / 28,
+      c = ((i + 1) * Math.PI) / 28
+    b.line(
+      ink,
+      Math.cos(a) * l.gauge,
+      0,
+      -Math.sin(a) * l.gauge,
+      Math.cos(c) * l.gauge,
+      0,
+      -Math.sin(c) * l.gauge,
+      0.038,
+      0.038,
+      6,
+    )
+  }
+  if (!detail) {
+    b.bake(model)
+    return
+  }
+  // Drive spindle, flanged hub and a weathered crosshead. The grip
+  // envelope follows the two inclined straight sections, not the roof.
+  b.line(metal, 0, 0.17, 0, 0, 1.06, 0, 0.295)
+  b.line(iron, 0, 0.69, 0, 0, 0.82, 0, 0.54)
+  for (const s of sides) {
+    b.box(iron, s * 1.22, 0.92, 2.07, 0.18, 0.32, 10.48)
+    b.box(metal, s * 1.22, 0.763, 2.07, 0.31, 0.055, 10.5)
+    b.box(0xced9df, s * 0.444, ground / 2, 3.8, 0.03, -ground, 1.49)
+    for (const z of [3.13, 4.47]) b.box(0x888787, s * 0.462, ground / 2, z, 0.021, -ground, 0.051)
+    // The light rails follow the narrowing underside of the canopy.
+    for (let j = 0; j < 6; j++) {
+      const z = j * 1.39 - 1.49
+      const rim = 4.23 * Math.sqrt(1 - ((z - 2.05) / 6.28) ** 2)
+      const lamp = (rim + 3.08) / 2,
+        span = rim - 3.15
+      b.box(metal, s * lamp, 0.926, z, span, 0.24, 0.138)
+      b.box(ink, s * lamp, 0.789, z, span + 0.05, 0.045, 0.197)
+      b.box(0xfff3c3, s * lamp, 0.76, z, span - 0.08, 0.025, 0.101)
+    }
+    // Two banks of tyre conveyors on either side of each grip. Open
+    // slots down the middle leave the pitched trolley clear.
+    const slope = -Math.tan(l.stations[node.s ? 1 : 0].q.pitch)
+    for (const side of [-1, 1]) {
+      const outside = s === side
+      const x = s * l.gauge + side * (outside ? 0.56 : 0.415)
+      const h = (z) => z * slope + 0.19
+      // The inboard bank starts beyond the rim of the return wheel.
+      const first = outside ? 0 : 3
+      const last = outside ? 10 : 12
+      const start = 0.16 + first * 0.55
+      const end = 0.65 + last * 0.55
+      b.line(iron, x, h(start), start, x, h(end), end, 0.054)
+      for (let i = first; i <= last; i++) {
+        const z = 0.41 + i * 0.55
+        b.line(ink, x - 0.096, h(z), z, x + 0.096, h(z), z, 0.234, 0.234, 12)
+        b.line(metal, x - 0.104, h(z), z, x + 0.104, h(z), z, 0.148, 0.148, 10)
+        b.line(0x4a5056, x - 0.124, h(z), z, x + 0.124, h(z), z, 0.073, 0.073, 6)
+        if (i % 3 === 0) {
+          b.box(iron, x, (h(z) + 1.05) / 2, z, 0.102, 1.05 - h(z), 0.092)
+          b.box(0xd9a23f, x, h(z) - 0.245, z, 0.21, 0.043, 0.266)
+        }
+      }
+    }
+    // A narrow access ladder and roof-edge service rail.
+    const z = 2.12 + 0.29 * s
+    const rungs = [
+      [4.79, 2.02],
+      [4.6, 2.65],
+      [4.23, 3.32],
+      [3.52, 3.96],
+      [3.42, 4.21],
+    ]
+    for (let i = 1; i < rungs.length; i++) {
+      const [x, h] = rungs[i - 1],
+        [u, v] = rungs[i]
+      b.line(silver, x, h, z, u, v, z, 0.027)
+      if (s === 1)
+        for (const t of [0, 0.5])
+          b.line(
+            silver,
+            x + (u - x) * t,
+            h + (v - h) * t,
+            1.83,
+            x + (u - x) * t,
+            h + (v - h) * t,
+            2.41,
+            0.022,
+          )
+    }
+    b.line(metal, s * 2.72, 4.28, -0.41, s * 2.72, 4.28, 4.49, 0.024)
+    for (let j = 0; j <= 4; j++)
+      b.line(metal, s * 2.72, 3.9, j * 1.225 - 0.41, s * 2.72, 4.28, j * 1.225 - 0.41, 0.022)
+  }
+  b.bake(model)
+  // A small sign follows the curved end above the return wheel.
+  const plaque = new T.CylinderGeometry(4.68, 4.68, 0.6, 24, 1, true, Math.PI - 0.38, 0.76)
+  plaque.scale(1, 1, 6.76 / 4.68)
+  mesh(plaque, sign(l), model, 0, 1.53, 2.05).castShadow = false
+}
+
 export function terminal(parent, b, l, node, H, detail) {
   const y = node.h - node.ground + (l.tram ? 1.18 : 0),
     x = l.tram ? 3.4 : 5.05
+  if (l.citRoc) {
+    citRoc(parent, l, node, detail, H, y)
+    if (!detail) return
+    return rotor(parent, l.gauge, y)
+  }
   supports(parent, l, node, H, x, y, detail, b)
   if (!detail) return distant(b, x, y)
   // Rebuilding lift scenery as a player travels only refits the four posts.
@@ -603,6 +745,11 @@ export function terminal(parent, b, l, node, H, detail) {
     }
     return
   }
-  if (!templates.has('wheel')) templates.set('wheel', bullwheel(l.gauge))
-  return mesh(templates.get('wheel'), enamel, parent, 0, y, 0)
+  return rotor(parent, l.gauge, y)
+}
+
+function rotor(parent, radius, y) {
+  const key = 'wheel' + radius
+  if (!templates.has(key)) templates.set(key, bullwheel(radius))
+  return mesh(templates.get(key), enamel, parent, 0, y, 0)
 }

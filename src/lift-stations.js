@@ -18,6 +18,14 @@ function support(b, l, node, detail) {
   const y = node.h - node.ground,
     light = l.surface
   const half = l.gauge
+  // Use the incoming and outgoing rope segments independently. The
+  // sheaves touch the underside even at a change of incline.
+  const i = l.rope.indexOf(node)
+  const axle = (z, radius) => {
+    const next = l.rope[i + Math.sign(z)]
+    const slope = next && z ? (next.h - node.h) / (next.s - node.s) : 0
+    return y + z * slope - radius * Math.hypot(1, slope)
+  }
   if (l.tram) {
     for (const i of [-1, 1])
       for (const j of [-1, 1]) {
@@ -35,21 +43,26 @@ function support(b, l, node, detail) {
       b.line(steel, -0.95, y - 1, side * 0.95, -1.43, y + 1.24, side * 0.95, 0.16)
       b.line(iron, 0.95, y + 0.31, side * 0.95, -1.43, y + 1.24, side * 0.95, 0.11)
       b.box(steel, -node.offset * 0.5, y + 1.24, side * 0.95, node.offset + 1.61, 0.231, 0.193)
-      b.box(iron, -node.offset + 0.82 * side, y + 0.54, 0, 0.14, 1.45, 0.31)
-      b.box(steel, -node.offset + 0.64 * side, y - 0.15, 0, 0.61, 0.185, 1.862)
+      const post = -node.offset + 0.82 * side
+      b.box(steel, post, y + 1.24, 0, 0.18, 0.212, 2.084)
+      b.box(iron, post, y + 0.54, 0, 0.14, 1.45, 0.31)
+      b.box(steel, post - side * 0.09, y - 0.15, 0, 0.33, 0.16, 0.214)
+      const x = -node.offset + 0.64 * side
+      for (const z of [-0.91, 0.91]) b.line(steel, x, y - 0.15, 0, x, axle(z, 0.15), z, 0.092, 0.092, 6)
     }
     return
   }
   const size = light ? 0.57 : 1
-  b.line(steel, 0, -0.45, 0, 0, y + 0.4, 0, 0.392 * size, 0.253 * size, 10)
-  b.box(iron, 0, y + 0.137, 0, 2 * half + 0.38, 0.258, 0.42)
+  const cross = y + (light ? 0.137 : 0.69)
+  b.line(steel, 0, -0.45, 0, 0, cross + 0.263, 0, 0.392 * size, 0.253 * size, 10)
+  b.box(iron, 0, cross, 0, 2 * half + 0.38, 0.258, 0.42)
   b.box(0x969590, 0, -0.167, 0, 1.22 * size, 1.89, 1.22 * size)
   b.line(light ? yellow : red, 0, 0.2, 0, 0, 1.786, 0, 0.519 * size)
   if (detail) {
     b.line(iron, 0, y - 1.791, 0, 0, y - 1.661, 0, 0.343 * size)
     for (const k of [-1, 1]) b.line(iron, k * 0.187, 1.77, -0.45, k * 0.187, y + 1, -0.45, 0.025)
     for (let j = 1.91; j <= y + 0.99; j += 0.345) b.box(steel, 0, j, -0.45, 0.421, 0.034, 0.037)
-    for (const k of [0.57, 1.03]) b.box(steel, 0, y + k, 0, 2 * half, 0.042, 0.046)
+    for (const k of [0.43, 0.89]) b.box(steel, 0, cross + k, 0, 2 * half, 0.042, 0.046)
   }
   if (light && node.end) {
     b.line(iron, 0, y - 0.05, 0, 0, y + 0.22, 0, half, half, 24)
@@ -59,15 +72,19 @@ function support(b, l, node, detail) {
   }
   for (const side of [-1, 1]) {
     const x = side * half
-    b.box(iron, x - side * 0.191, y - 0.217, 0, 0.11, 0.129, light ? 1.45 : 2.435)
-    b.line(iron, 0, y - 1.002, 0, x * 0.81, y + 0.07, 0, 0.072)
+    const rail = x - side * 0.191
+    for (const z of light ? [-0.72, 0.72] : [-1.16, 1.16])
+      b.line(iron, rail, axle(0, 0.238), 0, rail, axle(z, 0.238), z, 0.078, 0.078, 6)
+    b.line(iron, 0, y - 1.002, 0, x * 0.81, cross - 0.07, 0, 0.072)
+    b.box(steel, rail, (cross + y - 0.238) / 2, 0, 0.14, cross - y + 0.238, 0.382)
     if (!detail) continue
-    b.line(steel, x, y + 0.22, 0, x, y + 1.051, 0, 0.042)
-    b.box(steel, x - side * 0.204, y - 0.04, 0, 0.171, 0.421, 0.382)
+    b.line(steel, x, cross, 0, x, cross + 0.92, 0, 0.042)
     for (const j of light ? [-1, 0, 1] : [-2, -1, 0, 1, 2]) {
-      b.line(dark, x - 0.108, y - 0.231, j * 0.461, x + 0.108, y - 0.231, j * 0.461, 0.207)
-      b.line(steel, x - 0.129, y - 0.231, j * 0.461, x + 0.129, y - 0.231, j * 0.461, 0.154)
-      b.line(iron, x - 0.149, y - 0.231, j * 0.461, x + 0.149, y - 0.231, j * 0.461, 0.057)
+      const z = j * 0.461,
+        h = axle(z, 0.245)
+      b.line(dark, x - 0.108, h, z, x + 0.108, h, z, 0.207)
+      b.line(steel, x - 0.129, h, z, x + 0.129, h, z, 0.154)
+      b.line(iron, x - 0.149, h, z, x + 0.149, h, z, 0.057)
     }
   }
 }
@@ -141,7 +158,7 @@ export function stations(parent, H, ribbon) {
         station.rotation.y = node.yaw
         const rotor = terminal(station, part, l, node, H, detail)
         if (rotor) wheels.push({ rotor, l })
-        part.bake(station)
+        if (part.i.length) part.bake(station)
       } else {
         support(part, l, node, detail)
         b.add(part.geom(), 0xffffff, node.base[0], node.ground, node.base[1], 1, 1, 1, yawQ(node.yaw))

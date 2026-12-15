@@ -64,7 +64,7 @@ export function schedule(l, index) {
     const key = 2 * seq + (dir < 0 ? 1 : 0)
     if (manifest.has(key)) return manifest.get(key)
     const serial = mod(seq, slots * 2)
-    const type = l.type === 'mixed_lift' ? (serial % 2 ? 'six' : 'gondola') : l.type
+    const type = l.citRoc ? 'six' : l.type === 'mixed_lift' ? (serial % 2 ? 'six' : 'gondola') : l.type
     const level = demand(hour)
     const seats = []
     const seed = Math.abs(37 * seq + index * 17 + (dir < 0 ? 3 : 0))
