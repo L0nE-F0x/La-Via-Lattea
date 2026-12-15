@@ -1,10 +1,19 @@
 import { clamp, mix } from './geometry.js'
-import { ease, spinSpeed } from './motion.js'
+import { ease, resetFlip, spinSpeed } from './motion.js'
 import { smooth } from './lift-system.js'
 import { groomedSnow } from './snow-surface.js'
 import { sweepContact } from './contacts.js'
 
 const spinTolerance = (34 * Math.PI) / 180
+const fullTurn = 2 * Math.PI
+
+function pitchError(angle) {
+  return angle - Math.round(angle / fullTurn) * fullTurn
+}
+
+function landingPitch(landing) {
+  return landing.flipError * (1 - smooth(0, 0.15, landing.age))
+}
 
 // For a YXZ rotation, pitch foreshortens the vertical component of the
 // roll axis. Resolve both angles from one snow normal after steering.
@@ -39,11 +48,28 @@ export function carvePose(m) {
     transfer: m.transfer,
     wind: m.wind,
     float,
+    flip: landing ? landingPitch(landing) : m.flip,
+    clearance: m.lift,
     pop: -0.22 * lead * pop,
     rotation: rotation / spinSpeed,
     absorb: landing ? landing.load * bendAmount : 0,
     save: landing ? clamp(landing.skid, -1, 1) * bendAmount : 0,
   }
+}
+
+// Pitch about the tucked hips, before applying the board's spin. This
+// keeps forward in the direction of travel even after a switch landing.
+export function pitchFlip(root, angle, clearance, spin = 0, skid = 0) {
+  // A wipeout folds the residual spin into the rider's heading. Undo
+  // that change just for the pitch axis to keep the last pose intact.
+  if (skid) root.rotateY(-skid)
+  const height = 0.77
+  const extent = 0.85 * Math.abs(Math.cos(spin + skid)) + 0.15 * Math.abs(Math.sin(spin + skid))
+  const tip = extent * Math.abs(Math.sin(angle)) - height * (1 - Math.cos(angle))
+  root.translateY(height + Math.max(0, tip - clearance))
+  root.rotateX(angle)
+  root.translateY(-height)
+  if (skid) root.rotateY(skid)
 }
 
 // Travel heading is the velocity, never the nose of the board. Apply this
@@ -71,18 +97,41 @@ export function touchdown(m) {
   const speed = m.groundSpeed
   const rate = m.spinRate
   const grab = m.grabTime >= 0.15 ? m.grab : 0
+  const flipError = pitchError(m.flip)
+  // A sudden bank can interrupt the turn before even half of it is
+  // complete. Count the full rotation, not just the final board angle.
+  const missedFlip = !!m.flipDirection && Math.abs(m.flip) < fullTurn - spinTolerance
+  const flip = missedFlip ? 0 : m.flipDirection
+  const flipDenied = m.flipDenied
   // A board already turning back into line gets more room to recover.
   // Tiny hops, natural crests and slow pivots are always rideable.
   const error = Math.abs(skid) + clamp(rate * Math.sign(skid) * 0.023, -0.15, 0.15)
   const load = clamp((m.impact - 0.5) / 4.7)
   const risk = clamp((speed - 6) / 9) * clamp((m.impact - 2.6) / 2.8)
-  const caught = !m.coastingAir && risk > 0.12 && error > Math.PI / 2 - 0.42 * risk
-  const save = Math.abs(skid) > spinTolerance || error > 0.52 || m.impact > 6
-  const points = m.coastingAir || caught ? 0 : (50 + degrees + (grab ? 150 : 0)) * (save ? 0.5 : 1)
+  const caught = missedFlip || (!m.coastingAir && risk > 0.12 && error > Math.PI / 2 - 0.42 * risk)
+  const save = Math.abs(flipError) > 0.24 || Math.abs(skid) > spinTolerance || error > 0.52 || m.impact > 6
+  const value = 50 + degrees + (grab ? 150 : 0) + (flip ? 400 : 0)
+  const points = m.coastingAir || caught ? 0 : value * (save ? 0.5 : 1)
   m.spinRate *= 0.44
   m.grab = m.grasp = m.grabTime = m.flightTime = m.wind = 0
   m.coastingAir = false
-  m.landing = { age: 0, rate, skid, load, caught, save, degrees, grab, points, settled: false }
+  resetFlip(m)
+  m.landing = {
+    age: 0,
+    rate,
+    skid,
+    load,
+    caught,
+    save,
+    degrees,
+    grab,
+    flip,
+    flipError,
+    missedFlip,
+    flipDenied,
+    points,
+    settled: false,
+  }
   return m.landing
 }
 
@@ -109,7 +158,8 @@ export function flex(m, charge, time, dt) {
   const ride = m.tuck * 0.42 + m.chatter * (0.09 + 0.07 * Math.sin(time * 38))
   const tuck = smooth(0.04, 0.63, m.lift) * smooth(0.06, 0.24, m.flightTime)
   const absorb = m.landing ? bend(m.landing) * (0.24 + 0.85 * m.landing.load) : 0
-  const target = m.lift ? 0.08 + 0.61 * tuck : Math.max(ride, charge / 0.75, clamp(absorb))
+  const gather = m.flip ? Math.sin(m.flip / 2) ** 2 : 0
+  const target = m.lift ? 0.08 + 0.61 * tuck + 0.3 * gather : Math.max(ride, charge / 0.75, clamp(absorb))
   m.compression = mix(m.compression, target, ease(m.lift || absorb > ride ? 26 : 17, dt))
 }
 
@@ -139,6 +189,8 @@ export function wipeout(m, hit, impact) {
   const vz = caught ? m.vz * 0.55 : (m.vz - nz * into) * carry + nz * recoil
   const fall = {
     kind: hit.body?.kind ?? hit.kind,
+    flipError: m.landing ? landingPitch(m.landing) : pitchError(m.flip),
+    flipSkid: m.skidAngle,
     age: 0,
     force,
     impact,
@@ -165,6 +217,7 @@ export function wipeout(m, hit, impact) {
   m.edge = m.push = m.tuck = m.chatter = m.braking = 0
   m.cant = m.lean = m.transfer = m.twist = 0
   m.grab = m.grasp = m.grabTime = m.flightTime = m.spinRate = m.wind = 0
+  resetFlip(m)
   m.landing = null
   m.coastingAir = false
   return fall

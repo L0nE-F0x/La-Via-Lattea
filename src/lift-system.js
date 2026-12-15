@@ -259,24 +259,60 @@ export function place(q, x, z = 0) {
   return { ...q, x: X, z: Z }
 }
 export function seatOffset(r, lane) {
+  if (r.type === 'gondola') return lane * 0.64
   if (r.l.surface) return 0
   if (r.type === 'six') return [-0.93, 0.31, 1.55][lane + 1]
   if (isChair(r.type)) return lane * 1.24
   if (r.l.tram) return [-0.94, 0, 0.94][lane + 1]
   return lane * 0.61
 }
-// Local passenger coordinates relative to the carrier floor. The gondola
-// bench faces its sliding doors. In the reversible tram everyone stands.
+// Board from the right. The first guest takes the far seat looking back
+// down the line. The rider and last guest face forward on the other bench.
 export function occupant(q, r, lane) {
   if (r.type === 'gondola') {
-    const pose = place(q, -0.72, 0.61 * lane)
-    return { ...pose, yaw: q.yaw + halfPi, y: q.y + 0.025 }
+    const back = lane < 0
+    const pose = place(q, seatOffset(r, lane), back ? 0.754 : -0.754)
+    return { ...pose, yaw: q.yaw + (back ? Math.PI : 0), y: q.y + 0.025 }
   }
   if (r.l.tram) {
     const pose = place(q, lane * 0.94, lane * 1.4)
     return { ...pose, yaw: q.yaw - lane * 1.25, y: q.y + 0.025 }
   }
   return place(q, seatOffset(r, lane))
+}
+
+// The walking rig is centred at the feet. The seated rig is centred at
+// the cushion, with both boots 47 cm ahead. Keep those boots planted
+// through the rig change and the final bend at the knees.
+export function cabinPivot(root, stand) {
+  if (stand) root.translateZ(-0.47 * stand)
+}
+
+export function cabinStand(t, lane) {
+  return lane < 0
+    ? 1 - smooth(-2.29, -1.44, t)
+    : lane > 0
+      ? 1 - smooth(-0.88, -0.08, t)
+      : 1 - smooth(-1.35, -0.23, t)
+}
+
+function cabinAisle(q, r, lane, walk, turn, stand) {
+  const seat = occupant(q, r, lane)
+  const target = place(seat, 0, 0.47 * stand)
+  // Step sideways into the row only after reaching the seat's column.
+  return blendPose(walk, target, turn)
+}
+
+export function leaveCabin(q, r, lane, age) {
+  // Let the guest by the door clear the aisle first.
+  const t = age - (lane < 0 ? 0.79 : 0)
+  const stand = smooth(0.07, 0.76, t)
+  const stride = Math.max(0, t - 0.83)
+  const x = seatOffset(r, lane) + 1.68 * stride
+  const along = place(q, x)
+  along.yaw += halfPi
+  along.y += 0.025
+  return { pose: cabinAisle(q, r, lane, along, 1 - smooth(0.65, 1.11, t), stand), stand, x }
 }
 
 export function blendPose(a, b, f) {
@@ -314,7 +350,7 @@ export function approach(st, r, lane, t, extra = 0) {
   const u0 = st.rail + lane * 1.23
   // Mixed terminals share one reader between the standing chair rig
   // (feet 47 cm ahead of its pivot) and the player walking to a cabin.
-  const cabinOffset = !lane && st.l.type === 'mixed_lift' && r.type === 'gondola' ? 0.47 : 0
+  const cabinOffset = r.type === 'gondola' && (lane || st.l.type === 'mixed_lift') ? 0.47 : 0
   const z0 = waitPosition(st, -t) - extra + cabinOffset
   const walk = smooth(-release, -4.95, t)
   const cabin = r.l.tram || r.type === 'gondola'
@@ -328,7 +364,17 @@ export function approach(st, r, lane, t, extra = 0) {
   const turn = -(cabin ? halfPi : 1.18) * smooth(-6.45, -4.69, t) * (cabin ? 1 : 1 - smooth(-4.06, -2.72, t))
   const q = { x, z, y: st.height(u, v), yaw: st.yaw + turn }
   if (!cabin) return blendPose(q, occupant(st.q, r, lane), smooth(-2, -1, t))
-  const door = place(st.q, r.l.tram ? 1.58 : 1.31)
+  if (r.type === 'gondola') {
+    const start = -4.01 + 0.78 * lane
+    if (t <= start) return q
+    const end = lane < 0 ? -2.42 : lane > 0 ? -0.96 : -1.56
+    const aisle = place(st.q, seatOffset(r, lane))
+    aisle.yaw -= halfPi
+    aisle.y += 0.025
+    const crossing = blendPose(q, aisle, smooth(start, end, t))
+    return cabinAisle(st.q, r, lane, crossing, smooth(end - 0.46, end + 0.18, t), cabinStand(t, lane))
+  }
+  const door = place(st.q, 1.58)
   door.yaw -= halfPi
   const dt = t - 0.83 * lane
   return blendPose(

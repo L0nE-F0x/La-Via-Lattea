@@ -2,8 +2,9 @@ import { kitPrint } from './equipment.js'
 import { fitCrowd } from './crowd-lod.js'
 import * as T from 'three/webgpu'
 import { attribute, cameraPosition, positionWorld } from 'three/tsl'
-import { Batch, mix, clamp } from './geometry.js'
+import { Batch, mix } from './geometry.js'
 import { guestScale, person } from './people.js'
+import { advanceGait } from './guest-gait.js'
 import { outfits, trousers, yokes } from './snowgear.js'
 import { equipWalker, packProxy, skiPair } from './travelling-gear.js'
 import { distantHead } from './portraits.js'
@@ -15,6 +16,9 @@ import {
   approach,
   smooth,
   occupant,
+  cabinPivot,
+  cabinStand,
+  leaveCabin,
   place,
   blendPose,
   queueAt,
@@ -29,6 +33,8 @@ function bootPosition(q) {
   feet.y -= 0.47 * Math.sin(pitch)
   return feet
 }
+
+const walkingIn = (r) => r.l.tram || r.type === 'gondola'
 
 // Retain the same jacket, equipment and lane from the back of the queue
 // all the way through unloading. Separate pools are purely a change in LOD.
@@ -86,7 +92,7 @@ export function passengers(scene, H, traffic = {}) {
     // Cover the short stretch between the fence and the independent
     // piste traffic. Never block the snow underneath a passing chair.
     if (d < 10 && stand > 0.5 && (t < 0 || t >= r.l.ops.trip) && visibility > 0.5) {
-      const boots = carrying || r.l.tram ? q : bootPosition(q)
+      const boots = carrying || walkingIn(r) ? q : bootPosition(q)
       if (Math.abs(boots.y - H(boots.x, boots.z)) < 1.25)
         platform.push([boots.x, boots.z, skis ? 0.85 : 0.75])
     }
@@ -127,6 +133,7 @@ export function passengers(scene, H, traffic = {}) {
       if (r.l.tram || carrying) guestScale(temp, outfit)
       else temp.scale.setScalar(1)
       temp.rotation.set(q.pitch ?? 0, q.yaw, q.roll ?? 0, 'YXZ')
+      if (r.type === 'gondola') cabinPivot(temp, stand > 0.5 ? 1 : 0)
       temp.updateMatrix()
       batch.geometry.attributes.visibility.setX(batch.count, visibility)
       batch.setMatrixAt(batch.count++, temp.matrix)
@@ -144,19 +151,24 @@ export function passengers(scene, H, traffic = {}) {
     // The queue advances in short bursts. Measure actual progress per
     // guest, so boots come to rest when a row waits for its turn.
     if (stand > 0 && (t < 0 || t >= r.l.ops.trip)) {
-      const previous = gait.get(g)
-      phase = previous?.phase ?? outfit
-      if (previous && t > previous.t && t - previous.t < 0.5) {
-        const moved = Math.hypot(q.x - previous.x, q.z - previous.z)
-        phase += moved * (skis ? 2.9 : 4.76)
-        pace = clamp((0.25 * moved) / (t - previous.t), 0, 0.7)
+      let stride = gait.get(g)
+      if (!stride || t < stride.t || t - stride.t >= 0.5) {
+        stride = { step: stride?.step ?? outfit, pace: 0 }
+        gait.set(g, stride)
+      } else {
+        advanceGait(stride, Math.hypot(q.x - stride.x, q.z - stride.z), t - stride.t, skis)
       }
-      gait.set(g, { x: q.x, z: q.z, t, phase })
+      stride.x = q.x
+      stride.z = q.z
+      stride.t = t
+      phase = stride.step
+      pace = stride.pace
     }
     actor.carry?.(carry)
     root.visible = true
     root.position.set(q.x, q.y, q.z)
     root.rotation.set(carrying ? 0 : (q.pitch ?? 0), q.yaw, carrying ? 0 : (q.roll ?? 0), 'YXZ')
+    if (r.type === 'gondola') cabinPivot(root, stand)
     pose(
       0,
       phase,
@@ -176,6 +188,12 @@ export function passengers(scene, H, traffic = {}) {
       1,
       !carrying && isChair(r.type) ? { chair: { t, exitAge: t - r.l.ops.trip, lane: g.lane } } : null,
     )
+    if (r.type === 'gondola' && stand < 1) {
+      // Both outside seats look to their left across the aisle. Let
+      // each guest glance out of the windows on their own rhythm.
+      const glance = smooth(0.21, 0.85, Math.sin(t * 0.62 + outfit * 2.83))
+      actor.helmet.parent.rotation.y += (1 - stand) * mix(-0.41, 0.28, glance)
+    }
   }
   function begin(p) {
     observer = p
@@ -213,7 +231,7 @@ export function passengers(scene, H, traffic = {}) {
       q.y = H(q.x, q.z) + 0.09
       if (age >= duration) {
         landed.add(g)
-        traffic.arrival?.(g, r.l.tram ? q : place(q, 0, 0.47), skis, age - duration, skis)
+        traffic.arrival?.(g, walkingIn(r) ? q : place(q, 0, 0.47), skis, age - duration, skis)
       } else {
         show(q, r, g, r.l.ops.trip + age, 1, 0, visibility, skis ? 1 : undefined)
         done = false
@@ -243,7 +261,7 @@ export function passengers(scene, H, traffic = {}) {
         const q = approach(st, r, g.lane, t, incoming * 15)
         if (slidesIn(r)) alignGlide(st, q, t)
         const scan = smooth(-1.22, -0.54, t + release) * (1 - smooth(0.02, 0.55, t + release))
-        const stand = r.type === 'gondola' ? 1 - smooth(-1.25, -0.22, t - 0.8 * g.lane) : 1
+        const stand = r.type === 'gondola' ? cabinStand(t, g.lane) : 1
         const visibility = smooth(1, 0.83, incoming)
         if (clock.open && t < -release && visibility > 0) rows.push({ start: q, r, g, visibility })
         show(q, r, g, t, stand, scan, visibility)
@@ -276,10 +294,15 @@ export function passengers(scene, H, traffic = {}) {
       let q,
         stand = 1
       if (skis) q = unloadPose(r, end, g.lane, age, H)
-      else {
+      else if (r.type === 'gondola') {
+        const out = leaveCabin(end, r, g.lane, age)
+        q = out.pose
+        stand = out.stand
+        q.y = mix(q.y, H(q.x, q.z) + 0.075, smooth(1.31, 3.71, out.x))
+      } else {
         const start = occupant(end, r, g.lane)
         const dt = Math.max(0, age - 0.85 * (g.lane + 1))
-        const door = place(end, r.l.tram ? 1.58 : 1.31)
+        const door = place(end, 1.58)
         door.yaw += Math.PI / 2
         const away = place(door, 0, Math.max(0, dt - 1.45) * 1.68)
         q = blendPose(start, away, smooth(0.24, 1.45, dt))
@@ -288,7 +311,7 @@ export function passengers(scene, H, traffic = {}) {
       }
       if (traffic.arrival && t >= exitTime) {
         landed.add(g)
-        const boots = r.l.tram ? q : bootPosition(q)
+        const boots = walkingIn(r) ? q : bootPosition(q)
         if (skis) {
           // Keep the middle lane clear when a skier rejoins a trail
           // across the ramp, even for the next group off the lift.

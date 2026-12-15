@@ -8,6 +8,8 @@ A work-in-progress Three.js snowboard game in the Cottian Alps. Start in Sestrie
 
 [Play Via Lattea on Netlify](https://la-via-lattea.netlify.app/) · [Browse the checkpoint gallery](https://la-via-lattea.netlify.app/progress/)
 
+Choose **Customize rider** before you start. Pick a man or woman, then use the arrows beside the name to try the four riders. Mix jacket style, colour, trousers and board print. Drag the preview or use the turn buttons. **Save rider** keeps the outfit in this browser. To change it later, pause and choose **Title screen**. You keep your pass and points when you return to Sestriere during the same visit.
+
 Switch off Music in Settings to hear the edge of your board cut through the snow and skiers pass on either side. Spoken dialogue has its own switch. Captions stay on. Voices and music are pre-rendered, and the browser mixes the sounds around you without an API account.
 
 ### Controls
@@ -35,19 +37,23 @@ Guests carry gear across long flats. They can coast through a short flat stretch
 
 ### Queues and time of day
 
-**L** lists nearby stations with estimated waits. The list and map take you to the entrance. You can also walk there. Press **E** to join the queue and **E** again at the reader to scan your day pass. The line advances automatically. Skiers keep both skis on for open lifts. From the moment you join, the front boot stays bound and the loose boot pushes you forward. You board enclosed cabins on foot. If you miss a departure, stay at the reader and scan for the next one. **F** leaves the line before loading starts. **W** speeds up the wait and the ride. After boarding, **E** skips to the far end.
+**L** lists nearby stations with estimated waits. The list and map take you to the entrance. You can also walk there. Press **E** to join the queue and **E** again at the reader to scan your day pass. The line advances automatically. Skiers keep both skis on for open lifts. From the moment you join, the front boot stays bound and the loose boot pushes you forward. You board enclosed cabins on foot. In a gondola, passengers sit facing each other across an aisle. If you miss a departure, stay at the reader and scan for the next one. **F** leaves the line before loading starts. **W** speeds up the wait and the ride. After boarding, **E** skips to the far end.
 
 Click the clock or press **T** to choose a time. The simulated lift day runs from 08:00 to 16:30. Compare the first riders at 08:00 with the morning rush at 10:00 and the afternoon rush at 14:30. Scanned riders can finish boarding after closing. Choose an earlier hour to advance to the following day, refresh the €150 wallet and expire the previous pass. Pausing freezes the simulation. Settings let you change the default 12× clock rate or freeze the light and time of day while the lifts keep moving.
 
-### Spins and wipeouts
+### Flips, spins and wipeouts
 
-Land a 180 in either direction to ride **Switch**. The yellow tip now trails behind you. A second half turn brings it back to the front. A 360 keeps your current stance. Watch the speed display to see when you’re riding switch.
+On a groomed slope, let go of tuck and brake. Hold Space for ¾ of a second, release and immediately tap **S** for a backflip or **W** for a frontflip. The down and up arrows also work. On touch, centre the stick, hold **Jump** and flick the stick back or forward as you release Jump. A fresh press commits to one flip. A short jump or late tap gives a hint. If the snow rises under you before you finish the rotation, you can wipe out.
 
-A glancing hit can redirect you. Hard hits with other guests, tree trunks, rocks or solid structures cause a wipeout. You’ll lose momentum and get up automatically after about two to three seconds. A skier can lose both skis, while snowboarders stay strapped in.
+A clean flip adds 400 points. For 780 points, start a half turn with A or D, tap S at takeoff and hold Q for an Indy. The landing counts once you ride away. **Controls → Tricks** shows the bindings on keyboard and touch.
+
+Land a 180 in either direction to ride **Switch**. On the original Glacier board the yellow tip now trails behind you. A second half turn brings it back to the front. A 360 keeps your current stance. Watch the speed display to see when you’re riding switch.
+
+A glancing hit can redirect you. Hard hits with other guests, tree trunks, rocks or solid structures cause a wipeout. You’ll lose momentum and get up automatically after about two to three seconds. Skiers have four fall styles. The skis can release at different angles and speeds while snowboarders stay strapped in.
 
 ### Reading the slope
 
-- With the yellow tip leading, D puts you on your heels and A on your toes. The edges swap when you ride switch. Hold S or pull back on the stick to turn the board across the slope and stop. Release to slide again.
+- In your starting stance, D puts you on your heels and A on your toes. The edges swap when you ride switch. Hold S or pull back on the stick to turn the board across the slope and stop. Release to slide again.
 - Look for paired signs on the edge of the piste at 131 forks. Each panel uses the run's difficulty colour. At the top of the longer Kandahar Agnelli, follow the left bend to stay on that run or take the right branch onto Standard. The arrow in the prompt selects the branch even if both runs curve in the same direction.
 - Select a piste on the map. Move the pointer across its elevation profile or focus the graph and use the arrow keys. The yellow point follows the selected position. The summary shows the net descent and steepest section over roughly 50 m. The live graph readout shows altitude, local angle along the line and distance from the start.
 - The board gauge shows speed along the surface, local fall-line angle and snow condition. Traversing across a steep hillside can feel much slower than pointing straight down it. Tucking reduces aerodynamic drag. A carve trades speed for grip. Release the edge on a steep enough slope and the board slides on its own.

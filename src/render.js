@@ -4,8 +4,12 @@ import { ao } from 'three/addons/tsl/display/GTAONode.js'
 import { bloom } from 'three/addons/tsl/display/BloomNode.js'
 import { mountains } from './terrain.js'
 import { woodland } from './woods.js'
-import { person, liftBoard } from './people.js'
+import { loadModel } from './resort-models.js'
+import { preparePlayer, playerActors, removePlayer } from './player.js'
+import { normalizeKit } from './rider-kit.js'
 import { groundFall } from './board-fall.js'
+import { cabinPivot, smooth } from './lift-system.js'
+import { pitchFlip } from './riding.js'
 
 function film(renderer, scene, camera) {
   const pipeline = new T.RenderPipeline(renderer)
@@ -29,7 +33,33 @@ function film(renderer, scene, camera) {
   return pipeline
 }
 
-export async function createView(prefs, houses) {
+// Wait once on arrival, including the final postprocessing pass. The first
+// shaders may still be compiling after the renderer submits its commands.
+async function presented(renderer) {
+  const backend = renderer.backend
+  if (backend.isWebGPUBackend) {
+    await backend.device.queue.onSubmittedWorkDone()
+    await new Promise(requestAnimationFrame)
+    return
+  }
+  const gl = backend.gl
+  const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
+  if (!sync) throw Error('Could not submit the first WebGL frame')
+  try {
+    gl.flush()
+    let status
+    do {
+      await new Promise(requestAnimationFrame)
+      status = gl.clientWaitSync(sync, 0, 0)
+    } while (status === gl.TIMEOUT_EXPIRED)
+    if (status === gl.WAIT_FAILED) throw Error('Could not complete the first WebGL frame')
+  } finally {
+    gl.deleteSync(sync)
+  }
+}
+
+export async function createView(prefs, houses, onStage, kit = normalizeKit()) {
+  const models = Promise.all([preparePlayer(kit), loadModel('car')])
   let renderer, pipeline, street
   async function setup(forceWebGL) {
     renderer = new T.WebGPURenderer({
@@ -61,20 +91,19 @@ export async function createView(prefs, houses) {
   await setup(
     location.search.includes('webgl') || !adapter || (software && !location.search.includes('webgpu')),
   )
+  onStage?.('renderer')
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(58, 1, 0.11, 29500)
-  const terrain = await mountains(scene),
-    trunks = [],
+  const terrain = await mountains(scene)
+  onStage?.('terrain')
+  const trunks = [],
     trees = woodland(scene, terrain, houses, trunks)
-  const actors = {}
-  for (const type of ['walk', 'board', 'seat']) {
-    actors[type] = person(type)
-    scene.add(actors[type].root)
-  }
-  const board = liftBoard()
-  actors.seat.root.add(board)
-  for (const actor of Object.values(actors)) actor.board = actor.root.getObjectByName('Snowboard')
+  await models
+  let { actors, board } = playerActors(scene, kit)
+  onStage?.('actors')
+  let revision = 0
   const configure = () => {
+    revision++
     const quality = prefs.quality
     if (quality === 'High' && renderer.backend.isWebGPUBackend) pipeline ??= film(renderer, scene, camera)
     renderer.shadowMap.enabled = quality !== 'Performance'
@@ -137,6 +166,9 @@ export async function createView(prefs, houses) {
       if (a.root.visible) {
         a.root.position.copy(p)
         a.root.rotation.set(tilt, rot, roll, 'YXZ')
+        if (k === 'seat' && skating?.cabin?.type === 'gondola') cabinPivot(a.root, stand)
+        const flip = fall ? fall.flipError * (1 - smooth(0, 0.25, fall.age)) : carve?.flip
+        if (flip) pitchFlip(a.root, flip, fall?.air ?? carve.clearance, spin, fall?.flipSkid)
         if (spin) a.root.rotateY(spin)
         if (carve?.pop) a.root.rotateX(carve.pop)
         // Look over the new leading shoulder when riding switch.
@@ -175,10 +207,31 @@ export async function createView(prefs, houses) {
     moveTrees: trees.move,
     trunks,
     camera,
+    async changeRider(next, current) {
+      await preparePlayer(next)
+      if (!current()) return
+      const replacement = playerActors(scene, next)
+      const released = new Set()
+      for (const actor of Object.values(actors)) removePlayer(actor.root, released)
+      actors = replacement.actors
+      board = replacement.board
+    },
     get liftBoard() {
       return board.visible && actors.seat.root.visible
     },
     draw,
+    async present(drawFrame) {
+      // Resizing clears the canvas. A device switch also replaces it.
+      // Submit again if either happened while the GPU was working.
+      let drawing
+      do {
+        await new Promise(requestAnimationFrame)
+        if (!ready) continue
+        drawing = revision
+        drawFrame()
+        await presented(renderer)
+      } while (!ready || drawing !== revision)
+    },
     drawInterior(room, hour) {
       if (!ready) return
       // One view from the threshold supplies every window. The exterior

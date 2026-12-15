@@ -1063,9 +1063,17 @@ export function openMap(panel, a, pos, { icon, refresh, primary }) {
         probe = p
         draw()
       })
-    jumpEl.querySelector('.jump-close').onclick = () => {
+    jumpEl.querySelector('.jump-close').onclick = (event) => {
+      const previous = selected
       selected = -1
       list()
+      const back = listEl.querySelector('[data-index="' + previous + '"]')
+      if (back) {
+        listEl.querySelector('[tabindex="0"]').tabIndex = -1
+        back.tabIndex = 0
+        back.scrollIntoView({ block: 'nearest' })
+        if (!event.detail) back.focus({ preventScroll: true })
+      }
       draw()
     }
   }
@@ -1119,7 +1127,7 @@ export function openMap(panel, a, pos, { icon, refresh, primary }) {
             tab === 'runs'
               ? `<b class="dot${r.diff === 3 ? ' dot-black' : ''}" style="background:${colors[r.diff]}"></b>`
               : icon(tabIcons[tab])
-          return `<button type="button" role="option" aria-selected="${isAct ? 'true' : 'false'}" data-index="${i}" class="${isAct ? 'active' : ''}${isPin ? ' is-pinned' : ''}">
+          return `<button type="button" role="option" tabindex="-1" aria-selected="${isAct ? 'true' : 'false'}" data-index="${i}" class="${isAct ? 'active' : ''}${isPin ? ' is-pinned' : ''}">
             ${lead}
             <span class="item-body">
               <span class="item-title"><span class="item-name">${esc(displayName(tab, r))}</span>${isPin ? `<span class="pin-tag" title="Pinned waypoint">${icon('map-pin')}</span>` : ''}</span>
@@ -1139,6 +1147,9 @@ export function openMap(panel, a, pos, { icon, refresh, primary }) {
       }
     }
 
+    // The listbox is one tab stop even with all 459 pistes visible.
+    const entry = listEl.querySelector('.active') || listEl.querySelector('[role="option"]')
+    if (entry) entry.tabIndex = 0
     renderJump(filtered.length)
     refresh()
   }
@@ -1278,7 +1289,36 @@ export function openMap(panel, a, pos, { icon, refresh, primary }) {
 
   listEl.onclick = (e) => {
     const b = e.target.closest('button[data-index]')
-    if (b) choose(tab, +b.dataset.index)
+    if (!b) return
+    choose(tab, +b.dataset.index)
+    if (!e.detail) jumpEl.querySelector('.primary')?.focus()
+  }
+  listEl.onkeydown = (event) => {
+    const current = event.target.closest('[role="option"]')
+    if (!current) return
+    let target
+    switch (event.key) {
+      case 'ArrowDown':
+        target = current.nextElementSibling
+        break
+      case 'ArrowUp':
+        target = current.previousElementSibling
+        break
+      case 'Home':
+        target = listEl.firstElementChild
+        break
+      case 'End':
+        target = listEl.lastElementChild
+        break
+      default:
+        return
+    }
+    event.preventDefault()
+    if (!target) return
+    current.tabIndex = -1
+    target.tabIndex = 0
+    target.focus({ preventScroll: true })
+    target.scrollIntoView({ block: 'nearest' })
   }
 
   panel.querySelectorAll('.zoom button').forEach((b) => {

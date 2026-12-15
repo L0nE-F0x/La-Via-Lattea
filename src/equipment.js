@@ -20,7 +20,7 @@ export function kitPrint(outfit, variant = 0) {
 
 const css = (c) => '#' + c.toString(16).padStart(6, '0')
 const paper = 0xfff1d9
-function drawPrint(ctx, { base, accent, highlight, ink, slot }) {
+export function drawPrint(ctx, { base, accent, highlight, ink, slot }) {
   const rng = random(417 + slot * 31)
   const rect = (c, x, y, w, h) => {
     ctx.fillStyle = css(c)

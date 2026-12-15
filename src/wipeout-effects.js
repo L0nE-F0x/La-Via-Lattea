@@ -58,6 +58,7 @@ export function wipeoutEffects(scene, terrain, camera, pisteHeight) {
   const small = globalThis.matchMedia?.('(pointer: coarse)').matches
   const rng = random(38576)
   const launch = random(38576)
+  const release = random(79013)
   const mistCap = small ? 32 : 58
   const chipCap = small ? 180 : 370
   const haze = particles(root, new T.PlaneGeometry(1, 1), mistCap, cloudMap())
@@ -358,6 +359,10 @@ export function wipeoutEffects(scene, terrain, camera, pisteHeight) {
     const s = Math.sin(yaw),
       c = Math.cos(yaw)
     const n = groundNormal(x, z)
+    // A loaded edge sends its ski higher. The other runs flatter and
+    // travels farther ahead. Sample the impulse once, independently of
+    // the spray and the number of frames in the preceding slide.
+    const high = kind === 'ski' && release() < 0.5 ? -1 : 1
     for (const piece of pieces) {
       if (!guest) break
       const { node, side, v, spin, ski } = piece
@@ -384,21 +389,22 @@ export function wipeoutEffects(scene, terrain, camera, pisteHeight) {
         node.quaternion.setFromUnitVectors(up, n)
         node.rotateY((other?.yaw ?? yaw) + side * 0.1)
       } else node.rotation.set(launch() * 3, yaw + launch() * 3, launch() * 3, 'YXZ')
+      const lofted = high === side
       const lateral =
-        power * (cap ? launch() * 2 - 1 : side * (ski ? 2.74 + launch() * 0.86 : 2.54 + launch() * 1.36))
-      const forward = power * (ski ? 1.95 + side * 0.6 : cap ? 2.82 : 0.24 + launch() * 1.61)
+        power * (cap ? launch() * 2 - 1 : side * (ski ? 2.28 + release() * 1.79 : 2.54 + launch() * 1.36))
+      const forward =
+        power * (ski ? (lofted ? 0.13 : 1.77) + 1.87 * release() : cap ? 2.82 : 0.24 + launch() * 1.61)
       v.set(c * lateral + s * forward, 0, -s * lateral + c * forward)
       if (other) {
         v.x += clamp(other.vx * 0.14, -1.6, 1.6)
         v.z += clamp(other.vz * 0.14, -1.6, 1.6)
       }
-      const lift = ski ? 5.03 - side * 0.48 : cap ? 3.65 : 3.8 + side * 0.58
+      const lift = ski ? (lofted ? 5.36 : 4.07) + 0.53 * release() : cap ? 3.65 : 3.8 + side * 0.58
       v.y = power * lift - (v.x * n.x + v.z * n.z) / n.y
-      spin.set(
-        ski ? side * 7.2 : 5 + launch() * 7,
-        ski ? side * 2.63 : launch() * 9,
-        ski ? 3.3 + side * 2.17 : launch() * 14,
-      )
+      if (ski) {
+        const pitch = (lofted ? 6.15 : 2.46) + release() * 3.22
+        spin.set(side * high * pitch, side * (1.34 + release() * 5.31), (release() - 0.5) * 12)
+      } else spin.set(5 + launch() * 7, launch() * 9, launch() * 14)
       spin.applyAxisAngle(up, ski ? (other?.yaw ?? yaw) : yaw)
       piece.nextSpray = 0.25
       piece.contact = piece.quiet = 0

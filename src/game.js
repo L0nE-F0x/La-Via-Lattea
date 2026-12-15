@@ -121,7 +121,7 @@ const options = (items, act, name, hint) =>
     .join('')
 export async function createGame(a, prefs, ui) {
   const [view] = await Promise.all([
-      createView(prefs, a.houses),
+      createView(prefs, a.houses, ui.onStage, ui.kit),
       loadCitRoc().catch((error) => console.warn('Using fallback Cit Roc canopy', error)),
     ]),
     H = view.terrain.height
@@ -144,10 +144,15 @@ export async function createGame(a, prefs, ui) {
   const deck = terraceAccess(hut, H)
   const towers = a.towers.map(([x, z, , radius]) => [x, z, radius + playerRadius])
   const fx = effects(view, a, prefs, world, deck)
+  ui.onStage?.('resort')
   view.terrain.walkHeight = deck.height
   view.terrain.snowHeight = (x, z) => deck.height(x, z) + snow.pisteHeight(x, z)
   const hop = footJump()
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
+  const wideShortcuts = matchMedia('(min-width: 1160px) and (pointer: fine)')
+  wideShortcuts.addEventListener('change', () => {
+    if (mode === 'ride') hudKeys()
+  })
   const stick = thumbstick($('#touch'), ui.paused)
   let body = motion(0),
     change = null,
@@ -200,6 +205,7 @@ export async function createGame(a, prefs, ui) {
     keys = new Set(),
     pendingJump = false,
     pendingGrab = 0,
+    pendingFlip = 0,
     free = false
   let popupTimer,
     nextHUD = 0,
@@ -226,6 +232,9 @@ export async function createGame(a, prefs, ui) {
     slip: body.slip,
     switch: body.switch,
     spin: body.spin,
+    flip: body.flip,
+    landing: body.landing && { ...body.landing },
+    score,
     boardRotation: boardRotation(body),
     wipeout: fall && { kind: fall.kind, age: fall.age, impact: fall.impact },
     height: deck.height(...p),
@@ -279,7 +288,7 @@ export async function createGame(a, prefs, ui) {
     // held across a pause, but never carry a jump or grab into a new mode.
     for (const key of keys) if (!keepMovement || !movementKeys.has(key)) keys.delete(key)
     if (!keepStick) stick.reset()
-    charge = jumpUntil = pendingGrab = 0
+    charge = jumpUntil = pendingGrab = pendingFlip = 0
     hop.cancel()
     pendingJump = false
     drag = null
@@ -342,6 +351,7 @@ export async function createGame(a, prefs, ui) {
         ['W', 'Tuck'],
         ['S', 'Brake'],
         ['Space', 'Jump'],
+        ...(wideShortcuts.matches ? [['W S', 'Flip in air']] : []),
         ['Q E', 'Grab'],
         ['F', 'Walk'],
         ['R', 'Reset'],
@@ -1081,7 +1091,7 @@ export async function createGame(a, prefs, ui) {
   }
   function changeGear(to) {
     change = bindingChange(mode === 'unload' ? 'skate' : mode, to)
-    charge = jumpUntil = pendingGrab = 0
+    charge = jumpUntil = pendingGrab = pendingFlip = 0
     pendingJump = false
     interact = ''
     nextHUD = 0
@@ -1100,7 +1110,8 @@ export async function createGame(a, prefs, ui) {
   }
   function press(k) {
     if (ui.paused()) return
-    if (k === ' ' && (mode === 'walk' || mode === 'inside') && !keys.has(k)) hop.press()
+    const fresh = !keys.has(k)
+    if (k === ' ' && (mode === 'walk' || mode === 'inside') && fresh) hop.press()
     keys.add(k)
     if (k === 'alt' && document.pointerLockElement) document.exitPointerLock()
     if (k === 't') return timePanel()
@@ -1119,9 +1130,14 @@ export async function createGame(a, prefs, ui) {
     }
     if ((mode === 'skate' || mode === 'unload') && (k === ' ' || k === 'f'))
       return changeGear(k === ' ' ? 'ride' : 'walk')
-    if (mode === 'ride' && (air || pendingJump) && (k === 'q' || k === 'e')) {
-      pendingGrab = k === 'q' ? 1 : -1
-      return
+    if (mode === 'ride' && (air || pendingJump)) {
+      if (k === 'q' || k === 'e') {
+        pendingGrab = k === 'q' ? 1 : -1
+        return
+      }
+      // Retain a short tap even if both events arrive between physics ticks.
+      if (fresh && (k === 'w' || k === 'arrowup')) pendingFlip = 1
+      if (fresh && (k === 's' || k === 'arrowdown')) pendingFlip = -1
     }
     if (k === 'e' && !air) use()
     if (k === 'l' && mode === 'walk' && !air) liftList()
@@ -1164,6 +1180,7 @@ export async function createGame(a, prefs, ui) {
   }
   addEventListener('keydown', (e) => {
     if (ui.paused() || e.repeat) return
+    if (e.key === ' ' && e.target.closest?.('button')) return
     if ([' ', 'ArrowUp', 'ArrowDown', 'ArrowRight', 'ArrowLeft'].includes(e.key)) e.preventDefault()
     press(e.key.toLowerCase())
   })
@@ -1230,7 +1247,7 @@ export async function createGame(a, prefs, ui) {
     fx.wipeout.burst(p, yaw, impact, fall.kind, surface, fall.air, hit.body)
     sound.crash(impact, surface.powder)
     pendingJump = false
-    charge = jumpUntil = pendingGrab = edge = 0
+    charge = jumpUntil = pendingGrab = pendingFlip = edge = 0
     landingSpray = null
     nextHUD = 0
     interact = ''
@@ -1353,9 +1370,10 @@ export async function createGame(a, prefs, ui) {
   function land() {
     air = 0
     yaw = body.yaw
-    const { skid, caught } = touchdown(body)
+    const { skid, caught, missedFlip } = touchdown(body)
     if (caught) {
       crash({ kind: 'edge' }, Math.hypot(body.impact, body.groundSpeed * Math.sin(skid)))
+      if (missedFlip) toast('Under-rotated · Start the flip sooner')
       return
     }
     sound.land(body.impact, snow.sample(p, clock.hour).powder)
@@ -1369,11 +1387,14 @@ export async function createGame(a, prefs, ui) {
     jumpUntil = 0
     nextHUD = 0
   }
-  function award({ degrees, points, grab, save }) {
+  function award({ degrees, points, grab, save, flip, flipDenied }) {
     score += points
-    const trick = grab ? (grab === 1 ? 'Indy' : 'Melon') : 'Ollie'
+    const turn = flip && (flip > 0 ? 'Frontflip' : 'Backflip')
+    const trick = grab ? (grab === 1 ? 'Indy' : 'Melon') : !flip && 'Ollie'
+    const hint =
+      flipDenied && (flipDenied === 'charge' ? 'Hold Jump longer to flip' : 'Flip sooner after takeoff')
     toast(
-      [save && 'Saved', trick, degrees && degrees + '°', body.switch && 'Switch', '+' + points]
+      [save && 'Saved', turn, trick, degrees && degrees + '°', body.switch && 'Switch', '+' + points, hint]
         .filter(Boolean)
         .join(' · '),
     )
@@ -1502,7 +1523,7 @@ export async function createGame(a, prefs, ui) {
         rideStep(body, dt, slope, change ? 0 : left, push && !change, brake || !!change, surface, charge)
         if (charge && !pendingJump) charge = clamp(charge + dt, 0, 0.75)
         if (pendingJump && (!body.landing || body.landing.settled)) {
-          launch(body, slope, charge, surface)
+          launch(body, slope, charge, surface, -stick.y)
           pendingJump = false
           charge = 0
         } else if (!charge && body.speed >= 8 && oldHeight === H(...p)) crest(body, H, p, oldHeight, dt)
@@ -1511,8 +1532,12 @@ export async function createGame(a, prefs, ui) {
       if (fall) return
       if (body.lift) {
         const hand = pendingGrab || (down('q') ? 1 : down('e') ? -1 : 0)
-        pendingGrab = 0
-        if (fly(body, dt, oldHeight, deck.height(...p), fallLine(deck.height, p), left, hand)) {
+        // Keyboard flips use the press event only. Releasing one of two
+        // held directions in the air must never count as a new press.
+        const flip = pendingFlip || -stick.y
+        if (pendingFlip) body.flipLock = 0
+        pendingGrab = pendingFlip = 0
+        if (fly(body, dt, oldHeight, deck.height(...p), fallLine(deck.height, p), left, hand, flip)) {
           land()
           if (fall) return
         }
@@ -2174,8 +2199,18 @@ export async function createGame(a, prefs, ui) {
       dt,
     })
   }
-  let last = performance.now(),
+  let started = false,
+    last,
     accumulator = 0
+  async function firstFrame() {
+    // Draw the selected destination even when the HUD is still hidden or
+    // arrival opened the day-pass dialog. Leave simulation time at zero.
+    ui.onStage?.('frame')
+    await view.present(() => render(tick))
+    last = performance.now()
+    started = true
+    requestAnimationFrame(frame)
+  }
   function frame(now) {
     const dt = clamp((now - last) * 0.001, 0, 0.12)
     last = now
@@ -2200,14 +2235,17 @@ export async function createGame(a, prefs, ui) {
     }
     render(dt)
   }
-  requestAnimationFrame(frame)
   return {
-    go,
+    go(dest) {
+      go(dest)
+      if (!started) return firstFrame()
+    },
     action,
     clear: () => clear(true),
     position: pos,
     snapshot,
     configure: view.configure,
+    changeRider: view.changeRider,
     get backend() {
       return view.backend
     },

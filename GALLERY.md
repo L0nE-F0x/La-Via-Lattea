@@ -2,6 +2,12 @@
 
 [Play on Netlify](https://la-via-lattea.netlify.app/) · These browser captures show builds on this branch, which can be ahead of the live game. Open any picture for the full view.
 
+## 21 · Pick your rider
+
+<a href="public/progress/21/lou.webp"><img width="49%" src="public/progress/21/lou.webp" alt="Lou in a cobalt puffer and mulberry trousers beside a violet snowboard with a sunset print"></a> <a href="public/progress/21/backflip.webp"><img width="49%" src="public/progress/21/backflip.webp" alt="A rider tucks into a backflip against the low sun above the mountains"></a>
+
+Choose a rider and board on the title screen. Launch a backflip over Kandahar Nasi bis and land a half turn in switch.
+
 ## 20 · The sound of snow
 
 <a href="public/progress/20/turn.webp"><img width="49%" src="public/progress/20/turn.webp" alt="A rider touches a glove to the sunlit snow on Kandahar Nasi bis"></a> <a href="public/progress/20/woods.webp"><img width="49%" src="public/progress/20/woods.webp" alt="A fan of powder lights up the shadows under the trees on Piste 92"></a>

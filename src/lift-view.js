@@ -1,8 +1,7 @@
 import { mix } from './geometry.js'
 import { gateV, isChair, smooth } from './lift-system.js'
 
-// Look alongside the rope. The gondola passenger sits against the far
-// window, so the camera needs a little more angle to clear the hanger.
+// Look alongside the rope, leaving the centre of the front window clear.
 export function terminalAngle(r) {
   return r.type === 'gondola' ? -2.9 : r.l.tram ? -3.02 : -3.035
 }
@@ -60,13 +59,16 @@ export function boardingView(st, r, t, pose) {
     const front = smooth(-3.5, -1.18, t)
     const pull = smooth(-1.83, 0, t)
     const side = mix(st.rail + 1.12, tram ? 2.13 : 3.54, front)
-    const end = mix(-2.22, tram ? 2.53 : 2.51, smooth(-3.5, -1.84, t))
+    const end = mix(-2.22, tram ? 2.53 : 2.51, tram ? smooth(-3.5, -1.84, t) : smooth(-3.91, -2.02, t))
     const length = tram ? 14 : 7.4
     const dx = mix(-Math.sin(angle) * range, mix(side - x, -Math.sin(terminalAngle(r)) * length, pull), door)
     const dz = mix(-Math.cos(angle) * range, mix(end - z, -Math.cos(terminalAngle(r)) * length, pull), door)
     angle = Math.atan2(-dx, -dz)
     range = Math.hypot(dx, dz)
     height = mix(mix(height, 1.43, smooth(-4.95, -2.38, t)), tram ? 3.5 : 1.55, pull)
+    // Pass above the last guest while the rider crosses the sill, then
+    // drop below the roof line to watch the turn into the rear bench.
+    if (!tram) height += 1.49 * smooth(-3.57, -2.78, t) * (1 - smooth(-2.58, -1.92, t))
     target = mix(target, tram ? 2.8 : 1.12, pull)
   }
   // Follow the reader in world height. The rider can be well above the

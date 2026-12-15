@@ -2,6 +2,7 @@ import * as T from 'three/webgpu'
 import { V, clamp, Batch } from './geometry.js'
 import { outfits, trousers, loft } from './snowgear.js'
 import { loadModel } from './resort-models.js'
+import { coatModel, pants as playerPants } from './rider-kit.js'
 
 // The same landmarks as connect() in people.js. Its local -Y axis runs
 // from one joint to the next. Explicit inverses let a single garment bind
@@ -26,9 +27,13 @@ function ease(x, from, to) {
 }
 
 const variants = new Map()
-function garment(model, asset, id) {
-  const key = asset + id
-  if (variants.has(key)) return variants.get(key)
+// Only live outfit selections retain a custom suit. Its three poses share
+// one set of buffers, separate from the wardrobe worn by the crowd.
+const selected = new WeakMap()
+function garment(model, asset, id, kit) {
+  const cache = kit ? selected : variants
+  const key = kit ?? asset + id
+  if (cache.has(key)) return cache.get(key)
   const geometry = model.geometry.clone()
   const dye = model.geometry.attributes.color
   const { position } = geometry.attributes
@@ -37,12 +42,13 @@ function garment(model, asset, id) {
     colors = []
   const white = new T.Color(0xffffff),
     coat = new T.Color(outfits[id]),
-    pants = new T.Color(trousers[id])
+    pants = new T.Color(kit ? playerPants[kit.pants][1] : trousers[id])
   const shade = new T.Color()
   // White shell panels accept the guest's palette, dark trims and zips
   // stay dark. The rider has a dedicated orange and ivory paint job.
   coat.multiplyScalar(1.32).addScalar(0.025)
-  pants.multiplyScalar(5.7).addScalar(0.49)
+  if (kit?.pants) pants.multiplyScalar(11).addScalar(0.18)
+  else pants.multiplyScalar(5.7).addScalar(0.49)
   for (let i = 0; i < position.count; i++) {
     const x = position.getX(i),
       y = position.getY(i),
@@ -60,8 +66,8 @@ function garment(model, asset, id) {
       indices.push(0, 1, first, first + 1)
       weights.push(trunk, (1 - trunk) * (1 - leg), (1 - trunk) * leg * (1 - shin), (1 - trunk) * leg * shin)
     }
-    shade.copy(id ? coat : white)
-    if (id) shade.lerp(pants, ease(y, 0.899, 0.869))
+    shade.copy(asset === 'rider' ? white : coat)
+    if (asset !== 'rider' || kit?.pants) shade.lerp(pants, ease(y, 0.899, 0.869))
     if (dye) shade.multiply(new T.Color().fromBufferAttribute(dye, i))
     colors.push(shade.r, shade.g, shade.b)
   }
@@ -72,7 +78,7 @@ function garment(model, asset, id) {
   const material = model.material.clone()
   material.vertexColors = true
   const costume = { geometry, material }
-  variants.set(key, costume)
+  cache.set(key, costume)
   return costume
 }
 
@@ -103,8 +109,8 @@ export function cut(id, variant = 0) {
   return id ? cuts[(baseCut[id] + variant) % 3] : 'rider'
 }
 
-export function skinSuit(model, key, id, rig) {
-  const { geometry, material } = garment(model, key, id)
+export function skinSuit(model, key, id, rig, kit) {
+  const { geometry, material } = garment(model, key, id, kit)
   const { torso, hips, limbs } = rig
   const joints = [torso, hips, ...limbs.flatMap((l) => [l.thigh, l.calf, l.upper, l.fore])]
   const skin = new T.SkinnedMesh(geometry, material)
@@ -112,12 +118,12 @@ export function skinSuit(model, key, id, rig) {
   return skin
 }
 
-export async function dress(stance, torso, hips, limbs, outerwear, id, variant) {
-  const asset = cut(id, variant)
+export async function dress(stance, torso, hips, limbs, outerwear, id, variant, kit) {
+  const asset = kit ? coatModel(kit) : cut(id, variant)
   const scene = await loadModel(asset)
   const model = scene?.children[0]
   if (!model) return
-  const skin = skinSuit(model, asset, id, { torso, hips, limbs })
+  const skin = skinSuit(model, asset, id, { torso, hips, limbs }, kit)
   skin.name = asset + '-' + id
   // One conservative local bound covers sitting, tucking and carving.
   skin.boundingSphere = new T.Sphere(V(0, 0.89, 0), 1.35)

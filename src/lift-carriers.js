@@ -256,8 +256,22 @@ function gondola(b, g, doors) {
   padded(b, ink, 0, -0.012, 0, 2.412, 0.072, 1.942)
   padded(b, graphite, 0, 1.927, 0, 2.265, 0.149, 1.902, 0.072)
   padded(b, silver, 0, 2.01, 0, 2.21, 0.083, 1.831)
-  padded(b, vinyl, -0.731, 0.471, 0, 0.46, 0.139, 1.8)
-  padded(b, ink, -1.012, 0.732, 0, 0.131, 0.611, 1.74)
+  // Two transverse benches leave a straight aisle from the side door.
+  // Recess the ends of the backrests inside the bowed corner windows.
+  for (const s of [-1, 1]) {
+    padded(b, ink, 0, 0.427, s * 0.754, 1.936, 0.112, 0.468)
+    padded(b, ink, 0, 0.741, s * 0.996, 1.916, 0.61, 0.091, 0.044, s * 0.062)
+    for (const lane of [-1, 0, 1]) {
+      const x = lane * 0.64
+      padded(b, vinyl, x, 0.485, s * 0.742, 0.633, 0.077, 0.453)
+      padded(b, graphite, x, 0.757, s * 0.946, 0.626, 0.469, 0.069, 0.033, s * 0.062)
+      b.box(gold, x, 0.927, s * 0.92, 0.532, 0.013, 0.012)
+    }
+    for (const x of [-0.717, 0.717]) {
+      b.box(steel, x, 0.204, s * 0.804, 0.088, 0.362, 0.086)
+      b.box(graphite, x, 0.048, s * 0.804, 0.167, 0.043, 0.224)
+    }
+  }
   b.box(graphite, 1.257, 0.017, 0, 0.261, 0.068, 1.321)
   b.box(gold, 1.349, 0.052, 0, 0.047, 0.007, 1.305)
   for (const s of [-1, 1]) {

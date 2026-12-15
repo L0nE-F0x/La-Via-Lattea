@@ -301,8 +301,7 @@ export function headStyle(id, active, variant = 0) {
   return active ? riders[id] : villagers[variant % 2][id]
 }
 
-export async function fittedHead(helmet, id, active, variant = 0) {
-  const key = headStyle(id, active, variant)
+export async function fittedHead(helmet, id, active, variant = 0, key = headStyle(id, active, variant)) {
   const scene = await loadModel(key)
   if (!scene) return
   const label = key[0].toUpperCase() + key.slice(1)

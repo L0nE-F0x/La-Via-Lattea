@@ -4,7 +4,7 @@ import {
   Map,
   MapPin,
   Gamepad2,
-  Sun,
+  Shirt,
   ChevronLeft,
   ChevronRight,
   Settings,
@@ -28,13 +28,17 @@ import {
   Compass,
 } from 'lucide'
 import { openMap, drawRadar } from './map.js'
+import { changeRoom, kitMarkup } from './changing-room.js'
+import { normalizeKit, readKit, saveKit, riders, decks } from './rider-kit.js'
+import { guideMarkup, showGuide } from './guide.js'
+import { settingOptions, loadPreferences, savePreferences, validPreference } from './preferences.js'
 import { sound } from './sound.js'
 const icons = {
   ArrowRight,
   Map,
   MapPin,
   Gamepad2,
-  Sun,
+  Shirt,
   ChevronLeft,
   ChevronRight,
   Settings,
@@ -61,46 +65,76 @@ const $ = (s) => document.querySelector(s),
   panel = $('#panel')
 const icon = (name) => `<i data-lucide="${name}"></i>`
 const refresh = () => createIcons({ icons })
-const saved = JSON.parse(localStorage.viaSettings || '{}')
-const prefs = {
-  quality: matchMedia('(pointer:coarse)').matches ? 'Performance' : 'High',
-  weather: 'Live',
-  clockRate: '12',
-  camera: 'Chase',
-  music: 'On',
-  voices: 'On',
-  audio: true,
-  ...saved,
-  ...(saved.weather === 'Clear' && !saved.clockRate ? { weather: 'Live' } : {}),
+const prefs = loadPreferences()
+let kit = readKit(),
+  fitting,
+  notice
+const scenes = [
+  ['02', 'Monti della Luna', 'Claviere, Italy'],
+  ['04', 'Fraiteve', 'Sestriere, Italy'],
+  ['12', 'Sestriere', 'Piemonte, Italy'],
+  ['03', 'Pattemouche', 'Pragelato, Italy'],
+]
+function message(text) {
+  clearTimeout(notice)
+  const output = modal === 'settings' ? $('#setting-note') : $('#saved')
+  output.textContent = text
+  output.hidden = false
+  notice = setTimeout(() => (output.hidden = true), 3500)
 }
-const images = ['02', '04', '12', '03'].map((n) => '/art/' + n + '.webp')
+function persist() {
+  if (!savePreferences(prefs)) message('Storage unavailable. Changes last until you reload.')
+}
 let photo = 0,
   game,
   loading = false,
   atlas,
   modal = '',
   mapCleanup
-function gallery(n) {
-  photo = (n + images.length) % images.length
-  let el = $('#photos').children[photo]
-  if (!el) {
-    for (let i = $('#photos').children.length; i <= photo; i++) {
-      el = new Image()
-      el.src = images[i]
-      $('#photos').append(el)
+const photos = [$('#photos img')]
+$('#pages').innerHTML = scenes
+  .map(([, name], i) => `<button aria-label="${name}" data-act="slide:${i}"></button>`)
+  .join('')
+async function gallery(n) {
+  const i = (n + scenes.length) % scenes.length
+  photo = i
+  const [file, name, area] = scenes[i]
+  if (!photos[i]) {
+    const el = (photos[i] = new Image())
+    el.alt = ''
+    el.src = '/art/' + file + '.webp'
+    $('#photos').append(el)
+  }
+  if (!photos[i].complete || !photos[i].naturalWidth) {
+    try {
+      await photos[i].decode()
+    } catch {
+      photos[i]?.remove()
+      delete photos[i]
+      if (i === photo) message('Scene unavailable. Try another view.')
+      return
     }
   }
-  Array.from($('#photos').children).forEach((item, i) => item.classList.toggle('selected', i === photo))
-  $('#pages').innerHTML = images
-    .map(
-      (_, i) =>
-        `<button aria-label="Scene ${i + 1}" class="${photo === i ? 'current' : ''}" data-act="slide:${i}"></button>`,
-    )
-    .join('')
+  if (i !== photo) return
+  photos.forEach((el, j) => el.classList.toggle('selected', i === j))
+  $('.location b').textContent = name
+  $('.location span').textContent = area
+  for (const [j, button] of [...$('#pages').children].entries()) {
+    button.classList.toggle('current', i === j)
+    button.setAttribute('aria-pressed', String(i === j))
+  }
 }
 gallery(0)
 const snow = $('#flakes'),
   ctx = snow.getContext('2d')
+const reduce = matchMedia('(prefers-reduced-motion: reduce)')
+let flakes
+function runSnow() {
+  cancelAnimationFrame(flakes)
+  ctx.clearRect(0, 0, snow.width, snow.height)
+  if (!reduce.matches) flakes = requestAnimationFrame(menuSnow)
+}
+reduce.addEventListener('change', runSnow)
 const dust = Array.from({ length: 145 }, () => [Math.random(), Math.random(), Math.random() ** 2])
 function menuSnow(t) {
   if ($('#home').hidden) return
@@ -124,9 +158,9 @@ function menuSnow(t) {
     )
     ctx.fill()
   }
-  requestAnimationFrame(menuSnow)
+  flakes = requestAnimationFrame(menuSnow)
 }
-requestAnimationFrame(menuSnow)
+runSnow()
 function setAudio() {
   $('#volume').innerHTML = icon(prefs.audio ? 'volume-2' : 'volume-x')
   $('#volume').title = prefs.audio ? 'Mute sound' : 'Enable sound'
@@ -138,6 +172,8 @@ document.addEventListener('visibilitychange', sound.visibility)
 for (const event of ['keydown', 'pointerup', 'touchend', 'pageshow'])
   addEventListener(event, sound.resume, { passive: true })
 function dismiss() {
+  fitting?.close()
+  fitting = undefined
   mapCleanup?.()
   mapCleanup = null
   panel.close()
@@ -158,57 +194,18 @@ function primary(label, action) {
   return `<button class="primary" data-act="${action}"><span>${label}${icon('arrow-right')}</span></button>`
 }
 const row = (a, b) => `<div class="row"><span>${a}</span><div>${b}</div></div>`
+let guidePage = 0,
+  touchGuide = matchMedia('(pointer:coarse)').matches
 function controls() {
-  show(
-    'controls',
-    'Controls',
-    [
-      ['Walk', 'W A S D'],
-      ['Run on foot', 'Shift'],
-      ['Carve left / right', 'A D'],
-      ['Push or tuck / brake', 'W S'],
-      ['Strap in with one foot free · jump', 'Space'],
-      ['Walk / ride', 'F'],
-      ['Spin in the air', 'A D'],
-      ['Indy / melon grab', 'Q E'],
-      ['Interact / board lift', 'E'],
-      ['Choose a branch', '← →'],
-      ['Look around', 'Mouse'],
-      ['Free cursor', 'Alt'],
-      ['Resort time', 'T'],
-      ['Lift panorama', 'V'],
-      ['Turn view on foot', '← →'],
-      ['Reset to route', 'R'],
-      ['Map / pause', 'M Esc'],
-    ]
-      .map(([a, b]) =>
-        row(
-          a,
-          b
-            .split(' ')
-            .map((k) => `<kbd>${k}</kbd>`)
-            .join(' '),
-        ),
-      )
-      .join('') +
-      '<p>Press E to join a lift queue and E again to scan your pass. Hold W to speed up the wait or ride. On open lifts you glide clear with one foot free. Push with W, strap in with Space or press F to walk. On touch, push the stick forward to skate or pull back to brake.</p>' +
-      '<p>On a slope the board slides by itself. Hold S to stop. Hold and release Space or Jump to take off. Steer as you leave the snow and let go near the top of the jump for a 180. Keep turning for a 360 on a full jump.</p>' +
-      '<p>On foot, tap Space to jump, L for lifts or C for the car. Push the stick to its rim to run.</p>' +
-      '<p>Move the mouse to look around. Click the snow for continuous turns, hold Alt to use the cursor. On touch, drag to look. The orange line on the minimap follows your piste. Use the map for directions or fast travel. Find a café, hotel or ski shop in Map → Places. Walk to the brass lanterns and press E to go in, F to leave.</p>',
-  )
+  guidePage = 0
+  show('controls', 'Controls', guideMarkup(touchGuide))
+  showGuide(panel, guidePage, touchGuide)
 }
 function settings() {
   show(
     'settings',
     'Settings',
-    Object.entries({
-      quality: ['High', 'Balanced', 'Performance'],
-      clockRate: ['1', '6', '12', '30', '0'],
-      weather: ['Live', 'Clear', 'Golden hour', 'Snowfall'],
-      camera: ['Chase', 'Wide', 'First person'],
-      music: ['On', 'Off'],
-      voices: ['On', 'Off'],
-    })
+    Object.entries(settingOptions)
       .map(([k, v]) =>
         row(
           {
@@ -219,57 +216,108 @@ function settings() {
             music: 'Music',
             voices: 'Spoken dialogue',
           }[k],
-          `<select aria-label="${k}" name="${k}">${v.map((x) => `<option ${prefs[k] === x ? 'selected' : ''}>${k === 'clockRate' ? (+x ? x + '×' : 'Frozen') : x}</option>`).join('')}</select>`,
+          `<select aria-label="${k}" name="${k}">${v.map((x) => `<option value="${x}" ${prefs[k] === x ? 'selected' : ''}>${k === 'clockRate' ? (+x ? x + '×' : 'Frozen') : x}</option>`).join('')}</select>`,
         ),
       )
       .join('') +
       row('Sound', `<button data-act="audio" class="plain">${prefs.audio ? 'On' : 'Off'}</button>`) +
       `<p class="mini">${game?.backend || 'Three.js · WebGPU / WebGL 2'}</p>` +
+      '<p id="setting-note" role="status" hidden></p>' +
       primary('Done', 'close'),
   )
 }
+
 async function data() {
-  return (atlas ??= fetch('./atlas.json').then((r) => {
-    if (!r.ok) throw Error('Map unavailable')
-    return r.json()
-  }))
+  return (atlas ??= fetch('./atlas.json', { signal: AbortSignal.timeout(25000) })
+    .then((r) => {
+      if (!r.ok) throw Error('Map unavailable')
+      return r.json()
+    })
+    .catch((error) => {
+      atlas = null
+      throw error
+    }))
+}
+
+const stages = {
+  map: 'Opening the piste map…',
+  engine: 'Starting the graphics engine…',
+  renderer: 'Building the mountains…',
+  terrain: 'Fitting your gear…',
+  actors: 'Preparing the lifts…',
+  resort: 'Setting the light…',
+  frame: 'Drawing the first view…',
+  ready: 'Ready',
+}
+function onStage(id) {
+  const index = Object.keys(stages).indexOf(id)
+  const bar = $('#loading progress')
+  bar.value = index
+  $('#loading .ascent').style.setProperty('--arrival', (100 * index) / bar.max + '%')
+  $('#loading p').textContent = stages[id]
 }
 async function start(dest) {
   dismiss()
+  // Travel returns input to the mountain, even if opening the map
+  // originally moved focus from a keyboard-accessible HUD action.
+  if (document.activeElement?.matches('button')) document.activeElement.blur()
+  $('#saved').hidden = true
   if (!game) {
     loading = true
+    document.body.classList.add('entering')
+    $('#home').inert = $('#tools').inert = true
     $('#loading').hidden = false
-    try {
+    $('#loading h2').textContent = dest ? 'Via Lattea' : 'Sestriere'
+    onStage('map')
+    let timeout
+    const init = async () => {
       const [engine, network] = await Promise.all([import('./game.js'), data()])
-      game = await engine.createGame(network, prefs, {
+      const [, key, n] = dest?.match(/^(\D+)(\d+)$/) || []
+      const item = network[key]?.[n]
+      const area = key === 'areas' ? item : network.areas[item?.area ?? 0]
+      $('#loading h2').textContent = area.name
+      onStage('engine')
+      const instance = await engine.createGame(network, prefs, {
         show,
         primary,
         icon,
         refresh,
         dismiss,
         drawRadar,
-        paused: () => !!modal || $('#play').hidden,
+        kit,
+        onStage,
+        paused: () => loading || !!modal || $('#play').hidden,
       })
+      await instance.go(dest || 'home')
+      return instance
+    }
+    try {
+      const deadline = new Promise((_, fail) => {
+        timeout = setTimeout(() => fail(Error('Loading timed out')), 90000)
+      })
+      game = await Promise.race([init(), deadline])
+      onStage('ready')
     } catch (err) {
-      console.error(err)
-      atlas = null
+      console.warn('Could not start the game', err)
       show(
         'error',
         'Unable to start',
-        'Check that graphics acceleration is enabled and reload the game.<p></p>',
+        '<p>Check your connection and graphics acceleration, then try again.</p>' +
+          primary('Reload game', 'reload'),
       )
-      $('dialog p').textContent = err.message
       return
     } finally {
+      clearTimeout(timeout)
       loading = false
+      $('#home').inert = $('#tools').inert = false
+      document.body.classList.remove('entering')
       $('#loading').hidden = true
     }
-  }
+  } else await game.go(dest || 'home')
   $('#home').hidden = true
   $('#play').hidden = false
   document.body.classList.add('playing')
-  window.viaLattea = { state: game.snapshot }
-  game.go(dest || 'home')
+  window.viaLattea = { state: () => ({ ...game.snapshot(), kit: { ...kit } }) }
 }
 async function act(value) {
   if (!value || loading) return
@@ -279,6 +327,51 @@ async function act(value) {
     sound.click()
   }
   switch (a) {
+    case 'reload':
+      location.reload()
+      break
+    case 'rider':
+      show('rider', 'Your rider', kitMarkup(icon, primary))
+      fitting = changeRoom(panel, kit, () => sound.click())
+      break
+    case 'save-kit': {
+      if (!fitting) return
+      const next = normalizeKit(fitting.draft)
+      const button = panel.querySelector('[data-act="save-kit"]')
+      button.disabled = true
+      if (game) {
+        const options = panel.querySelector('.kit-options')
+        options.inert = true
+        const current = () => button.isConnected && modal === 'rider'
+        try {
+          await game.changeRider(next, current)
+        } catch {
+          if (current()) {
+            options.inert = false
+            button.disabled = false
+            const note = panel.querySelector('.kit-wait')
+            note.textContent = 'Could not fit gear. Try again.'
+            note.hidden = false
+          }
+          return
+        }
+        if (!current()) return
+      }
+      kit = next
+      dismiss()
+      message(
+        saveKit(kit)
+          ? riders[kit.rider].name + ' · ' + decks[kit.deck] + ' · Rider saved'
+          : 'Rider selected for this visit. Storage unavailable.',
+      )
+      break
+    }
+    case 'guide':
+    case 'device':
+      if (a === 'guide') guidePage = Number(b)
+      else touchGuide = b === 'touch'
+      showGuide(panel, guidePage, touchGuide)
+      break
     case 'next':
       gallery(photo + 1)
       break
@@ -295,8 +388,8 @@ async function act(value) {
         sound.unlock()
         sound.click()
       }
-      localStorage.viaSettings = JSON.stringify(prefs)
       if (modal === 'settings') settings()
+      persist()
       break
     case 'full':
       if (document.fullscreenElement) await document.exitFullscreen()
@@ -316,8 +409,19 @@ async function act(value) {
       break
     case 'map': {
       show('map', 'Piste map', '<p>Loading terrain…</p>')
-      const network = await data()
-      if (modal === 'map') mapCleanup = openMap(panel, network, game?.position(), { icon, refresh, primary })
+      const current = panel.querySelector('p')
+      try {
+        const network = await data()
+        if (modal === 'map' && current.isConnected)
+          mapCleanup = openMap(panel, network, game?.position(), { icon, refresh, primary })
+      } catch {
+        if (modal === 'map' && current.isConnected)
+          show(
+            'error',
+            'Map unavailable',
+            '<p>Check your connection to load the piste map.</p>' + primary('Try again', 'map'),
+          )
+      }
       break
     }
     case 'travel':
@@ -346,7 +450,7 @@ async function act(value) {
       $('#home').hidden = false
       $('#play').hidden = true
       document.body.classList.remove('playing')
-      requestAnimationFrame(menuSnow)
+      runSnow()
       break
     default:
       game?.action(a, b)
@@ -364,13 +468,20 @@ panel.onclick = (e) => {
 }
 panel.onchange = (e) => {
   if (modal === 'settings') {
+    if (!validPreference(e.target.name, e.target.value)) return
     prefs[e.target.name] = e.target.value
-    localStorage.viaSettings = JSON.stringify(prefs)
+    persist()
     setAudio()
     game?.configure()
   }
 }
-document.addEventListener('click', (e) => act(e.target.closest('[data-act]')?.dataset.act))
+document.addEventListener('click', (e) => {
+  const button = e.target.closest('[data-act]')
+  // A pointer click on the HUD shouldn't leave Space bound to that
+  // button after a dialog closes. Tab users keep their focus.
+  if (e.detail && button?.matches('#tools button, #play button')) button.blur()
+  act(button?.dataset.act)
+})
 addEventListener('keydown', (e) => {
   if (loading || e.repeat || e.target.matches('select,input')) return
   const k = e.key.toLowerCase()

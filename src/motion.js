@@ -39,6 +39,12 @@ export function motion(yaw, speed = 0) {
     switch: false,
     spin: 0,
     spinRate: 0,
+    flip: 0,
+    flipDirection: 0,
+    flipStart: 0,
+    flipDuration: 0,
+    flipLock: 0,
+    flipDenied: '',
     wind: 0,
     flightTime: 0,
     grab: 0,
@@ -267,7 +273,12 @@ export function rideStep(m, dt, slope, steer, tuck, brake, surface, charge = 0) 
   groundVelocity(m, yaw, next, dx, dz)
 }
 
-export function launch(m, slope, charge, surface) {
+export function resetFlip(m) {
+  m.flip = m.flipDirection = m.flipStart = m.flipDuration = m.flipLock = 0
+  m.flipDenied = ''
+}
+
+export function launch(m, slope, charge, surface, held = 0) {
   const { dx, dz } = slope
   const { depth } = snowUnderfoot(surface)
   const pop = (2.54 + 2.02 * clamp(charge / 0.75)) * (1 - 0.42 * depth)
@@ -283,6 +294,10 @@ export function launch(m, slope, charge, surface) {
   m.coastingAir = false
   m.landing = null
   m.spinRate = 4.8 * m.wind
+  resetFlip(m)
+  // A tuck or a brake carried over the lip isn't a trick request.
+  m.flipLock = Math.sign(held)
+  if (charge >= 0.45) m.flipDuration = 0.71 + 0.07 * (1 - clamp(charge / 0.75))
   m.flightTime = m.grab = m.grasp = m.grabTime = 0
   m.lift = 0.003
   m.impact = 0
@@ -311,20 +326,45 @@ export function crest(m, H, [x, z], height, dt) {
   m.lift = 0.001
   m.vertical = vertical
   m.coastingAir = true
+  resetFlip(m)
   m.landing = null
   m.flightTime = m.spinRate = 0
   m.impact = 0
 }
 
+// A fresh fore/aft tap commits to one turn. Allow the stick to drift a
+// little around centre. Check the local trajectory once at initiation so
+// rising snow or a late start can still catch a rider short on landing.
+function flipInAir(m, dt, input, closing) {
+  if (!m.flipDirection) {
+    if (Math.abs(input) < 0.25) m.flipLock = 0
+    if (Math.abs(input) < 0.58 || Math.sign(input) === m.flipLock || m.flipDenied) return
+    const remaining = (Math.sqrt(closing ** 2 + 2 * g * Math.max(0, m.lift)) - closing) / g
+    if (!m.flipDuration || remaining < 0.54) {
+      m.flipDenied = m.flipDuration ? 'late' : 'charge'
+      return
+    }
+    m.flipDirection = Math.sign(input)
+    m.flipStart = m.flightTime - dt
+  }
+  // Gather the knees, rotate fastest while tucked, open to spot the snow.
+  const u = clamp((m.flightTime - m.flipStart) / m.flipDuration)
+  const ramp = 0.18
+  const end = Math.min(u, 1 - u)
+  const arc = (end < ramp ? end ** 2 / (2 * ramp) : end - ramp / 2) / (1 - ramp)
+  m.flip = m.flipDirection * 2 * Math.PI * (u <= 0.5 ? arc : 1 - arc)
+}
+
 // Steering controls rotation independently of the flight path. Opening
 // up bleeds speed over roughly a tenth of a second. Countersteering
 // checks a spin faster, but cannot reverse it in one step.
-function rotateInAir(m, dt, steer, grab, closing) {
+function rotateInAir(m, dt, steer, grab, closing, flip) {
   m.edge *= Math.exp(-dt * 5)
   m.slip *= Math.exp(-dt * 8)
   m.wind *= Math.exp(-dt * 15)
   m.flightTime += dt
   if (m.coastingAir) return
+  flipInAir(m, dt, flip, closing)
   let target = spinSpeed * clamp(steer, -1, 1)
   let response = target * m.spinRate < 0 ? 14 : 10.8
   if (!target) {
@@ -356,7 +396,7 @@ function rotateInAir(m, dt, steer, grab, closing) {
 
 // Integrate in world space. A landing on falling terrain happens later
 // than a landing on rising terrain, even at the same takeoff speed.
-export function fly(m, dt, oldHeight, newHeight, slope, steer = 0, grab = 0) {
+export function fly(m, dt, oldHeight, newHeight, slope, steer = 0, grab = 0, flip = 0) {
   releaseEdge(m, dt)
   const clearance = m.lift,
     launchSpeed = m.vertical
@@ -364,14 +404,14 @@ export function fly(m, dt, oldHeight, newHeight, slope, steer = 0, grab = 0) {
   m.vertical -= g * dt
   m.groundSpeed = Math.hypot(m.speed, m.vertical)
   if (m.lift > 0) {
-    rotateInAir(m, dt, steer, grab, (clearance - m.lift) / dt)
+    rotateInAir(m, dt, steer, grab, (clearance - m.lift) / dt, flip)
     return false
   }
   // Intersect the parabola with the snow crossed during this tick, rather
   // than using extra falling time after the board has already touched down.
   const relative = launchSpeed + (oldHeight - newHeight) / dt
   const time = (relative + Math.sqrt(relative * relative + 2 * g * clearance)) / g
-  rotateInAir(m, time, steer, grab, -relative)
+  rotateInAir(m, time, steer, grab, -relative, flip)
   const vertical = launchSpeed - g * time
   // The knees absorb the component into the landing surface. Preserve
   // tangent velocity, including downhill speed earned during the flight.

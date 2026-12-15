@@ -159,7 +159,7 @@ function performers(scene, H, prefs, snow) {
       }
       used++
       node.visible = true
-      const pace = walk ? speed * 0.25 : clamp(speed / 12)
+      const pace = g.local && !g.fall ? g.pace : walk ? speed * 0.25 : clamp(speed / 12)
       actor.pose(
         turn,
         g.local ? g.step : walk ? q.step / (g.scale ?? 1) : phase,

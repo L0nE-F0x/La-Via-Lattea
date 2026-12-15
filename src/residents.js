@@ -1,6 +1,7 @@
 import { clamp, random } from './geometry.js'
 import { bearing, distance, point, wrap } from './routes.js'
 import { slideTree } from './contacts.js'
+import { advanceGait } from './guest-gait.js'
 
 const names = [
   'Enzo',
@@ -90,6 +91,7 @@ export function residents(atlas, world, H, free) {
           g.p = g.loop(angle)
           g.yaw = bearing(g.p, g.loop(angle + 0.02))
           g.contact = [...g.p, 0.54]
+          g.speed = g.pace = 0
         }
         const dt = clamp(t - (g.last ?? t), 0, 0.125)
         g.last = t
@@ -105,11 +107,11 @@ export function residents(atlas, world, H, free) {
         const moved = free(q, 0.62) ? distance(q, g.p) : 0
         const r = chatting ? bearing(g.p, p) : moved > dt * 0.034 ? bearing(g.p, q) : g.yaw
         g.yaw += wrap(r - g.yaw) * (1 - Math.exp(-8 * dt))
-        g.step += moved * 4.76
+        advanceGait(g, moved, dt)
         if (moved) g.p = q
         g.contact[0] = g.p[0]
         g.contact[1] = g.p[1]
-        emit(g, { x: g.p[0], z: g.p[1], yaw: g.yaw, speed: dt ? moved / dt : 0, turn: 0 })
+        emit(g, { x: g.p[0], z: g.p[1], yaw: g.yaw, speed: g.speed, turn: 0 })
       }
     }
   }

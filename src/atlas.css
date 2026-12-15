@@ -1207,3 +1207,27 @@ dialog.map .source {
 dialog.map .atlas nav:has([data-tab='doors']) .tab-n {
   display: none;
 }
+
+/* Leave room for the elevation profile and both actions on short screens.
+   The selection's close button returns to the same spot in the list. */
+@media (max-width: 760px) and (orientation: portrait), (max-height: 520px) {
+  dialog.map .atlas-side:has(.jump-card) :is(.atlas-tools, .list) {
+    display: none;
+  }
+  dialog.map .atlas-side:has(.jump-card) {
+    justify-content: space-between;
+  }
+}
+@media (max-width: 760px) and (orientation: portrait) {
+  dialog.map .atlas:has(.jump-card) .chart {
+    flex: 1;
+    min-height: 130px;
+  }
+  dialog.map .atlas:has(.jump-card) aside {
+    flex: 0 0 auto;
+  }
+}
+dialog.map .list [role='option']:focus-visible {
+  outline: 2px solid var(--pin);
+  outline-offset: -2px;
+}

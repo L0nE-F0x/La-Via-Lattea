@@ -1,6 +1,23 @@
-import { clamp, V } from './geometry.js'
+import { clamp, mix, random, V } from './geometry.js'
+import { poleLength } from './snowgear.js'
 
 const down = V(0, -1, 0)
+const draw = random(713211)
+const falls = [
+  // Slide on the hip, turn onto the forearm, sit back, or spin across
+  // the piste. Sweep is a change of heading, roll turns the chest.
+  { sweep: 0.22, roll: 0.04, curl: 0.08, split: 0.26, kick: 0.095 },
+  { sweep: -0.59, roll: -0.83, curl: 0.19, split: -0.18, kick: 0.21 },
+  { sweep: 0.58, roll: 1.06, curl: -0.12, split: 0.14, kick: 0.19 },
+  { sweep: 1.51, roll: 0.37, curl: 0.13, split: -0.31, kick: 0.28 },
+]
+let last = -1
+function nextFall() {
+  // Draw once per impact. Reusing an actor or skipping frames must
+  // never restart a movement or change which leg was thrown loose.
+  last = (last + 1 + Math.floor(draw() * (falls.length - (last < 0 ? 0 : 1)))) % falls.length
+  return { ...falls[last], strength: 0.84 + 0.31 * draw(), delay: draw() * 0.09 }
+}
 function ease(t, a, b) {
   const u = clamp((t - a) / (b - a))
   return u * u * (3 - 2 * u)
@@ -33,32 +50,37 @@ export function fold(upper, lower, anchor, end, pole, a, b, weight = 1) {
 // Call after the regular pose. A brief reach precedes impact, followed
 // by a curled rest and a push off the snow. Root rotation belongs to the
 // caller so the rider and nearby guests can share the same joint motion.
-export function braceFall(actor, kind, age, side = 1, rise = 1.7, duration = 1.15) {
+export function braceFall(actor, kind, age, side = 1, rise = 1.7, duration = 1.15, motion) {
   const { limbs, torso, hips, helmet } = actor
   const up = ease(age, rise, rise + duration)
   const weight = ease(age, 0, 0.265) * (1 - up)
   if (!weight || !limbs) return
   const board = kind === 'board'
   const push = Math.sin(up * Math.PI)
-  const reach = Math.sin(Math.PI * clamp(age / 0.62))
-  const bend = weight * (0.12 + 0.08 * reach) + 0.11 * push
+  const reach = Math.sin(Math.PI * clamp(age / (0.62 + (motion?.delay ?? 0))))
+  const kick = motion ? motion.strength * Math.sin(Math.PI * clamp((age - 0.13 - motion.delay) / 0.74)) : 0
+  const curl = motion ? motion.curl * weight : 0
+  const bend = weight * (0.12 + 0.08 * reach) + 0.11 * push + 0.22 * curl
   const shift = V(0, -bend, -0.45 * bend)
   torso.position.add(shift)
   hips.position.add(shift)
-  torso.rotateX(0.14 * weight + 0.33 * push)
-  helmet.parent.rotateX(0.23 * weight - 0.21 * push)
+  torso.rotateX(0.14 * weight + 0.33 * push + curl * (1 + kick))
+  if (motion) torso.rotateY(side * (0.22 * kick - 0.26 * motion.roll * weight))
+  helmet.parent.rotateX(0.23 * weight - 0.21 * push - 0.86 * curl)
+  if (motion) helmet.parent.rotateY(side * (0.35 * kick + 0.22 * motion.sweep * weight))
   for (const { s, shoe, hand, thigh, calf, upper, fore } of limbs) {
     const planted = board ? s < 0 : s * side < 0
     if (!board) {
-      shoe.position.z += s * side * weight * 0.24
-      shoe.position.y += weight * (planted ? 0.015 : 0.14)
-      shoe.rotateX(weight * (planted ? -0.2 : 0.38))
+      shoe.position.z += s * side * weight * (motion?.split ?? 0.24)
+      shoe.position.y += weight * (planted ? 0.015 : 0.14 + kick * (motion?.kick ?? 0))
+      if (motion) shoe.position.x += s * weight * (planted ? -0.018 : 0.051 + kick * 0.149)
+      shoe.rotateX(weight * (planted ? -0.2 : 0.38 + 0.61 * kick))
       shoe.rotateY(weight * s * 0.32)
     }
     const ankle = V(0, 0.117, 0).applyQuaternion(shoe.quaternion).add(shoe.position)
     const hip = thigh.position.clone().add(shift)
     const knee = V(Math.sin(shoe.rotation.y), 0, Math.cos(shoe.rotation.y))
-    fold(thigh, calf, hip, ankle, knee, 0.434, 0.422, weight)
+    fold(thigh, calf, hip, ankle, knee, 0.434, 0.422, motion ? 1 : weight)
 
     const anchor = V(s * 0.183, 0.409, 0)
       .applyQuaternion(torso.quaternion)
@@ -67,13 +89,79 @@ export function braceFall(actor, kind, age, side = 1, rise = 1.7, duration = 1.1
     const spread = (planted ? 0.063 : 0.15) + 0.21 * reach
     const target = V(s * spread, planted ? -0.23 - 0.22 * push : -0.12 + 0.16 * reach, 0.34 + 0.065 * reach)
     if (board && side > 0) target.z = planted ? -0.35 : 0.18
+    if (motion) {
+      target.y += planted ? -0.115 * reach : 0.28 * kick
+      target.z += planted ? 0.14 * reach : -0.31 * motion.roll - 0.23 * kick
+      target.x += s * (planted ? 0.02 : 0.15 * motion.strength)
+    }
     target.clampLength(0, 0.6).add(anchor)
     if (board) target.z = clamp(target.z, -0.207, 0.21)
     hand.position.lerp(target, weight)
+    if (motion) {
+      // Solve these arms once the shoulder contact height is known.
+      upper.position.copy(anchor)
+      continue
+    }
     hand.rotateZ(-s * (weight * 0.42 + push * 0.39))
     const elbow = board ? V(s * 0.64, -0.49, side * 0.35) : V(-s * 0.14, -0.44, -1)
     fold(upper, fore, anchor, hand.position, elbow, 0.321, 0.283, weight)
   }
+}
+
+// Work in the skier's local slope frame. The hips slide along the snow
+// as the body rolls, then a glove presses down before the legs unfold.
+function tumble(actor, fall, motion) {
+  const { age, side, tilt, rise, duration } = fall
+  const { root, frame, torso, helmet, hips, limbs } = actor
+  const up = ease(age, rise, rise + duration)
+  const slide = ease(age, 0.09, 1.05 + motion.delay) * (1 - up)
+  const turn = side * motion.sweep * motion.strength * slide
+  const hit = Math.sin(Math.PI * clamp((age - 0.33) / 0.32))
+  const angle = side * tilt * (1.51 + 0.11 * hit)
+  const roll = side * motion.roll * (0.74 * tilt + 0.26 * slide)
+  const sin = Math.sin(angle)
+  const normal = V(sin * Math.cos(roll), Math.cos(angle), sin * Math.sin(roll))
+  const support = normal.clone().multiply(frame.scale)
+  const length = support.length()
+  const head = helmet.parent.position.clone().applyQuaternion(torso.quaternion).add(torso.position)
+  let lift = Math.max(0.16 - support.dot(hips.position), 0.179 - support.dot(head))
+  for (const { shoe, calf, upper } of limbs) {
+    const toe = V(0, 0.037, 0.184).applyQuaternion(shoe.quaternion).add(shoe.position)
+    const heel = V(0, 0.062, -0.114).applyQuaternion(shoe.quaternion).add(shoe.position)
+    lift = Math.max(
+      lift,
+      0.068 - support.dot(toe),
+      0.071 - support.dot(heel),
+      0.094 - support.dot(calf.position),
+      0.108 - support.dot(upper.position),
+    )
+  }
+  const weight = ease(tilt, 0, 0.65)
+  const height = mix(0.042, lift, weight) + 0.047 * hit
+  for (const { s, hand, upper, fore } of limbs) {
+    const planted = s * side < 0
+    const wrist = hand.position
+    const reach = wrist.clone().sub(upper.position)
+    const dy = 0.077 - height - support.dot(wrist)
+    reach.addScaledVector(support, (weight * (planted ? dy : Math.max(0, dy))) / support.lengthSq())
+    wrist.copy(upper.position).add(reach.clampLength(0.18, 0.594))
+    const elbow = V(s * 0.61, -0.39, -1).lerp(normal.clone().add(V(s * 0.37, -0.54, -0.72)), weight)
+    fold(upper, fore, upper.position, wrist, elbow, 0.321, 0.283)
+    // Fan the poles out on the slope, keeping the baskets above snow.
+    const axis = V(0, -1, 0).applyQuaternion(hand.quaternion)
+    const tip = V(s * 0.32, -0.76, planted ? 0.67 : -0.62)
+    const depth = clamp((height + support.dot(wrist) - 0.026) / (poleLength * length), -0.2, 0.99)
+    const vertical = Math.max(-depth, mix(axis.dot(support) / length, -depth, weight))
+    axis.lerp(tip, weight)
+    axis.addScaledVector(support, -axis.dot(support) / support.lengthSq()).normalize()
+    axis.multiplyScalar(Math.sqrt(1 - vertical * vertical)).addScaledVector(support, vertical / length)
+    hand.quaternion.setFromUnitVectors(down, axis)
+  }
+  root.rotateY(turn)
+  root.translateX(root.scale.y * frame.scale.y * hips.position.y * sin)
+  root.translateY(root.scale.y * (height - 0.042))
+  root.rotateZ(angle)
+  root.rotateY(roll)
 }
 
 export function recoverGuest(actor, kind, fall, pitch, roll) {
@@ -81,12 +169,14 @@ export function recoverGuest(actor, kind, fall, pitch, roll) {
   // blade visibility from this guest, including after offscreen recovery.
   if (kind === 'ski') {
     for (const { shoe } of actor.limbs)
-      for (const blade of shoe.children) blade.visible = !fall || fall.upright
+      for (const blade of shoe.children) blade.visible = !fall || !!fall.upright
   }
   if (!fall || fall.upright) return
   const { age, side, rise, duration, tilt } = fall
   const root = actor.root
-  braceFall(actor, kind, age, side, rise, duration)
+  const motion = kind === 'ski' ? (fall.motion ??= nextFall()) : null
+  braceFall(actor, kind, age, side, rise, duration, motion)
+  if (motion) return tumble(actor, fall, motion)
   if (kind === 'walk') root.rotation.set(pitch * tilt, root.rotation.y, roll * tilt, 'YXZ')
   const angle = side * tilt * (1.52 + 0.065 * Math.sin(11 * age) * Math.exp(-2 * age))
   // Rotate around the pelvis, keeping the centre of the visible body

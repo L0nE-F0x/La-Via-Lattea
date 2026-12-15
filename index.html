@@ -25,10 +25,11 @@
     <meta name="twitter:image:alt" content="An orange-jacketed snowboarder carves across a snowy Alpine piste beside the Via Lattea title." />
     <link rel="icon" href="/summit.svg" />
     <link rel="stylesheet" href="/src/style.css" />
+    <link rel="stylesheet" href="/src/lobby.css" />
   </head>
   <body>
     <main id="home">
-      <div id="photos"><img class="selected" alt="" src="/art/02.webp" /></div>
+      <div id="photos"><img class="selected" alt="" fetchpriority="high" src="/art/02.webp" /></div>
       <div class="shading"></div>
       <canvas id="flakes"></canvas>
       <div class="brand"><img src="/summit.svg" alt="Mountain emblem" /></div>
@@ -38,15 +39,15 @@
         <button class="primary start" data-act="start">
           <span>Start riding <i data-lucide="arrow-right"></i></span>
         </button>
+        <button class="customize" data-act="rider"><i data-lucide="shirt"></i> Customize rider</button>
         <div class="secondary">
           <button data-act="map"><i data-lucide="map"></i>Piste map</button>
           <button data-act="controls"><i data-lucide="gamepad-2"></i>Controls</button>
         </div>
       </section>
       <footer>
-        <div class="location">
-          <i data-lucide="map-pin"></i><b>Sestriere, Italy</b><em></em>2,035 m<em></em
-          ><i data-lucide="sun"></i>−4°C
+        <div class="location" aria-live="polite">
+          <i data-lucide="map-pin"></i><b>Monti della Luna</b><em></em><span>Claviere, Italy</span>
         </div>
         <div class="gallery">
           <div id="pages"></div>
@@ -77,11 +78,17 @@
     </header>
     <dialog id="panel"></dialog>
     <div id="loading" hidden>
-      <div class="eyebrow"><i class="slashes"></i> Sestriere · 2,035 m</div>
-      <h2>Via Lattea</h2>
-      <progress></progress>
-      <p>Preparing the mountains…</p>
+      <section>
+        <div class="eyebrow"><i class="slashes"></i> Via Lattea</div>
+        <h2>Sestriere</h2>
+        <div class="ascent" aria-hidden="true">
+          <i data-lucide="cable-car"></i>
+        </div>
+        <progress max="7" value="0" aria-label="Loading steps completed"></progress>
+        <p role="status">Opening the piste map…</p>
+      </section>
     </div>
+    <div id="saved" role="status" hidden></div>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>

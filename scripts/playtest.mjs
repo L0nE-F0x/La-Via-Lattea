@@ -131,8 +131,31 @@ async function play(mobile) {
   }
   assert.equal(audio.size, 0, 'the title waits for a gesture before loading sounds')
   await page.evaluate(() => document.fonts.ready)
+  const kit = { rider: 3, cut: 2, dye: 1, pants: 3, deck: 2 }
+  if (mobile) {
+    await act('rider')
+    await tap('[data-choice="type"][data-index="1"]')
+    await tap('[data-cycle="1"]')
+    for (const key of ['cut', 'dye', 'pants', 'deck']) {
+      await tap(`[data-choice="${key}"][data-index="${kit[key]}"]`)
+    }
+    await page.locator('.kit-wait').waitFor({ state: 'hidden' })
+    await tap('[data-turn="1"]')
+    await shot('touchRider')
+    await act('save-kit')
+    await page.reload()
+    await act('rider')
+    assert.equal(await page.locator('[data-value="rider"]').textContent(), 'Céline')
+    await tap('[data-cycle="-1"]')
+    await act('close')
+    await act('controls')
+    await act('guide:3')
+    await check('.guide-spread', 'Flick back')
+    await act('close')
+  }
   await act('start')
   await check('#callout button', 'Talk to ticket seller')
+  if (mobile) assert.deepEqual((await state()).kit, kit, 'closing a draft preserves the saved rider')
   if (mobile) await tap('#touch [data-key=" "]')
   else await press('Space')
   await page.waitForFunction(() => window.viaLattea.state().air > 0.32)

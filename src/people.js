@@ -1,5 +1,6 @@
 import { Batch, group, V, clamp, mix } from './geometry.js'
 import { dress } from './wardrobe.js'
+import { riders } from './rider-kit.js'
 import { chairPose, dangle, restGlove } from './chair-pose.js'
 import { attachEquipment, kitPrint } from './equipment.js'
 import { portrait, expression, wearsHat, fittedHead } from './portraits.js'
@@ -170,13 +171,14 @@ export function guestScale(frame, id, scale = 1) {
   frame.scale.set([1, 0.948, 0.89, 1.07, 1.01, 0.91, 1.08, 0.98][id], height, height).multiplyScalar(scale)
 }
 
-export function person(kind = 'board', index = 0, setting = '', variant = 0) {
+export function person(kind = 'board', index = 0, setting = '', variant = 0, kit) {
   const riding = kind === 'board',
     walking = kind === 'walk',
     sit = kind === 'seat',
     ski = kind === 'ski',
     detail = index === 0
-  const id = index % outfits.length
+  const id = kit?.dye ?? index % outfits.length
+  const rider = kit && riders[kit.rider]
   const print = kitPrint(id, variant)
   const load = typeof document !== 'undefined' && setting !== 'sample'
   const root = group(),
@@ -204,7 +206,7 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0) {
   function head(hat, raised) {
     const node = group(neck)
     node.scale.set(0.94, 0.96, 0.96)
-    const { b, glass, zones } = portrait(id, hat, raised)
+    const { b, glass, zones } = portrait(rider?.face ?? id, hat, raised)
     const model = bake(
       b,
       node,
@@ -222,14 +224,14 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0) {
     (walking && !packed && id !== 0) || ((riding || setting === 'carry-board') && id === 4),
   )
   if (load) {
-    fittedHead(helmet, id, !local, variant)
+    fittedHead(helmet, id, !local, variant, rider?.helmet)
       .then((animate) => {
         if (animate) express = animate
       })
       .catch((error) => console.warn('Using fallback portrait', error))
   }
   const bareHead = detail && sit ? head(true, true) : null
-  if (bareHead && load) fittedHead(bareHead, 0, false)
+  if (bareHead && load) fittedHead(bareHead, 0, false, 0, rider?.lodge)
   const carrying = walking && detail
   const limbs = [-1, 1].map((s) => ({
     s,
@@ -262,7 +264,7 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0) {
     hand.name = s < 0 ? 'CarryGlove' : 'PassGlove'
   }
   if (load)
-    dress(stance, torso, hips, limbs, outerwear, id, variant).catch((error) =>
+    dress(stance, torso, hips, limbs, outerwear, id, variant, kit).catch((error) =>
       console.warn('Using fallback clothing', error),
     )
   const settle = detail ? drape(outerwear, torso, hips, limbs) : null
@@ -276,7 +278,7 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0) {
     utensil = bake(f, stance, shell)
   }
   if (setting !== 'sample' && (riding || (walking && detail))) {
-    const snowboard = fittedBoard(walking ? stance : frame, riding ? 2 : 0, detail, id, variant)
+    const snowboard = fittedBoard(walking ? stance : frame, riding ? 2 : 0, detail, kit?.deck ?? id, variant)
     if (walking) carry = snowboard
     else if (detail) straps = snowboard.getObjectByName('Bindings').morphTargetInfluences
   }
@@ -1019,8 +1021,8 @@ function fittedBoard(parent, locked, detail, id = 0, variant = 0) {
   return m
 }
 
-export function liftBoard() {
-  const m = fittedBoard(null, 1, true)
+export function liftBoard(kit) {
+  const m = fittedBoard(null, 1, true, kit?.deck)
   m.userData.liftBoard = true
   balanceBoard(m)
   return m
