@@ -1,11 +1,13 @@
 import * as T from 'three/webgpu'
 import { uniform } from 'three/tsl'
 import { V, clamp } from './geometry.js'
+import { snowTracks } from './tracks.js'
 
 // The high-resolution sun map stays with the rider. This world-aligned,
 // single-channel atlas carries softer shadows across the rest of the valley.
 // A stand can have 20,000 trees, so rasterise each size once per sun angle.
-export function terrainShade() {
+export function terrainShade(small) {
+  const tracks = snowTracks(small)
   const size = 1024,
     step = 2.5,
     width = size * step
@@ -81,5 +83,5 @@ export function terrainShade() {
         }
     }
   }
-  return { texture, origin, direction, width, reset, tree, house }
+  return { texture, origin, direction, width, reset, tree, house, tracks }
 }

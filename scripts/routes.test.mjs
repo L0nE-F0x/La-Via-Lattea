@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { distance, at, prepare, nearest } from '../src/routes.js'
+import { distance, at, prepare, nearest, widthAt } from '../src/routes.js'
 const a = JSON.parse(readFileSync('public/atlas.json'))
 test('all selected lines can be ridden from beginning to end', () => {
   for (const l of [...a.runs, ...a.lifts, { p: a.road }]) {
@@ -11,6 +11,37 @@ test('all selected lines can be ridden from beginning to end', () => {
     assert.deepEqual(at(l, l.len), l.p.at(-1))
     assert(nearest(l, at(l, l.len * 0.48)).d < 1e-5)
   }
+})
+test('piste width interpolates by distance and clamps at both ends', () => {
+  const line = {
+    p: [
+      [0, 0],
+      [3, 4],
+      [3, 24],
+    ],
+    widths: [8, 18, 10],
+    width: 14,
+  }
+  assert.equal(widthAt(line, -1), 8)
+  assert.equal(widthAt(line, 2), 12)
+  assert.equal(widthAt(line, 5), 18)
+  assert.equal(widthAt(line, 20), 12)
+  assert.equal(widthAt(line, 40), 10)
+  assert.equal(widthAt({ width: 14 }, 40), 14)
+})
+test('Sestriere outlines include both narrow traverses and wide downhill runs', () => {
+  const mapped = a.runs.filter((r) => r.area === 0 && r.widths)
+  assert(mapped.length >= 30)
+  for (const line of mapped) {
+    assert.equal(line.widths.length, line.p.length)
+    assert(line.widths.every((v) => v >= 5 && v <= 64))
+    prepare(line)
+    for (let i = 0; i < line.p.length; i++) {
+      assert(Math.abs(widthAt(line, line.s[i]) - line.widths[i]) < 1e-6)
+    }
+  }
+  assert(mapped.find((r) => r.name === 'Boulevard Garnel').widths.some((w) => w < 8))
+  assert(mapped.some((r) => r.name === '2' && r.widths.some((w) => w > 40)))
 })
 test('both sides of the border and key connections', () => {
   assert(a.runs.some((r) => r.name === '99'))

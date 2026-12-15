@@ -1,0 +1,270 @@
+import * as T from 'three/webgpu'
+import { normalWorldGeometry, transformNormalToView, vec3 } from 'three/tsl'
+import { clamp, mix, random } from './geometry.js'
+import { darkness } from './daylight.js'
+
+// Integrate a small, turbulent sphere of suspended powder along the view
+// ray. Reuse that optical depth for each billow instead of raymarching
+// each particle on the GPU. The denser core scatters less skylight.
+function cloudMap() {
+  const n = 128,
+    pixels = new Uint8Array(n * n * 4)
+  const rng = random(1161628)
+  const field = Float32Array.from({ length: 32 ** 3 }, () => rng())
+  const at = (x, y, z) => field[(x & 31) + ((y & 31) << 5) + ((z & 31) << 10)]
+  function density(x, y, z) {
+    const a = Math.floor(x),
+      b = Math.floor(y),
+      c = Math.floor(z)
+    const u = x - a,
+      v = y - b
+    const layer = (k) =>
+      mix(mix(at(a, b, k), at(a + 1, b, k), u), mix(at(a, b + 1, k), at(a + 1, b + 1, k), u), v)
+    return mix(layer(c), layer(c + 1), z - c)
+  }
+  for (let j = 0; j < n; j++)
+    for (let i = 0; i < n; i++) {
+      const x = ((i + 0.5) * 2) / n - 1,
+        y = ((j + 0.5) * 2) / n - 1
+      const radius = 1 - x * x - y * y
+      let depth = 0
+      if (radius > 0)
+        for (let k = 0; k < 13; k++) {
+          const z = (k - 6) / 6
+          if (z * z >= radius) continue
+          const d =
+            density(x * 3.8, y * 3.8, z * 3.8) * 0.63 +
+            density(x * 13, y * 13, z * 13) * 0.26 +
+            density(x * 41, y * 41, z * 41) * 0.11
+          depth += clamp((d - 0.34) * 2.8) * Math.sqrt(radius - z * z)
+        }
+      const index = 4 * (i + j * n)
+      pixels[index] = 250 - 3.15 * depth
+      pixels[index + 1] = 253 - 2.31 * depth
+      pixels[index + 2] = 255 - 0.64 * depth
+      pixels[index + 3] = (1 - Math.exp(-depth * 0.25)) * (212 + 43 * rng())
+    }
+  const map = new T.DataTexture(pixels, n, n, T.RGBAFormat)
+  map.magFilter = T.LinearFilter
+  map.minFilter = T.LinearMipmapLinearFilter
+  map.generateMipmaps = true
+  map.needsUpdate = true
+  return map
+}
+
+function particles(scene, geometry, capacity, map = null) {
+  const color = new T.InstancedBufferAttribute(new Float32Array(capacity * 4), 4)
+  color.setUsage(T.DynamicDrawUsage)
+  geometry.setAttribute('color', color)
+  const options = { vertexColors: true, transparent: true, depthWrite: false, map }
+  // Individual chips are solid. Bias their normals towards the sky for
+  // scattered skylight, but let the facets turn with the tumbling ice.
+  const material = map ? new T.MeshBasicMaterial(options) : new T.MeshLambertNodeMaterial(options)
+  if (!map)
+    material.normalNode = transformNormalToView(
+      normalWorldGeometry
+        .mul(0.54)
+        .add(vec3(0, 1, 0))
+        .normalize(),
+    )
+  const mesh = new T.InstancedMesh(geometry, material, capacity)
+  mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
+  mesh.count = 0
+  mesh.frustumCulled = false
+  scene.add(mesh)
+  const obj = new T.Object3D()
+  function draw(x, y, z, width, height, alpha, shade, orientation, spin) {
+    if (mesh.count === capacity || alpha <= 0) return
+    obj.position.set(x, y, z)
+    obj.scale.set(width, height, width)
+    if (orientation) {
+      obj.quaternion.copy(orientation)
+      obj.rotateZ(spin)
+    } else obj.rotation.set(spin, 0.31 * spin, 0.65 * spin)
+    obj.updateMatrix()
+    color.setXYZW(mesh.count, shade, shade, shade, alpha)
+    mesh.setMatrixAt(mesh.count++, obj.matrix)
+  }
+  function finish() {
+    if (!mesh.count) return
+    color.needsUpdate = mesh.instanceMatrix.needsUpdate = true
+  }
+  return { mesh, draw, finish }
+}
+
+// A free-running world-space particle pool. Chips follow ballistic arcs,
+// mist loses momentum in the air and drifts with the wind. Stopping or
+// jumping cuts off emission but leaves the cloud from the last turn behind.
+export function powderSpray(scene, camera, terrain, prefs) {
+  const H = terrain.height
+  const small = matchMedia('(pointer:coarse)').matches
+  const rng = random(92103)
+  const clouds = particles(scene, new T.PlaneGeometry(1, 1), small ? 125 : 234, cloudMap())
+  const chips = particles(scene, new T.IcosahedronGeometry(1, 0), small ? 1080 : 2240)
+  const blue = new T.Color(0x526996)
+  const pool = Array.from({ length: small ? 500 : 1120 }, () => ({ life: 0 }))
+  let cursor = 0,
+    cost = 0,
+    haze = 0,
+    lastTime = 0,
+    x0 = 0,
+    z0 = 0,
+    airtime = 0
+  const snowfall = Array.from({ length: small ? 565 : 1150 }, () => ({
+    x: rng() * 40,
+    z: rng() * 40,
+    y: rng() * 19,
+    speed: 1.33 + rng() * 1.49,
+    size: 0.009 + rng() * 0.024,
+  }))
+  const mod = (x, n) => x - n * Math.floor(x / n)
+  function flurries(x, z, t) {
+    const h = H(x, z)
+    const storm = prefs.weather === 'Snowfall'
+    if (storm)
+      for (const f of snowfall) {
+        const X = x + mod(f.x - x + t * 1.46 + Math.sin(0.82 * t + f.x) * 0.38, 40) - 20
+        const Z = z + mod(f.z - z + t * 0.33 + Math.sin(0.43 * t + f.z) * 0.35, 40) - 20
+        const y = h + mod(f.y - t * f.speed - h, 19) - 5
+        const fade = clamp((20 - Math.max(Math.abs(X - x), Math.abs(Z - z))) * 0.21)
+        chips.draw(X, y, Z, f.size, f.size * 1.14, 0.78 * fade, 1, null, f.x + t)
+      }
+    // Snow streaming low across exposed ground. Keep the origin in world
+    // space so a stationary plume doesn't follow the chase camera.
+    const wind = storm ? 1 : clamp((h - 2100) / 330)
+    if (!wind) return
+    for (let i = 0; i < 10; i++) {
+      const X = x + mod(i * 38.1 - x + t * 4.3, 59) - 29.5
+      const Z = z + mod(i * 7.98 - z + t * 1.1, 59) - 29.5
+      const fade = clamp((29 - Math.hypot(X - x, Z - z)) * 0.18)
+      if (!fade) continue
+      const puff = wind * fade * (0.46 + 0.42 * Math.sin(0.83 * t + 2.38 * i))
+      clouds.draw(
+        X,
+        H(X, Z) + 0.18,
+        Z,
+        5 + i * 0.17,
+        0.76 + i * 0.047,
+        0.26 * puff,
+        1,
+        camera.quaternion,
+        0.11 * Math.sin(t + i),
+      )
+    }
+  }
+  return function spray(p, t, yaw, edge, slip, speed, riding, air, surface) {
+    const [x, z] = p
+    const elapsed = t - lastTime
+    const moved = (x - x0) ** 2 + (z - z0) ** 2
+    if (elapsed < 0 || elapsed > 0.6 || moved > 100) {
+      for (const item of pool) item.life = 0
+      airtime = 0
+      x0 = x
+      z0 = z
+    }
+    const dt = clamp(elapsed, 0, 0.125)
+    lastTime = t
+    clouds.mesh.material.color.setHex(0xffffff).lerp(blue, darkness.value)
+    chips.mesh.count = clouds.mesh.count = 0
+    flurries(x, z, t)
+    const landing = riding && !air ? clamp(airtime * 1.71) : 0
+    airtime = riding && air ? airtime + dt : 0
+    if (riding && !air && (speed > 1 || landing)) {
+      const loose = clamp(surface.depth * 2.9 + surface.roughness * 0.37)
+      const skid = clamp(Math.abs(slip) * 1.4)
+      const load = clamp(0.097 + Math.abs(edge) * 0.68 + skid * 0.75 + 0.27 * loose)
+      const energy = clamp(speed / 15) * load
+      const quality = small || prefs.quality === 'Performance' ? 0.43 : 1
+      cost += quality * ((530 + 830 * loose) * energy * dt + landing * 117)
+      haze += quality * ((80 + 112 * loose) * energy * dt + landing * 18)
+      const u = Math.sin(yaw),
+        v = Math.cos(yaw),
+        turn = edge + slip
+      const a = Math.sin(yaw + slip),
+        b = Math.cos(yaw + slip)
+      const moisture = surface.wetness
+      const kick = (0.39 + 0.84 * energy + 0.54 * landing) * (0.95 + 0.28 * loose)
+      while (cost >= 1 || haze >= 1) {
+        const dust = haze >= 1
+        if (dust) haze--
+        else cost--
+        const item = pool[cursor]
+        cursor = (cursor + 1) % pool.length
+        const side = landing || Math.abs(turn) < 0.12 ? (rng() < 0.5 ? 1 : -1) : -Math.sign(turn)
+        const fraction = rng()
+        const along = -(0.13 + rng() * 0.59) + skid * rng() * 0.5
+        item.x = mix(x0, x, fraction) + a * along + side * b * 0.125
+        item.z = mix(z0, z, fraction) + b * along - side * a * 0.125
+        const outward = side * kick * (1.63 + 5.41 * rng())
+        const forward = speed * (0.19 + 0.41 * rng())
+        item.vx = u * forward + v * outward
+        item.vz = v * forward - u * outward
+        const ground = H(item.x, item.z)
+        const slope = (H(item.x + item.vx * 0.14, item.z + item.vz * 0.14) - ground) / 0.14
+        item.y = ground + 0.069 + 0.072 * surface.groomed
+        item.vy = slope + kick * (0.69 + (dust ? 2.79 : 3.74) * rng() ** 1.39)
+        item.dust = dust
+        item.age = 0
+        item.life = (dust ? 0.55 + rng() * 0.54 : 0.36 + rng() * 0.47) * (1 - 0.29 * moisture)
+        item.size = dust
+          ? (0.54 + rng() * 0.76) * (0.75 + 0.37 * loose)
+          : (0.003 + rng() ** 3 * 0.015) * (1 + 0.34 * loose)
+        item.alpha = dust ? (0.23 + 0.099 * loose) * (1 - 0.35 * moisture) : 0.61 + 0.36 * rng()
+        item.phase = 6.28 * rng()
+        item.born = dt * (1 - fraction)
+      }
+    }
+    x0 = x
+    z0 = z
+    for (const item of pool) {
+      if (!item.life) continue
+      const step = item.born ?? dt
+      item.born = null
+      item.age += step
+      const f = item.age / item.life
+      if (f >= 1) {
+        item.life = 0
+        continue
+      }
+      const dust = item.dust
+      if (dust) {
+        const drag = 1 - Math.exp(-3.08 * step)
+        item.vx = mix(item.vx, 0.91, drag)
+        item.vz = mix(item.vz, 0.26, drag)
+        item.vy = mix(item.vy, -0.42, drag)
+      } else item.vy -= 9.81 * step
+      item.x += item.vx * step
+      item.z += item.vz * step
+      item.y += item.vy * step
+      const ground = H(item.x, item.z)
+      if (item.y < ground) {
+        if (!dust) {
+          item.life = 0
+          continue
+        }
+        item.y = ground + 0.013
+      }
+      const alpha = item.alpha * (1 - f * f)
+      if (dust) {
+        const r = item.size * (0.24 + 1.52 * Math.sqrt(f))
+        const light = 0.82 + 0.21 * clamp((item.y - ground) * 2) + 0.075 * Math.cos(item.phase)
+        clouds.draw(
+          item.x,
+          item.y,
+          item.z,
+          r * 1.18,
+          r,
+          alpha * (1 - 0.44 * f),
+          light,
+          camera.quaternion,
+          item.phase + f * 0.68,
+        )
+      } else {
+        const r = item.size * (1 - 0.55 * f)
+        chips.draw(item.x, item.y, item.z, r, r * 1.38, alpha, 1.18, null, item.phase + f * 12)
+      }
+    }
+    chips.finish()
+    clouds.finish()
+  }
+}

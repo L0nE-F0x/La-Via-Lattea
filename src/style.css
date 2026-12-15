@@ -670,6 +670,13 @@ dialog p small {
   font: 36px Anton;
   margin-right: 3px;
 }
+#gauge small {
+  display: block;
+  font-size: 0.78em;
+  letter-spacing: 0.055em;
+  color: #c3d7ed;
+  white-space: nowrap;
+}
 #gauge progress {
   display: block;
   width: 88px;

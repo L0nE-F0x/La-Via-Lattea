@@ -72,9 +72,10 @@ export const sound = {
   silence() {
     Object.values(audio).forEach((a) => a.pause())
   },
-  land() {
-    if (this.enabled) {
+  land(impact = 6) {
+    if (this.enabled && impact > 0.55) {
       const clip = track('land')
+      clip.volume = Math.min(1, 0.09 + impact * 0.14)
       clip.currentTime = 0
       clip.play().catch(() => {})
     }

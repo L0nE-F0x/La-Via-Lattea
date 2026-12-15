@@ -1,8 +1,10 @@
+import { quarterWalls } from './quarter.js'
 import { mix, clamp } from './geometry.js'
 import { bearing, distance, point, prepare, at, wrap } from './routes.js'
 import { slideBox } from './contacts.js'
 import { schedule, platformFor } from './lift-system.js'
-import { fallLine } from './motion.js'
+import { fallLine, motion, rideStep } from './motion.js'
+import { groomedSnow, deepSnow } from './snow-surface.js'
 
 const halfPi = Math.PI / 2
 const transverse = (q, dir) => point(q.p, q.yaw + halfPi, dir)
@@ -107,7 +109,7 @@ function profile(l, H) {
 }
 
 export function liftLines(a, H) {
-  const footprints = []
+  const footprints = quarterWalls(a.quarter ?? [])
   const clearing = new Set()
   const cell = (x, z) => Math.floor(x / 4) + 8192 * Math.floor(z / 4)
   function clear(p, radius) {
@@ -180,18 +182,23 @@ export function liftLines(a, H) {
         [X, Z] = r.p[i],
         dx = X - x,
         dz = Z - z
-      const pad = r.width / 2 + 16
+      const start = r.widths?.[i - 1] ?? r.width,
+        end = r.widths?.[i] ?? r.width
+      const pad = Math.max(start, end) / 2 + 16
       for (let u = Math.min(x, X) - pad; u <= Math.max(x, X) + pad + 64; u += 64)
         for (let v = Math.min(z, Z) - pad; v <= Math.max(z, Z) + pad + 64; v += 64) {
           const k = key(u, v)
           if (!paths.has(k)) paths.set(k, [])
-          paths.get(k).push({ x, z, dx, dz, width: r.width })
+          paths.get(k).push({ x, z, dx, dz, start, end })
         }
     }
   const onPiste = ([u, v, w, d]) =>
-    (paths.get(key(u, v)) || []).some(({ x, z, dx, dz, width }) => {
+    (paths.get(key(u, v)) || []).some(({ x, z, dx, dz, start, end }) => {
       const t = clamp(((u - x) * dx + (v - z) * dz) / (dx * dx + dz * dz || 1))
-      return Math.hypot(u - x - t * dx, v - z - t * dz) < width * 0.5 + 0.35 * Math.min(32, Math.hypot(w, d))
+      return (
+        Math.hypot(u - x - t * dx, v - z - t * dz) <
+        mix(start, end, t) * 0.5 + 0.35 * Math.min(32, Math.hypot(w, d))
+      )
     })
   const buildings = a.houses.filter(
     (box) =>
@@ -222,33 +229,70 @@ export function liftLines(a, H) {
     }
     return s
   }
+  const exits = new WeakMap()
   function landing(l, summit = true) {
+    // Reuse the same safe spot for disembarking, NPCs and nearby prompts.
+    let pair = exits.get(l)
+    if (!pair) {
+      pair = []
+      exits.set(l, pair)
+    }
+    const end = summit ? 1 : 0
+    pair[end] ??= findExit(l, summit)
+    return pair[end].slice()
+  }
+  function findExit(l, summit) {
     const center = summit ? l.p.at(-1) : l.p[0]
     const yaw = summit ? bearing(at(l, l.len - 4), center) : bearing(at(l, 4), center)
+    const cafe = summit && a.huts?.find((h) => distance(h.p, center) <= 40)
     const near = footprints
       .concat(buildings, lanes)
-      .filter((b) => distance(b, center) < 35 + Math.hypot(b[2], b[3]) / 2)
-    // Find a safe runout as well as a clear spot for the boots. Test ahead
-    // along the fall line before choosing which side of the lift to exit on.
+      .filter((b) => distance(b, center) < 43 + Math.hypot(b[2], b[3]) / 2)
+    // Gentle hollows can redirect a board back towards the maze or a post.
+    // Preview the first few seconds of an unassisted slide on both surfaces.
+    // The extra clearance covers the coarser integration used in the search.
     let best = -1,
       exit = point(center, yaw, 11)
     const blocked = (p) => near.some((box) => slideBox([...p], box, 1.35))
-    for (const u of l.surface ? [3.2, -3.2, 5, -5, 0] : [7.3, -7.3, 9, -9, 0])
+    // A nearby terrace faces the exit up to its uphill rotation limit.
+    // Prefer the same side of the station as its front steps.
+    function directWalk(p) {
+      const uphill = fallLine(H, cafe.p, 5).yaw + Math.PI
+      if (Math.abs(wrap(bearing(cafe.p, p) - uphill)) > 0.91) return false
+      const heading = bearing(p, cafe.p),
+        length = distance(p, cafe.p)
+      for (let d = 0.5; d < length; d += 0.5) if (blocked(point(p, heading, d))) return false
+      return true
+    }
+    function runout(start, heading, snow) {
+      const p = start.slice()
+      const rider = motion(heading)
+      const dt = 1 / 24
+      for (let i = 0; i < 8 / dt; i++) {
+        rideStep(rider, dt, fallLine(H, p), 0, false, false, snow)
+        p[0] += rider.vx * dt
+        p[1] += rider.vz * dt
+        if (blocked(p)) return -1
+        if (distance(p, start) >= 17) return 17
+      }
+      return distance(p, start)
+    }
+    const sides = l.surface ? [3.2, -3.2, 5, -5, 0] : [7.3, -7.3, 9, -9, 0, 11.5, -11.5]
+    for (const u of sides)
       for (const v of [2, 5, 8, -2, -8, -5]) {
+        if ((u === 0 && v < 8) || Math.hypot(u, v) >= 13) continue
         const p = point(point(center, yaw + halfPi, u), yaw, v)
-        if ((u === 0 && v < 8) || blocked(p)) continue
+        if (blocked(p)) continue
         if (!summit) return p
         const slope = fallLine(H, p)
-        const across = fallLine(H, point(p, slope.yaw, 8))
-        const bent = slope.yaw + 0.4 * wrap(across.yaw - slope.yaw)
-        let d = 0
-        while (d < 18 && !blocked(point(p, slope.yaw, d + 1)) && !blocked(point(p, bent, d + 1))) d++
-        const score = d + (slope.grade > 0.07 ? 2 : 0)
+        const firm = runout(p, slope.yaw, groomedSnow)
+        const clear = firm < 0 ? 0 : Math.max(0, Math.min(firm, runout(p, slope.yaw, deepSnow)))
+        const score = clear + (cafe && clear > 1 && directWalk(p) ? 17 : 0)
         if (score > best) {
           best = score
           exit = p
         }
-        if (score === 20) return p
+        if (score === (cafe ? 34 : 17)) return p
       }
     return exit
   }

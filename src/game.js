@@ -1,3 +1,4 @@
+import { createSnowSurface } from './snow-surface.js'
 import { activity, clockText, hours, resortClock } from './resort.js'
 import {
   release as gateLead,
@@ -17,7 +18,18 @@ import { createView } from './render.js'
 import { effects } from './effects.js'
 import { scenery } from './scenery.js'
 import { V, clamp, mix } from './geometry.js'
-import { distance, point, wrap, bearing, prepare, at, nearest, nearRoutes, nextFork } from './routes.js'
+import {
+  distance,
+  point,
+  wrap,
+  bearing,
+  prepare,
+  at,
+  widthAt,
+  nearest,
+  nearRoutes,
+  nextFork,
+} from './routes.js'
 import { sound } from './sound.js'
 import { crest, deflect, ease, fallLine, fly, launch, motion, rideStep, tick, walkStep } from './motion.js'
 import { terraceAccess } from './terrace.js'
@@ -73,7 +85,8 @@ export async function createGame(a, prefs, ui) {
   const view = await createView(prefs, a.houses),
     H = view.terrain.height
   a.runs.forEach(prepare)
-  const world = scenery(view, a)
+  const snow = createSnowSurface(a.runs)
+  const world = scenery(view, a, snow)
   const clock = resortClock()
   view.setResort(world, a.lifts)
   const resetService = () => {
@@ -152,6 +165,8 @@ export async function createGame(a, prefs, ui) {
     mode,
     time,
     speed,
+    surface: snow.sample(p, clock.hour).kind,
+    pitch: pitch(),
     air,
     edge,
     slip: body.slip,
@@ -244,7 +259,7 @@ export async function createGame(a, prefs, ui) {
       ],
       ride: [
         ['A D', 'Carve'],
-        ['W', 'Tuck'],
+        ['W', 'Skate / tuck'],
         ['S', 'Brake'],
         ['Space', 'Jump'],
         ['Q E', 'Grab'],
@@ -899,7 +914,7 @@ export async function createGame(a, prefs, ui) {
         reset('ride', p, slope.grade > 0.025 ? slope.yaw : yaw, true)
         camYaw = heading
         const here = runsNear(p)[0]
-        free = !here || here.d > here.line.width * 0.5
+        free = !here || here.d > widthAt(here.line, here.s) * 0.5
         run = here?.line || nearRoutes(a.runs, p, Infinity)[0].line
         routeS = nearest(run, p).s
       }
@@ -986,11 +1001,11 @@ export async function createGame(a, prefs, ui) {
     const booth = footprint(counter, 4.1, 3.06),
       car = footprint(vehicle, 2.07, 4.4)
     avoid(p, world.solids, view.trunks, [booth, car, ...deck.boxes, ...world.lanes])
-    for (const [x, z] of a.towers) slideTree(p, [x, z, 13.35])
+    for (const [x, z, , radius] of a.towers) slideTree(p, [x, z, radius + 0.35])
     if (mode === 'walk') for (const person of fx.locals) slideTree(p, person.contact)
     const impact = deflect(body, p[0] - x, p[1] - z)
     if (impact > 6 && mode === 'ride') sound.land()
-    speed = body.speed
+    speed = mode === 'ride' ? body.groundSpeed : body.speed
     yaw = body.yaw
     return distance(previous, p)
   }
@@ -1068,17 +1083,18 @@ export async function createGame(a, prefs, ui) {
         follow(chosen)
         return
       }
-      if (!free && n.d > run.width * 0.62) {
+      if (!free && n.d > widthAt(run, n.s) * 0.62) {
         free = true
         chosen = branch = null
       }
       const slope = fallLine(deck.height, p)
       const oldHeight = deck.height(...p)
       if (!air) {
-        rideStep(body, dt, slope, left, push, brake, free)
+        const surface = snow.sample(p, clock.hour)
+        rideStep(body, dt, slope, left, push, brake, surface)
         if (charge) charge = clamp(charge + dt, 0, 0.75)
         if (pendingJump) {
-          launch(body, slope, charge)
+          launch(body, slope, charge, surface)
           pendingJump = false
           charge = spin = grab = 0
         } else if (!charge && body.speed >= 8 && oldHeight === H(...p)) crest(body, H, p, oldHeight, dt)
@@ -1090,8 +1106,8 @@ export async function createGame(a, prefs, ui) {
         body.slip *= Math.exp(-dt * 8)
         if (!body.coastingAir && down('q')) grab = 1
         else if (!body.coastingAir && down('e')) grab = -1
-        if (fly(body, dt, oldHeight, deck.height(...p))) {
-          sound.land()
+        if (fly(body, dt, oldHeight, deck.height(...p), fallLine(deck.height, p))) {
+          sound.land(body.impact)
           nextLanding = time + (body.coastingAir ? 0.17 : 0.33)
           if (!body.coastingAir) {
             const degrees = Math.round(Math.abs(spin) / Math.PI) * 180
@@ -1108,11 +1124,18 @@ export async function createGame(a, prefs, ui) {
           spin = grab = 0
         }
       }
+      speed = body.groundSpeed
       air = body.lift
       edge = body.edge
       body.compression = mix(
         body.compression,
-        Math.max(charge / 0.75, clamp((nextLanding - time) * 3.5), air ? 0.5 : push ? 0.32 : 0),
+        Math.max(
+          charge / 0.75,
+          clamp((nextLanding - time) * 3.5),
+          air
+            ? 0.5
+            : body.tuck * 0.42 + body.push * 0.21 + body.chatter * (0.09 + 0.07 * Math.sin(time * 38)),
+        ),
         ease(17, dt),
       )
       if (time > routeClock || (!free && run.len - n.s < 2)) {
@@ -1122,7 +1145,7 @@ export async function createGame(a, prefs, ui) {
           free &&
           routes[0] &&
           routes[0].line.len - routes[0].s > 6 &&
-          routes[0].d < routes[0].line.width * 0.45 &&
+          routes[0].d < widthAt(routes[0].line, routes[0].s) * 0.45 &&
           Math.abs(wrap(bearing(p, at(routes[0].line, routes[0].s + 12)) - yaw)) < 1.1
         ) {
           run = routes[0].line
@@ -1184,7 +1207,10 @@ export async function createGame(a, prefs, ui) {
     const response = mode === 'drive' ? 4 : mode === 'ride' ? 4.8 : 7
     camYaw += clamp(wrap(yaw - camYaw) * ease(response, dt), -dt * 3.4, dt * 3.4)
   }
-  function hud() {
+  function pitch() {
+    return Math.round((Math.atan(fallLine(deck.height, p).grade) * 180) / Math.PI)
+  }
+  function hud(surface) {
     const walking = mode === 'walk',
       riding = mode === 'ride',
       near = closest(a.areas, p),
@@ -1211,18 +1237,17 @@ export async function createGame(a, prefs, ui) {
           : mode === 'lift'
             ? ride.l.name
             : riding
-              ? free
+              ? surface.kind === 'powder'
                 ? 'Off piste'
-                : routeName(run)
+                : free
+                  ? 'On piste'
+                  : routeName(run)
               : d < 11
                 ? cafe.name
                 : atSummit
                   ? exitLift.name
                   : near.name
-    const h =
-      nearTown && walking
-        ? near.h
-        : Math.round(ride ? world.cable(ride.l, ride.s, ride.dir).y : deck.height(...p) + air)
+    const h = Math.round(ride ? world.cable(ride.l, ride.s, ride.dir).y : deck.height(...p) + air)
     $('#place').innerHTML =
       `<div class="mini">${fr ? 'France' : 'Italy'} · ${h.toLocaleString('en-US')} m</div><h3>${safe(title)}</h3><div class="balance">${pass ? 'Day pass' : 'No pass'} · €${money} · ${score} pts</div>`
     let prompt = '',
@@ -1371,7 +1396,7 @@ export async function createGame(a, prefs, ui) {
     }
     $('#gauge').innerHTML =
       mode === 'drive' || riding
-        ? `<strong>${Math.round(speed * 3.6)}</strong> km/h ${charge ? '<progress value="' + charge + '" max=".75"></progress>' : ''}`
+        ? `<strong>${Math.round(speed * 3.6)}</strong> km/h${riding ? `<small>${pitch()}° · ${surface.kind}</small>` : ''}${charge ? '<progress value="' + charge + '" max=".75"></progress>' : ''}`
         : ''
     ui.drawRadar(a, pos())
   }
@@ -1381,6 +1406,7 @@ export async function createGame(a, prefs, ui) {
       lift = mode === 'lift',
       car = mode === 'drive',
       sitting = mode === 'meal'
+    const surface = snow.sample(p, clock.hour)
     const departure = ride || queue?.r
     const t = departure ? clock.now - departure.at : 0
     const chair = departure && isChair(departure.type)
@@ -1395,7 +1421,7 @@ export async function createGame(a, prefs, ui) {
         ? ride.pose.y
         : sitting
           ? hut.position.y
-          : deck.height(...p) + (riding ? (free ? 0.036 : 0.093) : 0.025)
+          : deck.height(...p) + (riding ? mix(0.036, 0.093, surface.groomed) : 0.025)
     const player = V(p[0], h + air, p[1])
     const rot = lift ? ride.pose.yaw : yaw + (riding ? body.slip : 0)
     const scanTime = queue?.scanned ? clock.now - queue.tap : -1
@@ -1531,7 +1557,20 @@ export async function createGame(a, prefs, ui) {
     view.setHour(clock.hour)
     world.update(p, time, ride, mode, clock, queue)
     if (hut.visible) world.dine(time, sitting ? bites : 0, sitting ? dish : 3)
-    const teacherDistance = fx(p, yaw, mode, time, speed, edge, air, body.slip, !free, clock.open)
+    const teacherDistance = fx(
+      p,
+      yaw,
+      mode,
+      time,
+      speed,
+      edge,
+      air,
+      body.slip,
+      surface.groomed >= 0.5,
+      clock.open,
+      clock.hour,
+      surface,
+    )
     if ((walk || riding) && teacherDistance < 19 && time - lastSpeech > 9) say('school')
     const kind = seated
       ? 'seat'
@@ -1565,7 +1604,7 @@ export async function createGame(a, prefs, ui) {
       queue && chair ? smooth(-3.1, -1.27, t) : 0,
     )
     if (time >= nextHUD) {
-      hud()
+      hud(surface)
       nextHUD = time + 0.14
       sound.update(
         speed,

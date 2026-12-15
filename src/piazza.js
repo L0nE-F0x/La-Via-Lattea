@@ -1,0 +1,103 @@
+import { shopfronts } from './shopfronts.js'
+import * as T from 'three/webgpu'
+import { mesh } from './geometry.js'
+import { Buildings, frame } from './lodges.js'
+import { lodgeMaterial, rows } from './village-material.js'
+import { elevations } from './quarter.js'
+
+const snow = 0xf6f9ff
+const iron = 0x41414a
+const timber = 0x714631
+const shades = [0xac4732, 0x324a47, 0x6a3442, 0x314664]
+const plaster = [0xeed1ac, 0xf8f1e0, 0xeab78e, 0xe1d4be]
+
+function arcade(box, length, seed, shops, x, y, z, angle) {
+  const count = Math.max(1, Math.round(length / 3.8)),
+    w = length / count
+  const fabric = shades[seed % shades.length]
+  for (let i = 0; i < count; i++) {
+    const u = -length / 2 + (i + 0.5) * w
+    box(timber, u, 1.22, 0.1, w - 0.18, 2.52, 0.21)
+    const door = i === Math.floor(count / 2)
+    const tile = door ? seed % 3 : 3 + ((seed + i * 5) % 9)
+    shops.add(x, y, z, angle, u, w - 0.37, tile)
+    for (const s of [-1, 1]) {
+      box(iron, u + s * w * 0.2, 1.315, 0.265, 0.062, 2.055, 0.08)
+      if (door) box(0xdfb67e, u + s * w * 0.144, 1.04, 0.332, 0.03, 0.45, 0.044)
+    }
+    box(iron, u, 1.87, 0.26, w - 0.34, 0.07, 0.08)
+    box(0x927561, u, 0.24, 0.31, w - 0.22, 0.19, 0.29)
+    box(snow, u, 0.35, 0.32, w - 0.19, 0.064, 0.32)
+  }
+  for (const s of [-1, 1]) box(iron, s * (length / 2 - 0.3), 2.44, 0.64, 0.092, 0.088, 1.52, 0, 0.45)
+  box(fabric, 0, 2.79, 0.62, length, 0.167, 1.54, 0, 0.24)
+  box(snow, 0, 2.925, 0.64, length + 0.05, 0.13, 1.55, 0, 0.24)
+  box(fabric, 0, 2.49, 1.34, length, 0.255, 0.08)
+  box(0xe1c590, 0, 2.38, 1.35, length, 0.047, 0.106)
+}
+
+function frontage(b, building, seed, H, shops) {
+  const { p, use } = building
+  const shop = use === 'shop',
+    hotel = use === 'hotel'
+  const hs = p.map((q) => H(...q)).sort((a, b) => a - b)
+  const ground = hs[hs.length >> 1]
+  const rise = building.height ?? (hotel ? 14 : shop ? 7 : 5.8)
+  const roof = Math.max(hs.at(-1) + 2.2, ground + rise)
+  const tint = hotel ? 0xf2eae2 : plaster[seed % 4]
+  const edges = elevations(p)
+  for (const [j, [x, z, len, , angle]] of edges.entries()) {
+    if (len < 0.001) continue
+    // Step foundations with the hillside but share a single roof datum.
+    const base = Math.min(H(x, z), roof - 2.66)
+    const { box, panel } = frame(b, x, base, z, angle)
+    const f = Math.max(1, Math.round((roof - base) / 3.1))
+    const pitch = (roof - base) / f
+    const n = Math.max(1, Math.round(len / 3.25))
+    const bottom = hs[0] - base - 3
+    panel(0xb8aa94, 0, len, bottom, -bottom, rows.basement, n, seed % 8)
+    for (let level = 0; level < f; level++) {
+      const row = len < 1.6 ? rows.basement : !level ? rows.stone : hotel ? rows.hotel : rows.plaster
+      panel(level ? tint : 0xffffff, 0, len, level * pitch, pitch, row, n, (j + level * 3 + seed) % 8)
+      if (level && len > 2.5) {
+        box(iron, 0, level * pitch, 0.03, len + 0.04, 0.12, 0.18)
+        box(snow, 0, level * pitch + 0.1, 0.056, len, 0.074, 0.22)
+        if (hotel && len > 8) {
+          box(iron, 0, level * pitch + 0.9, 0.63, len, 0.09, 0.09)
+          box(iron, 0, level * pitch, 0.32, len, 0.16, 0.78)
+          for (let k = 0; k <= n * 5; k++)
+            box(iron, len * (k / (5 * n) - 0.5), level * pitch + 0.43, 0.63, 0.046, 0.9, 0.046)
+        }
+      }
+    }
+    if (shop && len > 5.5 && Math.abs(Math.cos(angle)) > 0.55)
+      arcade(box, len, seed + j, shops, x, base, z, angle)
+    box(timber, 0, roof - base - 0.19, 0.045, len + 0.095, 0.26, 0.38)
+    box(iron, 0, roof - base, 0.05, len + 0.14, 0.16, 0.58)
+    box(snow, 0, roof - base + 0.18, 0.05, len + 0.16, 0.26, 0.61)
+    if (len > 5) box(iron, len * 0.5 - 0.24, (roof - base) / 2, 0.12, 0.092, roof - base, 0.132)
+  }
+  const polygon = new T.ShapeGeometry(new T.Shape(p.map(([x, z]) => new T.Vector2(x, -z))))
+  polygon.rotateX(-Math.PI / 2)
+  b.add(polygon, snow, 0, roof + 0.31, 0)
+  polygon.dispose()
+}
+
+// Static detail survives a neighbourhood rebuild. Split the piazza into
+// blocks to keep most of the geometry outside the camera and shadow frusta.
+export function piazza(scene, quarter, H) {
+  const blocks = new Map()
+  const shops = shopfronts()
+  for (const [i, b] of quarter.entries()) {
+    if (b.use === 'church') continue
+    const key = Math.floor(b.p[0][0] / 110) + 32 * Math.floor(b.p[0][1] / 95)
+    if (!blocks.has(key)) blocks.set(key, new Buildings())
+    frontage(blocks.get(key), b, i, H, shops)
+  }
+  const meshes = [...blocks.values()].map((b) => mesh(b.geom(), lodgeMaterial, scene))
+  meshes.push(shops.finish(scene))
+  return ([x, z]) => {
+    const near = Math.hypot(x + 170, z - 440) < 2050
+    for (const m of meshes) m.visible = near
+  }
+}

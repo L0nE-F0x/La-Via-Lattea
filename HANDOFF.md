@@ -1,5 +1,33 @@
 # Via Lattea handoff · 15 December 2026
 
+## Start here next session · Meshy and Blender
+
+The next pass focuses on **human characters, lift machinery and distinctive resort architecture**. Use the player's live checkpoint 8 feedback first. They know Sestriere well and want to show the game to people who work at the resort. Match recognizable places, believable movement and equipment contact in actual gameplay. The longer-term ticketing and advertising ideas can wait.
+
+[Play the main branch on Netlify](https://la-via-lattea.netlify.app/) · [Checkpoint images](https://la-via-lattea.netlify.app/progress/) · [Map and terrain credits](https://la-via-lattea.netlify.app/data.html)
+
+### First comparison
+
+Use the local `Concept Art & Visual References/Art/` folder. Compare the same framing and lighting before and after each change. Start with a close-up at the Sestriere ticket office, the Cit Roc queue and loading platform, then carve toward the two towers. The folder is excluded from Git. A clean checkout still has the game and the browser captures in `public/progress/`.
+
+1. **People.** Compare references 01, 07 and 08. Start with one rider and one nearby guest. Check faces in conversation, shoulder and hip motion, cloth folds and how gloves, boots and bindings meet. Keep the pose and contact logic in `src/people.js` working across walking, carving, carrying the board, scanning a pass, sitting and disembarking. Look at `src/portraits.js`, `src/snowgear.js` and `src/crowd.js` before replacing a mesh. Keep a guest recognizable through distance changes.
+2. **Lifts.** Start with Cit Roc, then compare the Pattemouche tram and Fraiteve gondola against references 03 and 04. Model the parts visible from the queue and chair, especially the wheels, grip, hanger, seats and weathered terminal structure. Use `src/lift-hall.js`, `src/lift-stations.js` and `src/lift-carriers.js`. Match the existing moving pivots, rope path, loading clearance and passenger positions. Test both directions and the panoramic view.
+3. **Architecture.** Compare references 09, 10 and 12. Use one recognizable facade near Piazza Agnelli as the first test. Retain the surveyed footprint, roof elevation, collision edges and sight lines in `src/quarter.js` and `src/piazza.js`. Use photos and survey data to check proportions. The current shop names and displays are illustrative.
+
+### Asset workflow and checks
+
+- Meshy access was verified with a read-only balance check. Checkpoint 8 used no generation credits. Use the local Meshy configuration for offline authoring. Keep credentials and raw generation jobs outside Git, the browser and the Netlify build. Track generation cost, asset origin and reuse terms for the resort demo.
+- Blender 5.3 produced the existing Sant’Edoardo model. See `scripts/church.py`, `public/church.glb` and `src/church.js` for the first working example. Rebuild it with `blender --background --factory-startup -P scripts/church.py`. For new assets, check scale in metres, orientation, topology, pivots, material count and reduced-detail versions in Blender. Keep the Three.js runtime self-contained.
+- Compare frame time, memory and download size in the same scene before scaling up to a crowd. Run `npm test`, `npm run build` and `VULKAN=1 npm run playtest` on the desktop. Set `GAME_URL` to a running preview with `?webgl` for the fallback. Checkpoint 8 passed 49 tests and both browser playthroughs with emulated touch. A physical phone still needs testing.
+
+## Desktop checkpoint 8 · Sestriere terrain and snow
+
+1. Open Piste map, select the 829 m Kandahar Agnelli segment and move across the graph. Compare its 227 m descent with the grade changes you remember. The gauge reports the steepest direction under the board. The graph follows the mapped piste direction.
+2. Ride at 08:00 and 14:30, then traverse into powder. Follow another rider through a junction. Ride 90 tris to cross from prepared snow to powder, then check the walk from the Gimont summit to La Baita.
+3. Walk toward the two hotel towers and the stone church from Cit Roc. The Piazza Agnelli footprints come from the regional database. Shop signs and window displays are scenery. The mapped buildings have exterior collision walls and the restaurant interactions use the existing terrace system.
+
+`src/elevation.js` is the shared sampler. Rebuild the data in the order described in [README](README.md#rebuilding-the-geography). `src/snow-surface.js` drives both the contact model and the snow shader. `src/crowd.js` keeps active trajectories stable while `src/slope-traffic.js` models slope and lift journeys. Local tracks and guest history have limits. For further validation, compare winter survey points and real piste limits at junctions, check shop entrances and treelines on foot and measure a physical phone's memory use with the detail grid enabled.
+
 ## Desktop checkpoint 7 · Lift operations
 
 Start at Sestriere, buy the day pass and choose Cit Roc. Press E at the entrance, wait for the reader and press E to scan. Hold W to speed up the wait. Try V during the ride, then E to skip. Compare the same queue at 08:00, 10:00, 14:30 and after closing using T. See the [controls and operating hours](README.md#queues-and-time-of-day).

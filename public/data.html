@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Via Lattea · Map and terrain credits</title>
+    <style>
+      body {
+        background: #0c1e31;
+        color: #e3edf7;
+        font:
+          1rem/1.62 system-ui,
+          sans-serif;
+        margin: 3rem auto;
+        width: min(89vw, 720px);
+      }
+      header {
+        display: flex;
+        align-items: center;
+        gap: 1rem;
+        font-weight: 800;
+        letter-spacing: 0.08em;
+      }
+      header img {
+        width: 56px;
+      }
+      a {
+        color: #add9ff;
+        text-underline-offset: 0.18em;
+      }
+      h1,
+      h2 {
+        color: white;
+        font-weight: 850;
+        line-height: 1.08;
+      }
+      h1 {
+        font-style: italic;
+        letter-spacing: -0.04em;
+        font-size: clamp(2.4rem, 6vw, 4rem);
+      }
+      h2 {
+        margin-top: 2rem;
+        padding-top: 1.5rem;
+        border-top: 1px solid #456078;
+        font-size: 1.32rem;
+      }
+      small {
+        color: #ff955e;
+        font-weight: 700;
+      }
+    </style>
+  </head>
+  <body>
+    <header><img src="./summit.svg" alt="" />VIA LATTEA <small>GAME MAP</small></header>
+    <main>
+      <h1>Map and terrain credits</h1>
+      <p>
+        This independent game uses public map and elevation data. Its slopes, snow, crowds, lift service and
+        prices are simulations. Use official resort information for real trips.
+      </p>
+      <h2>Routes and towns</h2>
+      <p>
+        © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>. Trails, lifts,
+        forests, buildings, roads and boundaries were adapted from Geofabrik extracts dated 14 December 2026
+        and an OpenStreetMap extract of Sestriere from 15 December. The adapted
+        <a href="./atlas.json">atlas</a> and <a href="./cover.vl" download>land cover grid</a> are available
+        under the <a href="https://opendatacommons.org/licenses/odbl/1-0/">Open Database License 1.0</a>.
+      </p>
+      <p>
+        Regione Piemonte supplied the
+        <a
+          href="https://www.geoportale.piemonte.it/geonetwork/geonetwork/api/records/r_piemon%3Ada9b12ba-866a-4f0f-8704-5b7b753e4f15"
+          >BDTRE 2026</a
+        >
+        building survey. We simplified and reprojected selected Sestriere footprints and used recorded
+        building heights where available. Shop interiors, architecture and snow cover are artistic
+        reconstructions.
+      </p>
+      <h2>Ground elevations</h2>
+      <p>
+        Regione Piemonte,
+        <a
+          href="https://www.geoportale.piemonte.it/geonetwork/auth/api/records/r_piemon%3A224de2ac-023e-441c-9ae0-ea493b217a8e"
+          >Ripresa aerea ICE 2009–2011, DTM 5</a
+        >. Both Piemonte datasets are used under
+        <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.
+      </p>
+      <p>
+        © IGN, <a href="https://www.data.gouv.fr/datasets/rge-alti-r">RGE ALTI®</a>, via Géoplateforme on 15
+        December 2026,
+        <a href="https://www.etalab.gouv.fr/licence-ouverte-open-licence/">Licence Ouverte 2.0</a>. We
+        resampled the regional terrain to a local 5 m grid, smoothed it and blended the margins into the wider
+        landscape. Piste profiles follow the mapped centre lines. They may differ from current winter
+        surfaces.
+      </p>
+      <p>
+        Contains modified Copernicus DEM GLO-30 data © DLR e.V. 2010–2014 and © Airbus Defence and Space GmbH
+        2014–2018, provided under COPERNICUS by the European Union and ESA. All rights reserved.
+        <a href="https://registry.opendata.aws/copernicus-dem/">Copernicus DEM data and terms</a>.
+      </p>
+    </main>
+  </body>
+</html>

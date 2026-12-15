@@ -31,19 +31,34 @@ export function smoothRoad(points) {
   }
   return line
 }
+function segmentStart(line, d) {
+  let lo = 0,
+    hi = line.s.length - 1
+  while (hi > lo + 1) {
+    const m = (hi + lo) >> 1
+    if (line.s[m] < d) lo = m
+    else hi = m
+  }
+  return lo
+}
 export function at(line, d) {
   if (!line.s) prepare(line)
   if (d <= 0) return line.p[0]
   if (d >= line.len) return line.p.at(-1)
-  let lo = 0,
-    hi = line.s.length - 1
-  while (hi > lo + 1) {
-    let m = (hi + lo) >> 1
-    if (line.s[m] < d) lo = m
-    else hi = m
-  }
+  const lo = segmentStart(line, d),
+    hi = lo + 1
   const t = (d - line.s[lo]) / (line.s[hi] - line.s[lo])
   return line.p[lo].map((v, j) => mix(v, line.p[hi][j], t))
+}
+// Full groomed width in metres at a distance along the centre line.
+export function widthAt(line, d) {
+  const w = line.widths
+  if (!w || w.length !== line.p.length) return line.width
+  if (!line.s) prepare(line)
+  if (d <= 0) return w[0]
+  if (d >= line.len) return w.at(-1)
+  const i = segmentStart(line, d)
+  return mix(w[i], w[i + 1], (d - line.s[i]) / (line.s[i + 1] - line.s[i]))
 }
 export function nearest(line, [x, z]) {
   if (!line.s) prepare(line)

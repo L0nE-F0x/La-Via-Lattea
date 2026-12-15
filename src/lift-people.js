@@ -1,5 +1,6 @@
 import * as T from 'three/webgpu'
-import { Batch, solid, mix, clamp } from './geometry.js'
+import { attribute, cameraPosition, positionWorld } from 'three/tsl'
+import { Batch, mix, clamp } from './geometry.js'
 import { person } from './people.js'
 import { outfits } from './snowgear.js'
 import { isChair, approach, smooth, occupant, place, blendPose, queueAt, release } from './lift-system.js'
@@ -22,7 +23,7 @@ function guest(outfit, tram, skis) {
   }
   return g
 }
-function proxy(tint, standing) {
+function proxy(tint, standing, skis) {
   const b = new Batch(),
     h = standing ? 0.95 : 0.61,
     z = standing ? 0.41 : 0
@@ -35,27 +36,38 @@ function proxy(tint, standing) {
     b.line(tint, x * 1.3, h + 0.46, z, x * 1.9, h + 0.03, z + 0.18, 0.101, 0.078, 6)
     b.line(0x1a2c42, x, h, z, x, h * 0.54, 0.395, 0.122, 0.1, 6)
     b.line(0x1a2c42, x, h * 0.54, 0.395, x, 0.04, 0.451, 0.1, 0.09, 6)
-    b.box(tint, x, 0.012, 0.46, 0.117, 0.046, 1.54)
+    if (skis) b.box(tint, x, 0.012, 0.46, 0.117, 0.046, 1.54)
   }
   return b.geom()
 }
 
-export function passengers(scene, H) {
+export function passengers(scene, H, traffic = {}) {
+  const material = new T.MeshLambertNodeMaterial({ vertexColors: true, transparent: true })
+  material.opacityNode = attribute('visibility', 'float').mul(
+    cameraPosition.distance(positionWorld).smoothstep(315, 400).oneMinus(),
+  )
   const pool = new Map(),
     temp = new T.Object3D()
   let observer
-  function show(q, r, g, t, stand, scan = 0) {
+  function show(q, r, g, t, stand, scan = 0, visibility = 1) {
+    if (!visibility) return
     const d = Math.hypot(q.x - observer[0], q.z - observer[1])
     if (d > 400) return
     const { outfit } = g,
       skis = isChair(r.type) || r.l.surface
-    if (d > 35 && !skis) return
-    const far = d > 32
-    const key = far ? 'proxy' + outfit + (stand > 0.5) : r.type + outfit
+    // The distant cabins have opaque windows. Keep pedestrians visible
+    // outside them, including the walk to and from each platform.
+    if (d > 48 && !skis && t >= 0 && t < r.l.ops.trip) return
+    const far = d > 32 || visibility < 1
+    const key = far ? 'proxy' + outfit + (stand > 0.5) + skis : r.type + outfit
     if (!pool.has(key)) {
       const group = { near: [], used: 0 }
       if (far) {
-        group.far = new T.InstancedMesh(proxy(outfits[outfit], stand > 0.5), solid, 128)
+        group.far = new T.InstancedMesh(proxy(outfits[outfit], stand > 0.5, skis), material, 128)
+        group.far.geometry.setAttribute(
+          'visibility',
+          new T.InstancedBufferAttribute(new Float32Array(128), 1),
+        )
         group.far.frustumCulled = false
         group.far.count = 0
         scene.add(group.far)
@@ -69,6 +81,7 @@ export function passengers(scene, H) {
       temp.position.set(q.x, q.y, q.z)
       temp.rotation.y = q.yaw
       temp.updateMatrix()
+      batch.geometry.attributes.visibility.setX(batch.count, visibility)
       batch.setMatrixAt(batch.count++, temp.matrix)
       return
     }
@@ -103,15 +116,60 @@ export function passengers(scene, H) {
       if (group.far) group.far.count = 0
     }
   }
+  const arrivals = new WeakMap(),
+    waiting = new WeakMap(),
+    landed = new WeakSet()
+  // At closing time groups behind the reader turn and leave by the
+  // entrance. Those already through still board their assigned carrier.
+  function disperse(st, now) {
+    const line = waiting.get(st)
+    if (!line) return
+    if (line.closed === undefined) {
+      if (now <= line.time || now - line.time > 3) {
+        waiting.delete(st)
+        return
+      }
+      line.closed = now
+      line.rows = line.rows.filter(({ r }) => r.at > now + release)
+    }
+    const age = now - line.closed
+    let done = true
+    for (const { r, g, start, visibility } of line.rows) {
+      if (landed.has(g)) continue
+      const skis = isChair(r.type) || r.l.surface
+      const [, v] = st.local([start.x, start.z])
+      const duration = 1.15 + Math.max(0, 19.5 + v) / 1.48
+      const q = place(start, 0, -Math.max(0, Math.min(age, duration) - 1.15) * 1.48)
+      q.yaw += Math.PI * smooth(0, 1.15, age)
+      q.y = H(q.x, q.z) + 0.09
+      if (age >= duration) {
+        landed.add(g)
+        traffic.arrival?.(g, r.l.tram ? q : place(q, 0, 0.47), skis, age - duration)
+      } else {
+        show(q, r, g, r.l.ops.trip + age, 1, 0, visibility)
+        done = false
+      }
+    }
+    if (done) waiting.delete(st)
+  }
   function lineUp(st, clock) {
     const { l, dir } = st,
       op = l.ops
     const { first, depth } = queueAt(st, clock.now, clock.hour)
-    for (let n = op.number(clock.now, dir) + 1; n <= (clock.open ? first + depth : first - 1); n++) {
+    const rows = [],
+      previous = waiting.get(st)
+    const last = clock.open
+      ? Math.max(first + depth, previous?.time <= clock.now ? previous.last : -Infinity)
+      : first - 1
+    if (clock.open) waiting.set(st, { rows, time: clock.now, last })
+    else disperse(st, clock.now)
+    for (let n = op.number(clock.now, dir) + 1; n <= last; n++) {
       const r = op.departure(n, dir, clock.hour),
         t = clock.now - r.at
-      // Groups glide in from the approach before settling at the tail.
-      const incoming = smooth(0, 1, (-t - release) / op.spacing - depth + 1)
+      // Demand may change while a group is waiting. Preserve its original
+      // arrival time so it will never slide backwards to a new queue tail.
+      if (!arrivals.has(r)) arrivals.set(r, depth)
+      const incoming = smooth(0, 1, (-t - release) / op.spacing - arrivals.get(r) + 1)
       for (const g of r.seats) {
         const q = approach(st, r, g.lane, t, incoming * 26)
         if (isChair(r.type) && t < -4) {
@@ -123,31 +181,42 @@ export function passengers(scene, H) {
         }
         const scan = smooth(-1.22, -0.54, t + release) * (1 - smooth(0.02, 0.55, t + release))
         const stand = r.type === 'gondola' ? 1 - smooth(-1.25, -0.22, t - 0.8 * g.lane) : 1
-        show(q, r, g, t, stand, scan)
+        const visibility = smooth(1, 0.83, incoming)
+        if (clock.open && t < -release && visibility > 0) rows.push({ start: q, r, g, visibility })
+        show(q, r, g, t, stand, scan, visibility)
       }
     }
   }
   function onBoard(r, q, t) {
     if (t >= r.l.ops.trip) return
-    const stand = r.l.surface
-      ? 1
-      : isChair(r.type)
-        ? 1 - smooth(0, 0.64, t) + smooth(-0.66, 0, t - r.l.ops.trip)
-        : 0
+    const stand =
+      r.l.surface || r.l.tram
+        ? 1
+        : isChair(r.type)
+          ? 1 - smooth(0, 0.64, t) + smooth(-0.66, 0, t - r.l.ops.trip)
+          : 0
     for (const g of r.seats) show(occupant(q, r, g.lane), r, g, t, stand)
   }
   function unload(r, end, t) {
-    if (t < 0 || t > 15) return
+    if (t < 0) return
     for (const g of r.seats) {
+      if (landed.has(g)) continue
       const start = occupant(end, r, g.lane)
       const chair = isChair(r.type) || r.l.surface
-      const dt = chair ? t : Math.max(0, t - 0.85 * (g.lane + 1))
+      const exitTime = r.l.surface ? 0.42 : chair ? 4.8 : 7.8
+      const age = traffic.arrival ? Math.min(t, exitTime) : t
+      const dt = chair ? age : Math.max(0, age - 0.85 * (g.lane + 1))
       let q
-      if (chair) {
+      if (r.l.surface) {
+        // Clear the tow at its own speed before choosing a line. The
+        // lateral swing used at chair stations would cross adjacent tows.
+        q = place(start, 0, dt * 1.72)
+        q.y = mix(q.y, H(q.x, q.z) + 0.09, smooth(0, 0.42, dt))
+      } else if (chair) {
         // Clear the slow bench before it turns around the bullwheel.
         const shift = smooth(0.12, 3.4, dt)
         q = place(start, shift * (4.45 + dt * 0.88), dt * 1.72)
-        q.yaw += shift * 0.76
+        q.yaw += shift * Math.atan2(0.88, 1.72)
       } else {
         const door = place(end, r.l.tram ? 1.58 : 1.31)
         door.yaw += Math.PI / 2
@@ -155,12 +224,22 @@ export function passengers(scene, H) {
         q = blendPose(start, away, smooth(0.24, 1.45, dt))
       }
       q.y = mix(q.y, H(q.x, q.z) + 0.075, smooth(0.56, 2.9, dt))
+      if (traffic.arrival && t >= exitTime) {
+        // The chair rig's standing boot origin is 47 cm ahead of its
+        // seated origin. Match this exactly with the independent skier.
+        landed.add(g)
+        traffic.arrival(g, r.l.tram ? q : place(q, 0, 0.47), chair, t - exitTime)
+        continue
+      }
       show(q, r, g, r.l.ops.trip + t, chair ? 1 : smooth(0, 0.68, dt))
     }
   }
   function finish() {
     for (const { near, used, far } of pool.values()) {
-      if (far?.count) far.instanceMatrix.needsUpdate = true
+      if (far?.count) {
+        far.instanceMatrix.needsUpdate = true
+        far.geometry.attributes.visibility.needsUpdate = true
+      }
       for (let i = used; i < near.length; i++) near[i].root.visible = false
     }
   }

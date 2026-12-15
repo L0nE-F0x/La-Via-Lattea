@@ -1,9 +1,10 @@
+import { createElevation, detailBytes } from './elevation.js'
 import * as T from 'three/webgpu'
 import { daylight } from './daylight.js'
+import { snowShader } from './snow-shader.js'
 import { terrainShade } from './terrainShade.js'
 import {
   positionWorld,
-  positionLocal,
   normalWorldGeometry,
   transformNormalToView,
   varying,
@@ -59,14 +60,15 @@ function crags() {
 }
 
 export async function mountains(scene) {
-  const [raw, grain, cover] = await Promise.all([
+  const [raw, grain, cover, fine] = await Promise.all([
     gridFile('height', 2048 * 2048 * 2),
     new T.TextureLoader().loadAsync('./grain.png'),
     gridFile('cover', (5600 * 4000) / 4),
+    gridFile('detail', detailBytes),
   ])
   const grid = new Uint16Array(raw),
     mask = new Uint8Array(cover)
-  for (let i = 1; i < grid.length; i++) grid[i] += grid[i - 1]
+  const height = createElevation(grid, new Uint16Array(fine))
   grain.wrapS = grain.wrapT = T.RepeatWrapping
   grain.anisotropy = 4
   function land(x, z) {
@@ -74,19 +76,12 @@ export async function mountains(scene) {
       j = Math.floor((z + 9000) / 5)
     return i < 0 || i >= 5600 || j < 0 || j >= 4000 ? 0 : (mask[(i + j * 5600) >>> 2] >>> ((i & 3) * 2)) & 3
   }
-  function height(x, z) {
-    const a = clamp((x + 32768) / 24, 0, 2046.999),
-      b = clamp((z + 24576) / 24, 0, 2046.999)
-    const i = Math.floor(a),
-      j = Math.floor(b),
-      k = i + j * 2048
-    return mix(mix(grid[k], grid[k + 1], a - i), mix(grid[k + 2048], grid[k + 2049], a - i), b - j) / 8
-  }
   // Layer rock strata, wind-packed snow and fine loose powder in world metres.
   const w = positionWorld,
     range = w.distance(cameraPosition)
   const uv = w.xz
-  const atlas = terrainShade()
+  const small = matchMedia('(pointer:coarse)').matches
+  const atlas = terrainShade(small)
   const { origin, direction } = atlas
   const shadow = texture(atlas.texture, uv.sub(origin).div(atlas.width).add(0.5)).r
   const dynamic = uniform(1),
@@ -99,7 +94,6 @@ export async function mountains(scene) {
   const shade = blend(vec3(1), vec3(0.21, 0.31, 0.63), shadow.mul(falloff).mul(shadowStrength))
   // Grounded contact follows the avatar even with shadow maps disabled.
   // Distances in the contact footprint are relative to the body width.
-  const small = matchMedia('(pointer:coarse)').matches
   const body = uniform(new T.Vector2()),
     edgeVector = uniform(new T.Vector2()),
     edgePressure = uniform(0),
@@ -131,7 +125,7 @@ export async function mountains(scene) {
   const talus = distant.mul(w.y.smoothstep(1950, 2480))
   // Trace the moving mountain shadow in the vertex stage. The original
   // height field fits in RG8, where hardware interpolation across the two
-  // bytes exactly reproduces the bilinear CPU height query on both backends.
+  // bytes reconstructs the far-field heights on both backends.
   const elevation = new T.DataTexture(new Uint8Array(grid.buffer), 2048, 2048, T.RGFormat)
   elevation.minFilter = elevation.magFilter = T.LinearFilter
   elevation.needsUpdate = true
@@ -189,73 +183,39 @@ export async function mountains(scene) {
     .mul(strata.mul(1.42).add(0.12))
   const mat = new T.MeshLambertNodeMaterial()
   const spruce = vec3(0.16, 0.22, 0.253).mul(outcrop.g.mul(1.89)).mul(granite.r.mul(1.52).add(0.14))
-  mat.colorNode = blend(rocks, snow, cliff)
+  const drift = powder.rb.add(detail.br.mul(1.7)).sub(1.35).mul(0.14)
+  const snowpack = snowShader({
+    snow,
+    ambient,
+    detail,
+    powder,
+    drift,
+    range,
+    tracks: atlas.tracks,
+    grain,
+    direction,
+  })
+  mat.colorNode = blend(rocks, snowpack.loose, cliff)
     .mul(blend(vec3(1), spruce, forest))
     .mul(ambient)
   // Dimples in the wind crust transition to sharp, broken crags in the
   // distance. Use world coordinates so detail stays fixed across mesh rings.
-  const drift = powder.rb.add(detail.br.mul(1.7)).sub(1.35).mul(0.14)
   const face = vec2(fault, folds.sub(0.48)).mul(cliff.oneMinus().mul(1.44).add(0.64))
-  const bump = blend(drift, face, distant)
+  const bump = blend(snowpack.softBump, face, distant)
   mat.normalNode = transformNormalToView(normalWorldGeometry.add(vec3(bump.x, 0, bump.y)).normalize())
 
-  const surface = new T.MeshLambertNodeMaterial({
-    polygonOffset: true,
-    polygonOffsetFactor: -1,
-    polygonOffsetUnits: -1,
-  })
-  // Distances along and across the groomer pass, in metres. Wear cuts
-  // through the ribs in intermittent arcs, with compressed blue walls and
-  // narrow lips of displaced powder on each side.
-  const stripe = attribute('stripe', 'float')
-  const s = attribute('trailS', 'float')
-  const verge = attribute('pisteEdge', 'float')
-  const groomed = verge.add(outcrop.g).smoothstep(0.6, 3.65)
-  // Soften the verge and separate coincident ribbons at junctions. Keep
-  // the crown variation below the sole clearance of a boot or board.
-  const crown = s.mul(0.145).sin().mul(0.003).sub(verge.smoothstep(0, 5).oneMinus().mul(0.009))
-  surface.positionNode = positionLocal.add(vec3(0, crown, 0))
-  function furrow(path, width) {
-    const d = path.add(powder.g.mul(0.009)).abs()
-    const aa = d.fwidth().min(0.095)
-    const trench = d.smoothstep(0, aa.add(width)).oneMinus()
-    const lip = d
-      .sub(width)
-      .abs()
-      .smoothstep(0, aa.add(width * 0.46))
-      .oneMinus()
-    return trench.mul(-0.17).add(lip.mul(0.196))
-  }
-  const trace = s.mul(0.123).add(1.42).sin().mul(2.45).add(stripe.mul(1.04)).sub(0.94)
-  const ski = s.mul(0.203).sin().mul(3.13).add(stripe).add(1.26).abs().sub(0.177)
-  const scratches = furrow(trace, 0.132)
-    .add(furrow(ski, 0.047))
-    .mul(detail.b.smoothstep(0.19, 0.58))
-    .mul(range.smoothstep(12, 41).oneMinus())
-  // Fade the ribs as they approach a pixel in width to prevent moiré.
-  const ridges = stripe.mul(88).add(detail.b.mul(0.56)).add(powder.g.mul(0.61))
-  const intact = outcrop.b
-    .smoothstep(0.28, 0.59)
-    .mul(0.62)
-    .add(0.38)
-    .mul(ridges.fwidth().smoothstep(1.36, 4.5).oneMinus())
-  const cord = ridges.sin().mul(0.174).sub(ridges.mul(2).cos().mul(0.045)).mul(intact)
-  const seam = stripe.mul(1.78).cos().smoothstep(0.986, 1).mul(0.076)
-  surface.colorNode = snow.mul(ambient).mul(cord.add(scratches).sub(seam).mul(groomed).add(1))
-  surface.normalNode = transformNormalToView(
-    normalWorldGeometry.add(vec3(drift.x, 0, drift.y).mul(0.54)).normalize(),
-  )
   // Ring boundaries share their coarse neighbours' interpolated edge heights.
   const ground = new T.Group()
   scene.add(ground)
   let ox = Infinity,
     oz = Infinity
   const relief = crags()
-  // Rock relief above the tree line, only on the distant mesh. Everything
-  // in playable range uses exactly the same 24 m grid as the physics.
+  // Leave measured ridges and the surrounding ski area intact.
   function skylineHeight(x, z) {
     const h = height(x, z)
-    const rock = clamp((h - 2210) / 510) * clamp((Math.max(Math.abs(x - ox), Math.abs(z - oz)) - 864) / 1750)
+    const distant = clamp(Math.max(-14720 - x, x - 4475, -8640 - z, z - 8635) / 1250)
+    const rock =
+      distant * clamp((h - 2210) / 510) * clamp((Math.max(Math.abs(x - ox), Math.abs(z - oz)) - 864) / 1750)
     if (!rock) return h
     return h + rock * relief[((z / 24) & 511) * 512 + ((x / 24) & 511)]
   }
@@ -314,7 +274,7 @@ export async function mountains(scene) {
         f[k] = vegetation === 1 ? clamp((Math.max(dx, dz) - 300) / 480) * clamp((2310 - h) / 150) : 0
       }
     // Reuse heights for neighbouring normals except at ring boundaries.
-    const stride = Math.max(1, 6 / step)
+    const stride = Math.max(1, Math.round(6 / step))
     const span = stride * step
     for (let i = 0; i < n; i++)
       for (let j = 0; j < n; j++) {
@@ -343,8 +303,8 @@ export async function mountains(scene) {
     if (Math.max(Math.abs(ox - x), Math.abs(oz - z)) < 101) return
     ox = Math.round(x / 96) * 96
     oz = Math.round(z / 96) * 96
-    patch(small ? 3 : 2, 180, 0, small ? 12 : 6)
-    patch(small ? 12 : 6, 864, 180, small ? 48 : 24)
+    patch(small ? 2 : 1.5, 192, 0, small ? 8 : 6)
+    patch(small ? 8 : 6, 864, 192, small ? 48 : 24)
     patch(small ? 48 : 24, 3648, 864, 96)
     patch(96, small ? 12576 : 17472, 3648)
   }
@@ -364,7 +324,11 @@ export async function mountains(scene) {
     move,
     ...lighting,
     focus,
-    surface,
+    surface: snowpack.surface,
+    setHour(hour) {
+      lighting.setHour(hour)
+      snowpack.setHour(hour)
+    },
     grain,
     shade: atlas,
   }

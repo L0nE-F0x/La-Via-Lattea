@@ -13,7 +13,7 @@ const stone = 0x9e9384,
 const plaster = [0xf8f0df, 0xecc7a4, 0xfffcf2, 0xfff6ee, 0xe8b17d, 0xd9ccc2, 0xfff4dc]
 const stain = [0x865638, 0x683f2c, 0x75523e, 0x754731, 0x643f2c]
 
-class Buildings extends Batch {
+export class Buildings extends Batch {
   uv = []
   // Solid joinery and roofs share a draw with the painted wall strips.
   fillUV() {
@@ -28,7 +28,7 @@ class Buildings extends Batch {
   }
 }
 
-function frame(b, X, Y, Z, angle) {
+export function frame(b, X, Y, Z, angle) {
   const a = Math.cos(angle),
     s = Math.sin(angle)
   function box(c, u, h, v, w, t, d, roll = 0, pitch = 0) {

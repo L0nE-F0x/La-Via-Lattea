@@ -26,6 +26,80 @@ const norm = (s) =>
     .replace(/^piste\s+/, '')
     .trim()
 
+// Sampled along the mapped centre line, independent of local cross slope.
+// A sustained pitch is more useful here than the steepest single DEM cell.
+function profile({ profile: h, len, h: start }) {
+  if (!h || !len) return ''
+  const min = Math.min(...h),
+    max = Math.max(...h),
+    n = h.length - 1
+  const stride = Math.min(n, Math.max(1, Math.round((50 * n) / len)))
+  let steepest = 0
+  for (let i = stride; i <= n; i++) steepest = Math.max(steepest, h[i - stride] - h[i])
+  const degrees = Math.round((Math.atan((steepest * n) / (stride * len)) * 180) / Math.PI)
+  const path = h
+    .map(
+      (y, i) =>
+        (i ? 'L' : 'M') +
+        ((i * 132) / n).toFixed(1) +
+        ' ' +
+        (3 + (30 * (max - y)) / Math.max(1, max - min)).toFixed(1),
+    )
+    .join(' ')
+  const descent = h[n] <= 0 ? -h[n] + ' m drop' : h[n] + ' m climb'
+  return `<div class="piste-profile" title="Steepest section over about ${Math.round((stride * len) / n)} m along the piste">
+    <div class="profile-line">
+    <svg viewBox="0 0 132 36" role="img" aria-label="Elevation profile from ${start} m to ${start + h[n]} m" preserveAspectRatio="none">
+      <path d="${path}L132 36H0Z" fill="#79bcff" opacity=".16"/>
+      <path d="M0 18H132" fill="none" stroke="#b9d8ff" stroke-dasharray="2 4" opacity=".36"/>
+      <path d="${path}" fill="none" stroke="#98d5ff" stroke-width="1.65" stroke-linejoin="round"/>
+    </svg>
+    <input type="range" min="0" max="${n}" value="0" aria-label="Explore piste elevation" title="Move along the graph to find this section on the map">
+    </div>
+    <div class="profile-info"><strong>${descent}</strong><span>${degrees}° steepest</span></div>
+  </div>`
+}
+
+function inspectProfile(el, run, mark) {
+  const slider = el.querySelector('input')
+  const info = el.querySelector('.profile-info')
+  const summary = info.innerHTML
+  const n = run.profile.length - 1
+  function show() {
+    const i = slider.valueAsNumber
+    const a = Math.max(0, i - 1),
+      b = Math.min(n, i + 1)
+    const dz = run.profile[a] - run.profile[b]
+    const angle = Math.round((Math.atan((dz * n) / ((b - a) * run.len)) * 180) / Math.PI)
+    const alt = formatAlt(run.h + run.profile[i])
+    info.querySelector('strong').textContent = alt
+    info.querySelector('span').textContent =
+      (angle < 0 ? '↑ ' : '↓ ') + Math.abs(angle) + '° · ' + Math.round((i * run.len) / n) + ' m'
+    slider.setAttribute(
+      'aria-valuetext',
+      alt + ', ' + Math.abs(angle) + ' degrees ' + (angle < 0 ? 'uphill' : 'downhill'),
+    )
+    slider.parentNode.style.setProperty('--position', (100 * i) / n + '%')
+    slider.parentNode.classList.add('probing')
+    mark(at(run, (run.len * i) / n))
+  }
+  slider.oninput = slider.onfocus = show
+  slider.onpointermove = (event) => {
+    if (event.pointerType !== 'mouse') return
+    const rect = slider.getBoundingClientRect()
+    slider.value = Math.round((n * (event.clientX - rect.left)) / rect.width)
+    show()
+  }
+  // Touch dispatches pointerleave as soon as the finger lifts. Keep the
+  // reading and the corresponding map point until the control loses focus.
+  slider.onblur = slider.onpointerleave = (event) => {
+    if (event.pointerType === 'touch') return
+    info.innerHTML = summary
+    slider.parentNode.classList.remove('probing')
+    mark(null)
+  }
+}
+
 function prettyType(t) {
   if (!t) return ''
   const s = t.replaceAll('_', ' ')
@@ -708,7 +782,7 @@ export function openMap(panel, a, pos, { icon, refresh, primary }) {
         </div>
         <div class="scale-bar" aria-hidden="true"><span></span><b></b></div>
       </div>
-      <div class="source">Game map · <a href="https://www.openstreetmap.org/copyright" target="_blank">© OpenStreetMap contributors</a> · Copernicus DEM</div>
+      <div class="source">Game map · <a href="https://www.openstreetmap.org/copyright" target="_blank">© OpenStreetMap contributors</a> · <a href="./data.html" target="_blank">Terrain &amp; sources</a></div>
     </div>
   </section>`
   refresh()
@@ -732,6 +806,7 @@ export function openMap(panel, a, pos, { icon, refresh, primary }) {
   let diffFilter = null
   let sortNearest = false
   let hovered = null
+  let probe = null
   let cx = -5700
   let cz = -800
   let scale
@@ -787,6 +862,17 @@ export function openMap(panel, a, pos, { icon, refresh, primary }) {
       w,
       h,
     })
+    if (probe && active && tab === 'runs') {
+      const x = (probe[0] - cx) * scale + w / 2,
+        y = (probe[1] - cz) * scale + h / 2
+      ctx.beginPath()
+      ctx.arc(x, y, 6, 0, Math.PI * 2)
+      ctx.lineWidth = 3
+      ctx.strokeStyle = PIN_DARK
+      ctx.stroke()
+      ctx.fillStyle = PIN_COLOR
+      ctx.fill()
+    }
     updateScaleBar(scale)
   }
 
@@ -913,6 +999,7 @@ export function openMap(panel, a, pos, { icon, refresh, primary }) {
   }
 
   function renderJump(filteredCount) {
+    probe = null
     if (selected < 0 || !a[tab][selected]) {
       const total = a[tab].length
       const countText =
@@ -955,9 +1042,16 @@ export function openMap(panel, a, pos, { icon, refresh, primary }) {
         <button type="button" class="jump-close" aria-label="Clear selection" title="Clear selection">${icon('x')}</button>
       </div>
       ${meta ? `<div class="jump-meta">${esc(meta)}</div>` : ''}
+      ${tab === 'runs' ? profile(r) : ''}
       <div class="jump-actions${hasPos ? ' has-pin-action' : ''}">${travelBtn}${pinBtn}</div>
     </div>`
 
+    const chart = jumpEl.querySelector('.piste-profile')
+    if (chart)
+      inspectProfile(chart, r, (p) => {
+        probe = p
+        draw()
+      })
     jumpEl.querySelector('.jump-close').onclick = () => {
       selected = -1
       list()

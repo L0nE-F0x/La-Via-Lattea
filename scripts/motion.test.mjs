@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { crest, deflect, fallLine, fly, launch, motion, rideStep, tick, walkStep } from '../src/motion.js'
 import { clearRange } from '../src/contacts.js'
 import { wrap } from '../src/routes.js'
+import { deepSnow, groomedSnow } from '../src/snow-surface.js'
 
 const flat = fallLine(() => 0, [0, 0])
 const hill = fallLine((x, z) => 2030 - 0.28 * x - 0.19 * z, [5, 0])
@@ -94,6 +95,12 @@ test('a fast board carries over a convex lip without jumping early or popping on
   const slow = motion(0, 5)
   crest(slow, H, [0, 0], 0, tick)
   assert.equal(slow.lift, 0)
+  const moving = motion(0, 16)
+  rideStep(moving, tick, fallLine(H, [0, 0]), 0, false, false, groomedSnow)
+  const speed = moving.groundSpeed
+  crest(moving, H, [0, 0], 0, tick)
+  assert(moving.coastingAir)
+  assert(Math.abs(Math.hypot(moving.vx, moving.vz, moving.vertical) - speed) < 1e-8)
 })
 
 test('camera boom shortens for a rotated building behind the player, never for a wall in front', () => {
@@ -102,4 +109,100 @@ test('camera boom shortens for a rotated building behind the player, never for a
   assert(near > 1.9 && near < 2.2)
   assert.equal(clearRange([0, 0], Math.PI, 6, [box]), 6)
   assert.equal(clearRange([8, 0], 0, 6, [box]), 6)
+})
+
+test('changes in grade conserve tangent speed, then gravity and drag act along the new pitch', () => {
+  const rider = motion(0, 15)
+  const steep = fallLine((x, z) => -0.53 * z, [0, 0])
+  const easy = fallLine((x, z) => -0.055 * z, [0, 0])
+  rideStep(rider, tick, flat, 0, false, false)
+  const before = rider.groundSpeed
+  rideStep(rider, 1e-8, steep, 0, false, false)
+  assert(Math.abs(rider.groundSpeed - before) < 1e-6)
+  assert(rider.speed < rider.groundSpeed)
+  advance(rider, 3, steep)
+  const fast = rider.groundSpeed
+  assert(fast > before + 5)
+  rideStep(rider, 1e-8, easy, 0, false, false)
+  assert(Math.abs(rider.groundSpeed - fast) < 1e-6)
+  advance(rider, 3, easy)
+  assert(rider.groundSpeed < fast - 3)
+  assert.equal(rider.speed, Math.hypot(rider.vx, rider.vz))
+})
+
+test('unpowered turns dissipate energy and drag sets a terminal speed without a hard cutoff', () => {
+  const rider = motion(0, 41)
+  for (let i = 0; i < 1200; i++) {
+    const previous = rider.groundSpeed
+    rideStep(rider, tick, flat, Math.sin(i * 0.023), false, false, groomedSnow)
+    assert(rider.groundSpeed <= previous)
+    if (i === 0) assert(rider.groundSpeed > 40)
+  }
+  const settled = advance(motion(hill.yaw), 40, hill)
+  const speed = settled.groundSpeed
+  advance(settled, 5, hill)
+  assert(Math.abs(settled.groundSpeed - speed) < 0.01)
+  advance(settled, 5, hill, 0, true)
+  assert(settled.groundSpeed > speed + 2)
+  assert.equal(settled.push, 0)
+  assert(settled.tuck > 0.98)
+})
+
+test('skating alternates a push and a glide before a tuck can develop', () => {
+  const rider = motion(0)
+  const pushes = []
+  for (let i = 0; i < 100; i++) {
+    rideStep(rider, tick, flat, 0, true, false)
+    pushes.push(rider.push)
+  }
+  assert(Math.max(...pushes) > 0.85)
+  assert(Math.min(...pushes) < 0.001)
+  assert.equal(rider.tuck, 0)
+  const speed = rider.speed
+  advance(rider, 0.4, flat)
+  assert(rider.speed < speed)
+  assert.equal(rider.push, 0)
+})
+
+test('a broadside stop digs into steep hardpack and powder, holds and releases downhill', () => {
+  const slope = fallLine((x, z) => -0.75 * z, [0, 0])
+  for (const surface of [groomedSnow, deepSnow]) {
+    const rider = motion(0, 17)
+    advance(rider, 0.25, slope, 0, false, true, surface)
+    assert(rider.speed < 17)
+    assert(rider.speed > 9)
+    assert(Math.abs(rider.slip) > 0.88)
+    advance(rider, 6, slope, 0, false, true, surface)
+    assert.equal(rider.speed, 0)
+    advance(rider, 0.3, slope, 0, false, false, surface)
+    assert(rider.vz > 1)
+  }
+})
+
+test('a landing removes the velocity into the snow and preserves both tangents', () => {
+  const ride = motion(0.23, 12)
+  launch(ride, flat, 0.6)
+  const initial = [ride.vx, ride.vertical, ride.vz],
+    lift = ride.lift
+  const dx = 0.17,
+    dz = 0.28,
+    norm = Math.hypot(dx, 1, dz)
+  const drop = dx * ride.vx + dz * ride.vz
+  const rate = ride.vertical + drop
+  const time = (rate + Math.sqrt(rate ** 2 + 2 * 9.81 * lift)) / 9.81
+  let landed = false
+  for (let i = 0; i < 300 && !landed; i++) landed = fly(ride, tick, 0, -drop * tick, { dx, dz })
+  assert(landed)
+  const vertical = initial[1] - 9.81 * time
+  const impact = -(vertical + drop) / norm
+  assert(Math.abs(ride.impact - impact) < 1e-8)
+  assert(Math.abs(ride.vx - initial[0] - (dx * impact) / norm) < 1e-8)
+  assert(Math.abs(ride.vz - initial[2] - (dz * impact) / norm) < 1e-8)
+  const energy = initial[0] ** 2 + initial[2] ** 2 + vertical ** 2
+  assert(Math.abs(ride.groundSpeed ** 2 + ride.impact ** 2 - energy) < 1e-7)
+  const powder = motion(0, 10),
+    hard = motion(0, 10)
+  launch(powder, flat, 0.75, deepSnow)
+  launch(hard, flat, 0.75, groomedSnow)
+  assert(powder.vertical < hard.vertical)
 })

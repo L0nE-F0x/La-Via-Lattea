@@ -1,10 +1,13 @@
+import { piazza } from './piazza.js'
+import { addChurch } from './church.js'
+import { townMask } from './quarter.js'
 import { texture, positionWorld, vec3, attribute } from 'three/tsl'
 import { buildCar } from './vehicle.js'
 import { baitaShell } from './lodges.js'
 import { village, ticketDetails, terrace } from './architecture.js'
 import * as T from 'three/webgpu'
 import { V, Batch, group, mesh, solid, random, disposeGroup } from './geometry.js'
-import { point, bearing, distance, prepare, at, nearest, smoothRoad } from './routes.js'
+import { point, bearing, distance, prepare, at, nearest, smoothRoad, widthAt } from './routes.js'
 import { liftScene } from './lifts.js'
 import { liftLines } from './lift-lines.js'
 
@@ -14,17 +17,28 @@ const wood = 0x583424,
   red = 0xdb3014,
   yellow = 0xffb214,
   navy = 0x112638
-function tower(x, z, h, c) {
+function tower(x, z, h, c, radius, floors) {
   const b = new Batch(),
     rng = random(521)
   b.line(c, x, h - 5, z, x, h + 34, z, 13, 13, 84)
-  for (let j = 0; j < 10; j++) {
-    const y = h + j * 3.24 + 2
-    b.line(wood, x, y - 1.45, z, x, y - 1.39, z, 13.055, 13.055, 84)
+  const height = 34 / floors
+  for (let j = 0; j < floors; j++) {
+    const y = h + (j + 0.5) * height
+    b.line(wood, x, y - 0.45 * height, z, x, y - 0.42 * height, z, 13.055, 13.055, 84)
     for (let i = 0; i < 28; i++) {
       const r = (i * Math.PI) / 14
       function panel(col, dy, depth, w, height) {
-        b.box(col, x + Math.sin(r) * depth, y + dy, z + Math.cos(r) * depth, w, height, 0.11, 0, r)
+        b.box(
+          col,
+          x + Math.sin(r) * depth,
+          y + (dy * 10) / floors,
+          z + Math.cos(r) * depth,
+          w,
+          (height * 10) / floors,
+          0.11,
+          0,
+          r,
+        )
       }
       panel(0x372e32, 0, 13, 1.62, 1.99)
       panel(rng() < 0.093 ? 0xffc378 : 0x415973, 0, 13.066, 1.42, 1.81)
@@ -44,28 +58,35 @@ function tower(x, z, h, c) {
     b.line(metal, X, h + 34.53, Z, X, h + 35.52, Z, 0.059)
     b.box(metal, X, h + 35.52, Z, 1.46, 0.11, 0.12, 0, r)
   }
-  return b.geom()
+  const model = b.geom()
+  model.translate(-x, -h, -z)
+  model.scale(radius / 13, (floors * 3.05) / 34, radius / 13)
+  model.translate(x, h, z)
+  return model
 }
-export function ribbon(line, width, material, height, step = 4, lift = 0.07) {
+export function ribbon(line, width, material, height, step = 1.75, lift = 0.07, start = 0, end) {
   if (!line.s) prepare(line)
+  end ??= line.len
   const pos = [],
     idx = [],
     stripe = [],
     trailS = [],
     pisteEdge = [],
-    n = Math.ceil(line.len / step),
-    cols = Math.ceil(width / 3.5) + 1
+    n = Math.max(1, Math.ceil((end - start) / step)),
+    widest = line.widths ? Math.max(...line.widths) : width,
+    cols = Math.ceil(widest / 1.75) + 1
   for (let i = 0; i <= n; i++) {
-    const d = (line.len * i) / n,
+    const d = start + ((end - start) * i) / n,
+      span = line.widths ? widthAt(line, d) : width,
       p = at(line, d),
       a = bearing(at(line, d - 7), at(line, d + 7))
     for (let j = 0; j < cols; j++) {
-      const v = width * (j / (cols - 1) - 0.5),
+      const v = span * (j / (cols - 1) - 0.5),
         [x, z] = point(p, a + Math.PI / 2, v)
       pos.push(x, height(x, z) + lift, z)
       stripe.push(v)
-      trailS.push((line.startDistance ?? 0) + d)
-      pisteEdge.push(width * 0.5 - Math.abs(v))
+      trailS.push(d)
+      pisteEdge.push(span * 0.5 - Math.abs(v))
       const k = i * cols + j
       if (i && j) idx.push(k - cols - 1, k - 1, k - cols, k - cols, k - 1, k)
     }
@@ -148,7 +169,7 @@ function pisteDiscs(runs) {
   return { material, add }
 }
 
-export function scenery(view, a) {
+export function scenery(view, a, snow) {
   const {
     scene,
     terrain: { height: H, surface },
@@ -157,7 +178,11 @@ export function scenery(view, a) {
     counter = group(scene),
     buildings = group(scene),
     nearby = group(scene)
-  for (const [x, z, c] of a.towers) mesh(tower(x, z, H(x, z), c), solid, scene)
+  const townCenter = piazza(scene, a.quarter, H)
+  const inTown = townMask(a.quarter)
+  addChurch(scene, H).catch((error) => console.warn('Sant’Edoardo model failed to load', error))
+  for (const [x, z, c, radius, floors] of a.towers)
+    mesh(tower(x, z, H(x, z), c, radius, floors), solid, scene)
   const road = prepare({ p: smoothRoad(a.road) }),
     vehicle = buildCar(scene)
   const runMat = new T.MeshLambertNodeMaterial({ side: T.DoubleSide })
@@ -196,8 +221,12 @@ export function scenery(view, a) {
     lanes = [],
     barriers = []
   const lines = liftLines(a, H)
+  // The Sestriere outlines include wider slopes than the woodland mask.
+  const onPiste = (x, z) => x > -470 && x < 1370 && z > 80 && z < 1600 && snow?.contains(x, z)
   view.terrain.liftClear = (x, z) =>
     lines.liftClear(x, z) ||
+    inTown(x, z) ||
+    onPiste(x, z) ||
     (Math.abs(x - hut.position.x) < 14 && Math.abs(z - hut.position.z) < 14) ||
     (Math.abs(x - counter.position.x) < 10 && Math.abs(z - counter.position.z) < 10)
   function refreshTown() {
@@ -210,6 +239,7 @@ export function scenery(view, a) {
     if (Math.hypot(x - bx, z - bz) < 146) return
     bx = x
     bz = z
+    townCenter([x, z])
     houses.begin()
     solids.length = lanes.length = barriers.length = 0
     for (const st of lines.stations)
@@ -219,7 +249,7 @@ export function scenery(view, a) {
       }
     solids.push(...office.obstacles)
     for (const box of lines.footprints)
-      if (Math.hypot(x - box[0], z - box[1]) < 225 + box[3] / 2) solids.push(box)
+      if (Math.hypot(x - box[0], z - box[1]) < 225 + Math.hypot(box[2], box[3]) / 2) solids.push(box)
     for (let i = 0; i < lines.buildings.length; i++) {
       const [X, Z, w, d, r, f] = lines.buildings[i],
         dist = Math.hypot(x - X, z - Z)
@@ -262,7 +292,8 @@ export function scenery(view, a) {
     vehicle.rotation.set(-slope(r), r, slope(r + Math.PI / 2), 'YXZ')
   }
   const cable = lines.cable
-  const lifts = liftScene(scene, a, H, ribbon, cable)
+  const traffic = {}
+  const lifts = liftScene(scene, a, H, ribbon, cable, traffic)
   const discs = pisteDiscs(a.runs)
   let rx = Infinity,
     rz = Infinity
@@ -274,18 +305,23 @@ export function scenery(view, a) {
     const faces = new Batch(),
       uv = []
     for (const r of a.runs) {
+      if (r.diff === 4) continue
       const { d, s } = nearest(r, p)
       if (d > 375) continue
       const low = Math.max(0, s - 415),
         high = Math.min(r.len, s + 415)
-      const path = [at(r, low), ...r.p.filter((_, i) => r.s[i] > low && r.s[i] < high), at(r, high)]
-      nearby.add(ribbon({ p: path, startDistance: low }, r.width, surface, H))
+      // Clip the mesh only. Keep tangents, widths and groomer marks in the
+      // full run's distance coordinates as the player moves down the hill.
+      nearby.add(ribbon(r, r.width, surface, H, 1.75, 0.07, low, high))
       for (let j = Math.ceil(low / 52) * 52; j < high; j += 52) {
-        const rot = bearing(at(r, j - 8), at(r, j + 8))
+        const rot = bearing(at(r, j - 7), at(r, j + 7)),
+          halfWidth = widthAt(r, j) * 0.5
         for (const sign of [-1, 1]) {
-          const [x, z] = point(at(r, j), rot + Math.PI / 2, r.width * 0.5 * sign),
+          const [x, z] = point(at(r, j), rot + Math.PI / 2, halfWidth * sign),
             y = H(x, z),
             c = trailColors[r.diff]
+          // A verge on one route can be mid-run on the next at a junction.
+          if (snow?.contains(x, z, 1)) continue
           if (lines.stations.some((st) => distance(st.center, [x, z]) < 11 || distance(st.lane, [x, z]) < 7))
             continue
           b.line(c, x, y - 0.46, z, x, y + 2.1, z, 0.052).line(white, x, y + 1.61, z, x, y + 1.89, z, 0.059)
@@ -318,6 +354,10 @@ export function scenery(view, a) {
     lanes,
     barriers,
     stations: lines.stations,
+    traffic,
+    buildings: lines.buildings,
+    footprints: lines.footprints,
+    laneBoxes: lines.lanes,
     dine,
     base,
     cable,

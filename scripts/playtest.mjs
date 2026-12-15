@@ -268,6 +268,18 @@ async function play(mobile) {
       const button = page.locator('[data-index]').filter({ hasText: query }).first()
       const id = await button.getAttribute('data-index')
       await button.click()
+      if (tab === 'runs') {
+        await page.locator('.piste-profile svg').waitFor()
+        if (query === 'Kandahar Agnelli') {
+          const graph = page.locator('.profile-line input')
+          await graph.hover()
+          await page.locator('.profile-line.probing').waitFor()
+          const pitch = await graph.getAttribute('aria-valuetext')
+          assert(pitch.includes('downhill'))
+          await page.waitForTimeout(300)
+          await shot('profile')
+        }
+      }
       await act('travel:' + tab + id)
     }
     await travel('runs', 'Kandahar Agnelli')
@@ -285,6 +297,10 @@ async function play(mobile) {
     await check('#toast', 'Indy')
     await page.keyboard.up('q')
     await shot('landing')
+    await travel('runs', '90 tris')
+    await until('surface', 'powder')
+    await check('#gauge', 'powder')
+    await shot('itinerary')
     await travel('lifts', 'Gimont')
     await board()
     await act('interact')

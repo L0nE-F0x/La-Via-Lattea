@@ -1,0 +1,367 @@
+import { clamp, mix, random } from './geometry.js'
+import { at, bearing, distance, point, prepare, widthAt, wrap } from './routes.js'
+import { slideBox } from './contacts.js'
+
+const schools = new Set(['Baby sx', 'Le Lac', 'La Ciclabile bassa', '91 tris', '70 bassa'])
+const cell = (x, z) => Math.floor(x / 32) + 2048 * Math.floor(z / 32)
+
+// The same obstacles must be available at both ends of a route, even
+// when the corresponding scenery has not been streamed in yet.
+export function obstacleIndex(world, atlas) {
+  const bins = new Map()
+  const towers = atlas.towers.map(([x, z, , radius = 12]) => [x, z, radius * 2, radius * 2, 0])
+  for (const b of [...world.buildings, ...world.footprints, ...world.laneBoxes, ...towers]) {
+    const [x, z, w, d] = b,
+      reach = Math.hypot(w, d) * 0.5 + 3
+    for (let i = x - reach; i < x + reach + 32; i += 32)
+      for (let j = z - reach; j < z + reach + 32; j += 32) {
+        const k = cell(i, j)
+        if (!bins.has(k)) bins.set(k, [])
+        bins.get(k).push(b)
+      }
+  }
+  const fixtures = [
+    [world.hut, 17, 23, -3],
+    [world.counter, 6, 5, 0],
+    [world.vehicle, 3, 5, 0],
+  ]
+  return (p, pad = 1.29) => {
+    const [x, z] = p
+    const near = bins.get(cell(x, z))
+    if (near) for (const b of near) if (slideBox([x, z], b, pad)) return false
+    for (const [o, w, d, off] of fixtures) {
+      if (!o || Math.abs(x - o.position.x) + Math.abs(z - o.position.z) > 34) continue
+      const [u, v] = point([o.position.x, o.position.z], o.rotation.y, off)
+      if (slideBox([x, z], [u, v, w, d, o.rotation.y], pad)) return false
+    }
+    return true
+  }
+}
+
+function clearSpan(a, b, free) {
+  const steps = Math.ceil(distance(a, b) / 1.4)
+  for (let i = 1; i <= steps; i++)
+    if (!free([mix(a[0], b[0], i / steps), mix(a[1], b[1], i / steps)])) return false
+  return true
+}
+
+// Follow the mapped centre, softening survey corners before applying a
+// skier's linked turns. If a lane crosses a lift, steer around the fence or
+// end the run on its approach. Never hide a rider to pass through an object.
+export function waypoints(line, seed, H, free, lesson = false, width = 1) {
+  const rng = random(seed)
+  const reverse = H(...line.p[0]) < H(...line.p.at(-1))
+  const direction = reverse ? -1 : 1
+  const phase = rng() * 6.28,
+    rate = lesson ? 0.19 : 0.047 + rng() * 0.051
+  const bias = lesson ? 0 : (rng() - 0.5) * width
+  const points = []
+  let prev,
+    lateral,
+    minHeight = Infinity
+  const count = Math.ceil(line.len / 3.8)
+  for (let i = 0; i <= count; i++) {
+    const d = (line.len * i) / count,
+      s = reverse ? line.len - d : d
+    const start = at(line, s - 6 * direction),
+      end = at(line, s + 6 * direction),
+      mid = at(line, s)
+    const center = [(start[0] + 2 * mid[0] + end[0]) * 0.25, (start[1] + 2 * mid[1] + end[1]) * 0.25]
+    const normal = bearing(start, end) + Math.PI / 2
+    const range = widthAt(line, s) * 0.39
+    const swing = (lesson ? Math.min(range, 2.43) : Math.min(range * 0.48, 0.459 / rate)) * width
+    const target =
+      bias * Math.min(14, range) + swing * Math.sin(phase + d * rate + 0.54 * Math.sin(d * 0.028 + phase))
+    const u = prev ? mix(lateral, target, 0.61) : target
+    let next
+    // Try progressively wider lines. Bound lateral movement so a blocked
+    // section never results in reversing direction or jumping a gate.
+    const n = prev ? 6 : 13
+    for (let k = 0; k <= 2 * n; k++) {
+      const v = clamp(u + Math.ceil(k / 2) * (k % 2 ? -0.93 : 0.93), -range, range)
+      if (prev && Math.abs(v - lateral) > 3.2) continue
+      const q = point(center, normal, v)
+      if (!free(q)) continue
+      if (prev) {
+        const len = distance(prev, q)
+        if (len < 0.86 || len > 6.1 || Math.abs(wrap(bearing(prev, q) - normal + Math.PI / 2)) > 1.1) continue
+        if (!clearSpan(prev, q, free)) continue
+      }
+      next = q
+      lateral = v
+      break
+    }
+    if (!next) {
+      if (points.length > 10) break
+      points.length = 0
+      prev = undefined
+      minHeight = Infinity
+      continue
+    }
+    // Ignore isolated DEM ripples. A sustained climb needs a stop.
+    const height = H(...next)
+    if (height > minHeight + 6.5 && points.length > 16) break
+    minHeight = Math.min(minHeight, height)
+    points.push(next)
+    prev = next
+  }
+  return points
+}
+
+// Integrate kinetic energy over elevation changes. A backward pass caps
+// speed before bends and gives even a steep run a controlled final stop.
+export function timedPath(input, H, maxSpeed, launch = 3.1) {
+  const path = []
+  for (const p of input) {
+    const prev = path.at(-1)
+    const len = prev ? distance(prev.p, p) : 0
+    if (prev && len < 0.045) continue
+    path.push({ p, len, h: H(...p), speed: maxSpeed, time: 0 })
+  }
+  if (path.length < 2) return null
+  for (let i = 0; i < path.length; i++) {
+    const n = path[i],
+      prev = path[i - 1],
+      next = path[i + 1]
+    const a = prev ? bearing(prev.p, n.p) : bearing(n.p, next.p)
+    const bend = next ? wrap(bearing(n.p, next.p) - a) : 0
+    n.yaw = a + 0.5 * bend
+    n.curve = bend / Math.max(1, n.len)
+    n.speed = Math.min(maxSpeed, Math.sqrt(5.6 / Math.max(0.001, Math.abs(n.curve))))
+  }
+  path.at(-1).speed = 0
+  for (let i = path.length - 2; i >= 0; i--) {
+    const n = path[i],
+      next = path[i + 1]
+    n.speed = Math.min(n.speed, Math.sqrt(next.speed ** 2 + 6.2 * next.len))
+  }
+  path[0].speed = Math.min(path[0].speed, launch)
+  for (let i = 1; i < path.length; i++) {
+    const n = path[i],
+      prev = path[i - 1]
+    const v2 = prev.speed ** 2
+    const available = v2 + 19.62 * (prev.h - n.h) - n.len * (0.73 + 0.009 * v2)
+    n.speed = Math.min(n.speed, Math.sqrt(Math.max(7.84, available)))
+    n.time = prev.time + (2 * n.len) / (prev.speed + n.speed)
+  }
+  return { path, duration: path.at(-1).time }
+}
+
+// Constant tangential acceleration and cubic Hermite interpolation. Time
+// and position belong to this guest; no player-relative distance enters here.
+export function sampleJourney(track, age) {
+  const { path } = track
+  if (path.length === 1) {
+    const {
+      p: [x, z],
+      yaw,
+    } = path[0]
+    return { x, z, yaw, speed: 0, turn: 0 }
+  }
+  let lo = 0,
+    hi = path.length - 1
+  while (hi > lo + 1) {
+    const k = (lo + hi) >>> 1
+    if (path[k].time < age) lo = k
+    else hi = k
+  }
+  const a = path[lo],
+    b = path[hi],
+    dt = b.time - a.time
+  const t = clamp((age - a.time) / dt)
+  const speed = mix(a.speed, b.speed, t)
+  const u = clamp((t * dt * (a.speed + speed) * 0.5) / b.len),
+    v = 1 - u
+  const delta = u * u * (3 - 2 * u)
+  const forward = b.len * u * v
+  const sin = Math.sin,
+    cos = Math.cos
+  const x = mix(a.p[0], b.p[0], delta) + forward * (v * sin(a.yaw) - u * sin(b.yaw))
+  const z = mix(a.p[1], b.p[1], delta) + forward * (v * cos(a.yaw) - u * cos(b.yaw))
+  const heading = (axis, fn) =>
+    (6 * u * v * (b.p[axis] - a.p[axis])) / b.len + v * (1 - 3 * u) * fn(a.yaw) + u * (3 * u - 2) * fn(b.yaw)
+  const yaw = Math.atan2(heading(0, sin), heading(1, cos))
+  const turn = clamp((-mix(a.curve, b.curve, u) * speed * speed) / 9.81, -0.65, 0.65)
+  return { x, z, yaw, speed, turn }
+}
+
+// A course retains its roster through culling, changes in demand and
+// crossing a junction. A skier may take another lap only after stopping
+// clear of the observer. School members share one clock and one path.
+export function course(line, id, H, free) {
+  if (!line.s) prepare(line)
+  const school = schools.has(line.name)
+  const rng = random(Math.imul(10319, id + 11))
+  const tracks = [],
+    stops = []
+  const roster = []
+  function add(lesson, i) {
+    const seed = Math.floor(2147483647 * rng())
+    let points = waypoints(line, seed, H, free, lesson)
+    // On hairpins a wide outer carve may clip the next bend. Try a
+    // progressively narrower line before settling for a shorter journey.
+    for (const width of [0.62, 0.28]) {
+      if (points.length * 3.8 > line.len * 0.89) break
+      const narrow = waypoints(line, seed, H, free, lesson, width)
+      if (narrow.length > points.length) points = narrow
+    }
+    if (points.length < 14) return
+    const limit = lesson ? 4.28 : 8.5 + rng() * 6.9
+    const track = timedPath(points, H, limit)
+    const count = lesson
+      ? 1
+      : Math.max(1, Math.round((points.length * 3.8) / (line.name === 'Link' ? 280 : 152)))
+    const period = track.duration + (lesson ? 14 : 8)
+    const phase = (lesson ? 0.79 : rng()) * period
+    tracks.push(track)
+    const rank = [0, 1, 3, 2, 1, 4]
+    for (let j = 0; j < count; j++) {
+      const squad = []
+      if (lesson)
+        for (const [n, outfit] of [4, 2, 1, 5].entries())
+          squad.push({
+            kind: 'board',
+            outfit,
+            scale: n ? 0.78 - 0.046 * n : 1,
+            delay: n * 1.1,
+            teacher: n === 0,
+          })
+      else
+        squad.push({
+          kind: rng() < 0.61 ? 'ski' : 'board',
+          outfit: 1 + Math.floor(rng() * 7),
+          scale: rng() < 0.159 ? 0.719 : 1,
+          delay: 0,
+        })
+      // Keep neighbouring lines from depositing everyone on the same
+      // patch of snow. Reserve the stopping places closest to the bottom.
+      let slot = points.length - 1
+      while (slot > points.length * 0.77 && stops.some((p) => distance(points[slot], p) < 3.5)) slot--
+      const goals = squad.map((_, k) => points[slot - k])
+      stops.push(...goals)
+      const entry = {
+        track,
+        period,
+        squad,
+        delay: (phase + (j * period) / count) % period,
+        rank: lesson ? 0 : rank[(i + j) % rank.length],
+        goals,
+        slot,
+      }
+      roster.push(entry)
+    }
+  }
+  if (school) add(true, 0)
+  if (line.name !== 'Link' || line.len > 205) {
+    add(false, 0)
+    if (line.name !== 'Link') {
+      add(false, 1)
+      if (line.len > 400) add(false, 2)
+    }
+  }
+  return { tracks, roster }
+}
+
+export function advance(entry, now, demand, observed, emit) {
+  const { track, squad, period, delay } = entry
+  const first = track.path[0].p
+  if (entry.started === undefined) {
+    const age = (now + delay) % period
+    entry.started = now - age
+    entry.present = entry.rank < demand
+  }
+  let age = now - entry.started
+  if (age >= period && !(entry.present && entry.goals.some(observed))) {
+    // Keep each departure on its own timetable across a long absence.
+    // Skip an entrance that would appear in view. Existing guests remain
+    // visible at their stop until they have genuinely left view.
+    entry.started += Math.floor(age / period) * period
+    age = now - entry.started
+    const q = sampleJourney(track, age)
+    entry.present = entry.rank < demand && !observed(first) && !observed([q.x, q.z])
+  }
+  if (!entry.present) return
+  for (let i = 0; i < squad.length; i++) {
+    const person = squad[i]
+    const time = age + squad.at(-1).delay - person.delay
+    const stop = track.path[entry.slot - i].time
+    const tail = stop === track.duration ? 0 : Math.min(2.15, stop)
+    const brake = tail ? clamp((time - stop + tail) / (2 * tail)) : 0
+    const pose = sampleJourney(track, brake ? stop - tail * (1 - brake) ** 2 : time)
+    pose.speed *= 1 - brake
+    pose.turn *= 1 - brake
+    // Set an edge across the fall line during the final skidding stop.
+    const skid = clamp(1 - (stop + tail - time) / 1.17)
+    pose.yaw += (person.outfit % 2 ? 1 : -1) * 1.26 * skid * skid * (3 - 2 * skid)
+    emit(person, pose)
+  }
+}
+
+// Continue from the actual unloading position. Choose an accessible point
+// ahead on a descending piste and join its time/speed profile, or ski out
+// to a clear stopping spot. Cabin occupants walk away at boot speed.
+export function afterLift(q, skis, seed, tracks, H, free, resume = false) {
+  const p = [q.x, q.z],
+    forward = point(p, q.yaw, 1.7)
+  const points = [p]
+  // A few adjacent nursery tows put a fence beside the unloading spot.
+  // Allow a narrower berth until clear, then restore normal piste spacing.
+  const room = free(p) ? free : (target) => free(target, Math.min(1.29, 0.68 + 0.1 * distance(p, target)))
+  if (clearSpan(p, forward, room)) points.push(forward)
+  let best = 111,
+    join
+  if (skis)
+    for (const { path } of tracks) {
+      for (let i = 0; i < path.length - 10; i += 2) {
+        const n = path[i],
+          d = distance(n.p, p)
+        if (d < 7 || d > best || n.h > q.y + 2) continue
+        const heading = bearing(points.at(-1), n.p)
+        const turn = Math.abs(wrap(heading - q.yaw))
+        const merge = Math.abs(wrap(n.yaw - heading))
+        const cost = d + turn * 13 + merge * 8 + Math.max(0, 100 - path.length + i) * 0.22
+        // Approaching the nearest point on the wrong side of a hairpin
+        // would require a U-turn. Let this skier carve a way out instead.
+        if (turn > 1.63 || merge > 1.33 || cost >= best || !clearSpan(points.at(-1), n.p, room)) continue
+        best = cost
+        join = { path, i }
+      }
+    }
+  if (join) {
+    const { path, i } = join
+    const a = points.at(-1),
+      end = path[i].p
+    const count = Math.ceil(distance(a, end) / 3.5)
+    for (let j = 1; j < count; j++) points.push([mix(a[0], end[0], j / count), mix(a[1], end[1], j / count)])
+    for (let j = i; j < path.length; j++) points.push(path[j].p)
+  } else {
+    const rng = random(Math.imul(seed + 411, 123457))
+    let angle = q.yaw
+    const turn = (rng() - 0.5) * 0.82
+    for (let j = 0; j < (skis ? 34 : 18); j++) {
+      const origin = points.at(-1)
+      const goal = angle + (j < 5 ? turn * 0.39 : 0.15 * Math.sin(j * 0.62))
+      const h = H(...origin)
+      let next,
+        score = -Infinity
+      for (const k of [0, 1, -1, 2, -2, 3, -3]) {
+        const r = goal + k * 0.365
+        const target = point(origin, r, skis ? 3.8 : 2.7)
+        const drop = h - H(...target)
+        const value = (skis ? drop : 0) - k * k * 0.135
+        if (value > score && (!skis || drop > -0.44) && clearSpan(origin, target, room)) {
+          angle = r
+          next = target
+          score = value
+          if (!skis) break
+        }
+      }
+      if (!next) break
+      points.push(next)
+    }
+  }
+  // If even a short shuffle is blocked, stay at the unload until unseen.
+  const track = timedPath(points, H, skis ? 10.8 : 1.47, resume ? 0.24 : skis ? 2.26 : 1.46)
+  if (!track) return { duration: 0, path: [{ p, yaw: q.yaw }] }
+  return track
+}

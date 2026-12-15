@@ -39,10 +39,10 @@ function distant(type) {
   return b.geom()
 }
 
-export function liftScene(scene, a, H, ribbon, cable) {
+export function liftScene(scene, a, H, ribbon, cable, traffic) {
   const infrastructure = group(scene)
   const equipment = carriers(),
-    people = passengers(scene, H),
+    people = passengers(scene, H, traffic),
     gates = []
   const terminals = stations(infrastructure, H, ribbon)
   const stock = new Map()
@@ -127,10 +127,11 @@ export function liftScene(scene, a, H, ribbon, cable) {
           if (r.seats.length) people.onBoard(r, q, t)
         }
         const st = l.stations[dir > 0 ? 0 : 1]
-        if (distance(p, dir === 1 ? l.p[0] : l.p.at(-1)) > 200) continue
+        if (distance(p, dir === 1 ? l.p[0] : l.p.at(-1)) > 455) continue
         if (st) people.lineUp(st, clock)
         const last = op.number(now - op.trip, -dir)
-        for (let j = 0; j < 2; j++) {
+        // Cover the entire discharge interval, even on short, frequent tows.
+        for (let j = 0; j <= Math.ceil(8 / op.spacing); j++) {
           const r = op.departure(last - j, -dir, clock.hour)
           if (r.seats.length) people.unload(r, carrierAt(r, op.trip, cable), now - r.at - op.trip)
         }

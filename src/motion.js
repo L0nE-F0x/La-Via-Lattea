@@ -1,5 +1,6 @@
 import { clamp, mix } from './geometry.js'
 import { wrap } from './routes.js'
+import { groomedSnow, deepSnow } from './snow-surface.js'
 
 export const tick = 1 / 120
 export const ease = (rate, dt) => 1 - Math.exp(-rate * dt)
@@ -19,7 +20,15 @@ export function motion(yaw, speed = 0) {
     vz: Math.cos(yaw) * speed,
     yaw,
     speed,
+    groundSpeed: speed,
+    metric: 0,
     edge: 0,
+    braking: 0,
+    stroke: 0.14,
+    push: 0,
+    tuck: 0,
+    chatter: 0,
+    impact: 0,
     slip: 0,
     skid: 1,
     compression: 0,
@@ -44,53 +53,126 @@ export function walkStep(m, dt, heading, left, forward, hurry, slope) {
   if (length) m.yaw += wrap(target - m.yaw) * ease(16, dt)
   m.speed = Math.hypot(m.vx, m.vz)
   if (m.speed < 0.01) m.vx = m.vz = m.speed = 0
+  m.groundSpeed = m.speed
 }
 
-// The velocity is horizontal, in metres/second. Gravity is projected onto
-// the terrain tangent plane. An edge resists lateral washout, but a flat
-// board slides down the fall line even if the rider faces across the hill.
-// No route or nearest-point information participates in this integration.
-export function rideStep(m, dt, slope, steer, tuck, brake, powder) {
-  const { dx, dz, grade } = slope
-  const { speed, yaw } = m
-  const sin = Math.sin(yaw),
-    cos = Math.cos(yaw)
-  const gravity = g / (1 + grade * grade)
-  const along = gravity * (sin * dx + cos * dz)
-  const across = gravity * (cos * dx - sin * dz)
-  const grip = clamp(speed / 3.8)
-  m.edge = mix(m.edge, steer, ease(steer ? 8.4 : 11.2, dt))
-  if (!brake && Math.abs(m.edge) > 0.12) m.skid = Math.sign(m.edge)
-  const braking = brake ? m.skid * 1.13 : 0
+// The map works in horizontal metres. Kinetic energy, steering and snow
+// resistance use actual speed along the snow, including its vertical part.
+function groundVelocity(m, yaw, speed, dx, dz) {
+  const sx = Math.sin(yaw),
+    sz = Math.cos(yaw)
+  m.metric = Math.hypot(1, dx * sx + dz * sz)
+  m.groundSpeed = speed
+  m.speed = speed / m.metric
+  m.yaw = yaw
+  m.vx = sx * m.speed
+  m.vz = sz * m.speed
+}
+
+function snowUnderfoot(surface) {
+  if (!surface) return groomedSnow
+  return surface === true ? deepSnow : surface
+}
+
+// W drives one skate stroke at a time below jogging speed. It can't
+// supply power at riding speed. The rider then lowers into a tuck.
+function skate(m, dt, pushing, speed) {
+  if (!pushing || speed >= 4.9) {
+    m.stroke = 0.14
+    m.push = 0
+    return
+  }
+  m.stroke = (m.stroke + dt * 1.46) % 1
+  const extension = Math.sin(Math.PI * clamp(m.stroke / 0.65))
+  m.push = extension ** 2 * (1 - (speed / 4.9) ** 2)
+}
+
+export function rideStep(m, dt, slope, steer, tuck, brake, surface) {
+  const { dx, dz } = slope
+  const { grip, roughness, drag, powder, depth, wetness } = snowUnderfoot(surface)
+  const normalLength = Math.hypot(dx, 1, dz)
+  const normalLoad = g / normalLength
+  const initial = dx * Math.sin(m.yaw) + dz * Math.cos(m.yaw)
+  const metric = Math.hypot(1, initial)
+  const speed = m.speed * (m.metric || metric)
+  const tracking = clamp(speed / 3.8)
+  const input = clamp(steer, -1, 1)
+  m.edge = mix(m.edge, input, ease(input ? 9.1 - powder * 2.2 : 12, dt))
   const pressure = Math.abs(m.edge)
-  m.slip = mix(m.slip, braking || m.edge * 0.19 * grip, ease(8.2, dt))
-  // Lean produces a turn with a speed-dependent radius and limited lateral
-  // acceleration. Momentum persists through an edge change.
-  const angular = Math.min(1.68, (powder ? 9.2 : 11.8) / Math.max(1, speed))
-  const turn = m.edge * angular * (brake ? 0.66 : 1)
-  const course = yaw + turn * dt
-  const lateral = across * dt * (1 - grip * (0.73 + pressure * 0.24))
-  // W is a skate at walking speed, then a tuck reducing aerodynamic drag.
-  const skate = tuck && !brake ? 3.5 * clamp(1 - speed / 5.2) : 0
-  const forward = speed + (along + skate) * dt
-  const friction =
-    (powder ? 0.39 : 0.145) +
-    (tuck ? 0.0039 : 0.0066) * speed ** 2 +
-    (powder ? 0.047 : 0) * speed +
-    pressure ** 2 * grip * 1.25 +
-    (brake ? 9.8 + 2.4 * Math.abs(m.slip) : 0)
-  const v = Math.hypot(forward, lateral)
-  m.speed = clamp(v - friction * dt, 0, 36)
-  if (m.speed > 0) m.yaw = course + Math.atan2(lateral, forward)
-  else if (!brake) m.yaw = course
-  m.vx = Math.sin(m.yaw) * m.speed
-  m.vz = Math.cos(m.yaw) * m.speed
+  if (!brake && pressure > 0.12) m.skid = Math.sign(m.edge)
+  m.braking = mix(m.braking, brake ? 1 : 0, ease(brake ? 12 : 15, dt))
+  const stop = m.braking * (brake ? 1 : clamp(speed / 1.5))
+  const nose = m.edge * tracking * (0.11 + 0.19 * (1 - grip) + 0.04 * pressure)
+  m.slip = mix(m.slip, mix(nose, m.skid * 1.31, m.braking), ease(13, dt))
+  m.chatter = roughness * clamp(speed / 13) * (0.44 + 0.36 * pressure + 0.2 * stop)
+  const pushing = tuck && !brake
+  skate(m, dt, pushing, speed)
+  const low = pushing ? clamp((speed - 3) / 4) * (1 - 0.38 * pressure) : 0
+  m.tuck = mix(m.tuck, low, ease(4.6, dt))
+
+  // Static edge hold. Releasing it allows gravity to act on the next tick,
+  // including a sideslip from a board that was stopped across the slope.
+  if (brake && speed < 0.12) {
+    groundVelocity(m, m.yaw, 0, dx, dz)
+    return
+  }
+
+  // Rotate momentum in the tangent plane. A finite sidecut radius limits
+  // tight turns at low speed and available edge force limits them at speed.
+  // Changing heading or pitch alone cannot create kinetic energy.
+  const radius = 2.1 + (speed * speed) / (12.8 * grip)
+  const angular = speed / radius + 0.92 * (1 - tracking)
+  const turn = (m.edge * angular * dt * (1 - 0.58 * stop) * metric ** 2) / normalLength
+  const middle = m.yaw + turn * 0.5
+  const sx = Math.sin(middle),
+    sz = Math.cos(middle)
+  const grade = dx * sx + dz * sz
+  const cross = dx * sz - dz * sx
+  const stretch = Math.hypot(1, grade)
+
+  // Project gravity onto two orthogonal tangents, along the course and
+  // across it. Without momentum, both components act freely. At speed a
+  // planted edge resists the cross-slope force and holds a traverse.
+  const bite = tracking * clamp((0.79 + 0.24 * pressure) * grip)
+  const along = speed + dt * ((g * grade) / stretch + m.push * 6.4 * grip)
+  const lateral = (dt * normalLoad * cross * (1 - bite)) / stretch
+  const vx = sx * along + ((sz + dz * grade) * lateral) / normalLength
+  const vz = sz * along - ((sx + dx * grade) * lateral) / normalLength
+  const heading = Math.atan2(vx, vz) + turn * 0.5
+
+  // Kinetic friction scales with normal force. Cutting a furrow in
+  // unpacked snow costs speed even when running straight. The quadratic
+  // term gives each grade a terminal speed without an artificial cap.
+  const base = normalLoad * mix(Math.min(0.016, drag), drag, tracking)
+  const plough = depth * speed * (0.118 + 0.046 * wetness + 0.0037 * speed)
+  const air = (0.0066 - 0.0028 * m.tuck + 0.002 * stop) * speed ** 2
+  const carve = pressure ** 2 * tracking * (0.71 + 0.96 * (1 - grip))
+  // With a broadside stop the rider loads the uphill edge harder as the
+  // pitch increases. Powder gives way under that edge but piles up in front.
+  const dig = 0.45 * clamp(grade / stretch)
+  const scrape = stop * (normalLoad * (0.93 - 0.12 * powder - 0.055 * roughness) + g * dig)
+  const loss = base + air + plough + carve + scrape
+  const next = Math.max(0, Math.hypot(along, lateral) - loss * dt)
+  const yaw = next ? m.yaw + wrap(heading - m.yaw) : m.yaw + turn
+  groundVelocity(m, yaw, next, dx, dz)
 }
 
-export function launch(m, slope, charge) {
+export function launch(m, slope, charge, surface) {
+  const { dx, dz } = slope
+  const { depth } = snowUnderfoot(surface)
+  const pop = (2.54 + 2.02 * clamp(charge / 0.75)) * (1 - 0.42 * depth)
+  const normal = (0.55 * pop) / Math.hypot(1, dx, dz)
+  // Take off from the actual tangent. A part of the extension is vertical,
+  // the rest pushes away from the slope along the contact normal.
+  m.vertical = -dx * m.vx - dz * m.vz + 0.45 * pop + normal
+  m.vx += dx * normal
+  m.vz += dz * normal
+  m.speed = Math.hypot(m.vx, m.vz)
+  if (m.speed > 0.05) m.yaw += wrap(Math.atan2(m.vx, m.vz) - m.yaw)
+  m.groundSpeed = Math.hypot(m.speed, m.vertical)
   m.coastingAir = false
-  m.lift = 0.015
-  m.vertical = 3.7 + clamp(charge / 0.75) * 2.65 - slope.dx * m.vx - slope.dz * m.vz
+  m.lift = 0.003
+  m.impact = 0
 }
 
 // At a convex break in the slope, carry the velocity from the snow under
@@ -99,21 +181,54 @@ export function launch(m, slope, charge) {
 export function crest(m, H, [x, z], height, dt) {
   if (m.speed < 8) return
   const sample = (t) => H(x + m.vx * t, z + m.vz * t)
-  const back = 0.68 / m.speed
-  const vertical = (height - sample(-back)) / back
-  const clearance = (t) => height + (vertical - 0.5 * g * t) * t - sample(t)
+  const pitch = (height - sample(-0.68 / m.speed)) / 0.68
+  // At the last contact, use the tangent under the tail in place of the
+  // smoothed fall line. Reorient the same momentum without adding a pop.
+  const metric = Math.hypot(1, pitch)
+  const speed = m.metric ? m.groundSpeed / metric : m.speed
+  const ratio = speed / m.speed
+  const vertical = pitch * speed
+  const clearance = (t) => height + (vertical - 0.5 * g * t) * t - sample(t * ratio)
   if (clearance(dt) <= 0.004 || clearance(0.16) < 0.14) return
+  m.vx *= ratio
+  m.vz *= ratio
+  m.speed = speed
+  m.metric = metric
+  m.groundSpeed = speed * metric
   m.lift = 0.001
   m.vertical = vertical
   m.coastingAir = true
+  m.impact = 0
 }
 
 // Integrate in world space. A landing on falling terrain happens later
 // than a landing on rising terrain, even at the same takeoff speed.
-export function fly(m, dt, oldHeight, newHeight) {
-  m.lift += oldHeight - newHeight + dt * (m.vertical - g * dt * 0.5)
+export function fly(m, dt, oldHeight, newHeight, slope) {
+  const clearance = m.lift,
+    launchSpeed = m.vertical
+  m.lift += oldHeight - newHeight + dt * (launchSpeed - g * dt * 0.5)
   m.vertical -= g * dt
+  m.groundSpeed = Math.hypot(m.speed, m.vertical)
   if (m.lift > 0) return false
+  // Intersect the parabola with the snow crossed during this tick, rather
+  // than using extra falling time after the board has already touched down.
+  const relative = launchSpeed + (oldHeight - newHeight) / dt
+  const time = (relative + Math.sqrt(relative * relative + 2 * g * clearance)) / g
+  const vertical = launchSpeed - g * time
+  // The knees absorb the component into the landing surface. Preserve
+  // tangent velocity, including downhill speed earned during the flight.
+  const dx = slope?.dx ?? 0,
+    dz = slope?.dz ?? 0
+  const n = Math.hypot(1, dx, dz)
+  const contact = -(vertical + dx * m.vx + dz * m.vz) / n
+  m.impact = Math.max(0, contact)
+  const impulse = contact / n
+  m.vx += dx * impulse
+  m.vz += dz * impulse
+  m.speed = Math.hypot(m.vx, m.vz)
+  if (m.speed > 0.05) m.yaw += wrap(Math.atan2(m.vx, m.vz) - m.yaw)
+  m.groundSpeed = Math.hypot(m.speed, dx * m.vx + dz * m.vz)
+  m.metric = m.speed > 0 ? m.groundSpeed / m.speed : 1
   m.lift = m.vertical = 0
   return true
 }
@@ -129,6 +244,7 @@ export function deflect(m, x, z) {
   m.vx += nx * impact
   m.vz += nz * impact
   m.speed = Math.hypot(m.vx, m.vz)
+  m.groundSpeed = m.speed * (m.metric || 1)
   if (m.speed > 0.12) m.yaw += wrap(Math.atan2(m.vx, m.vz) - m.yaw)
   return impact
 }
