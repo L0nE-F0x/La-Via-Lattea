@@ -3,7 +3,6 @@ import test from 'node:test'
 import { motion, rideStep, launch, fly, crest, tick } from '../src/motion.js'
 import {
   boardRotation,
-  boardSupport,
   carvePose,
   flex,
   landSpin,
@@ -13,7 +12,7 @@ import {
   fallStep,
 } from '../src/riding.js'
 import { person } from '../src/people.js'
-import { braceFall } from '../src/guest-fall.js'
+import { groundFall } from '../src/board-fall.js'
 import { V } from '../src/geometry.js'
 import { wrap } from '../src/routes.js'
 import { deepSnow, groomedSnow } from '../src/snow-surface.js'
@@ -148,26 +147,27 @@ test('impact and remaining rotation distinguish a save from a caught edge', () =
   assert.deepEqual(rideOut(m), [])
 })
 
-test('the edge, hip or knees support the rider through a fall and the full recovery', () => {
+test('the edge, shoulder, hip or knees support the rider through a fall and the full recovery', () => {
   const rider = person()
-  const board = rider.root.getObjectByName('Snowboard')
   for (const side of [-1, 1]) {
     const m = motion(0, 14)
     m.skidAngle = side * 1.4
     const fall = wipeout(m, { kind: 'edge' }, 14)
     while (!fallStep(fall, tick)) {
-      const { age, tilt, rise, duration } = fall
-      rider.pose(0, age, 0, 0, 0, tilt)
-      braceFall(rider, 'board', age, side, rise, duration)
-      const angle = side * tilt * 1.46
-      rider.root.rotation.set(0, 0, angle)
-      rider.root.position.y = boardSupport(rider, angle)
-      const gap = Math.min(
-        board.localToWorld(V(-side * 0.135, 0, 0)).y,
-        rider.hips.getWorldPosition(V()).y - 0.11,
-        ...rider.limbs.map(({ calf }) => calf.getWorldPosition(V()).y - 0.082),
+      assert(fall.age < 3)
+      rider.root.position.set(0, 0, 0)
+      rider.root.rotation.set(0, fall.boardYaw, 0)
+      rider.pose(0, fall.age, 0, 0, 0, fall.tilt)
+      const { edge, body, gap } = groundFall(rider, fall, () => 0)
+      const clearance = Math.min(
+        edge.y,
+        rider.hips.getWorldPosition(V()).y - 0.193,
+        ...rider.limbs.map(({ calf }) => calf.getWorldPosition(V()).y - 0.113),
+        ...rider.limbs.map(({ upper }) => upper.getWorldPosition(V()).y - 0.186),
       )
-      assert(Math.abs(gap) < 1e-6)
+      assert(clearance > -0.001 && clearance < 0.04, 'support gap ' + clearance)
+      assert(gap >= 0 && gap < 0.17)
+      if (fall.tilt === 1) assert(Math.hypot(body.x - edge.x, body.z - edge.z) > 0.4)
     }
   }
 })

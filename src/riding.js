@@ -1,6 +1,8 @@
 import { clamp, mix } from './geometry.js'
 import { ease, spinSpeed } from './motion.js'
 import { smooth } from './lift-system.js'
+import { groomedSnow } from './snow-surface.js'
+import { sweepContact } from './contacts.js'
 
 const spinTolerance = (34 * Math.PI) / 180
 
@@ -124,63 +126,140 @@ export function wipeout(m, hit, impact) {
   const caught = hit.kind === 'edge'
   const { nx = 0, nz = 0 } = hit
   const into = m.vx * nx + m.vz * nz
-  const slip = 0.14 + 0.14 * force
-  const bounce = 1.6 + force * 2.2
+  if (!caught) landSpin(m)
+  const lead = m.switch ? -1 : 1
+  const boardYaw = m.yaw + (m.slip || 0) + boardRotation(m)
+  const lateral = nx * Math.cos(boardYaw) - nz * Math.sin(boardYaw)
+  // A scrape carries the rider along the obstacle. A square hit spends
+  // most of its energy on the spot. Keep the recoil small even when the
+  // other guest supplied all of the closing speed.
+  const carry = hit.body ? 0.62 : 0.71 - 0.14 * force
+  const recoil = 1.65 + 1.07 * force
+  const vx = caught ? m.vx * 0.55 : (m.vx - nx * into) * carry + nx * recoil
+  const vz = caught ? m.vz * 0.55 : (m.vz - nz * into) * carry + nz * recoil
   const fall = {
     kind: hit.body?.kind ?? hit.kind,
     age: 0,
     force,
     impact,
-    side: (nx * Math.cos(m.yaw) - nz * Math.sin(m.yaw) > 0 ? -1 : 1) * (m.switch ? -1 : 1),
-    vx: (m.vx - nx * into) * slip + nx * bounce,
-    vz: (m.vz - nz * into) * slip + nz * bounce,
-    rise: 1.02 + 0.85 * force,
-    duration: 1.08,
+    lead,
+    // An edge pitches the shoulders along the original path. A side
+    // strike folds them away from the trunk, on either leading foot.
+    side: caught ? Math.sign(Math.sin(boardYaw - m.yaw)) || lead : -Math.sign(lateral) || lead,
+    boardYaw,
+    turn: (m.spinRate || 0) * 0.56 + lateral * lead * (1.6 + force * 2.6),
+    vx,
+    vz,
+    speed: Math.hypot(vx, vz),
+    air: m.lift || 0,
+    vy: m.lift ? Math.min(0, m.vertical) : null,
+    contact: 0,
+    rise: caught ? 0.64 + 0.52 * force : 1.02 + 0.85 * force,
+    duration: caught ? 0.87 : 1.08,
     tilt: 0,
   }
-  if (caught) {
-    // The leading edge bites and pitches the rider downhill. There is
-    // no obstacle to bounce off, so carry some speed into the slide.
-    fall.side = Math.sign(m.skidAngle) * (m.switch ? -1 : 1)
-    fall.skid = m.skidAngle
-    fall.vx = m.vx * 0.52
-    fall.vz = m.vz * 0.52
-    fall.rise = 0.64 + 0.52 * force
-    fall.duration = 0.87
-  }
   hit.body?.hit(m.vx, m.vz)
+  m.slip = (m.slip || 0) + m.skidAngle
+  m.skidAngle = 0
   m.vx = m.vz = m.speed = m.groundSpeed = m.vertical = m.lift = 0
   m.edge = m.push = m.tuck = m.chatter = m.braking = 0
   m.cant = m.lean = m.transfer = m.twist = 0
   m.grab = m.grasp = m.grabTime = m.flightTime = m.spinRate = m.wind = 0
   m.landing = null
   m.coastingAir = false
-  if (!caught) landSpin(m)
   return fall
 }
 
-// The sideways stance puts the toes along local +Z. Pivot on the
-// downhill edge until the hip or a knee takes the rider's weight.
-export function boardSupport(actor, angle) {
-  const s = Math.sin(angle)
-  const c = Math.cos(angle)
-  const hip = actor.hips.position
-  let support = Math.max(0.135 * Math.abs(s), 0.11 - hip.y * c - hip.z * s)
-  for (const { calf } of actor.limbs) {
-    const knee = calf.position
-    support = Math.max(support, 0.082 - knee.y * c - knee.z * s)
-  }
-  return support
+export const fallImpactTime = (force) => 0.43 - 0.13 * force
+const flat = { dx: 0, dz: 0 }
+const gravity = 9.81
+
+// The rider turns with the remaining spin, then swings the board across
+// the slide. Near rest, plant the nearer edge along the local contour.
+function setEdge(f, dt, dx, dz, brake) {
+  f.boardYaw += f.turn * dt
+  f.turn *= Math.exp(-dt * (2 + 4 * f.tilt))
+  const moving = f.speed > 1.6
+  if (!moving && Math.hypot(dx, dz) < 0.045) return
+  const across = (moving ? Math.atan2(f.vx, f.vz) : Math.atan2(dx, dz)) + Math.PI / 2
+  const delta = 2 * (across - f.boardYaw)
+  const error = 0.5 * Math.atan2(Math.sin(delta), Math.cos(delta))
+  const purchase = smooth(0.12, brake ? 0.35 : 0.56, f.contact)
+  f.boardYaw += clamp(error * ease(6, dt), -3.7 * dt, 3.7 * dt) * purchase
 }
 
-export function fallStep(fall, dt) {
-  fall.age += dt
-  const age = fall.age
-  const ease = (t) => t * t * (3 - 2 * t)
-  const down = ease(clamp(age / (0.43 - 0.13 * fall.force)))
-  const up = ease(clamp((age - fall.rise) / fall.duration))
-  fall.tilt = down * (1 - up)
-  fall.vx *= Math.exp(-dt * 3.6)
-  fall.vz *= Math.exp(-dt * 3.6)
+export function fallStep(f, dt, { dx, dz } = flat, surface = groomedSnow, brake = false) {
+  f.age += dt
+  const down = smooth(0, fallImpactTime(f.force), f.age)
+  if (f.air > 0) {
+    f.air = Math.max(0, f.air + dt * (f.vy + dx * f.vx + dz * f.vz - gravity * dt * 0.5))
+    f.vy -= gravity * dt
+  } else f.contact += dt
+  setEdge(f, dt, dx, dz, brake)
+  if (!f.air) {
+    // Project momentum, including the vertical component from the last
+    // patch of snow, onto this tangent. Gravity acts in the same plane.
+    const n2 = 1 + dx * dx + dz * dz
+    const normal = gravity / Math.sqrt(n2)
+    const incoming = f.vy === null ? 0 : f.vy + dx * f.vx + dz * f.vz
+    const impulse = (gravity * dt - incoming) / n2
+    const vx = f.vx + dx * impulse
+    const vz = f.vz + dz * impulse
+    const speed = Math.hypot(vx, vz, dx * vx + dz * vz)
+    const { drag, roughness, depth, grip } = surface
+    // Clothing skims hardpack. Loose snow piles against the body and
+    // the board cuts more deeply as it turns broadside. Late in the
+    // slide both boots dig in to support the rider on steep terrain.
+    const cross = Math.abs(vx * Math.cos(f.boardYaw) - vz * Math.sin(f.boardYaw))
+    const broadside = cross / (Math.hypot(vx, vz) || 1)
+    const press = smooth(0.21, 0.85, f.contact)
+    const brace = smooth(0.23, 0.97, f.contact)
+    const cloth = 0.21 + 0.16 * down + 3.4 * drag + 0.14 * roughness + 0.59 * depth
+    const edge = (press + (brake ? down * 0.66 : 0)) * grip * (0.36 + 0.5 * broadside)
+    const plough = speed * (depth * 1.34 + 0.019 * speed)
+    const resistance = normal * (cloth + edge) + plough + brace * Math.hypot(dx, dz) * normal
+    const remaining = Math.max(0, speed - resistance * dt)
+    const fraction = remaining / (speed || 1)
+    f.vx = vx * fraction
+    f.vz = vz * fraction
+    f.vy = -dx * f.vx - dz * f.vz
+    f.speed = remaining
+  } else f.speed = Math.hypot(f.vx, f.vy, f.vz)
+  // The hands cannot push off while the rider is still moving.
+  if (f.speed || f.air) f.rise = Math.max(f.rise, f.age + 0.07)
+  const up = smooth(f.rise, f.rise + f.duration, f.age)
+  f.tilt = down * (1 - up)
   return up === 1
+}
+
+// A second impact arrests just the velocity into the new obstacle.
+// Project its reaction into the snow plane so a banked wall cannot
+// inject speed or send the board away from the ground.
+export function checkSlide(f, x, z, { dx, dz }) {
+  const into = -f.vx * x - f.vz * z
+  if (into <= 0) return
+  const dot = f.air ? 0 : (dx * x + dz * z) / (1 + dx * dx + dz * dz)
+  const u = x - dx * dot
+  const v = z - dz * dot
+  const impulse = into / (x * u + z * v)
+  f.vx += impulse * u
+  f.vz += impulse * v
+  if (!f.air) f.vy = -dx * f.vx - dz * f.vz
+  f.speed = Math.hypot(f.vx, f.vy, f.vz)
+}
+
+// Keep the original recovery clock through a second contact. A passing
+// guest can fall too. An overlap from a moving guest is settled gently
+// with the other solids instead of jumping to the far side of their path.
+export function slideToContact(f, p, slope, dt, trees, bodies, startTime) {
+  const next = [p[0] + f.vx * dt, p[1] + f.vz * dt]
+  const hit = sweepContact(p, next, trees, bodies, f.air, dt, startTime)
+  if (!hit) return next
+  if (hit.body && !hit.body.down && impactSpeed(f, hit) >= 4.2) hit.body.hit(f.vx, f.vz)
+  const x = p[0] + f.vx * dt * hit.t
+  const z = p[1] + f.vz * dt * hit.t
+  checkSlide(f, hit.nx, hit.nz, slope)
+  next[0] = x + f.vx * dt * (1 - hit.t)
+  next[1] = z + f.vz * dt * (1 - hit.t)
+  return next
 }

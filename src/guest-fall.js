@@ -15,7 +15,7 @@ function align(segment, start, end) {
 
 // Keep both halves of the sleeve or trouser joined as the hand braces
 // and the knees fold. The original pose supplies the bend at either end.
-function fold(upper, lower, anchor, end, pole, a, b, weight) {
+export function fold(upper, lower, anchor, end, pole, a, b, weight = 1) {
   const axis = end.clone().sub(anchor)
   const span = Math.max(0.001, axis.length())
   axis.multiplyScalar(1 / span)

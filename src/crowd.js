@@ -132,6 +132,8 @@ function performers(scene, H, prefs, snow) {
       const pitch = Math.atan2(H(x - sx, z - sz) - H(x + sx, z + sz), 1.44)
       const roll = Math.atan2(H(x + sz, z - sx) - H(x - sz, z + sx), 1.44)
       const skiing = !walk && g.kind === 'ski'
+      // Read only at impact, before the next frame can reassign the pool slot.
+      if (g.body) g.body.skiLegs = skiing ? actor?.limbs : null
       const phase = skiing ? q.step * 0.049 : t
       // Groomed pistes sit above the underlying terrain. Match the
       // player's contact height near the camera, including the handoff

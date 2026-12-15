@@ -98,6 +98,7 @@ export async function mountains(scene) {
   // Grounded contact follows the avatar even with shadow maps disabled.
   // Distances in the contact footprint are relative to the body width.
   const body = uniform(new T.Vector2()),
+    edgeCenter = uniform(new T.Vector2()),
     edgeVector = uniform(new T.Vector2()),
     edgePressure = uniform(0),
     footprint = uniform(1),
@@ -112,7 +113,7 @@ export async function mountains(scene) {
     .add(penumbra.mul(blend(0.68, 0.25, dynamic)))
     .clamp()
     .mul(opacity)
-  const fromCenter = uv.sub(body)
+  const fromCenter = uv.sub(edgeCenter)
   const axis = edgeVector.mul(fromCenter.dot(edgeVector).clamp(-0.59, 0.59))
   const distanceToBoard = fromCenter.sub(axis).length()
   const core = float(1).sub(distanceToBoard.smoothstep(0.044, 0.261)).mul(edgePressure)
@@ -335,14 +336,21 @@ export async function mountains(scene) {
     patch(small ? 48 : 24, 3648, 864, 96)
     patch(96, small ? 12576 : 17472, 3648)
   }
-  function focus(p, kind, heading, cant = 0) {
+  function focus(p, kind, heading, cant = 0, support) {
     // The darkest part of the contact shadow sits under the engaged edge.
     const offset = 0.125 * clamp(cant * 3, -1, 1)
     body.value.set(p.x + Math.cos(heading) * offset, p.z - Math.sin(heading) * offset)
+    edgeCenter.value.copy(body.value)
+    const down = support?.tilt ?? 0
+    if (support) {
+      body.value.set(support.body.x, support.body.z)
+      edgeCenter.value.x += (support.edge.x - edgeCenter.value.x) * down
+      edgeCenter.value.y += (support.edge.z - edgeCenter.value.y) * down
+    }
     const altitude = p.y - height(p.x, p.z)
     edgeVector.value.set(Math.sin(heading), Math.cos(heading))
-    edgePressure.value = kind === 'board' ? clamp(1 - (altitude - 0.08) * 5) * 0.73 : 0
-    footprint.value = kind === 'none' ? 0.51 : kind === 'board' ? 1.33 : 1.76
+    edgePressure.value = kind === 'board' ? clamp(1 - (altitude - 0.08 + (support?.gap ?? 0)) * 5) * 0.73 : 0
+    footprint.value = kind === 'none' ? 0.51 : kind === 'board' ? 1.33 - 0.36 * down : 1.76
     opacity.value = kind === 'seat' ? 0 : clamp(1.08 - altitude * 0.49)
     lighting.focus(p)
   }

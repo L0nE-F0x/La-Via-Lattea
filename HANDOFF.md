@@ -4,6 +4,18 @@
 
 Commit each completed checkpoint and push it to [GitHub main](https://github.com/L0nE-F0x/La-Via-Lattea/tree/main). Netlify automatically deploys that branch. Confirm the live deploy matches the commit and verify the production links before handing it over. The owner plays exclusively on Netlify.
 
+## Checkpoint 18 · Catching an edge
+
+[Play on Netlify](https://la-via-lattea.netlify.app/) · [Seven riding captures](https://la-via-lattea.netlify.app/progress/#checkpoint-18)
+
+- **Kandahar Nasi bis** — Land a fast jump nearly sideways to catch an edge. On heels, the rider sits back onto one hip and braces with a glove. On toes, the knees and forearms take the weight. Both boots stay in their bindings when strapped in, including in switch. The board pivots across the slope and the rider pushes up after the slide stops. Hold S or pull back on the stick to dig in sooner. Keep holding to stay planted and release to ride away.
+- **2001 and 79 alta** — A glance along a trunk or rock carries speed past it. A direct hit checks the rider. Gravity pulls the slide down the local slope and loose snow adds drag. The jacket leaves a wide bed beside the board scrape. The first-person camera follows the fall with a level horizon unless reduced motion is on. The speedometer follows the slide.
+- **Standard** — A skier can release both skis from the boots. Each keeps its print, spins independently and can strike the snow on its tip, edge or binding. The skis return when the guest stands. The scattered hat and gloves are temporary props for guest impacts. Loose items respond to snow and terrain only. The falls use joint poses and approximate contact, so crowded collisions can still overlap.
+- **Coverage** — Two locations per run across all 459 runs, regular in the morning and switch in the afternoon. All 5,508 simulated impacts settled before recovery. Braking shortened all 918 paired edge slides from a mean of 6.52 m to 5.06 m. In a separate sample with seven skier outfits, all 2,295 pieces settled by 2.75 s. These sweeps use the mapped terrain and snow with staged impacts, without live traffic.
+- **Checks** — 213 tests passed. The WebGPU and WebGL 2 trips passed on desktop and emulated touch. In the built game, a keyboard ride into a tree on 2001 stopped and resumed under control. Separate Kandahar runs covered braking, holding, release, switch, first person and reset. A slide of 5.73 m shortened to 4.25 m on keyboard and 5.82 m to 4.31 m on touch. Browser captures also covered staged approaches to a wall, rock, tree, pedestrian, skier and snowboarder. The seven gallery images are crops with the controls hidden. Physical phones and sustained mobile performance remain unverified. Vite still flags the large game chunk.
+- **Release** — Before this push, Netlify reported that account credits had been exceeded and skipped checkpoint 17. The live game and gallery still served checkpoint 16. The village drive, entrances, purchases and room exits passed again in the combined build. Verify the published commit and both galleries before counting 17 or 18 as live.
+- **Next** — Once publication is verified, review the first visit from the title screen to the first ride, especially the composition on phones and the path to the pass window.
+
 ## Checkpoint 17 · First tracks in the village
 
 [Play on Netlify](https://la-via-lattea.netlify.app/) · [Seven village captures](https://la-via-lattea.netlify.app/progress/#checkpoint-17)

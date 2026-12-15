@@ -21,11 +21,13 @@ export function effects(view, a, prefs, world) {
     hour = 9,
     surface = onPiste ? groomedSnow : deepSnow,
     landing = null,
+    fall = null,
   ) {
-    const riding = mode === 'ride'
+    const riding = mode === 'ride' && !fall
     tracks.move(p, hour)
     if (riding && !air && speed > 0.35) tracks.carve(p, yaw + slip, slip, edge, surface)
     else tracks.carve(null)
+    tracks.tumble(p, fall, surface)
     const contact = landing ? world.snow.sample(landing.p, hour) : surface
     spray(p, t, yaw, edge, slip, speed, riding, air, contact, landing)
     return guests.update(p, yaw, mode, t, speed, open, hour)
@@ -33,6 +35,6 @@ export function effects(view, a, prefs, world) {
   update.footfall = tracks.footfall
   update.locals = guests.locals
   update.bodies = guests.bodies
-  update.wipeout = wipeoutEffects(view.scene, view.terrain, view.camera)
+  update.wipeout = wipeoutEffects(view.scene, view.terrain, view.camera, world.snow.pisteHeight)
   return update
 }

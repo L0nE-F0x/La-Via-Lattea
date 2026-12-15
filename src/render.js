@@ -5,8 +5,7 @@ import { bloom } from 'three/addons/tsl/display/BloomNode.js'
 import { mountains } from './terrain.js'
 import { woodland } from './woods.js'
 import { person, liftBoard } from './people.js'
-import { braceFall } from './guest-fall.js'
-import { boardSupport } from './riding.js'
+import { groundFall } from './board-fall.js'
 
 function film(renderer, scene, camera) {
   const pipeline = new T.RenderPipeline(renderer)
@@ -130,7 +129,7 @@ export async function createView(prefs, houses) {
     board.visible = showBoard
     if (!ready) return
     terrain.move(p.x, p.z)
-    terrain.focus(p, kind, rot + spin, carve?.cant)
+    let support
     camera.position.copy(cam)
     camera.lookAt(aim)
     for (const [k, a] of Object.entries(actors)) {
@@ -141,7 +140,7 @@ export async function createView(prefs, houses) {
         if (spin) a.root.rotateY(spin)
         if (carve?.pop) a.root.rotateX(carve.pop)
         // Look over the new leading shoulder when riding switch.
-        const lead = Math.cos(spin)
+        const lead = fall?.lead ?? Math.cos(spin)
         a.pose(
           -edge * 0.7 * lead,
           t,
@@ -162,16 +161,10 @@ export async function createView(prefs, houses) {
           skating,
           carve,
         )
-        if (fall) {
-          const { age, side, rise, duration, tilt } = fall
-          braceFall(a, k, age, side, rise, duration)
-          const angle = side * tilt * (1.46 + 0.13 * Math.sin(age * 13) * Math.exp(-age * 2))
-          a.root.translateX(0.63 * Math.sin(angle))
-          a.root.translateY(boardSupport(a, angle))
-          a.root.rotateZ(angle)
-        }
+        if (fall) support = groundFall(a, fall, terrain.snowHeight)
       }
     }
+    terrain.focus(p, kind, rot + spin, carve?.cant, support)
     trees.sight.fit(camera, p, actors[kind])
     if (pipeline && prefs.quality === 'High') pipeline.render()
     else renderer.render(scene, camera)

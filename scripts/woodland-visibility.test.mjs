@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Box3, Matrix4, PerspectiveCamera } from 'three/webgpu'
 import { V } from '../src/geometry.js'
+import { poseBoardFall } from '../src/board-fall.js'
 import { braceFall } from '../src/guest-fall.js'
 import { person } from '../src/people.js'
 import { foliageWindow } from '../src/woods.js'
@@ -75,10 +76,14 @@ test('the opening follows the displaced body and both ends of a strapped or carr
       actor.root.position.copy(p)
       actor.root.rotation.set(0.2, 1.5, -0.11, 'YXZ')
       actor.pose()
-      braceFall(actor, kind, 0.42, side)
-      actor.root.translateX(0.63 * side)
-      actor.root.translateY(0.22)
-      actor.root.rotateZ(1.46 * side)
+      if (kind === 'board') {
+        poseBoardFall(actor, { age: 0.42, side, tilt: 1, force: 0.7, rise: 1.4, duration: 1.08 })
+      } else {
+        braceFall(actor, kind, 0.42, side)
+        actor.root.translateX(0.63 * side)
+        actor.root.translateY(0.22)
+        actor.root.rotateZ(1.46 * side)
+      }
       checkPose(actor, p, sight, 0.62)
     }
   }

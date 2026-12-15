@@ -68,7 +68,8 @@ export function slideBox(point, [x, z, width, depth, rotation], margin = 0.33) {
   point[1] += -du * s + dv * c
   return Math.min(a, b)
 }
-export function slideTree(point, [x, z, radius]) {
+export function slideTree(point, [x, z, radius], extra = 0) {
+  radius += extra
   const dx = point[0] - x,
     dz = point[1] - z
   const d = Math.hypot(dx, dz)
@@ -77,13 +78,13 @@ export function slideTree(point, [x, z, radius]) {
   point[1] = z + radius * (d ? dz / d : 0)
   return radius - d
 }
-export function avoid(p, boxes, trees, objects, air = 0) {
+export function avoid(p, boxes, trees, objects, air = 0, extra = 0) {
   let depth = 0
-  for (const item of objects) depth = Math.max(depth, slideBox(p, item))
-  for (const box of boxes) depth = Math.max(depth, slideBox(p, box))
+  for (const item of objects) depth = Math.max(depth, slideBox(p, item, 0.33 + extra))
+  for (const box of boxes) depth = Math.max(depth, slideBox(p, box, 0.33 + extra))
   for (const tree of trees) {
     if (air >= (tree[4] ?? Infinity)) continue
-    depth = Math.max(depth, slideTree(p, tree))
+    depth = Math.max(depth, slideTree(p, tree, extra))
   }
   return clamp(depth, 0, 1)
 }

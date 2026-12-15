@@ -18,7 +18,7 @@ export function snowTracks(small = false) {
   // Keep the rider's marks independent of crowd size.
   const player = { items: Array(1600), cursor: 0, count: 0 }
   const guests = { items: Array(3000), cursor: 0, count: 0 }
-  let lastX, lastZ, hour
+  let lastX, lastZ, hour, slide
   function paint(i, height) {
     // Leave the trough unbroken at the shared end of two segments.
     if (height < 0) bytes[i] = Math.min(bytes[i], Math.max(0, 128 + height))
@@ -84,16 +84,25 @@ export function snowTracks(small = false) {
           const loose = mark.loose
           const softness = grain * loose
           const profile = d * (1 - 0.139 * softness * outer + mark.bite * 0.21 * (1 - outer))
+          // When the rider goes down, only the loaded part of the edge
+          // cuts a deep groove. Vary the scrape along the deck and break
+          // the rim into small clumps instead of planing a flat strip.
+          let pressure = mark.pressure
+          if (mark.tumble) {
+            const tip = clamp(Math.abs(across) / (span + radius))
+            const ridge = Math.sin(across * (41 / scale) + grain * 2)
+            pressure *= (1 - 0.52 * tip) * (0.68 + 0.53 * grain + 0.17 * ridge)
+          }
           if (profile < 1) {
             const line = clamp(1 - Math.abs(profile - 0.655) * 3.3)
             const cut = line * mark.bite * 0.4 * (1 - outer)
             const bed = 0.54 + 0.25 * (1 - profile * profile) + (softness - 0.5 * loose) * 0.21
-            paint(index, -mark.pressure * (cut + bed) * clamp((1 - profile) * transition + 0.19))
+            paint(index, -pressure * (cut + bed) * clamp((1 - profile) * transition + 0.19))
           } else {
             const width = 0.296 + (0.074 + 0.187 * softness) * outer
             const height = 0.39 + 0.26 * grain + (0.37 + 0.16 * grain) * outer
             const rim = clamp(1 - Math.abs(profile - (1 + width * 0.91)) / width)
-            paint(index, rim * mark.pressure * height)
+            paint(index, rim * pressure * height)
           }
           continue
         }
@@ -118,7 +127,7 @@ export function snowTracks(small = false) {
     hour = time
     if (groomed) {
       player.count = guests.count = 0
-      lastX = undefined
+      lastX = slide = undefined
     }
     const dx = p[0] - origin.value.x,
       dz = p[1] - origin.value.y
@@ -182,6 +191,59 @@ export function snowTracks(small = false) {
     lastX = x
     lastZ = z
   }
+  // Two contacts leave a crash trail. The jacket compresses a soft bed
+  // and the displaced board sweeps the snow into a sharper broken lip.
+  // Reuse the same marks and texture as normal turns, including on touch.
+  function tumble([x, z], fall, surface) {
+    if (!fall || fall.air || fall.age > fall.rise) {
+      slide = undefined
+      return
+    }
+    const { boardYaw, side, tilt, force } = fall
+    const offset = side * 0.54 * tilt
+    const bx = x + offset * Math.cos(boardYaw)
+    const bz = z - offset * Math.sin(boardYaw)
+    const prev = slide
+    if (!prev || prev.fall !== fall) {
+      slide = { x, z, bx, bz, fall }
+      return
+    }
+    const dx = bx - prev.bx,
+      dz = bz - prev.bz
+    const distance = Math.hypot(dx, dz)
+    if (distance < 0.065 && Math.hypot(x - prev.x, z - prev.z) < 0.065) return
+    slide = { x, z, bx, bz, fall }
+    if (distance > 4.8) return
+    const loose = clamp(surface.powder + 0.45 * surface.roughness)
+    if (tilt > 0.21)
+      stamp({
+        x: prev.x,
+        z: prev.z,
+        dx: x - prev.x,
+        dz: z - prev.z,
+        radius: 0.12 + tilt * (0.16 + loose * 0.077),
+        pressure: (63 + loose * 25 + 23 * force) * tilt,
+        side,
+      })
+    if (distance < 0.001) return
+    const angle = boardYaw - Math.atan2(dx, dz)
+    const cross = Math.sin(angle)
+    stamp({
+      x: prev.bx,
+      z: prev.bz,
+      dx,
+      dz,
+      radius: 0.096 + loose * 0.075,
+      pressure: 54 + loose * 38 + force * 16,
+      tumble: true,
+      side: -side * Math.cos(angle),
+      sweep: cross * Math.cos(angle),
+      skid: Math.abs(cross),
+      board: true,
+      bite: tilt * surface.grip,
+      loose: 0.65 + 0.35 * loose,
+    })
+  }
   function skier([x, z], [u, v], yaw, skis) {
     const dx = u - x,
       dz = v - z,
@@ -199,5 +261,5 @@ export function snowTracks(small = false) {
       stamp({ x: x - a, z: z - b, dx, dz, radius: 0.056, pressure: 60, side: -1 }, guests)
     } else stamp({ x, z, dx, dz, radius: 0.098, pressure: 56, side: 1 }, guests)
   }
-  return { texture, origin, width, move, carve, footfall, skier }
+  return { texture, origin, width, move, carve, tumble, footfall, skier }
 }
