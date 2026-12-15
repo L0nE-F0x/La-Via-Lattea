@@ -14,6 +14,7 @@ import {
   passCard,
   highbacks,
   bindingSide,
+  ratchet,
   faceMaterial,
   jacket,
   drape,
@@ -25,7 +26,7 @@ import {
 
 export { board }
 
-const front = bindingSide[0]
+const [front, rear] = bindingSide
 const leadX = -0.163
 const palm = V(0.218, 0.068, 0)
 const boardNormal = V(0, 0, 1)
@@ -107,6 +108,45 @@ function footKey(cycle, phase, channel) {
 const easePose = (f, a, b) => {
   const u = clamp((f - a) / (b - a))
   return u * u * (3 - 2 * u)
+}
+
+// Describe the one-foot stance in the same sideways frame as the rider.
+// On the last part of a chair unloading, turn those points into seat space.
+function oneFoot({ stroke = 0, push = 0, stand = 0 }, deck, free) {
+  // The chair rig already blends from its own standing pose during pickup.
+  if (deck) stand = 0
+  const vector = (x, y, z) => (deck ? V(z, y, -x) : V(x, y, z))
+  const point = (x, y, z) => {
+    const p = vector(x, y, z)
+    return deck ? p.add(deck.position) : p
+  }
+  // Sweep out past the lead boot first. From .22 to .56 the sole stays
+  // level on the snow for the power stroke. Roll off the toe to recover.
+  const kick = clamp(push) * (easePose(stroke, 0, 0.22) - easePose(stroke, 0.56, 0.97))
+  const drive = easePose(stroke, 0.19, 0.59)
+  const planted = deck ? 1 - free : stand
+  const out = mix(kick, 1, planted)
+  const lift = Math.sin(Math.PI * out)
+  const stride = mix(0.344 - 0.69 * drive, 0.388, planted)
+  const foot = point(
+    mix(0.038, -stride, easePose(out, 0.34, 1)),
+    0.036 * (1 - out) + 0.157 * lift,
+    mix(-0.038, 0.288 + 0.055 * kick * (1 - planted), easePose(out, 0, 0.76)),
+  )
+  const angle = deck ? Math.PI / 2 : 0
+  return {
+    vector,
+    point,
+    angle,
+    foot,
+    drive,
+    kick,
+    stand,
+    out,
+    spread: out * (1 - easePose(out, 0.72, 1) * easePose(stride, 0.035, -0.3)),
+    toe: angle + mix(-0.19, -Math.PI / 2, out),
+    pitch: lift * mix(-0.105, 0.302, drive),
+  }
 }
 
 export function guestScale(frame, id, scale = 1) {
@@ -210,7 +250,7 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0) {
       console.warn('Using fallback clothing', error),
     )
   const settle = detail ? drape(outerwear, torso, hips, limbs) : null
-  let utensil, carry, pass
+  let utensil, carry, pass, straps
   if (sit && detail) {
     const f = new Batch()
     f.line(steel, 0, 0, -0.054, 0, 0, 0.168, 0.011, 0.006)
@@ -222,6 +262,7 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0) {
   if (setting !== 'sample' && (riding || (walking && detail))) {
     const snowboard = fittedBoard(walking ? stance : frame, riding ? 2 : 0, detail, id, variant)
     if (walking) carry = snowboard
+    else if (detail) straps = snowboard.getObjectByName('Bindings').morphTargetInfluences
   }
 
   let hold = 0,
@@ -244,11 +285,27 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0) {
     jump = 0,
     landing = 0,
     lead = 1,
+    skating = null,
   ) {
     express?.(clock, speaking)
     const rise = sit ? clamp(stand) : 0
     const crouch = rise ? Math.sin(Math.PI * rise) : 0
     const deck = sit && root.children.find((m) => m.userData.liftBoard && m.visible)
+    const loose = detail && (riding || deck) ? clamp(skating?.loose ?? 0) : 0
+    const buckle = detail && riding ? clamp(skating?.bend ?? 0) : 0
+    const frontOnly = loose === 1 && buckle > 0
+    const side = frontOnly ? -1 : 1
+    // The toe and ankle ratchets release in succession, before the sole
+    // lifts out of the heel cup. Fastening plays the same action in reverse.
+    if (straps) {
+      straps[0] = easePose(loose, 0, 0.145)
+      straps[1] = easePose(loose, 0.19, 0.34)
+      straps[2] = frontOnly ? easePose(buckle, 0.76, 0.89) : 0
+      straps[3] = frontOnly ? easePose(buckle, 0.92, 1) : 0
+    }
+    const free = deck
+      ? easePose(rise, 0.56, 1) * loose * (1 - (skating?.stand ?? 0))
+      : easePose(loose, 0.35, 1)
     const boarding = lift || rise > 0 || !!deck
     const tap = walking || rise ? clamp(scan) : 0
     const turnBack = rise * (index ? easePose(clock, -2.4, -1.1) : 1 - glide)
@@ -257,10 +314,11 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0) {
       // The bench moves off a short platform before the tail can swing down.
       if (rise === 1) clearance = -1.25
       else if (!rise && dt > 0) clearance = Math.min(1, clearance + dt / 0.65)
-      // On arrival lift the tail progressively as the rider stands.
+      // Lift the tail before it reaches the snow at the arrival platform.
       const drop = easePose(clearance, 0, 1) * (1 - easePose(rise, 0, 0.56))
-      balanceBoard(deck, drop, clock)
+      balanceBoard(deck, drop * (1 - (skating?.level ?? 0)), clock)
     }
+    const skatingPose = free ? oneFoot(skating, deck, free) : null
     if (tap && !pass) {
       pass = bake(passCard(), limbs[1].hand, shell)
       pass.name = 'DayPass'
@@ -311,7 +369,7 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0) {
     if (riding) {
       // Sideways on the board. The front (-X) boot points at the
       // saffron tip (+Z in the travel frame). Rotate about the loaded edge.
-      const angle = edge * (0.218 + 0.284 * speed)
+      const angle = edge * (0.218 + 0.284 * speed) * (1 - Math.max(free, buckle))
       frame.rotation.z = angle
       frame.position.y = 0.135 * Math.abs(Math.sin(angle))
       h =
@@ -359,6 +417,35 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0) {
       lean += 0.18 * tuck + 0.22 * landing
       bank += 0.05 * tuck
     }
+    if (skatingPose) {
+      const { drive, kick, stand, point, angle } = skatingPose
+      const load = kick * drive
+      const p = point(
+        mix(-0.083 - 0.125 * kick + 0.085 * load, -0.253, stand),
+        mix(0.891 - 0.04 * kick - 0.052 * load, 0.945, stand),
+        mix(-0.084 + 0.149 * kick, 0.103, stand),
+      )
+      x = mix(x, p.x, free)
+      h = mix(h, p.y, free)
+      z = mix(z, p.z, free)
+      lean = mix(lean, mix(0.187 + 0.153 * kick, 0.121, stand), free)
+      yaw = mix(
+        yaw,
+        angle + mix(-0.961 - 0.149 * kick - 0.17 * load, shift + 0.22 - Math.PI / 2, stand),
+        free,
+      )
+      bank = mix(bank, mix(weight - 0.076 * kick + 0.154 * load, weight, stand), free)
+    }
+    if (buckle) {
+      // Sit back on the heels, rotate towards the boot and fold at
+      // the hips. This puts the ratchets inside a bent arm's reach.
+      x = mix(x, side * 0.063, buckle)
+      h = mix(h, 0.565, buckle)
+      z = mix(z, -0.213, buckle)
+      lean = mix(lean, 1.083, buckle)
+      yaw = mix(yaw, side * 0.296, buckle)
+      bank = mix(bank, side * -0.077, buckle)
+    }
     yaw += 0.161 * tap
     bank -= 0.061 * tap
     hips.position.set(x, h - 0.021, z)
@@ -372,6 +459,16 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0) {
           ? 0.36 * rise
           : 0
     hips.rotation.z = riding ? -0.075 * edge : 0.047 * sway
+    if (skatingPose) {
+      const { angle, stand, kick } = skatingPose
+      hips.rotation.y = mix(
+        hips.rotation.y,
+        angle + mix(-0.359 - 0.59 * kick, 0.36 - Math.PI / 2, stand),
+        free,
+      )
+      hips.rotation.z *= 1 - free
+    }
+    if (buckle) hips.rotation.y = mix(hips.rotation.y, side * 0.12, buckle)
     if (ski) {
       hips.rotation.y = -0.106 * edge - 0.038 * swing
       hips.rotation.z = 0.086 * edge
@@ -386,6 +483,14 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0) {
       'XYZ',
     )
     if (ski) neck.rotation.y -= 0.21 * edge + 0.09 * swing
+    if (skatingPose) {
+      const ahead = -Math.PI / 2 + skatingPose.angle - yaw
+      neck.rotation.y = mix(neck.rotation.y, ahead + look * skatingPose.stand, free)
+    }
+    if (buckle) {
+      neck.rotation.x = mix(neck.rotation.x, 0.228, buckle)
+      neck.rotation.y = mix(neck.rotation.y, side * 0.117, buckle)
+    }
     neck.rotation.x += 0.37 * tap
     neck.rotation.y = mix(neck.rotation.y, 0.47, tap)
 
@@ -446,8 +551,23 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0) {
           toePitch = mix(toePitch, 0.226 - s * 0.14, tuck)
         }
       }
+      if (skatingPose && s > 0) {
+        if (deck) {
+          foot.copy(skatingPose.foot)
+          foot.y += (1 - rise) * 0.039 * (1 - free)
+          toe = skatingPose.toe
+          toePitch = skatingPose.pitch + (1 - rise) * 0.152 * (1 - free)
+        } else {
+          foot.lerp(skatingPose.foot, free)
+          const clear = Math.sin(free * Math.PI)
+          foot.y += 0.149 * clear
+          foot.z += 0.071 * clear
+          toe = mix(toe, skatingPose.toe, free)
+          toePitch = mix(toePitch, skatingPose.pitch, free)
+        }
+      }
       shoe.position.copy(foot)
-      shoe.rotation.set(toePitch, toe, ski ? 0.198 * edge : roll, 'ZXY')
+      shoe.rotation.set(toePitch, toe, ski ? 0.198 * edge : roll, skatingPose && s > 0 ? 'YXZ' : 'ZXY')
       if (deck && s < 0) {
         shoe.rotation.copy(deck.rotation)
         shoe.rotateY(Math.PI / 2 + front.yaw)
@@ -456,10 +576,25 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0) {
       const hip = V(s * 0.099, 0, 0)
         .applyQuaternion(hips.quaternion)
         .add(V(x, h, z))
-      const knee = bend(hip, ankle, V(Math.sin(toe), 0, 1), 0.434, 0.422)
+      const toes = V(Math.sin(toe), 0, 1)
+      if (skatingPose) {
+        // Open the knees during the step so they clear as the rear boot
+        // comes forward alongside the fixed foot.
+        const outward = s * skatingPose.spread * (s < 0 ? 0.55 : 0.69)
+        toes.lerp(V(Math.sin(toe + outward), 0, Math.cos(toe + outward)), free)
+      }
+      const knee = bend(hip, ankle, toes, 0.434, 0.422)
       if (sit) knee.lerp(V(0.16 * s, 0.597, 0.408), clamp(1 - 4 * rise))
       connect(thigh, hip, knee)
       connect(calf, knee, ankle)
+      if (skatingPose) {
+        // Let the trouser seams turn with the pelvis as the boot swings
+        // out, then unwind through the back of the stride.
+        const { angle, out, kick, drive } = skatingPose
+        const twist = free * (hips.rotation.y - angle) * (0.72 + 0.28 * out - 0.56 * kick * drive)
+        thigh.rotateY(twist)
+        calf.rotateY(twist)
+      }
 
       const anchor = V(s * 0.183, 0.409 + s * (riding ? 0.022 * edge : 0.009 * sway), 0)
         .applyQuaternion(torso.quaternion)
@@ -542,6 +677,41 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0) {
           wrist.copy(palm).applyQuaternion(carry.quaternion).add(carry.position)
         }
       }
+      if (skatingPose) {
+        // Counter-swing the arms with the loose leg. Match the standing
+        // queue wrist positions as the free foot is set beside the board.
+        const { kick, drive, stand, point, vector } = skatingPose
+        const swing = kick * (1 - 2 * drive)
+        const target = vector(
+          s * (0.15 + 0.249 * swing),
+          -0.457 + 0.121 * swing * swing,
+          s * (0.257 - 0.048 * swing) + 0.021 * idle,
+        ).add(anchor)
+        target.lerp(point(-0.387, 0.794, 0.125 + s * 0.296), stand)
+        wrist.lerp(target, free)
+        pole.lerp(vector(0.81, -0.23, s * 0.54), free)
+      }
+      if (buckle) {
+        if (s === side) {
+          const binding = frontOnly ? front : rear
+          const offset = frontOnly ? 2 : 0
+          const ankle = frontOnly ? easePose(buckle, 0.86, 0.94) : easePose(loose, 0.118, 0.219)
+          const latch = ratchet(true, straps?.[offset] ?? 0).lerp(
+            ratchet(false, straps?.[offset + 1] ?? 0),
+            ankle,
+          )
+          latch.x = s * (latch.x + 0.043)
+          latch.y += 0.19
+          latch.z -= 0.015
+          latch.applyAxisAngle(V(0, 1, 0), binding.yaw).add(V(-binding.z, binding.y, binding.x))
+          wrist.lerp(latch, frontOnly ? easePose(buckle, 0, 0.78) : buckle)
+          pole.lerp(V(s, -0.1, 0.1), buckle)
+        } else {
+          wrist.lerp(knee.clone().add(V(s * 0.062, 0.187, 0.026)), buckle)
+          pole.lerp(V(s, -0.04, -0.38), buckle)
+        }
+        wrist.sub(anchor).clampLength(0, 0.592).add(anchor)
+      }
       if (tap && s > 0) {
         // Counter the guest's body scale so the pass always meets the reader.
         wrist.lerp(
@@ -558,10 +728,13 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0) {
       if (sit) elbow.lerp(V(0.264 * s, 0.727 + 0.077 * grab, 0.105 + 0.104 * grab), clamp(1 - 4 * rise))
       connect(upper, anchor, elbow)
       connect(fore, elbow, wrist)
+      // In seat space the limb endpoints have turned through a quarter
+      // turn. Carry the same twist into the skinned sleeves and trouser legs.
+      if (deck && free) for (const part of [thigh, calf, upper, fore]) part.rotateY((free * Math.PI) / 2)
       hand.position.copy(wrist)
       if (gesture) hand.rotation.set(-0.245 - 1.73 * gesture, 0.716 * gesture * s, s * 0.06, 'YXZ')
       else if (sit)
-        hand.rotation.set(mix(-1.346 - 0.47 * grab, -0.231, rise), -0.654 * s * (1 - rise), 0.117 * s)
+        hand.rotation.set(mix(-1.346 - 0.47 * grab, -0.231, rise), -0.654 * s * (1 - rise), 0.117 * s, 'XYZ')
       else if (ski) {
         // Solve for the trailing tip in the same inclined frame as the
         // skis. The planted tip touches the snow and clears it on release.
@@ -570,8 +743,17 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0) {
         const dx = s * (0.096 + 0.081 * plant)
         const dz = -Math.sqrt(poleLength * poleLength - dx * dx - dy * dy)
         hand.quaternion.setFromUnitVectors(down, V(dx, -dy, dz).multiplyScalar(1 / poleLength))
-      } else if (riding) hand.rotation.set(-0.254 + 0.174 * edge, 0.285 * s, s * 0.414)
+      } else if (riding) hand.rotation.set(-0.254 + 0.174 * edge, 0.285 * s, s * 0.414, 'XYZ')
       else hand.rotation.set(carry && s < 0 ? -0.036 : -0.245 + stride * 0.33 - 0.519 * jog, 0, 0.054 * s)
+      if (skatingPose || buckle) {
+        const neutral = (skatingPose?.angle ?? 0) + mix(-0.771, -Math.PI / 2, skatingPose?.stand ?? 0)
+        hand.rotation.set(
+          mix(mix(hand.rotation.x, -0.231, free), -0.095, buckle),
+          mix(mix(hand.rotation.y, neutral, free), s > 0 ? rear.yaw : front.yaw, buckle),
+          mix(mix(hand.rotation.z, s * 0.117, free), -0.095 * s, buckle),
+          'YXZ',
+        )
+      }
       if (carry && s < 0) {
         hand.quaternion.copy(carry.quaternion)
         hand.rotateOnAxis(boardNormal, -Math.PI / 2)
@@ -606,7 +788,22 @@ function fittedBoard(parent, locked, detail, id = 0, variant = 0) {
   m.name = 'Snowboard'
   const bindings = new Batch()
   highbacks(bindings, locked, detail)
-  bake(bindings, m, detail ? shell : undefined)
+  const hardware = bake(bindings, m, detail ? shell : undefined)
+  hardware.name = 'Bindings'
+  if (locked === 2 && detail) {
+    // Only the player's riding board needs moving straps. The four
+    // independent arches share one draw with both footbeds and highbacks.
+    const targets = [1, 0].flatMap((foot) =>
+      ['toe', 'ankle'].map((strap) => {
+        const open = new Batch()
+        highbacks(open, locked, detail, strap, foot)
+        return open.geom().attributes
+      }),
+    )
+    for (const attr of ['position', 'normal'])
+      hardware.geometry.morphAttributes[attr] = targets.map((target) => target[attr])
+    hardware.updateMorphTargets()
+  }
   attachEquipment(m, id % 2 ? 'freestyle' : 'board', print)
   return m
 }

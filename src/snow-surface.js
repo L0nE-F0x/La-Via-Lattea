@@ -100,9 +100,11 @@ export function createSnowSurface(runs) {
   function contains(x, z, inset = 0) {
     return insideDistance(x, z, inset) > inset
   }
-  function sample([x, z], hour) {
-    const verge = insideDistance(x, z, 3.65)
-    return properties(smooth(0.6, 3.65, verge), snowTexture(x, z), snowConditions(hour))
+  function groomedAt(x, z) {
+    return smooth(0.6, 3.65, insideDistance(x, z, 3.65))
   }
-  return { sample, contains }
+  function sample([x, z], hour) {
+    return properties(groomedAt(x, z), snowTexture(x, z), snowConditions(hour))
+  }
+  return { sample, contains, groomedAt }
 }

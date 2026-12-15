@@ -53,6 +53,25 @@ export const sound = {
     source.connect(filter).connect(gain).connect(ctx.destination)
     source.start()
   },
+  buckle(toe) {
+    if (!sound.enabled || !ctx || ctx.state !== 'running') return
+    // A short pair of ratchet teeth under the glove. The second click
+    // is softer and the instep buckle has the lower pitch.
+    for (const delay of [0, 0.036]) {
+      const snap = ctx.createOscillator(),
+        gain = ctx.createGain(),
+        t = ctx.currentTime + delay
+      snap.type = 'triangle'
+      const hz = toe ? 1330 : 970
+      snap.frequency.setValueAtTime(hz, t)
+      snap.frequency.exponentialRampToValueAtTime(hz * 0.23, t + 0.032)
+      gain.gain.setValueAtTime(delay ? 0.043 : 0.092, t)
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.043)
+      snap.connect(gain).connect(ctx.destination)
+      snap.start(t)
+      snap.stop(t + 0.05)
+    }
+  },
   update(speed, edge, mode, airborne, nearCafe) {
     if (!this.enabled) return
     loop('theme', this.music ? (voice && !voice.paused ? 0.055 : 0.14) : 0)

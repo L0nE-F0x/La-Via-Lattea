@@ -404,7 +404,11 @@ export function afterLift(q, skis, seed, tracks, H, free, resume = false) {
   const points = [p]
   // A few adjacent nursery tows put a fence beside the unloading spot.
   // Allow a narrower berth until clear, then restore normal piste spacing.
-  const room = free(p) ? free : (target) => free(target, Math.min(1.29, 0.68 + 0.1 * distance(p, target)))
+  const narrow = !free(p)
+  const room = (target) => {
+    if (q.runout && distance(q.runout, target) < 2.35) return false
+    return narrow ? free(target, Math.min(1.29, 0.68 + 0.1 * distance(p, target))) : free(target)
+  }
   if (clearSpan(p, forward, room)) points.push(forward)
   let best = 111,
     join

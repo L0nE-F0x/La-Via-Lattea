@@ -166,8 +166,9 @@ function controls() {
       ['Walk', 'W A S D'],
       ['Run on foot', 'Shift'],
       ['Carve left / right', 'A D'],
-      ['Skate or tuck / brake', 'W S'],
-      ['Jump · hold for height on board', 'Space'],
+      ['Push or tuck / brake', 'W S'],
+      ['Strap in with one foot free · jump', 'Space'],
+      ['Walk / ride', 'F'],
       ['Spin in the air', 'A D'],
       ['Indy / melon grab', 'Q E'],
       ['Interact / board lift', 'E'],
@@ -190,7 +191,9 @@ function controls() {
         ),
       )
       .join('') +
-      '<p>The orange line on the minimap follows your piste. Tap Space to jump on foot. Press F to switch between walking and riding, L for lifts or C for the car while walking. Move the mouse to look around. Click the snow for continuous turns, hold Alt to use the cursor. On touch, drag to look. Join a lift queue with E and scan your pass with E at the reader. Hold W to speed up the wait or ride. On a slope, the board slides by itself. Hold S to stop. Use the map for directions or fast travel. Find a café, hotel or ski shop in Map → Places. Walk to the brass lanterns and press E to go in, F to leave. On touch, push the stick to its rim to run. Pull back to brake.</p>',
+      '<p>Press E to join a lift queue and E again to scan your pass. Hold W to speed up the wait or ride. On open lifts you glide clear with one foot free. Push with W, strap in with Space or press F to walk. On touch, push the stick forward to skate or pull back to brake.</p>' +
+      '<p>On a slope the board slides by itself. Hold S to stop. Hold and release Space to jump. On foot, tap Space to jump, L for lifts or C for the car. Push the stick to its rim to run.</p>' +
+      '<p>Move the mouse to look around. Click the snow for continuous turns, hold Alt to use the cursor. On touch, drag to look. The orange line on the minimap follows your piste. Use the map for directions or fast travel. Find a café, hotel or ski shop in Map → Places. Walk to the brass lanterns and press E to go in, F to leave.</p>',
   )
 }
 function settings() {

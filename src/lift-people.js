@@ -7,6 +7,7 @@ import { guestScale, person } from './people.js'
 import { outfits, trousers, yokes } from './snowgear.js'
 import { equipWalker, packProxy, skiPair } from './travelling-gear.js'
 import { distantHead } from './portraits.js'
+import { unloadPose, unloadTime } from './unload.js'
 import {
   isChair,
   slidesIn,
@@ -19,6 +20,15 @@ import {
   queueAt,
   release,
 } from './lift-system.js'
+
+// Standing ski boots are 47 cm ahead of the chair pivot. Rotate that
+// offset with the ramp so collision and piste traffic meet the actual skis.
+function bootPosition(q) {
+  const pitch = q.pitch ?? 0
+  const feet = place(q, 0, 0.47 * Math.cos(pitch))
+  feet.y -= 0.47 * Math.sin(pitch)
+  return feet
+}
 
 // Retain the same jacket, equipment and lane from the back of the queue
 // all the way through unloading. Separate pools are purely a change in LOD.
@@ -76,7 +86,7 @@ export function passengers(scene, H, traffic = {}) {
     // Cover the short stretch between the fence and the independent
     // piste traffic. Never block the snow underneath a passing chair.
     if (d < 10 && stand > 0.5 && (t < 0 || t >= r.l.ops.trip) && visibility > 0.5) {
-      const boots = carrying || r.l.tram ? q : place(q, 0, 0.47)
+      const boots = carrying || r.l.tram ? q : bootPosition(q)
       if (Math.abs(boots.y - H(boots.x, boots.z)) < 1.25)
         platform.push([boots.x, boots.z, skis ? 0.85 : 0.75])
     }
@@ -244,43 +254,47 @@ export function passengers(scene, H, traffic = {}) {
         : isChair(r.type)
           ? 1 - smooth(0, 0.64, t) + smooth(-0.66, 0, t - r.l.ops.trip)
           : 0
-    for (const g of r.seats) show(occupant(q, r, g.lane), r, g, t, stand)
+    // A chair stays level under its hanger, even on an inclined cable.
+    // The belt, on the other hand, follows the snow right to its lip.
+    if (isChair(r.type)) q = { ...q, pitch: 0 }
+    for (const g of r.seats) {
+      const pose = r.l.carpet ? unloadPose(r, q, g.lane, 0, H) : occupant(q, r, g.lane)
+      show(pose, r, g, t, stand)
+    }
   }
   function unload(r, end, t) {
     if (t < 0) return
+    const skis = slidesIn(r)
+    const exitTime = skis ? unloadTime(r, -1) : 7.8
+    const age = traffic.arrival ? Math.min(t, exitTime) : t
     for (const g of r.seats) {
       if (landed.has(g)) continue
-      const start = occupant(end, r, g.lane)
-      const chair = isChair(r.type) || r.l.surface
-      const exitTime = r.l.surface ? 0.42 : chair ? 4.8 : 7.8
-      const age = traffic.arrival ? Math.min(t, exitTime) : t
-      const dt = chair ? age : Math.max(0, age - 0.85 * (g.lane + 1))
-      let q
-      if (r.l.surface) {
-        // Clear the tow at its own speed before choosing a line. The
-        // lateral swing used at chair stations would cross adjacent tows.
-        q = place(start, 0, dt * 1.72)
-        q.y = mix(q.y, H(q.x, q.z) + 0.09, smooth(0, 0.42, dt))
-      } else if (chair) {
-        // Clear the slow bench before it turns around the bullwheel.
-        const shift = smooth(0.12, 3.4, dt)
-        q = place(start, shift * (4.45 + dt * 0.88), dt * 1.72)
-        q.yaw += shift * Math.atan2(0.88, 1.72)
-      } else {
+      let q,
+        stand = 1
+      if (skis) q = unloadPose(r, end, g.lane, age, H)
+      else {
+        const start = occupant(end, r, g.lane)
+        const dt = Math.max(0, age - 0.85 * (g.lane + 1))
         const door = place(end, r.l.tram ? 1.58 : 1.31)
         door.yaw += Math.PI / 2
         const away = place(door, 0, Math.max(0, dt - 1.45) * 1.68)
         q = blendPose(start, away, smooth(0.24, 1.45, dt))
+        q.y = mix(q.y, H(q.x, q.z) + 0.075, smooth(0.56, 2.9, dt))
+        stand = smooth(0, 0.68, dt)
       }
-      q.y = mix(q.y, H(q.x, q.z) + 0.075, smooth(0.56, 2.9, dt))
       if (traffic.arrival && t >= exitTime) {
-        // The chair rig's standing boot origin is 47 cm ahead of its
-        // seated origin. Match this exactly with the independent skier.
         landed.add(g)
-        traffic.arrival(g, r.l.tram ? q : place(q, 0, 0.47), chair, t - exitTime)
+        const boots = r.l.tram ? q : bootPosition(q)
+        if (skis) {
+          // Keep the middle lane clear when a skier rejoins a trail
+          // across the ramp, even for the next group off the lift.
+          const stop = place(unloadPose(r, end, 0, unloadTime(r), H), -0.125, 1.17)
+          boots.runout = [stop.x, stop.z]
+        }
+        traffic.arrival(g, boots, skis, t - exitTime)
         continue
       }
-      show(q, r, g, r.l.ops.trip + t, chair ? 1 : smooth(0, 0.68, dt))
+      show(q, r, g, r.l.ops.trip + t, stand)
     }
   }
   function finish() {

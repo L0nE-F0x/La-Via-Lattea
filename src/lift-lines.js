@@ -3,6 +3,7 @@ import { mix, clamp } from './geometry.js'
 import { bearing, distance, point, prepare, at, wrap } from './routes.js'
 import { slideBox } from './contacts.js'
 import { schedule, platformFor } from './lift-system.js'
+import { surfaceRunout } from './unload.js'
 import { fallLine, motion, rideStep } from './motion.js'
 import { groomedSnow, deepSnow } from './snow-surface.js'
 
@@ -216,6 +217,20 @@ export function liftLines(a, H) {
         (p) => distance(p, box) < 13 + 0.5 * Math.hypot(box[2], box[3]) && slideBox(p.slice(), box, 12),
       ),
   )
+  // Plan on first use. Nursery slopes can have several adjacent belts,
+  // tow posts and fences, including at the end without a return station.
+  for (const l of a.lifts)
+    if (l.surface) {
+      let duration
+      l.runout = () => {
+        if (duration !== undefined) return duration
+        const center = l.p.at(-1)
+        const near = footprints
+          .concat(lanes, buildings)
+          .filter((b) => distance(center, b) < 37 + Math.hypot(b[2], b[3]) / 2)
+        return (duration = surfaceRunout(l, cable(l, l.len), H, near))
+      }
+    }
   function start(r, s) {
     // Trail centerlines often run through the terminal on the map. Spawn
     // below the fences with room for the board to pick up speed downhill.

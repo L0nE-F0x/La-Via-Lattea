@@ -1,6 +1,7 @@
 import * as T from 'three/webgpu'
 import { group, Batch, label, mesh, mix } from './geometry.js'
 import { gateV, isChair, queueAt, release, smooth } from './lift-system.js'
+import { unloadHeight } from './unload.js'
 
 const ink = 0x18273a,
   steel = 0x8494a1,
@@ -11,6 +12,41 @@ const ink = 0x18273a,
 const redLamp = new T.MeshBasicMaterial({ color: 0xff2712 })
 const greenLamp = new T.MeshBasicMaterial({ color: 0x41ffc4 })
 const amberLamp = new T.MeshBasicMaterial({ color: 0xffb321 })
+
+// The incoming lane has its own snow apron. Use the same cross sections
+// for the surface under the skis and the visible bank down to the piste.
+function exitRamp(b, st) {
+  const datum = st.q.y
+  const height = (u, v) => unloadHeight(st, u, v) - datum
+  const columns = [-4.75, -4.39, -3.57, -2.55, -1.53, -0.71, -0.45]
+  const vertices = [],
+    indices = []
+  const width = columns.length + 2
+  for (let j = 0; j <= 24; j++) {
+    const v = 3.05 - j * 0.37
+    for (let i = -1; i <= columns.length; i++) {
+      const u = columns[i] ?? (i < 0 ? -4.98 : -0.24)
+      const y = columns[i] === undefined ? st.ground(u, v) - datum - 0.18 : height(u, v)
+      const n = vertices.length / 3
+      vertices.push(u, y, v)
+      if (j && i >= 0) indices.push(n - width - 1, n - width, n, n - width - 1, n, n - 1)
+    }
+  }
+  const ramp = new T.BufferGeometry()
+  ramp.setAttribute('position', new T.Float32BufferAttribute(vertices, 3))
+  ramp.setIndex(indices)
+  ramp.computeVertexNormals()
+  b.add(ramp, 0xe3edf6)
+  // The orange stripe marks the stand-up line. Leave the centre of
+  // each lane bare and carry the two guide lines over the rounded lip.
+  b.box(orange, -2.6, 0.008 + height(-2.6, 1.06), 1.06, 4.3, 0.014, 0.16)
+  for (const u of [-4.61, -0.59]) {
+    for (let j = 0; j < 12; j++) {
+      const v = 1 - j * 0.5
+      b.line(0x367cae, u, height(u, v), v, u, height(u, v - 0.5), v - 0.5, 0.034, 0.034, 6)
+    }
+  }
+}
 
 // Everything uses the platform's local frame, including the reader the
 // glove touches. Each portal can move on its own, even in a shared row.
@@ -91,7 +127,9 @@ export function gate(parent, st) {
         barrier(x, 5.6, x, reach, Math.ceil((reach - 5.6) / 3.6))
       }
     }
-    barrier(-end, -5.06, rail - 2.02, -5.06, 5, true)
+    const openExit = isChair(l.type) || l.type === 'mixed_lift'
+    if (openExit) exitRamp(b, st)
+    barrier(openExit ? -0.36 : -end, -5.06, rail - 2.02, -5.06, openExit ? 3 : 5, true)
     barrier(-end, -5.06, -end, -1.34, 2)
     barrier(rail + 2.02, gateV, rail + 2.02, 1.7, 3)
     barrier(rail + 2.02, 1.7, end, 1.7, 2)

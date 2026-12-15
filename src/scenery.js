@@ -204,7 +204,13 @@ export function scenery(view, a, snow) {
     for (const st of lines.stations)
       if (Math.hypot(x - st.center[0], z - st.center[1]) < 240) {
         lanes.push(...st.blocks)
-        if (!st.l.surface) barriers.push(...st.blocks.slice(0, -1))
+        if (!st.l.surface) {
+          // The return maze and low benches still stop the camera. The
+          // open half of a chair apron has room for a full chase view.
+          if (st.l.type === 'chair_lift' || st.l.type === 'mixed_lift') {
+            barriers.push(st.box(0, 1.8, 10.68, 7.8), st.box(2.55, -3.6, 5.58, 3), ...st.blocks.slice(1, -1))
+          } else barriers.push(...st.blocks.slice(0, -1))
+        }
       }
     solids.push(...office.obstacles)
     for (const box of signs.boxes) if (Math.hypot(x - box[0], z - box[1]) < 220) solids.push(box)
@@ -321,6 +327,7 @@ export function scenery(view, a, snow) {
   }
   return {
     update,
+    snow,
     solids,
     flexible,
     lanes,

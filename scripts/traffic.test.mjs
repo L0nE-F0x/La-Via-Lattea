@@ -5,7 +5,7 @@ import { height } from './height.mjs'
 import { liftLines } from '../src/lift-lines.js'
 import { carrierAt } from '../src/lift-system.js'
 import { passengers } from '../src/lift-people.js'
-import { distance, prepare, wrap } from '../src/routes.js'
+import { distance, nearRoutes, prepare, wrap } from '../src/routes.js'
 import { advance, afterLift, course, obstacleIndex, sampleJourney } from '../src/slope-traffic.js'
 import { residents } from '../src/residents.js'
 
@@ -117,6 +117,28 @@ test('guests continue from their actual unloading position on both sides of ever
     }
   }
   assert.equal(count, expected)
+})
+
+test('Cit Roc skiers joining a piste leave space to fasten up in the middle lane', () => {
+  const l = atlas.lifts.find((l) => l.citRoc)
+  const r = l.ops.departure(3, 1, 9)
+  const tracks = nearRoutes(atlas.runs, l.p.at(-1), 510).flatMap(
+    ({ line }) => runs[atlas.runs.indexOf(line)]?.tracks ?? [],
+  )
+  let count = 0
+  const people = passengers(null, height, {
+    arrival(guest, q, skis) {
+      const track = afterLift(q, skis, guest.outfit, tracks, height, free)
+      for (let i = 0; i <= 120; i++) {
+        const p = position(sampleJourney(track, i / 12))
+        assert(distance(p, q.runout) > 2)
+        if (i === 120) assert(distance(p, position(q)) > 3)
+      }
+      count++
+    },
+  })
+  people.unload(r, carrierAt(r, l.ops.trip, lines.cable), 7.9)
+  assert.equal(count, 2)
 })
 
 test('waiting groups leave through the entrance when the reader closes', () => {

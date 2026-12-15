@@ -1,6 +1,18 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { crest, deflect, fallLine, fly, launch, motion, rideStep, tick, walkStep } from '../src/motion.js'
+import {
+  crest,
+  deflect,
+  fallLine,
+  fly,
+  launch,
+  motion,
+  rideStep,
+  skateStep,
+  tick,
+  walkStep,
+} from '../src/motion.js'
+import { bindingChange } from '../src/bindings.js'
 import { clearRange } from '../src/contacts.js'
 import { wrap } from '../src/routes.js'
 import { deepSnow, groomedSnow } from '../src/snow-surface.js'
@@ -46,11 +58,11 @@ test('linked turns reverse smoothly, tighter at low speed, no automatic recenter
   advance(slow, 0.7, flat, -1)
   assert(slow.yaw < first)
 })
-test('powder and tucking change resistance, skating cannot propel a rider indefinitely', () => {
+test('powder and tucking change resistance, two fastened boots cannot push off on the flat', () => {
   const m = advance(motion(0, 10), 4, flat)
   assert(m.speed > advance(motion(0, 10), 4, flat, 0, false, false, true).speed)
   assert(m.speed < advance(motion(0, 10), 4, flat, 0, true).speed)
-  assert(advance(motion(0), 10, flat, 0, true).speed < 5.2)
+  assert.equal(advance(motion(0), 10, flat, 0, true).speed, 0)
 })
 test('surface-relative launch and world-space flight handle a changing landing slope', () => {
   function flight(grade, charge) {
@@ -148,20 +160,66 @@ test('unpowered turns dissipate energy and drag sets a terminal speed without a 
   assert(settled.tuck > 0.98)
 })
 
-test('skating alternates a push and a glide before a tuck can develop', () => {
+test('skating alternates a planted push and a glide with no thrust during recovery', () => {
   const rider = motion(0)
   const pushes = []
-  for (let i = 0; i < 100; i++) {
-    rideStep(rider, tick, flat, 0, true, false)
+  let steps = 0
+  for (let i = 0; i < 720; i++) {
+    const speed = rider.speed
+    if (skateStep(rider, tick, flat, 0, true, false)) steps++
+    if (rider.stroke < 0.22 || rider.stroke > 0.56) {
+      assert.equal(rider.push, 0)
+      assert(rider.speed <= speed)
+    }
     pushes.push(rider.push)
   }
+  assert(steps >= 8 && steps <= 10)
+  assert(rider.speed > 3 && rider.speed < 4.7)
   assert(Math.max(...pushes) > 0.85)
   assert(Math.min(...pushes) < 0.001)
   assert.equal(rider.tuck, 0)
-  const speed = rider.speed
-  advance(rider, 0.4, flat)
-  assert(rider.speed < speed)
+  for (let i = 0; i < 3 / tick; i++) skateStep(rider, tick, flat, 0, false, false)
+  assert.equal(rider.stroke, 0)
   assert.equal(rider.push, 0)
+  assert.equal(rider.speed, 0)
+  assert(rider.plant > 0.99)
+})
+
+test('the loose boot holds the slope, pivots without drifting, and brakes a downhill skate', () => {
+  for (const surface of [groomedSnow, deepSnow]) {
+    const rider = motion(hill.yaw - Math.PI / 2)
+    for (let i = 0; i < 115; i++) skateStep(rider, tick, hill, 1, false, false, surface)
+    assert.equal(rider.speed, 0)
+    assert(Math.abs(wrap(rider.yaw - hill.yaw)) < 0.16)
+    for (let i = 0; i < 6 / tick; i++) skateStep(rider, tick, hill, 0, true, false, surface)
+    assert(rider.groundSpeed > 3.5 && rider.groundSpeed < 5)
+    for (let i = 0; i < 1 / tick; i++) skateStep(rider, tick, hill, 0, true, true, surface)
+    assert.equal(rider.speed, 0)
+    assert.equal(rider.stroke, 0)
+  }
+})
+
+test('buckles wait for a full stop and click once each in the order of the glove', () => {
+  for (const [from, to] of [
+    ['skate', 'ride'],
+    ['ride', 'skate'],
+    ['ride', 'walk'],
+    ['skate', 'walk'],
+  ]) {
+    const change = bindingChange(from, to)
+    const clicks = []
+    const click = (toe) => clicks.push(toe)
+    const before = change.pose()
+    for (let i = 0; i < 2 / tick; i++) assert.equal(change.step(tick, 0.1, click), false)
+    assert.deepEqual(change.pose(), before)
+    assert.equal(change.started, false)
+    assert.deepEqual(clicks, [])
+    for (let i = 0; i < 2 / tick; i++) change.step(tick, 0, click)
+    assert(change.started && change.step(tick, 0, click))
+    const release = from === 'ride' && to === 'walk' ? [true, false, true, false] : [true, false]
+    assert.deepEqual(clicks, to === 'ride' ? [false, true] : release)
+    assert.equal(change.pose().loose, to === 'ride' ? 0 : 1)
+  }
 })
 
 test('a broadside stop digs into steep hardpack and powder, holds and releases downhill', () => {

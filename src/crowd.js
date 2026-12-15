@@ -59,7 +59,7 @@ function silhouette(kind, i, carry, variant) {
   return b.geom()
 }
 
-function performers(scene, H, prefs) {
+function performers(scene, H, prefs, snow) {
   const batches = new Map(),
     temp = new T.Object3D()
   function collection(g, carry) {
@@ -133,7 +133,12 @@ function performers(scene, H, prefs) {
       const roll = Math.atan2(H(x + sz, z - sx) - H(x - sz, z + sx), 1.44)
       const skiing = !walk && g.kind === 'ski'
       const phase = skiing ? q.step * 0.049 : t
-      node.position.set(x, H(x, z) + (walk ? 0.043 : (skiing ? 0.042 : 0.031) * (g.scale ?? 1)), z)
+      // Groomed pistes sit above the underlying terrain. Match the
+      // player's contact height near the camera, including the handoff
+      // from the chair ramp, without sampling snow for the distant crowd.
+      const piste = d < 60 ? snow.groomedAt(x, z) * clamp((60 - d) / 10) : 0
+      const boots = walk ? 0.043 : (skiing ? 0.042 : 0.036) * (g.scale ?? 1)
+      node.position.set(x, H(x, z) + boots + (walk ? 0.037 : 0.057) * piste, z)
       node.scale.setScalar(g.scale ?? 1)
       node.rotation.set(
         walk ? 0 : pitch,
@@ -180,7 +185,7 @@ export function crowd({ scene, terrain, trunks, camera }, a, prefs, world) {
   const H = terrain.height
   const free = obstacleIndex(world, a)
   const pedestrians = residents(a, world, H, free)
-  const render = performers(scene, H, prefs)
+  const render = performers(scene, H, prefs, world.snow)
   const incoming = [],
     after = []
   const roster = new Map(),

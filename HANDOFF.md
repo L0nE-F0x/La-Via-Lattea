@@ -4,6 +4,16 @@
 
 Commit each completed checkpoint and push it to [GitHub main](https://github.com/L0nE-F0x/La-Via-Lattea/tree/main). Netlify automatically deploys that branch. Confirm the live deploy matches the commit and verify the production links before handing it over. The owner plays exclusively on Netlify.
 
+## Checkpoint 13 · One foot free
+
+[Play on Netlify](https://la-via-lattea.netlify.app/) · [Seven gameplay captures](https://la-via-lattea.netlify.app/progress/#checkpoint-13)
+
+- **Cit Roc** — Ride with the front boot attached. E skips to the approach. The rider levels the deck and glides out between the skiers, who take separate lines onto the snow. The ramp follows the arrival terrain. Let go to plant the rear boot, or keep W held to skate. A and D turn the board even at rest. S brakes.
+- **Bindings** — Press Space to fasten the rear boot or F to walk. Either choice can be made on the ramp and waits for a stop. At rest on a flat in regular stance, holding W releases the rear boot for a push. With both boots fastened, Space jumps and W tucks. On touch, push the stick forward to skate, pull back to brake and use Strap in or Walk. The gallery shows two cropped side views from play.
+- **Other stations** — E opens the station guide near the top. At Gimont, step off and walk around the end of the return queue to La Baita. Chairs unload in both directions. Tows and carpets turn clear of the end post or arch. Enclosed cars still unload on foot. Chalmettes follows the actual chair or cabin assigned at the reader.
+- **Checks** — 123 automated tests passed. They include the 110 open lift exits across both countries, the first unassisted downhill slide on firm and deep snow, boot and buckle contact, and skier spacing. Chromium trips passed on WebGPU and WebGL 2 with keyboard and emulated touch. Separate browser checks covered the platter, J-bar, drag lift, carpet and both Chalmettes departures. Physical phones remain unverified. Other guests can still cross the rider's line after the ramp. The existing large bundle warning remains.
+- **Next** — Check the edge angle under braking and compare heel-side and toe-side body position through a pair of linked turns.
+
 ## Checkpoint 12 · Light, snow and piste signs
 
 [Play on Netlify](https://la-via-lattea.netlify.app/) · [Ten gameplay captures](https://la-via-lattea.netlify.app/progress/#checkpoint-12)

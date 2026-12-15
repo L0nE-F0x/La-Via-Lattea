@@ -122,6 +122,7 @@ export async function createView(prefs, houses) {
     jump = 0,
     landing = 0,
     fall = null,
+    skating = null,
   ) {
     board.visible = showBoard
     if (!ready) return
@@ -136,7 +137,7 @@ export async function createView(prefs, houses) {
         a.root.position.copy(p)
         a.root.rotation.set(tilt, rot, roll, 'YXZ')
         if (spin) a.root.rotateY(spin)
-        // Look over the new leading shoulder. The boots stay bound.
+        // Look over the new leading shoulder when riding switch.
         const lead = Math.cos(spin)
         a.pose(
           -edge * 0.7 * lead,
@@ -155,6 +156,7 @@ export async function createView(prefs, houses) {
           jump,
           landing,
           lead,
+          skating,
         )
         if (fall) {
           const { age, side, rise, duration, tilt } = fall

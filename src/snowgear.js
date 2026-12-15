@@ -189,10 +189,16 @@ export const bindingSide = [
   { x: -0.038, y: 0.062, z: 0.298, yaw: -0.309 },
   { x: -0.038, y: 0.062, z: -0.298, yaw: 0.187 },
 ]
-export function highbacks(deck, locked = 0, detail = true) {
+// Ratchet centre in the boot frame. The glove follows this same arc.
+export function ratchet(toe, open) {
+  return V(mix(0.054, 0.114, open), mix(toe ? 0.111 : 0.173, 0.082, open), toe ? 0.162 : 0.067)
+}
+
+// Opening just one strap gives the rider a morph target for each
+// buckle. Keep the two halves of its arch even when folded out of the way.
+export function highbacks(deck, locked = 0, detail = true, release, foot) {
   bindingSide.forEach(({ x, y, z, yaw }, i) => {
     const b = new Batch(),
-      closed = i < locked,
       side = i ? 1 : -1
     b.box(binding, 0, -0.014, 0.041, 0.175, 0.026, 0.282)
     b.box(0x49556a, 0, -0.004, 0.044, 0.151, 0.008, 0.258)
@@ -208,14 +214,18 @@ export function highbacks(deck, locked = 0, detail = true) {
     // Two straps arc over the instep and the toe. The ratchet stays on
     // the outside of each boot when the board changes hands.
     for (const toe of [false, true]) {
-      const h = closed ? (toe ? 0.111 : 0.173) : 0.082
-      const end = closed ? 0.054 : 0.114
-      const z = toe ? 0.162 : 0.067
+      const hinged = i === foot && release === (toe ? 'toe' : 'ankle')
+      const closed = i < locked && !hinged
+      const { x: end, y: h, z } = ratchet(toe, closed ? 0 : 1)
       const tint = toe ? binding : 0x394458
       for (const s of [-1, 1]) {
         if (!closed) {
           // Splay the loose straps clear of the descending sole.
-          b.line(tint, s * 0.086, 0.033, toe ? 0.135 : -0.048, s * end, h, z, 0.016, 0.022, 6)
+          const base = toe ? 0.135 : -0.048
+          if (hinged) {
+            b.line(tint, s * 0.086, 0.033, base, s * 0.102, 0.073, mix(base, z, 0.68), 0.016, 0.022, 6)
+            b.line(tint, s * 0.102, 0.073, mix(base, z, 0.68), s * end, h, z, 0.022, 0.024, 6)
+          } else b.line(tint, s * 0.086, 0.033, base, s * end, h, z, 0.016, 0.022, 6)
           continue
         }
         b.line(tint, s * 0.086, 0.033, toe ? 0.135 : -0.048, s * 0.065, h - 0.013, z, 0.016, 0.022, 6)

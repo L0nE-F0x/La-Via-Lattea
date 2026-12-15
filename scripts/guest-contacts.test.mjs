@@ -8,6 +8,7 @@ import { advanceCourse, applyImpact, delayJourney, publishBody } from '../src/gu
 import { recoverGuest } from '../src/guest-fall.js'
 import { person } from '../src/people.js'
 import { advance, timedPath } from '../src/slope-traffic.js'
+import { createSnowSurface } from '../src/snow-surface.js'
 
 const slope = (_, z) => -0.21 * z
 const watched = () => true
@@ -18,6 +19,19 @@ function fixture(village = false) {
   const terrain = { height: village ? () => 0 : slope, shade: { tracks: { skier() {} } } }
   const atlas = { areas: village ? [{ p: [0, 0] }] : [], huts: [], runs: [], lifts: [], towers: [] }
   const world = {
+    snow: createSnowSurface(
+      village
+        ? []
+        : [
+            {
+              p: [
+                [0, -20],
+                [0, 35],
+              ],
+              width: 16,
+            },
+          ],
+    ),
     buildings: [],
     footprints: [],
     laneBoxes: [],
@@ -58,6 +72,9 @@ test('a skier arriving from a lift slides to rest, sheds their skis and rejoins 
   for (const x of [0, 3, 60]) arrive({ outfit: 3 }, { x, z: 0, y: 0, yaw: 0 }, true, 0.5)
   const bodies = frame(0)
   assert.equal(bodies.length, 2)
+  const skiers = scene.children.filter((o) => o.visible && o.getObjectByName('LeadBoot'))
+  assert.equal(skiers.length, 2)
+  for (const { position: p } of skiers) assert(p.y - slope(p.x, p.z) > 0.07)
   const guest = bodies.find((b) => b.x < 1)
   const neighbor = bodies.find((b) => b !== guest)
   assert.equal(guest.kind, 'ski')

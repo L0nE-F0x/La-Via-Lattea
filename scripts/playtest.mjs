@@ -142,20 +142,33 @@ async function play(mobile) {
     await act('board:0')
     await board()
     await act('interact')
-    await until('mode', 'walk')
-    await tap('[data-key=f]')
-    await until('mode', 'ride')
+    await until('mode', 'unload')
+    assert((await state()).liftBoard)
+    await until('mode', 'skate')
+    await until('speed', 0)
+    await check('#touch button', 'Strap in')
     const pad = await page.locator('.stick').boundingBox()
     const steer = (type, x, y) =>
       cdp.send('Input.dispatchTouchEvent', {
         type,
         touchPoints: [{ x: pad.x + pad.width * x, y: pad.y + pad.height * y }],
       })
+    await steer('touchStart', 0.5, 0.03)
+    await page.waitForFunction(() => window.viaLattea.state().speed > 0.6)
+    await shot('touchPush')
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await tap('[data-key=" "]')
+    await until('mode', 'ride')
+    await check('#touch button', 'Jump')
+    // Let gravity build speed on Prarial's gentle apron before setting
+    // an edge. A held carve from rest loses speed on this traverse.
+    await page.waitForFunction(() => window.viaLattea.state().speed > 1.15)
+    const glide = await state()
     await steer('touchStart', 0.78, 0.2)
-    await page.waitForFunction(() => {
+    await page.waitForFunction((yaw) => {
       const s = window.viaLattea.state()
-      return s.edge < -0.5 && s.speed > 1
-    })
+      return s.mode === 'ride' && s.edge < -0.5 && s.speed > 1 && Math.sin(s.rot - yaw) < -0.12
+    }, glide.rot)
     await shot('touchTurn')
     await steer('touchMove', 0.5, 0.94)
     await until('speed', 0)
@@ -239,20 +252,44 @@ async function play(mobile) {
     assert.equal((await state()).panorama, true)
     await shot('chair')
     await act('interact')
+    await until('mode', 'unload')
+    const ramp = await state()
+    assert(ramp.liftBoard)
+    assert.equal(ramp.panorama, false)
+    await shot('unloading')
+    await until('mode', 'skate')
+    await until('speed', 0)
     await check('#callout button', 'Station & nearby pistes')
     const top = await state()
-    assert.equal(top.mode, 'walk')
+    assert(Math.hypot(top.p[0] - ramp.p[0], top.p[1] - ramp.p[1]) > 8)
+    assert.equal(top.wipeout, null)
     assert.equal(await page.locator('dialog[open]').count(), 0)
     await shot('summit')
+    await hold('w', 0.68)
+    assert((await state()).speed > 0.35)
+    await shot('push')
+    await press('Space')
+    await check('#objective', 'Strapping in')
+    assert.equal((await state()).speed, 0)
+    await shot('binding')
+    await until('mode', 'ride')
+    assert.equal((await state()).air, 0)
+    await page.keyboard.down('s')
+    await until('speed', 0)
+    await until('interact', 'station')
     await press('e')
+    await page.keyboard.up('s')
     await check('#panel', 'Choose a descent')
     await act('descend:0')
     await check('#place', 'Piste 1')
     await shot('descent')
     await press('f')
+    assert.equal((await state()).mode, 'ride', 'brake before releasing the bindings')
+    await until('mode', 'walk')
     const still = await state()
-    assert.equal(still.mode, 'walk')
+    assert.equal(still.speed, 0)
     await press('f')
+    await until('mode', 'ride')
     await page.waitForFunction(() => window.viaLattea.state().speed > 3)
     const glide = await state()
     assert(glide.height < still.height - 0.3)
@@ -321,7 +358,35 @@ async function play(mobile) {
     await board()
     await act('interact')
     await until('interact', 'station')
+    assert.equal((await state()).mode, 'skate')
+    await press('f')
+    await until('mode', 'walk')
+    // Walk around the end of the return queue, then up the front steps.
+    async function face(x, z) {
+      const { p, camYaw } = await state()
+      const delta = Math.atan2(x - p[0], z - p[1]) - camYaw
+      const angle = Math.atan2(Math.sin(delta), Math.cos(delta))
+      if (Math.abs(angle) > 0.05) await hold(angle > 0 ? 'ArrowLeft' : 'ArrowRight', Math.abs(angle) / 2.2)
+    }
+    async function approach(x, z) {
+      await face(x, z)
+      await page.keyboard.down('w')
+      await page.waitForFunction(
+        ([x, z]) => {
+          const { p } = window.viaLattea.state()
+          return Math.hypot(p[0] - x, p[1] - z) < 2.2
+        },
+        [x, z],
+        { timeout: 14000 },
+      )
+      await page.keyboard.up('w')
+      await until('speed', 0)
+    }
     await page.keyboard.down('Shift')
+    await approach(-7940.7, 4363.6)
+    await approach(-7939.8, 4372.6)
+    await approach(-7965, 4375)
+    await face(-7962.2, 4384.6)
     await page.keyboard.down('w')
     await until('onDeck', true)
     await page.keyboard.up('w')
@@ -346,6 +411,7 @@ async function play(mobile) {
       await shot(label + 'Panorama')
       await act('interact')
       await until('interact', 'station')
+      assert.equal((await state()).mode, label === 'six' ? 'skate' : 'walk')
       await press('e')
       await tap('[data-act^="down:"]')
       await board()
@@ -356,6 +422,10 @@ async function play(mobile) {
       assert.equal((await state()).panorama, true)
       await shot(label + 'ReturnPanorama')
       await act('interact')
+      if (label === 'six') {
+        await until('mode', 'skate')
+        await press('f')
+      }
       await until('mode', 'walk')
     }
     await travel('huts', 'Baita Gimont')
@@ -396,6 +466,8 @@ async function play(mobile) {
     assert.equal((await state()).direction, -1)
     assert.equal((await state()).pin, null)
     await act('interact')
+    await until('mode', 'unload')
+    await press('f')
     await until('mode', 'walk')
   }
   // The map drops players outside. Walk to a furnished counter, then

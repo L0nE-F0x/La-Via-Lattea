@@ -24,8 +24,9 @@ export function motion(yaw, speed = 0) {
     metric: 0,
     edge: 0,
     braking: 0,
-    stroke: 0.14,
+    stroke: 0,
     push: 0,
+    plant: 0,
     tuck: 0,
     chatter: 0,
     impact: 0,
@@ -77,17 +78,36 @@ function snowUnderfoot(surface) {
   return surface === true ? deepSnow : surface
 }
 
-// W drives one skate stroke at a time below jogging speed. It can't
-// supply power at riding speed. The rider then lowers into a tuck.
-function skate(m, dt, pushing, speed) {
-  if (!pushing || speed >= 4.9) {
-    m.stroke = 0.14
-    m.push = 0
-    return
+// With one foot free the rider can pivot at rest, push off and drag
+// the boot to a stop. Only the planted backswing supplies thrust. Finish
+// a stride on release so the boot never snaps back through the board.
+export function skateStep(m, dt, slope, steer, pushing, brake, surface) {
+  const { dx, dz } = slope
+  const { grip, drag, depth } = snowUnderfoot(surface)
+  const speed = m.groundSpeed
+  const stride = pushing && !brake && speed < 4.65
+  const previous = m.stroke
+  if (stride || previous) {
+    m.stroke += dt * (1.24 + 0.1 * speed)
+    if (m.stroke >= 1) m.stroke = stride ? m.stroke - 1 : 0
   }
-  m.stroke = (m.stroke + dt * 1.46) % 1
-  const extension = Math.sin(Math.PI * clamp(m.stroke / 0.65))
-  m.push = extension ** 2 * (1 - (speed / 4.9) ** 2)
+  const contact = clamp((m.stroke - 0.22) / 0.34)
+  m.push = brake || contact === 1 ? 0 : Math.sin(Math.PI * contact) ** 2 * clamp(1 - (speed / 4.7) ** 2)
+  const plant = brake || (!pushing && !m.stroke)
+  m.plant = mix(m.plant, plant ? 1 : 0, ease(brake ? 16 : 9, dt))
+  m.edge = mix(m.edge, steer * 0.55, ease(10, dt))
+  const yaw = m.yaw + m.edge * dt * (3.4 - 0.24 * speed)
+  const grade = dx * Math.sin(yaw) + dz * Math.cos(yaw)
+  const gravity = (g * grade) / Math.hypot(1, grade)
+  // The loose boot holds a traverse and arrests a backwards slide. On
+  // steeper snow feather the edge before outrunning the pushing foot.
+  const check = clamp((speed - 4.1) / 1.15)
+  const resistance = g * drag + depth * speed * 0.36 + speed ** 2 * 0.03
+  const hold = Math.max(check, m.plant)
+  const force =
+    gravity + m.push * 13.2 * grip - resistance - hold * (Math.max(0, gravity) + (brake ? 6.5 : 2.65))
+  groundVelocity(m, yaw, !speed && plant ? 0 : Math.max(0, speed + force * dt), dx, dz)
+  return !brake && previous < 0.22 && m.stroke >= 0.22
 }
 
 export function rideStep(m, dt, slope, steer, tuck, brake, surface) {
@@ -110,7 +130,6 @@ export function rideStep(m, dt, slope, steer, tuck, brake, surface) {
   m.slip = mix(m.slip, mix(nose, m.skid * 1.31, m.braking), ease(13, dt))
   m.chatter = roughness * clamp(speed / 13) * (0.44 + 0.36 * pressure + 0.2 * stop)
   const pushing = tuck && !brake
-  skate(m, dt, pushing, speed)
   const low = pushing ? clamp((speed - 3) / 4) * (1 - 0.38 * pressure) : 0
   m.tuck = mix(m.tuck, low, ease(4.6, dt))
 
@@ -138,7 +157,7 @@ export function rideStep(m, dt, slope, steer, tuck, brake, surface) {
   // across it. Without momentum, both components act freely. At speed a
   // planted edge resists the cross-slope force and holds a traverse.
   const bite = tracking * clamp((0.79 + 0.24 * pressure) * grip)
-  const along = speed + dt * ((g * grade) / stretch + m.push * 6.4 * grip)
+  const along = speed + dt * ((g * grade) / stretch)
   const lateral = (dt * normalLoad * cross * (1 - bite)) / stretch
   const vx = sx * along + ((sz + dz * grade) * lateral) / normalLength
   const vz = sz * along - ((sx + dx * grade) * lateral) / normalLength

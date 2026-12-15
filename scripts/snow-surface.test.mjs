@@ -39,6 +39,7 @@ test('surface depends on every piste at a crossing, independent of route order a
     [20, 30],
   ]) {
     assert.deepEqual(snow.sample(p, 14), reversed.sample(p, 14))
+    assert.equal(snow.groomedAt(...p), snow.sample(p, 14).groomed)
   }
   assert.equal(snow.sample([-48, -5]).groomed, 1)
   assert.equal(snow.sample([0, 46]).groomed, 1)
@@ -71,6 +72,7 @@ test('verges blend into deep snow across variable segment widths without a grid 
   let prev = 0
   for (let x = 0; x <= 13; x += 0.1) {
     const value = surface.sample([x, 0]).powder
+    assert.equal(value, 1 - surface.groomedAt(x, 0))
     assert(value >= prev && value - prev < 0.051)
     prev = value
   }

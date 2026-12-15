@@ -12,14 +12,16 @@ Audio is pre-rendered and works without an API account.
 
 | On foot | On the board | On a lift |
 | --- | --- | --- |
-| WASD moves relative to the camera. Hold Shift to run. Tap Space to jump. | A and D carve. Hold W to skate at low speed or tuck at speed. | W fast-forwards. |
-| Move the mouse to look or turn with ← and →. | Hold S to set an edge and stop. Release to slide. | E skips to the other station and leaves you on foot. |
+| WASD moves relative to the camera. Hold Shift to run. Tap Space to jump. | A and D turn. Hold W to push with one foot free or tuck at speed. | W fast-forwards. |
+| Move the mouse to look or turn with ← and →. | Hold S to set an edge and stop. Release to slide. | E skips to the far station. You glide off open lifts and leave enclosed cabins on foot. |
 | E talks to a local, opens the station guide or orders lunch. | Hold and release Space to jump. A and D spin in the air. Q and E grab. | At the top, E opens the piste list and the option to ride back down on a chair or enclosed lift. |
 | L lists nearby lifts. C starts the drive. | R returns to the route with a pass. | Move the mouse to look around. V switches to a wide panorama. |
 
 Mouse movement turns the view immediately. Move up to look up. Click the snow for continuous turning beyond the screen edge. Hold Alt to release the pointer and use the HUD. The pointer also unlocks when you open a menu.
 
-F switches between walking and riding. Strap in on a slope and gravity starts the descent. A piste is guidance on the radar. You can traverse, leave the groomed snow and rejoin a run. M opens the map. Choose **Pin** to get directions while staying in place, or choose the orange travel button to jump to a location. The route planner estimates transfers and walking distances. A straight segment may cross an obstacle.
+After a chair, tow or carpet, you glide clear of the station with your rear foot free. Let go to stop or hold W to keep pushing. A and D let you pivot even at rest. Press Space to strap in or F to step off. You can choose either on the ramp and the rider will brake first. On touch, use **Strap in** or **Walk**. E opens the station guide near the top.
+
+F switches between walking and riding. Strap in on a slope and gravity starts the descent. From a stop on the flat, hold W in your regular stance to free the rear boot and skate. A piste is guidance on the radar. You can traverse, leave the groomed snow and rejoin a run. M opens the map. Choose **Pin** to get directions while staying in place, or choose the orange travel button to jump to a location. The route planner estimates transfers and walking distances. A straight segment may cross an obstacle.
 
 On touch, tap **Jump** on foot or drag the left stick to move. Push to the rim to run on foot or pull back to brake on the board. Drag on the scene to look around. The buttons on the right change with your activity.
 
@@ -51,8 +53,8 @@ A glancing hit can redirect you. Hard hits with other guests, tree trunks, rocks
 
 ### Two short trips
 
-* **Cit Roc** — Talk to the ticket seller at Sestriere, buy a pass and choose Cit Roc. Join the queue, scan your pass and watch for the chair behind you. At the top press F to ride from where you stand, or press E and choose Piste 1. The towers of Sestriere are visible below.
-* **Gimont** — Choose Gimont under Lifts on the map. From the upper station, walk ahead to La Baita. Step onto the terrace, press E, order a dish and use E to eat. Press F to get up. Walk back to the station and take the chair down.
+* **Cit Roc** — Talk to the ticket seller at Sestriere, buy a pass and choose Cit Roc. Join the queue, scan your pass and watch for the chair behind you. At the top press Space to strap in where you stop, or press E and choose Piste 1. The towers of Sestriere are visible below.
+* **Gimont** — Choose Gimont under Lifts on the map. Glide out from the upper station and press F to step off. Walk around the end of the return queue toward La Baita. Step onto the terrace, press E, order a dish and use E to eat. Press F to get up. Walk back to the station and take the chair down.
 
 Live lighting follows a winter sun, from dawn through dusk to moonlight. Clear and Golden hour hold the lighting fixed while the resort clock continues. Settings retain your weather and camera choices, including Golden hour, Snowfall and First person. High graphics with WebGPU use ambient occlusion and bloom. The game starts with Performance graphics on touch devices.
 
