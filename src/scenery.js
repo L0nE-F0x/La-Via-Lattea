@@ -291,7 +291,7 @@ export function scenery(view, a) {
   }
   const playerCabin = group(scene)
   const riders = [-1, 1].map((s, i) => {
-    const rider = person('seat', i ? 2 : 6)
+    const rider = person('seat', i ? 2 : 1)
     rider.root.position.x = s * 0.64
     for (const k of [-1, 1]) {
       const ski = new Batch()
@@ -370,9 +370,10 @@ export function scenery(view, a) {
       if (rider.root.visible) {
         const q = cable(ride.l, ride.s)
         const [x, z] = point([q.x, q.z], q.yaw + Math.PI / 2, i ? 0.64 : -0.64)
-        rider.root.position.set(x, q.y, z)
+        rider.root.scale.setScalar(i ? 0.803 : 1.04)
+        rider.root.position.set(x, q.y + (i ? 0.112 : -0.018), z)
         rider.root.rotation.y = q.yaw
-        rider.pose(0, time * 1.5 + i * 17, 0.25)
+        rider.pose(0, time * 2.2 + i * 17, 0.25, Math.max(0, Math.sin(time * 0.82 + i * 3.17)) ** 2)
       }
     }
     if (ride && !ride.l.carpet) {

@@ -1,6 +1,84 @@
 import * as T from 'three/webgpu'
 import { Batch, V, mesh, random, group, label } from './geometry.js'
 import { person } from './people.js'
+import { texture, positionLocal, vec2, attribute } from 'three/tsl'
+// Split boards into long fibres, growth rings and worn patches at metre scale.
+// Sample local space so the same chalet can be rotated onto any hillside.
+function timberMaterial() {
+  const grain = new T.TextureLoader().load('./grain.png')
+  grain.wrapS = grain.wrapT = T.RepeatWrapping
+  const p = positionLocal
+  const board = vec2(p.x, p.y.add(p.z))
+  const mottling = texture(grain, board.div(4.4))
+  const fibres = texture(grain, board.mul(vec2(0.085, 1.34)).add(mottling.b.mul(0.026)))
+  const rings = board.y.mul(164).add(mottling.b.mul(21)).add(fibres.r.mul(1.5)).sin()
+  const light = fibres.r
+    .mul(0.56)
+    .add(fibres.g.mul(0.51))
+    .add(mottling.g.mul(0.46))
+    .add(rings.mul(0.073))
+    .add(0.22)
+  const mat = new T.MeshLambertNodeMaterial({ side: T.DoubleSide })
+  mat.colorNode = attribute('color', 'vec3').mul(light)
+  return mat
+}
+const lumber = timberMaterial()
+
+function glazing(panel) {
+  const c = document.createElement('canvas')
+  c.width = 768
+  c.height = 640
+  const ctx = c.getContext('2d')
+  const reflection = ctx.createLinearGradient(0, 0, 0, 640)
+  for (const [offset, color] of [
+    [0, '#1a2531'],
+    [0.37, '#6f879c'],
+    [0.57, '#bfbcb7'],
+    [0.58, '#3c4453'],
+    [1, '#181e26'],
+  ])
+    reflection.addColorStop(offset, color)
+  ctx.fillStyle = reflection
+  ctx.fillRect(0, 0, 768, 640)
+  ctx.beginPath()
+  ctx.moveTo(0, 640)
+  for (let i = 0; i <= 768; i += 4)
+    ctx.lineTo(i, 257 + 60 * Math.sin(i * 0.009 + panel) + 44 * Math.cos(i * 0.024 + panel * 3) + rng() * 24)
+  ctx.lineTo(768, 640)
+  ctx.fillStyle = '#1e2733'
+  ctx.fill()
+  for (let i = 0; i < 70; i++) {
+    const x = rng() * 768,
+      h = rng() * 200 + 93
+    ctx.fillStyle = '#111e26ba'
+    ctx.beginPath()
+    ctx.moveTo(x, 519 - h)
+    ctx.lineTo(x - 26, 519)
+    ctx.lineTo(x + 26, 519)
+    ctx.fill()
+  }
+  for (let i = 0; i < 3; i++) {
+    if (panel % 2 && i === 2) continue
+    const x = i * 246 + 137,
+      y = 126 + rng() * 168
+    const glow = ctx.createRadialGradient(x, y, 6, x, y, 201)
+    glow.addColorStop(0, '#fff7bf')
+    glow.addColorStop(0.123, '#ffb543ed')
+    glow.addColorStop(1, '#ee621100')
+    ctx.fillStyle = glow
+    ctx.fillRect(x - 201, y - 201, 402, 402)
+    ctx.fillStyle = '#513323'
+    ctx.fillRect(x - 3, 0, 6, y - 13)
+    ctx.fillRect(x - 23, y - 18, 46, 9)
+    for (let j = 0; j < 14; j++) {
+      ctx.fillStyle = rng() > 0.5 ? '#703422' : '#826134'
+      ctx.fillRect(x + j * 14 - 91, 519 - rng() * 46, 10, 43)
+    }
+  }
+  const map = new T.CanvasTexture(c)
+  map.colorSpace = T.SRGBColorSpace
+  return new T.MeshBasicMaterial({ map })
+}
 const wood = 0x543323,
   beam = 0x78492a,
   snow = 0xfffbef,
@@ -157,7 +235,7 @@ export function ticketDetails(counter) {
     for (let j = 0; j < 3; j++)
       b.box(snow, x + s * 0.295, 2.65 + j * 0.34, 2.23, 0.49, 0.18, 0.054, 0, 0, -s * 0.35)
   }
-  b.bake(counter)
+  b.bake(counter).material = lumber
 }
 export function terrace(hut) {
   const b = new Batch(),
@@ -170,14 +248,38 @@ export function terrace(hut) {
       const shade = [0x927967, 0x73665c, 0xa58b76, 0x948775][Math.floor(rng() * 4)]
       b.box(shade, k * 0.59 - 5.81 + 0.16 * (j % 2), 0.081 + j * 0.155, -3.34, 0.568, 0.139, 0.24 + rng() * 0.12)
     }
+
   for (let i = -2; i <= 2; i++) {
     const x = i * 2.46
     b.box(wood, x, 1.81, -3.28, 1.96, 1.96, 0.25)
-    for (let j = -1; j <= 1; j++)
-      for (let k = 0; k < 3; k++) {
-        b.box(j === 0 && k === 2 ? 0xf0ad61 : 0x845231, x + j * 0.55, 1.35 + k * 0.49, -3.108, 0.501, 0.441, 0.123)
-        b.box(0xffbc58, x + j * 0.55, 1.41 + k * 0.49, -3.027, 0.47, 0.26, 0.05)
+    mesh(new T.PlaneGeometry(1.71, 1.55), glazing(i), hut, x, 1.866, -3.079).castShadow = false
+    for (let j = -1.5; j <= 1.5; j++) {
+      b.box(wood, x + j * 0.563, 1.866, -3.035, 0.049, 1.585, 0.081)
+      b.box(beam, x, 1.866 + j * 0.511, -3.03, 1.734, 0.044, 0.083)
+    }
+    for (const s of [-1, 1]) {
+      b.box(wood, x + s * 1.004, 1.866, -3.06, 0.202, 1.591, 0.09)
+      b.box(iron, x + s * 1.003, 2.41, -3.001, 0.192, 0.053, 0.021)
+      b.box(iron, x + s * 1.003, 1.32, -3.001, 0.192, 0.053, 0.021)
+    }
+    if (i % 2 === 0) {
+      for (const s of [-1, 1]) {
+        for (let n = 0; n < 5; n++) {
+          b.box(
+            n % 2 ? 0xce654e : 0xab3426,
+            x + s * (0.805 - 0.035 * n),
+            1.863,
+            -2.968,
+            0.042,
+            1.46,
+            0.045,
+            0,
+            s * 0.13,
+            n * 0.012 * s,
+          )
+        }
       }
+    }
     b.box(wood, x, 0.99, -3.07, 2.26, 0.103, 0.48)
     b.box(snow, x, 1.06, -2.99, 2.16, 0.09, 0.29)
   }
@@ -237,7 +339,11 @@ export function terrace(hut) {
       b.ball(0xd88f2a, x, 0.91, 0, 0.21, 0.056, 0.21)
     }
   }
-  b.bake(hut)
+  for (let i = 0; i < 39; i++) {
+    const x = (rng() - 0.5) * 11
+    b.ball(snow, x, 2.925, -2.935, 0.104 + rng() * 0.134, 0.061 + rng() * 0.049, 0.121)
+  }
+  b.bake(hut).material = lumber
   const pan = new Batch()
     .line(iron, 0, 0.816, 0, 0, 0.896, 0, 0.18, 0.23, 28)
     .line(iron, 0.19, 0.874, 0, 0.47, 0.919, 0, 0.028)

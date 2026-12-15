@@ -29,12 +29,15 @@ export function effects({ scene, terrain }, a, prefs) {
   fade.addColorStop(1, 'rgba(226,241,255,0)')
   ctx.fillStyle = fade
   ctx.fillRect(0, 0, 128, 128)
+  const pixels = ctx.getImageData(0, 0, 128, 128)
+  for (let i = 3; i < pixels.data.length; i += 4) pixels.data[i] *= 0.35 + Math.random() * 0.92
+  ctx.putImageData(pixels, 0, 0)
   const mist = new T.InstancedMesh(
     new T.PlaneGeometry(1, 1),
     new T.MeshBasicMaterial({
       map: new T.CanvasTexture(canvas),
       transparent: true,
-      opacity: 0.22,
+      opacity: 0.26,
       depthWrite: false,
       side: T.DoubleSide,
     }),
@@ -47,7 +50,7 @@ export function effects({ scene, terrain }, a, prefs) {
   const snow = new T.InstancedMesh(
     new T.IcosahedronGeometry(0.024, 0),
     new T.MeshBasicMaterial({ color: 0xfffeff, transparent: true, opacity: 0.78 }),
-    1560,
+    1880,
   )
   scene.add(snow)
   snow.frustumCulled = false
@@ -121,19 +124,19 @@ export function effects({ scene, terrain }, a, prefs) {
     }
     mist.count = 0
     if (riding && !air && speed > 1) {
-      const amt = clamp(speed / 18) * (0.42 + 0.76 * Math.abs(edge))
-      for (let i = 0; i < 310 * amt; i++) {
-        const f = (t * 2.83 + i * 0.181) % 1
-        const side = (0.79 + Math.sin(i * 74.24) * 0.34) * (0.36 + f * amt * 1.86)
-        const [u, v] = point(p, yaw, -0.38 - f * amt * (1.78 + Math.cos(i * 0.63) * 1.22))
+      const amt = clamp(speed / 18) * (0.685 + 0.54 * Math.abs(edge))
+      for (let i = 0; i < 525 * amt; i++) {
+        const f = (t * 2.64 + i * 0.381966) % 1
+        const side = (0.79 + Math.sin(i * 74.24) * 0.34) * (0.39 + f * amt * 2.69)
+        const [u, v] = point(p, yaw, -0.38 - f * amt * (1.31 + Math.cos(i * 0.63) * 1.05))
         const [X, Z] = point([u, v], yaw + Math.PI / 2, side * (edge < -0.24 ? -1 : 1))
         const Y = H(X, Z) + 0.104 + Math.sin(f * 3.14) * ((i % 29) / 29) * amt * 0.89
-        const size = (1 - f) * (0.16 + (i % 7) * 0.135)
+        const size = (1 - f) * (0.141 + (i % 7) * 0.105)
         snow.setMatrixAt(snow.count++, matrix.makeScale(size, size, size).setPosition(X, Y, Z))
-        if (i % 4 === 0 && mist.count < 80) {
+        if (i % 3 === 0 && mist.count < 80) {
           puff.position.set(X, Y - 0.07, Z)
           puff.rotation.y = yaw
-          puff.scale.setScalar((0.34 + f * 1.33) * amt)
+          puff.scale.setScalar((0.426 + f * 1.26) * amt)
           puff.updateMatrix()
           mist.setMatrixAt(mist.count++, puff.matrix)
         }

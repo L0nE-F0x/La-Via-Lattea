@@ -191,11 +191,19 @@ function jacket(coat, detail, teacher) {
 }
 function helmet(neck, index, detail) {
   const b = new Batch(),
-    c = index % 2 ? 0xffeddc : 0x253653,
+    c = index === 2 ? 0x9b2446 : index % 2 ? 0xffeddc : 0x253653,
     glasses = new Batch()
   b.ball(jet, 0, 0, 0.004, 0.123, 0.145, 0.123)
   b.ball(0xb57144, 0, -0.024, 0.058, 0.102, 0.115, 0.106)
-  b.ball(navy, 0, -0.083, 0.086, 0.121, 0.078, 0.088)
+  if (index % 3 === 0) b.ball(navy, 0, -0.083, 0.086, 0.121, 0.078, 0.088)
+  else {
+    const tone = index % 2 ? 0xdf9c74 : 0xc88666
+    b.ball(tone, 0, -0.071, 0.085, 0.107, 0.079, 0.088)
+    b.ball(tone, 0, -0.069, 0.168, 0.023, 0.027, 0.016)
+    for (let j = -1; j <= 1; j++)
+      b.ball(0x7b382b, j * 0.018, -0.102 + Math.abs(j) * 0.004, 0.162, 0.014, 0.006, 0.006)
+    b.ball(index === 1 ? 0x255766 : navy, 0, -0.161, 0.024, 0.119, 0.043, 0.108)
+  }
   b.ball(0x131825, 0, 0.036, 0, 0.147, 0.131, 0.162)
   loft(
     b,
@@ -254,7 +262,13 @@ function helmet(neck, index, detail) {
     bake(glasses, neck, lens)
     bake(b, neck, shell)
   } else {
-    b.add(glasses.geom(), 0xffcd85)
+    if (index % 2)
+      for (let j = 0; j < glasses.c.length; j += 3) {
+        glasses.c[j] *= 0.056
+        glasses.c[j + 1] = 0.27 + glasses.c[j + 1] * 0.61
+        glasses.c[j + 2] = 0.61
+      }
+    b.add(glasses.geom(), 0xffffff)
     bake(b, neck)
   }
 }
@@ -456,7 +470,7 @@ export function person(kind = 'board', index = 0) {
     if (riding) deckMesh.rotation.y = -0.855 + edge * 0.124
     if (riding) stance.rotation.y += -0.855 + edge * 0.124
     const h = riding
-      ? 0.673 - 0.074 * flex - 0.134 * holding + sway * 0.036
+      ? 0.628 - 0.067 * flex - 0.119 * holding + sway * 0.036
       : sit
         ? 0.56
         : ski
@@ -467,9 +481,9 @@ export function person(kind = 'board', index = 0) {
     hips.position.set(x, h - 0.064, z + 0.018)
     torso.position.set(x, h, z)
     torso.rotation.set(
-      riding ? 0.434 + flex * 0.166 + holding * 0.513 : ski ? 0.322 : sit ? 0.17 : 0.073,
+      riding ? 0.497 + flex * 0.188 + holding * 0.469 : ski ? 0.322 : sit ? 0.17 : 0.073,
       riding ? -0.605 + edge * 0.192 + grab * 0.42 : gait * 0.15,
-      riding ? -0.206 + edge * 0.246 + grab * 0.161 : turn * 0.153,
+      riding ? -0.315 + edge * 0.261 + grab * 0.161 : turn * 0.153,
       'YXZ',
     )
     neck.rotation.set(
@@ -477,6 +491,12 @@ export function person(kind = 'board', index = 0) {
       riding ? -1.023 - edge * 0.117 : Math.cos(t * 0.17) * 0.18,
       -torso.rotation.z * 0.56,
     )
+    if (sit && index) {
+      neck.rotation.y = Math.sin(t * 0.29) * 0.62
+      neck.rotation.x += 0.083 * Math.cos(t * 0.76)
+      torso.rotation.y = 0.21 * Math.sin(t * 0.375 + index)
+      torso.rotation.x += 0.096 * Math.sin(t * 0.25 + index)
+    }
     for (const l of limbs) {
       const { s, shoe, hand, thigh, calf, upper, fore } = l
       const stride = gait * s
@@ -504,7 +524,7 @@ export function person(kind = 'board', index = 0) {
       if (riding) {
         const low = clamp(0.721 + s * (edge * 0.276 + 0.133))
         elbow.add(V(s * (0.331 - 0.098 * low), -0.085 - 0.181 * low, 0.006 + 0.018 * s))
-        wrist.add(V(s * (0.585 - 0.187 * low), -0.237 - 0.282 * low, 0.065 + 0.044 * s))
+        wrist.add(V(s * (0.592 - 0.132 * low), -0.202 - 0.32 * low, 0.065 + 0.044 * s))
         if (grab === s) {
           wrist.set(s * 0.06, 0.182, grab > 0 ? 0.14 : -0.14)
           elbow.lerpVectors(anchor, wrist, 0.47).add(V(s * 0.106, 0.015, 0.091))
@@ -512,6 +532,10 @@ export function person(kind = 'board', index = 0) {
       } else if (sit) {
         elbow.add(V(s * 0.094, -0.303, 0.034))
         wrist.add(V(s * 0.012, -0.304, 0.357))
+        if (index && s === (index % 2 ? 1 : -1)) {
+          elbow.add(V(0.048 * s * grab, 0.074 * grab, 0.044 * grab))
+          wrist.add(V(-0.109 * s * grab, 0.522 * grab, -0.165 * grab))
+        }
         if (utensil && s < 0) {
           const bite = clamp(grab)
           utensil.visible = bite > 0.0001
