@@ -66,7 +66,9 @@ export function residents(atlas, world, H, free) {
           loop,
           scale: id === 2 || id === 5 ? 0.731 : 1,
           outfit: 1 + (id % 7),
-          phase,
+          // Start the Sestriere walkers on the far leg of their loops
+          // to keep the ski rack clear in the opening view.
+          phase: index === 0 ? phase + 2.5 : phase,
           step: 0,
         })
         break

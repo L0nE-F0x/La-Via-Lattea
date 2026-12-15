@@ -1,4 +1,5 @@
 import { loadModel } from './resort-models.js'
+import { halfTrack, frontAxle, rearAxle } from './base-ground.js'
 import * as T from 'three/webgpu'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { Batch, mesh, group, V } from './geometry.js'
@@ -224,12 +225,11 @@ function groundContact(car) {
   const pixels = new Uint8Array(w * h * 4)
   for (let i = 0; i < w * h; i++) {
     const x = Math.abs(((i % w) / w - 0.5) * 3.68)
-    const z = Math.abs((Math.floor(i / w) / h - 0.5) * 6.35)
+    const z = (0.5 - Math.floor(i / w) / h) * 6.35
     const body = Math.exp(-((x / 1.117) ** 4 + (z / 2.021) ** 4))
-    const tire = Math.exp(-(((x - 0.916) / 0.264) ** 2 + ((z - axle) / 0.328) ** 2))
-    const track = Math.exp(-(((x - 0.916) / 0.121) ** 6 + (z / 2.29) ** 8))
-    const tread = Math.sin(69 * z + 34 * Math.abs(x - 0.916))
-    const alpha = Math.min(0.88, body * 0.68 + tire * 0.62 + track * (0.153 + 0.065 * tread))
+    const dz = z - (z > 0 ? frontAxle : rearAxle)
+    const tire = Math.exp(-(((x - halfTrack) / 0.264) ** 2 + (dz / 0.328) ** 2))
+    const alpha = Math.min(0.91, body * 0.71 + tire * 0.7)
     pixels.set([6, 13, 33, Math.round(alpha * 255)], i * 4)
   }
   const map = new T.DataTexture(pixels, w, h)

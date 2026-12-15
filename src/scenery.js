@@ -15,6 +15,8 @@ import {
   screenCoordinate,
   positionView,
 } from 'three/tsl'
+import { fitDoor, parkCar, placeOffice, villageSurface } from './base-ground.js'
+import { villageSnow } from './village-snow.js'
 import { buildCar } from './vehicle.js'
 import { baitaShell } from './lodges.js'
 import { village, ticketDetails, terrace } from './architecture.js'
@@ -187,7 +189,8 @@ export function scenery(view, a, snow) {
     barriers = []
   const lines = liftLines(a, H)
   const signs = pisteSigns(a, snow, lines, H)
-  a.doors = entrances(a, lines, H)
+  const surfaceAt = villageSurface(H, snow, view.terrain.nearStep)
+  a.doors = entrances(a, lines, H).map((door) => fitDoor(door, surfaceAt))
   const entries = new Map(a.doors.map((d) => [d.building, d]))
   const atDoor = approachMask(a.doors)
   const showDoors = storefronts(scene, a.doors)
@@ -208,7 +211,7 @@ export function scenery(view, a, snow) {
     bx = x
     bz = z
     townCenter([x, z])
-    showDoors(x, z)
+    marks.doors(showDoors(x, z))
     houses.begin()
     solids.length = lanes.length = barriers.length = 0
     for (const st of lines.stations)
@@ -224,8 +227,8 @@ export function scenery(view, a, snow) {
       }
     solids.push(...office.obstacles)
     for (const box of signs.boxes) if (Math.hypot(x - box[0], z - box[1]) < 220) solids.push(box)
-    for (const { wall, yaw } of a.doors) {
-      if (Math.hypot(x - wall[0], z - wall[1]) < 220) solids.push([...point(wall, yaw, 0.25), 2.7, 0.52, yaw])
+    for (const { wall, block } of a.doors) {
+      if (Math.hypot(x - wall[0], z - wall[1]) < 220) solids.push(block)
     }
     for (const box of lines.footprints)
       if (Math.hypot(x - box[0], z - box[1]) < 225 + Math.hypot(box[2], box[3]) / 2) solids.push(box)
@@ -245,30 +248,14 @@ export function scenery(view, a, snow) {
     houses.finish()
   }
   const office = ticketDetails(counter)
+  const marks = villageSnow(scene, counter, office.skis, vehicle, surfaceAt)
   mesh(baitaShell(), solid, hut, 0, -0.2, -7.58)
   const dine = terrace(hut)
-  function locate(obj, p, angle, dist) {
-    const q = point(p, angle, dist)
-    obj.position.set(q[0], H(...q), q[1])
-    obj.rotation.y = angle + Math.PI
-  }
   function base(p, angle, fr) {
-    // Leave the approach to the counter open, with the ski rack to the left.
-    locate(counter, point(p, angle + Math.PI / 2, 2.86), angle, 6.85)
-    counter.rotation.y -= 0.115
-    function ground(u, v) {
-      const q = counter.localToWorld(V(u, 0, v))
-      return H(q.x, q.z)
-    }
-    counter.position.y = ground(0, 1.5)
-    office.place(fr, (x, z) => ground(x, z) - counter.position.y)
+    placeOffice(counter, office, p, angle, fr, surfaceAt)
     bx = Infinity
-    locate(vehicle, p, angle - 1.15, 6)
-    const { x, z } = vehicle.position,
-      r = angle - 1.15 + Math.PI,
-      sample = (a) => H(...point([x, z], a, 1)),
-      slope = (a) => Math.atan((sample(a) - sample(a + Math.PI)) / 2)
-    vehicle.rotation.set(-slope(r), r, slope(r + Math.PI / 2), 'YXZ')
+    parkCar(vehicle, p, angle, surfaceAt)
+    marks.base()
   }
   const cable = lines.cable
   const traffic = {}
@@ -338,6 +325,7 @@ export function scenery(view, a, snow) {
     hut.visible = mode === 'meal' || Math.hypot(p[0] - hut.position.x, p[1] - hut.position.z) < 185
     if (mode === 'drive') vehicle.visible = true
     town(p)
+    marks.update(officeDistance, mode === 'drive')
     lifts(p, clock, queue)
     tracks(p)
   }
@@ -360,7 +348,6 @@ export function scenery(view, a, snow) {
     vehicle,
     counter,
     hut,
-    locate,
     refreshTown,
     landing: lines.landing,
     start: lines.start,

@@ -301,6 +301,24 @@ export function village(parent) {
       b = new Buildings()
     },
     add(x, z, h, w, d, r, f, i, detail, door) {
+      // Anchor the hood and first balcony to the entrance on the street
+      // side. The downhill wall can need another course of masonry.
+      if (door) {
+        h = door.h
+        for (let k = 0; k < 4; k++) {
+          const span = k % 2 ? d : w
+          frame(b, x, h, z, r + (k * Math.PI) / 2).panel(
+            0xc3b49f,
+            (k % 2 ? w : d) / 2,
+            span,
+            -9.36,
+            3.12,
+            rows.basement,
+            Math.ceil(span / 4),
+            i % 8,
+          )
+        }
+      }
       if (!detail) return shell(b, x, h, z, w, d, r, f, i, false)
       const yaw = door?.yaw ?? r + (w < d ? Math.PI / 2 : 0) + (i % 2 ? Math.PI : 0)
       const flip = Math.abs(Math.sin(yaw - r)) > 0.5
@@ -313,9 +331,8 @@ export function village(parent) {
         : 0
       const key = offset < 0.3 && facade(width, depth, f, i)
       if (key) {
-        const base = door?.h ?? h
         for (let k = 0; k < 4; k++) {
-          const face = frame(b, x, base, z, r + (k * Math.PI) / 2)
+          const face = frame(b, x, h, z, r + (k * Math.PI) / 2)
           const span = k % 2 ? d : w
           face.panel(
             0xc3b49f,
@@ -328,7 +345,7 @@ export function village(parent) {
             i % 8,
           )
         }
-        if (detailed.add(key, i, x, base, z, yaw, width, depth, f)) return
+        if (detailed.add(key, i, x, h, z, yaw, width, depth, f)) return
       }
       active.add(i)
       if (!nearby.has(i)) {

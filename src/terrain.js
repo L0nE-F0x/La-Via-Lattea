@@ -82,6 +82,7 @@ export async function mountains(scene) {
     range = w.distance(cameraPosition)
   const uv = w.xz
   const small = matchMedia('(pointer:coarse)').matches
+  const nearStep = small ? 2 : 1.5
   const atlas = terrainShade(small)
   const { origin, direction } = atlas
   const shadow = texture(atlas.texture, uv.sub(origin).div(atlas.width).add(0.5)).r
@@ -329,7 +330,7 @@ export async function mountains(scene) {
     if (Math.max(Math.abs(ox - x), Math.abs(oz - z)) < 101) return
     ox = Math.round(x / 96) * 96
     oz = Math.round(z / 96) * 96
-    patch(small ? 2 : 1.5, 192, 0, small ? 8 : 6)
+    patch(nearStep, 192, 0, small ? 8 : 6)
     patch(small ? 8 : 6, 864, 192, small ? 48 : 24)
     patch(small ? 48 : 24, 3648, 864, 96)
     patch(96, small ? 12576 : 17472, 3648)
@@ -347,6 +348,7 @@ export async function mountains(scene) {
   }
   return {
     height,
+    nearStep,
     land,
     move,
     ...lighting,

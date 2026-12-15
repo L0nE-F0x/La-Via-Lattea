@@ -4,6 +4,17 @@
 
 Commit each completed checkpoint and push it to [GitHub main](https://github.com/L0nE-F0x/La-Via-Lattea/tree/main). Netlify automatically deploys that branch. Confirm the live deploy matches the commit and verify the production links before handing it over. The owner plays exclusively on Netlify.
 
+## Checkpoint 17 · First tracks in the village
+
+[Play on Netlify](https://la-via-lattea.netlify.app/) · [Seven village captures](https://la-via-lattea.netlify.app/progress/#checkpoint-17)
+
+- **Sestriere** — Start on foot and look from the ski rack to the red car. Chase and Wide ease back near the square. Boot prints cross the approach to the ticket window. In First person, look through the side glass at the lamps and the clerk lifting a pass. The gesture runs on a loop independently of purchases. The snowbanks and tyre marks are scenery. The road and snow physics are unchanged.
+- **Nine bases** — The parked car rests on all four tyres. Checks of the model against the survey surface plus piste height ranged from 28 mm into the snow to 3 mm above it across both terrain grids. Pedestrians give the ski rack and the chatting pair room. Claviere’s arrival moved 4.3 m to the village side of the covered Baby lift. Cesana’s view turns clear of the station posts. Map markers stay in place.
+- **Village streets** — Try Hotel Gran Roc and Caffè Luna in Sauze d’Oulx. Steps follow the grade, with the entrance action on the snow in front. Balcony heights follow the sill. The lanterns light the snow after dark. The glass doors use illustrated views that shift as you walk past. The ticket office has a furnished space behind the glass.
+- **Places** — Look for the helmets and bindings in Neve Sport, the cups under the espresso machine at Caffè Stella and the fire between the bookcases at Hotel Larice. Daylight fades across the rugs. Furniture and equipment cast soft contact shadows. Walk back to the door to leave.
+- **Checks** — 194 tests passed, including approaches at all 146 doors, 25 seconds of pedestrian motion at each base, glove clearance and indoor movement. Both WebGPU and WebGL 2 trips passed on desktop and emulated touch. Separate browser checks covered the Claviere counter and drive, four uphill entrances, coffee, rest, pass purchase and exit positions. The gallery uses seven full gameplay frames with controls hidden. Physical phones and sustained mobile performance remain unverified. Vite still flags the large game chunk.
+- **Next** — Make tree and guest collisions carry the rider along the slope with friction from the snow. Check board attachment, shoulder and boot contact through the slide and recovery.
+
 ## Checkpoint 16 · A half turn over Kandahar
 
 [Play on Netlify](https://la-via-lattea.netlify.app/) · [Seven riding captures](https://la-via-lattea.netlify.app/progress/#checkpoint-16)

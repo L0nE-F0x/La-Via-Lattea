@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { Quaternion } from 'three/webgpu'
+import { Group, Quaternion } from 'three/webgpu'
 import { Batch, V } from '../src/geometry.js'
 import { cut, skinSuit } from '../src/wardrobe.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
@@ -13,6 +13,9 @@ import { carriers, fitHanger } from '../src/lift-carriers.js'
 import { liftLines } from '../src/lift-lines.js'
 import { carrierAt, seatOffset } from '../src/lift-system.js'
 import { height } from './height.mjs'
+import { baseArrival, parkCar, villageSurface } from '../src/base-ground.js'
+import { createSnowSurface } from '../src/snow-surface.js'
+import { distance } from '../src/routes.js'
 
 const atlas = JSON.parse(readFileSync('public/atlas.json'))
 const { cable } = liftLines(atlas, height)
@@ -264,6 +267,31 @@ test('board and ski lengths, boot soles, car contact and conifer scales match th
     near(tree.min[1], 0)
     near(tree.max[1], 12)
     assert(tree.triangles < 3000)
+  }
+})
+
+test('all four crossover tyres settle into the snow at each base on both terrain grids', () => {
+  const car = new Group()
+  const snow = createSnowSurface(atlas.runs)
+  const vertices = glb('car')('Car').positions
+  for (const area of atlas.areas) {
+    const dist = (l) => distance(area.p, l.p[0])
+    const lift = atlas.lifts.reduce((a, b) => (dist(a) < dist(b) ? a : b))
+    const { p, yaw } = baseArrival(area, lift)
+    for (const step of [1.5, 2]) {
+      parkCar(car, p, yaw, villageSurface(height, snow, step))
+      car.updateMatrixWorld()
+      const clearance = [Infinity, Infinity, Infinity, Infinity]
+      // Probe the shipped tread vertices against the continuous survey
+      // surface, independently of the four anchors used for parking.
+      for (let k = 0; k < vertices.length; k += 3) {
+        if (vertices[k + 1] > 0.14) continue
+        const wheel = Number(vertices[k] > 0) + 2 * Number(vertices[k + 2] > 0)
+        const { x, y, z } = V().fromArray(vertices, k).applyMatrix4(car.matrixWorld)
+        clearance[wheel] = Math.min(clearance[wheel], y - height(x, z) - snow.pisteHeight(x, z))
+      }
+      for (const gap of clearance) assert(gap > -0.035 && gap < 0.007, area.name + ' · tyre gap ' + gap)
+    }
   }
 })
 

@@ -1,3 +1,4 @@
+import { baseArrival } from './base-ground.js'
 import { doorAt } from './entrances.js'
 import { interiors, moveInside, viewInside } from './interiors.js'
 import { footJump } from './foot-jump.js'
@@ -404,14 +405,17 @@ export async function createGame(a, prefs, ui) {
   }
   function setArea(ar) {
     area = ar
-    const angle = ar === a.areas[0] ? -1.83 : bearing(ar.p, closest(a.lifts, ar.p, (l) => l.p[0]).p[0])
-    world.base(ar.p, angle, france(a, ar.p))
-    return angle
+    const arrival = baseArrival(
+      ar,
+      closest(a.lifts, ar.p, (l) => l.p[0]),
+    )
+    world.base(arrival.p, arrival.yaw, france(a, ar.p))
+    return arrival
   }
   function visit(ar) {
     exitLift = null
-    const r = setArea(ar)
-    reset('walk', ar.p, r)
+    const arrival = setArea(ar)
+    reset('walk', arrival.p, arrival.yaw)
     if (ar === a.areas[0] || ar === a.areas[8]) say('welcome')
     else say('hello')
   }
@@ -1820,13 +1824,17 @@ export async function createGame(a, prefs, ui) {
     const seated = loading || (lift && (chair || gondola || surfaceLift))
     const tram = lift && ride.l.tram
     const carpet = lift && ride.l.carpet
+    // Boots clear the same raised ribbon as the board. The terrace
+    // already supplies its own floor above the snow.
+    const floor = deck.height(...p)
+    const standing = walk ? Math.max(floor, H(...p) + snow.pisteHeight(...p)) : floor
     const h = queue
       ? queue.pose.y
       : lift
         ? ride.pose.y
         : sitting
           ? hut.position.y
-          : deck.height(...p) + (riding ? 0.008 + snow.pisteHeight(...p) : 0.025)
+          : standing + (riding ? 0.008 + snow.pisteHeight(...p) : 0.025)
     const player = V(p[0], h + air, p[1])
     const rot = lift ? ride.pose.yaw : yaw + (riding ? body.slip : 0)
     const carve = mode === 'ride' && !fall ? carvePose(body) : null
@@ -1883,6 +1891,9 @@ export async function createGame(a, prefs, ui) {
               ? wrap(ride.end.yaw - camYaw) * (1 - beltTurn)
               : 0)
     const pullback = fall && !reducedMotion.matches ? fall.tilt * (0.46 + 0.42 * fall.force) : 0
+    // Give the arrival square a little more headroom on foot. Ease
+    // back to the normal walking distance on the way to the lifts.
+    const square = walk ? smooth(17, 8, distance(p, area.p)) : 0
     const desired =
       (prefs.camera === 'Wide' ? 1.52 : 1) *
       (car
@@ -1898,7 +1909,7 @@ export async function createGame(a, prefs, ui) {
                 : sitting
                   ? 2.65
                   : walk
-                    ? 4.1
+                    ? 4.1 + 0.87 * square
                     : 3.98 + 0.22 * clamp(speed / 25) + pullback)
     const shoulder = (riding ? 1 : clearing * beltTurn) * Math.min(0.56, view.camera.aspect * 0.415)
     view.setHour(clock.hour)

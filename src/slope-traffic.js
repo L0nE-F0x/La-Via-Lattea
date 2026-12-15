@@ -10,7 +10,8 @@ const cell = (x, z) => Math.floor(x / 32) + 2048 * Math.floor(z / 32)
 export function obstacleIndex(world, atlas) {
   const bins = new Map()
   const towers = atlas.towers.map(([x, z, , radius = 12]) => [x, z, radius * 2, radius * 2, 0])
-  for (const b of [...world.buildings, ...world.footprints, ...world.laneBoxes, ...towers]) {
+  const entries = (atlas.doors ?? []).map((d) => d.block).filter(Boolean)
+  for (const b of [...world.buildings, ...world.footprints, ...world.laneBoxes, ...towers, ...entries]) {
     const [x, z, w, d] = b,
       reach = Math.hypot(w, d) * 0.5 + 3
     for (let i = x - reach; i < x + reach + 32; i += 32)
@@ -33,6 +34,10 @@ export function obstacleIndex(world, atlas) {
       if (!o || Math.abs(x - o.position.x) + Math.abs(z - o.position.z) > 34) continue
       const [u, v] = point([o.position.x, o.position.z], o.rotation.y, off)
       if (slideBox([x, z], [u, v, w, d, o.rotation.y], pad)) return false
+      // The ski rack and the pair talking beside the office move when
+      // the player changes base, independently of the building index.
+      if (o === world.counter && o.userData?.obstacles)
+        for (const box of o.userData.obstacles) if (slideBox([x, z], box, pad)) return false
     }
     return true
   }
