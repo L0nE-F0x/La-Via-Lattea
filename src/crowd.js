@@ -1,3 +1,4 @@
+import { kitPrint } from './equipment.js'
 import { fitCrowd } from './crowd-lod.js'
 import * as T from 'three/webgpu'
 import { cameraPosition, positionWorld } from 'three/tsl'
@@ -20,7 +21,8 @@ farMaterial.opacityNode = cameraPosition.distance(positionWorld).smoothstep(315,
 const walkerMaterial = new T.MeshLambertNodeMaterial({ vertexColors: true, transparent: true })
 walkerMaterial.opacityNode = cameraPosition.distance(positionWorld).smoothstep(99, 149).oneMinus()
 const orb = new T.IcosahedronGeometry(1, 1)
-function silhouette(kind, i, carry) {
+function silhouette(kind, i, carry, variant) {
+  const tint = kitPrint(i, variant).base
   const b = new Batch(),
     coat = outfits[i],
     pants = trousers[i]
@@ -40,9 +42,9 @@ function silhouette(kind, i, carry) {
     new T.Quaternion().setFromAxisAngle(V(1, 0, 0), walk ? 0 : 0.279),
   )
   b.add(orb, yokes[i], 0, h + 0.402, z, 0.255, 0.1, 0.213)
-  if (carry) packProxy(b, carry, coat)
+  if (carry) packProxy(b, carry, tint)
   distantHead(b, i, carry || kind, h + (walk ? 0.683 : 0.615), z * 1.82)
-  if (board) b.box(0x193647, 0, 0.019, 0, 0.273, 0.061, 1.58)
+  if (board) b.box(tint, 0, 0.019, 0, 0.273, 0.061, 1.58)
   for (const side of [-1, 1]) {
     const x = side * 0.128
     b.line(coat, x * 1.5, h + 0.459, z, x * 2.73, h + 0.051, z + 0.132, 0.103, 0.079, 6)
@@ -50,7 +52,7 @@ function silhouette(kind, i, carry) {
     b.line(pants, x, h, 0, x, h * 0.52, kneeZ, 0.129, 0.102, 6)
     b.line(pants, x, h * 0.52, kneeZ, board ? 0 : x, 0.04, board ? side * 0.293 : 0, 0.108, 0.082, 6)
     if (kind === 'ski') {
-      b.box(0xcc3324, x, 0, 0, 0.113, 0.043, 1.596)
+      b.box(tint, x, 0, 0, 0.113, 0.043, 1.596)
       b.line(0x435260, x * 2.73, h + 0.051, z + 0.132, x * 3, 0.041, -0.514, 0.016, 0.016, 4)
     }
   }
@@ -64,7 +66,11 @@ function performers(scene, H, prefs) {
     const key = (carry ? 'carry-' + carry : g.kind) + g.outfit + ':' + (g.variant ?? 0)
     if (!batches.has(key)) {
       const material = g.kind === 'walk' ? walkerMaterial : farMaterial
-      const far = new T.InstancedMesh(silhouette(carry ? 'walk' : g.kind, g.outfit, carry), material, 512)
+      const far = new T.InstancedMesh(
+        silhouette(carry ? 'walk' : g.kind, g.outfit, carry, g.variant),
+        material,
+        512,
+      )
       far.count = 0
       fitCrowd(
         far,
@@ -83,7 +89,7 @@ function performers(scene, H, prefs) {
   }
   function add(group, g, carry) {
     const actor = person(carry ? 'walk' : g.kind, g.outfit, carry ? 'carry-' + carry : '', g.variant)
-    if (carry) equipWalker(actor, carry, g.outfit)
+    if (carry) equipWalker(actor, carry, g.outfit, g.variant)
     actor.root.visible = false
     scene.add(actor.root)
     group.models.push(actor)
@@ -125,11 +131,19 @@ function performers(scene, H, prefs) {
         sz = Math.cos(yaw) * 0.72
       const pitch = Math.atan2(H(x - sx, z - sz) - H(x + sx, z + sz), 1.44)
       const roll = Math.atan2(H(x + sz, z - sx) - H(x - sz, z + sx), 1.44)
-      node.position.set(x, H(x, z) + (walk ? 0.043 : 0.096), z)
+      const skiing = !walk && g.kind === 'ski'
+      const phase = skiing ? q.step * 0.049 : t
+      node.position.set(x, H(x, z) + (walk ? 0.043 : (skiing ? 0.042 : 0.031) * (g.scale ?? 1)), z)
       node.scale.setScalar(g.scale ?? 1)
-      node.rotation.set(walk ? 0 : pitch, yaw, walk ? 0 : roll + (actor ? 0 : turn * 0.28), 'YXZ')
+      node.rotation.set(
+        walk ? 0 : pitch,
+        yaw,
+        walk ? 0 : roll + (actor ? 0 : turn * (skiing ? 0.127 : 0.28)),
+        'YXZ',
+      )
       if (!actor) {
         guestScale(node, g.outfit, g.scale ?? 1)
+        if (skiing) node.scale.y *= 1 + 0.032 * clamp(speed / 10) * Math.sin(phase * 2 + g.outfit)
         if (far.count < far.instanceMatrix.count) {
           node.updateMatrix()
           far.setMatrixAt(far.count++, node.matrix)
@@ -141,7 +155,7 @@ function performers(scene, H, prefs) {
       const pace = walk ? speed * 0.25 : clamp(speed / 12)
       actor.pose(
         turn,
-        g.local ? g.step : walk ? q.step / (g.scale ?? 1) : t,
+        g.local ? g.step : walk ? q.step / (g.scale ?? 1) : phase,
         pace,
         0,
         0,

@@ -1,6 +1,6 @@
 import { Batch, group, V, clamp, mix } from './geometry.js'
 import { dress } from './wardrobe.js'
-import { attachEquipment } from './equipment.js'
+import { attachEquipment, kitPrint } from './equipment.js'
 import { portrait, expression, wearsHat, fittedHead } from './portraits.js'
 import {
   steel,
@@ -18,6 +18,7 @@ import {
   jacket,
   drape,
   gloves,
+  poleLength,
   boots,
   limb,
 } from './snowgear.js'
@@ -120,6 +121,7 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0) {
     ski = kind === 'ski',
     detail = index === 0
   const id = index % outfits.length
+  const print = kitPrint(id, variant)
   const load = typeof document !== 'undefined' && setting !== 'sample'
   const root = group(),
     frame = group(root),
@@ -190,15 +192,15 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0) {
     if (load) attachEquipment(shoe, buckles ? 'hardboot' : 'softboot')
     if (ski) {
       const blade = rigid(
-        'skiBlade',
+        'skiBlade' + (print?.slot ?? -1),
         () =>
           new Batch()
-            .box(0xdc3727, 0, 0.021, 0, 0.093, 0.04, 1.53)
-            .box(0x173442, 0, 0.054, 0.806, 0.094, 0.039, 0.14, -0.4),
+            .box(print?.base ?? 0xdc3727, 0, 0.021, 0, 0.093, 0.04, 1.53)
+            .box(print?.accent ?? 0x173442, 0, 0.054, 0.806, 0.094, 0.039, 0.14, -0.4),
         shoe,
       )
       blade.position.y = -0.039
-      if (load) attachEquipment(blade, 'ski')
+      if (load) attachEquipment(blade, 'ski', print)
     }
     shoe.name = s < 0 ? 'LeadBoot' : 'RearBoot'
     hand.name = s < 0 ? 'CarryGlove' : 'PassGlove'
@@ -218,7 +220,7 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0) {
     utensil = bake(f, stance, shell)
   }
   if (setting !== 'sample' && (riding || (walking && detail))) {
-    const snowboard = fittedBoard(walking ? stance : frame, riding ? 2 : 0, detail, id)
+    const snowboard = fittedBoard(walking ? stance : frame, riding ? 2 : 0, detail, id, variant)
     if (walking) carry = snowboard
   }
 
@@ -272,6 +274,12 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0) {
     const edge = clamp(turn / 0.7, -1, 1),
       push = Math.abs(edge),
       speed = clamp(pace)
+    // The skier's phase follows distance travelled. The inside boot
+    // leads and the shoulders counter the hips as the edges change.
+    const glideSpeed = ski ? easePose(speed, 0.025, 0.93) : 0
+    const phase = t + 1.81 * id + variant * 0.94
+    const swing = ski ? Math.sin(phase) * glideSpeed : 0
+    const flex = ski ? Math.sin(phase * 2 - 0.74) * glideSpeed : 0
     const tuck = walking ? easePose(jump, 0, 0.48) : 0
     const moving =
       (walking ? 1 : rise && !deck && !glide ? easePose(rise, 0.67, 1) : 0) * clamp((pace - 0.11) / 0.26)
@@ -339,12 +347,12 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0) {
       }
       fitHem?.(outerwear, rise)
     } else if (ski) {
-      h = 0.775 - push * 0.098 + 0.027 * idle
-      x = -edge * 0.128
-      z = -0.092
-      lean = 0.361 + 0.125 * push
-      yaw = -edge * 0.178
-      bank = 0.24 * edge
+      h = 0.887 - 0.139 * glideSpeed - 0.081 * push + 0.03 * flex + 0.007 * idle
+      x = -edge * 0.146 + 0.027 * swing
+      z = -0.035 - 0.084 * glideSpeed - 0.031 * push + 0.014 * flex
+      lean = 0.146 + 0.368 * glideSpeed + 0.127 * push - 0.065 * flex
+      yaw = -edge * 0.218 + 0.127 * swing + 0.028 * shift
+      bank = 0.216 * edge - 0.05 * swing
     }
     if (walking) {
       h -= 0.09 * tuck + 0.148 * landing
@@ -364,6 +372,10 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0) {
           ? 0.36 * rise
           : 0
     hips.rotation.z = riding ? -0.075 * edge : 0.047 * sway
+    if (ski) {
+      hips.rotation.y = -0.106 * edge - 0.038 * swing
+      hips.rotation.z = 0.086 * edge
+    }
     torso.position.set(x, h + breathe, z)
     torso.rotation.set(lean, yaw, bank, 'YXZ')
     const glance = Math.sin(clock * (0.54 + 0.029 * index) + index) * (0.2 - 0.125 * moving)
@@ -373,6 +385,7 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0) {
       -0.67 * bank + (riding ? 0.132 * edge : 0),
       'XYZ',
     )
+    if (ski) neck.rotation.y -= 0.21 * edge + 0.09 * swing
     neck.rotation.x += 0.37 * tap
     neck.rotation.y = mix(neck.rotation.y, 0.47, tap)
 
@@ -415,6 +428,11 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0) {
             toePitch = (1 - rise) * 0.152 + 0.32 * recovery
           }
         }
+      } else if (ski) {
+        toe = s * (0.023 - 0.018 * glideSpeed)
+        foot.x = s * (0.141 + 0.022 * push)
+        foot.y = 0.012 * push
+        foot.z = s * (0.018 - 0.121 * edge + 0.021 * swing)
       } else if (walking) {
         const phase = ((((t * 6) / Math.PI + (s > 0 ? 0 : 6)) % 12) + 12) % 12
         const key = (i) => moving * mix(footKey(walkCycle, phase, i), footKey(jogCycle, phase, i), jog)
@@ -429,7 +447,7 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0) {
         }
       }
       shoe.position.copy(foot)
-      shoe.rotation.set(toePitch, toe, roll, 'ZXY')
+      shoe.rotation.set(toePitch, toe, ski ? 0.198 * edge : roll, 'ZXY')
       if (deck && s < 0) {
         shoe.rotation.copy(deck.rotation)
         shoe.rotateY(Math.PI / 2 + front.yaw)
@@ -448,6 +466,7 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0) {
         .add(torso.position)
       const wrist = anchor.clone()
       const pole = V(s * 0.45, -0.18, -1)
+      const plant = ski ? clamp(s * (0.68 * swing - 0.85 * edge)) : 0
       if (riding) {
         if (s > 0) {
           // Open the trailing elbow to clear the rear knee in a deep tuck.
@@ -494,7 +513,16 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0) {
           }
         }
       } else if (ski) {
-        wrist.add(V(s * 0.189, -0.365, 0.295))
+        // Reach into a turn with one hand while the other trails.
+        const drive = plant + 0.13 * swing * s
+        wrist.add(
+          V(
+            s * (0.118 + 0.076 * push + 0.053 * drive),
+            -0.331 + 0.107 * glideSpeed - 0.049 * drive,
+            0.189 + 0.19 * drive - 0.096 * glideSpeed,
+          ),
+        )
+        pole.set(0.61 * s, -0.39, -1)
       } else {
         wrist.add(
           V(
@@ -534,8 +562,15 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0) {
       if (gesture) hand.rotation.set(-0.245 - 1.73 * gesture, 0.716 * gesture * s, s * 0.06, 'YXZ')
       else if (sit)
         hand.rotation.set(mix(-1.346 - 0.47 * grab, -0.231, rise), -0.654 * s * (1 - rise), 0.117 * s)
-      else if (ski) hand.rotation.set(0.018, 0, s * 0.104)
-      else if (riding) hand.rotation.set(-0.254 + 0.174 * edge, 0.285 * s, s * 0.414)
+      else if (ski) {
+        // Solve for the trailing tip in the same inclined frame as the
+        // skis. The planted tip touches the snow and clears it on release.
+        const lift = (1 - easePose(plant, 0.04, 0.64)) * glideSpeed * (0.11 + 0.046 * flex)
+        const dy = clamp(wrist.y + 0.036 - lift, 0.27, poleLength - 0.021)
+        const dx = s * (0.096 + 0.081 * plant)
+        const dz = -Math.sqrt(poleLength * poleLength - dx * dx - dy * dy)
+        hand.quaternion.setFromUnitVectors(down, V(dx, -dy, dz).multiplyScalar(1 / poleLength))
+      } else if (riding) hand.rotation.set(-0.254 + 0.174 * edge, 0.285 * s, s * 0.414)
       else hand.rotation.set(carry && s < 0 ? -0.036 : -0.245 + stride * 0.33 - 0.519 * jog, 0, 0.054 * s)
       if (carry && s < 0) {
         hand.quaternion.copy(carry.quaternion)
@@ -563,15 +598,16 @@ function balanceBoard(m, drop = 1, time = 0) {
   m.position.set(leadX, front.y, 0.47).sub(V().copy(front).applyQuaternion(m.quaternion))
 }
 
-function fittedBoard(parent, locked, detail, id = 0) {
+function fittedBoard(parent, locked, detail, id = 0, variant = 0) {
   const b = new Batch()
-  board(b)
+  const print = kitPrint(id, variant)
+  board(b, print)
   const m = bake(b, parent, detail ? shell : undefined)
   m.name = 'Snowboard'
   const bindings = new Batch()
   highbacks(bindings, locked, detail)
   bake(bindings, m, detail ? shell : undefined)
-  attachEquipment(m, id % 2 ? 'freestyle' : 'board')
+  attachEquipment(m, id % 2 ? 'freestyle' : 'board', print)
   return m
 }
 

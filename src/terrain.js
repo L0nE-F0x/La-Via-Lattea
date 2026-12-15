@@ -1,6 +1,7 @@
 import { createElevation, detailBytes } from './elevation.js'
 import * as T from 'three/webgpu'
 import { daylight } from './daylight.js'
+import { cloudProjection } from './sky.js'
 import { snowShader } from './snow-shader.js'
 import { terrainShade } from './terrainShade.js'
 import {
@@ -87,6 +88,7 @@ export async function mountains(scene) {
   const dynamic = uniform(1),
     shadowStrength = uniform(1),
     wind = uniform(new T.Vector2())
+  const lighting = daylight(scene, grain, direction, dynamic, shadowStrength, wind)
   const falloff = range
     .smoothstep(1010, 1215)
     .oneMinus()
@@ -120,7 +122,7 @@ export async function mountains(scene) {
   const detail = texture(grain, uv.div(19))
   const powder = texture(grain, uv.div(4.1))
   const granite = texture(grain, uv.add(w.y.mul(vec2(0.66, 0.14))).div(1060))
-  const cloudShadow = texture(grain, uv.div(2450).add(wind.mul(0.31))).b
+  const cloudShadow = texture(grain, cloudProjection(w, direction, wind)).b
   const distant = range.smoothstep(290, 1080)
   const talus = distant.mul(w.y.smoothstep(1950, 2480))
   // Trace the moving mountain shadow in the vertex stage. The original
@@ -130,16 +132,30 @@ export async function mountains(scene) {
   elevation.minFilter = elevation.magFilter = T.LinearFilter
   elevation.needsUpdate = true
   const base = uv.add(vec2(32780, 24588))
-  let slope = float(-1)
-  for (const span of [96, 192, 357, 621, 1034, 1678, 2632, 4185]) {
-    const texel = texture(elevation, base.add(direction.xz.mul(span)).div(49152)).level(0)
-    const rise = texel.rg.dot(vec2(31.875, 8160)).sub(w.y)
-    slope = slope.max(rise.div(span))
+  function riseAt(offset) {
+    const texel = texture(elevation, base.add(offset).div(49152)).level(0)
+    return texel.rg.dot(vec2(31.875, 8160)).sub(w.y)
   }
+  let slope = float(-1)
+  for (const span of [96, 192, 357, 621, 1034, 1678, 2632, 4185])
+    slope = slope.max(riseAt(direction.xz.mul(span)).div(span))
+  // A basin sees less skylight than a spur. Measure the broad relief from
+  // the same elevation grid without changing a single playable height.
+  const concavity = varying(
+    riseAt(vec2(192, 0))
+      .add(riseAt(vec2(-192, 0)))
+      .add(riseAt(vec2(0, 192)))
+      .add(riseAt(vec2(0, -192)))
+      .mul(0.25),
+  )
+  const exposed = concavity.smoothstep(-44, 38).oneMinus()
   const ridge = varying(slope)
   const shadowEdge = ridge.add(granite.b.sub(0.5).mul(0.072)).add(outcrop.r.sub(0.5).mul(0.053))
-  const nightSide = shadowEdge.sub(direction.y).smoothstep(-0.1, 0.04).mul(shadowStrength)
-  const ambient = blend(vec3(1), vec3(0.33, 0.48, 0.84), nightSide.mul(range.smoothstep(52, 442)))
+  const nightSide = shadowEdge.sub(direction.y).smoothstep(-0.08, 0.039).mul(shadowStrength)
+  const softLight = blend(vec3(0.66, 0.74, 0.84), vec3(1.21, 1.15, 1.09), exposed)
+  const ambient = blend(vec3(1), vec3(0.36, 0.51, 0.79), nightSide.mul(range.smoothstep(52, 442))).mul(
+    blend(vec3(1), softLight, distant),
+  )
   // Inclined strata and near-vertical fractures cut through the same outcrop.
   // Steep faces collect stone, while ledges hold small broken snow fields.
   const seams = vec2(
@@ -157,13 +173,14 @@ export async function mountains(scene) {
   const cliff = normalWorldGeometry.y
     .add(fault.mul(talus.mul(0.54).add(0.64)))
     .add(granite.b.sub(0.5).mul(0.12))
-    .sub(talus.mul(0.148))
+    .sub(talus.mul(0.112))
     .smoothstep(0.704, 0.808)
   const forest = attribute('forest', 'float')
-  const sunBreak = cloudShadow.smoothstep(0.24, 0.61).mul(0.39).add(0.68)
+  // Fade out projected shade as the light changes from sun to moon.
+  const sunBreak = blend(1, cloudShadow.smoothstep(0.55, 0.82).mul(-0.39).add(1.016), shadowStrength)
   const distantShade = blend(
     vec3(1),
-    blend(vec3(0.525, 0.625, 0.83), vec3(1.14, 1.14, 1.17), fault.smoothstep(-0.17, 0.22)).mul(sunBreak),
+    blend(vec3(0.56, 0.64, 0.81), vec3(1.08, 1.08, 1.11), fault.smoothstep(-0.17, 0.22)).mul(sunBreak),
     distant,
   )
   // At grazing angles small patches of crystal facets briefly line up with
@@ -198,9 +215,18 @@ export async function mountains(scene) {
   mat.colorNode = blend(rocks, snowpack.loose, cliff)
     .mul(blend(vec3(1), spruce, forest))
     .mul(ambient)
+  // At dawn and dusk, low sun warms exposed faces above the shadow line
+  // while bowls below turn blue.
+  const glow = distant
+    .mul(lighting.alpenglow)
+    .mul(w.y.smoothstep(2140, 2780))
+    .mul(shadowEdge.smoothstep(-0.055, 0.21).oneMinus())
+    .mul(normalWorldGeometry.dot(direction).smoothstep(-0.065, 0.49))
+    .mul(exposed.mul(0.92).add(0.43))
+  mat.emissiveNode = vec3(0.416, 0.126, 0.043).mul(glow).mul(cliff.mul(0.72).add(0.28))
   // Dimples in the wind crust transition to sharp, broken crags in the
   // distance. Use world coordinates so detail stays fixed across mesh rings.
-  const face = vec2(fault, folds.sub(0.48)).mul(cliff.oneMinus().mul(1.44).add(0.64))
+  const face = vec2(fault, folds.sub(0.48)).mul(cliff.oneMinus().mul(1.12).add(0.48))
   const bump = blend(snowpack.softBump, face, distant)
   mat.normalNode = transformNormalToView(normalWorldGeometry.add(vec3(bump.x, 0, bump.y)).normalize())
 
@@ -308,7 +334,6 @@ export async function mountains(scene) {
     patch(small ? 48 : 24, 3648, 864, 96)
     patch(96, small ? 12576 : 17472, 3648)
   }
-  const lighting = daylight(scene, grain, direction, dynamic, shadowStrength, wind)
   function focus(p, kind, heading) {
     body.value.set(p.x, p.z)
     const altitude = p.y - height(p.x, p.z)

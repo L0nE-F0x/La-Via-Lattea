@@ -84,17 +84,26 @@ export function nearRoutes(lines, p, radius) {
     .sort((a, b) => a.d - b.d)
 }
 
+// Measure both exits from the fork. The branch may be on the rider's right
+// even though both paths turn left. This also keeps the arrow steady as the
+// rider rounds a bend on the approach.
+export function forkAngles(line, d, out, e) {
+  const approach = bearing(at(line, d - 18), at(line, Math.max(5, d)))
+  const turn = (run, start) => wrap(bearing(at(run, start), at(run, start + 24)) - approach)
+  const main = line.len - d < 14 ? 0 : turn(line, d)
+  const exit = turn(out, e)
+  return { main, exit, side: exit > main ? 'left' : 'right' }
+}
+
 // A fork is a pair of positions along the two mapped lines. Keep the incoming
 // route until the crossing, even when the player selects the exit early.
 export function nextFork(runs, line, s, lookahead) {
-  const incoming = bearing(at(line, s - 4), at(line, s + 8))
   for (const [d, j, e] of line.links) {
     if (d < s - 4 || d > s + lookahead) continue
     const out = runs[j]
     if (out.name === line.name || out.name === 'Link' || out.len - e < 14) continue
-    const direction = bearing(at(out, e), at(out, e + 22))
-    const angle = wrap(direction - incoming)
-    if (Math.abs(angle) < 2.42) return { line: out, exit: d, entry: e, side: angle > 0 ? 'left' : 'right' }
+    const angles = forkAngles(line, d, out, e)
+    if (Math.abs(angles.exit) < 2.42) return { line: out, exit: d, entry: e, side: angles.side }
   }
   return null
 }

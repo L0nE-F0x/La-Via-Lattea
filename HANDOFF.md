@@ -4,6 +4,16 @@
 
 Commit each completed checkpoint and push it to [GitHub main](https://github.com/L0nE-F0x/La-Via-Lattea/tree/main). Netlify automatically deploys that branch. Confirm the live deploy matches the commit and verify the production links before handing it over. The owner plays exclusively on Netlify.
 
+## Checkpoint 12 · Light, snow and piste signs
+
+[Play on Netlify](https://la-via-lattea.netlify.app/) · [Ten gameplay captures](https://la-via-lattea.netlify.app/progress/#checkpoint-12)
+
+- **Piste 1.** Set weather to Live and choose Last runs with T. Look across the valley for layers of haze, cloud shadows on the slopes and warm light along the ridges. Try Dusk and Night from the same spot. The gallery includes close side views made with a capture camera.
+- **Kandahar Agnelli.** Take the 829 m segment. The top sign at the first fork follows the left bend. Take the right branch to join Standard. There are 131 paired boards across the Italian and French sectors. They follow the game's mapped connections and available shoulder space. The prompt compares the two departures from the fork, so it stays consistent through a curved approach. Boards have collision footprints and a clearing around them.
+- **Cit Roc.** Seven sets of ski and snowboard graphics follow guests through the line, the lift and the descent. Watch a skier turn to see the boots, shoulders and pole plants move. The rider's own deck keeps the yellow tip. All equipment uses existing models and no additional credits.
+- **Snow.** Look for the raised edge of a carve, skiers' paired tracks and broken snow beside the groomed lane. Powder follows the shade and thins near the lens. The terrain height, traction model and lift schedules are unchanged.
+- **Checks.** 112 automated tests passed, including board placement, lighting, gear and snow. Chromium tests cover WebGPU and WebGL 2 on desktop and emulated touch. Physical phone performance remains unverified. The existing large bundle warning remains.
+
 ## Checkpoint 11 · Lift lines, switch riding and collisions
 
 [Play on Netlify](https://la-via-lattea.netlify.app/) · [Eight gameplay captures](https://la-via-lattea.netlify.app/progress/#checkpoint-11) · [Share image](https://la-via-lattea.netlify.app/art/via-lattea-11.jpg)

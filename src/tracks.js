@@ -30,13 +30,16 @@ export function snowTracks(small = false) {
     const z = (mark.z - origin.value.y) * scale + (n - 1) * 0.5
     const dx = mark.dx * scale,
       dz = mark.dz * scale
-    const extent = mark.foot ? 0.22 * scale : mark.radius * scale * 1.74
+    const extent = mark.foot ? 0.22 * scale : mark.radius * scale * (mark.board ? 2.02 : 1.74)
     const left = Math.max(0, Math.ceil(x + Math.min(0, dx) - extent))
     const top = Math.max(0, Math.ceil(z + Math.min(0, dz) - extent))
     const right = Math.min(n - 1, Math.floor(x + Math.max(0, dx) + extent))
     const bottom = Math.min(n - 1, Math.floor(z + Math.max(0, dz) + extent))
     if (left > right || top > bottom) return
-    const inv = 1 / (dx * dx + dz * dz)
+    const inv = 1 / (dx * dx + dz * dz || 1)
+    const ox = Math.round(origin.value.x * scale),
+      oz = Math.round(origin.value.y * scale)
+    const transition = mark.board ? mark.radius * scale * 1.3 : 0
     for (let j = top; j <= bottom; j++)
       for (let i = left; i <= right; i++) {
         const u = i - x,
@@ -59,7 +62,32 @@ export function snowTracks(small = false) {
         const a = u - dx * t,
           b = v - dz * t
         const d = Math.sqrt(a * a + b * b) / (mark.radius * scale)
-        const side = (dz * u - dx * v) * mark.side > 0 ? 1 : 0.52
+        const outer = (dz * u - dx * v) * mark.side > 0
+        if (mark.board) {
+          if (d > 2) continue
+          // The uphill steel edge cuts a narrow line. The rest of the
+          // base smears a shallower bed, pushing clods onto the far lip.
+          // Seed from world texels so a recentered atlas replays exactly.
+          let hash = Math.imul(i + ox, 374761393) + Math.imul(j + oz, 668265263)
+          hash = Math.imul(hash ^ (hash >>> 13), 1274126177)
+          const grain = ((hash ^ (hash >>> 16)) & 255) / 255
+          const loose = mark.loose
+          const softness = grain * loose
+          const profile = d * (outer ? 1 - 0.139 * softness : 1 + mark.bite * 0.21)
+          if (profile < 1) {
+            const line = clamp(1 - Math.abs(profile - 0.655) * 3.3)
+            const cut = !outer ? line * mark.bite * 0.4 : 0
+            const bed = 0.54 + 0.25 * (1 - profile * profile) + (softness - 0.5 * loose) * 0.21
+            paint(index, -mark.pressure * (cut + bed) * clamp((1 - profile) * transition + 0.19))
+          } else {
+            const width = outer ? 0.37 + 0.187 * softness : 0.296
+            const height = outer ? 0.76 + 0.42 * grain : 0.39 + 0.26 * grain
+            const rim = clamp(1 - Math.abs(profile - (1 + width * 0.91)) / width)
+            paint(index, rim * mark.pressure * height)
+          }
+          continue
+        }
+        const side = outer ? 1 : 0.52
         if (d <= 1) paint(index, -mark.pressure * (0.49 + 0.51 * clamp(1 - d * d)))
         else if (d < 1.7) paint(index, (1 - Math.abs(d - 1.35) / 0.35) * mark.pressure * side)
       }
@@ -116,9 +144,22 @@ export function snowTracks(small = false) {
       if (d < 0.073 ** 2) return
       if (d < 4.8 ** 2) {
         const skid = clamp(Math.abs(slip) * 1.23)
-        const radius = 0.129 - 0.058 * Math.abs(cant) + 0.07 * surface.powder + 0.23 * skid
-        const pressure = 61 + 26 * surface.powder + 25 * Math.abs(cant) + 13 * skid
-        stamp({ x: last.x, z: last.z, dx, dz, radius, pressure, side: -Math.sign(edge + slip) })
+        const bite = Math.abs(cant) * (1 - 0.71 * skid)
+        const loose = clamp(surface.powder * 0.82 + skid * 0.67 + surface.roughness * 0.18)
+        const radius = Math.max(1.49 / scale, 0.131 - 0.071 * bite + 0.071 * surface.powder + 0.226 * skid)
+        const pressure = 69 + 29 * surface.powder + 21 * bite + 13 * skid
+        stamp({
+          x: last.x,
+          z: last.z,
+          dx,
+          dz,
+          radius,
+          pressure,
+          side: -Math.sign(edge + slip),
+          board: true,
+          bite,
+          loose,
+        })
       }
     }
     last = { x, z }

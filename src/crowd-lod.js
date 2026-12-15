@@ -1,7 +1,9 @@
+import { kitPrint } from './equipment.js'
 import * as T from 'three/webgpu'
 import { V, Batch } from './geometry.js'
 import { loadModel } from './resort-models.js'
 import { headStyle } from './portraits.js'
+import { poleLength } from './snowgear.js'
 import { person } from './people.js'
 import { cut, skinSuit } from './wardrobe.js'
 
@@ -38,17 +40,32 @@ function bake(pack, kind, id, variant, active, carry, skis) {
   }
   cloth.computeVertexNormals()
   b.add(cloth, 0xffffff)
+  const print = kitPrint(id, variant)
   function part(key, matrix) {
-    b.add(get(key).geometry.clone().applyMatrix4(matrix), 0xffffff)
+    const geometry = get(key).geometry.clone()
+    if (key === 'ski' || key === 'snowboard' || key === 'freestyle') {
+      // Fold the kit colours into the existing instanced guest draw.
+      const { position, color } = geometry.attributes
+      const tint = new T.Color()
+      for (let i = 0; i < position.count; i++) {
+        const z = position.getZ(i)
+        tint.set(z > 0.68 ? print.highlight : z < -0.51 ? print.accent : print.base)
+        color.setXYZ(i, tint.r, tint.g, tint.b)
+      }
+    }
+    b.add(geometry.applyMatrix4(matrix), 0xffffff)
   }
   part(headStyle(id, active, variant), actor.helmet.matrixWorld)
-  for (const { shoe, hand, s } of actor.limbs) {
+  for (const { shoe, hand } of actor.limbs) {
     const hard = skis || carry === 'ski'
     part(hard ? 'hardboot' : 'softboot', shoe.matrixWorld)
     const p = V(0, -0.084, 0).applyMatrix4(hand.matrixWorld)
     b.add(glove, 0x192031, p.x, p.y, p.z, 0.07, 0.114, 0.068)
     if (skis) part('ski', shoe.matrixWorld.clone().multiply(new T.Matrix4().makeTranslation(0, -0.038, 0)))
-    if (kind === 'ski') b.line(0x434f69, p.x, p.y, p.z, p.x + s * 0.04, 0.04, p.z - 0.71, 0.015, 0.015, 4)
+    if (kind === 'ski') {
+      const tip = V(0, -poleLength, 0).applyMatrix4(hand.matrixWorld)
+      b.line(0x434f69, p.x, p.y, p.z, tip.x, tip.y, tip.z, 0.015, 0.015, 4)
+    }
   }
   const board = id % 2 ? 'freestyle' : 'snowboard'
   if (kind === 'board') part(board, new T.Matrix4())

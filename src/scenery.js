@@ -1,3 +1,4 @@
+import { pisteSigns } from './piste-signs.js'
 import { entrances, approachMask } from './entrances.js'
 import { storefronts } from './storefronts.js'
 import { piazza } from './piazza.js'
@@ -175,12 +176,13 @@ export function scenery(view, a, snow) {
     lanes = [],
     barriers = []
   const lines = liftLines(a, H)
+  const signs = pisteSigns(a, snow, lines, H)
   a.doors = entrances(a, lines, H)
   const entries = new Map(a.doors.map((d) => [d.building, d]))
   const atDoor = approachMask(a.doors)
   const showDoors = storefronts(scene, a.doors)
   view.terrain.forestClear = (x, z) =>
-    lines.liftClear(x, z) || inTown(x, z) || snow?.contains(x, z) || atDoor(x, z)
+    lines.liftClear(x, z) || inTown(x, z) || snow?.contains(x, z) || atDoor(x, z) || signs.clear(x, z)
   view.terrain.temporaryClear = (x, z) =>
     (Math.abs(x - hut.position.x) < 14 && Math.abs(z - hut.position.z) < 14) ||
     (Math.abs(x - counter.position.x) < 10 && Math.abs(z - counter.position.z) < 10)
@@ -205,6 +207,7 @@ export function scenery(view, a, snow) {
         if (!st.l.surface) barriers.push(...st.blocks.slice(0, -1))
       }
     solids.push(...office.obstacles)
+    for (const box of signs.boxes) if (Math.hypot(x - box[0], z - box[1]) < 220) solids.push(box)
     for (const { wall, yaw } of a.doors) {
       if (Math.hypot(x - wall[0], z - wall[1]) < 220) solids.push([...point(wall, yaw, 0.25), 2.7, 0.52, yaw])
     }
@@ -268,6 +271,7 @@ export function scenery(view, a, snow) {
     }
     disposeGroup(nearby)
     const b = new Batch()
+    signs.add(nearby, b, p)
     const faces = new Batch(),
       uv = []
     for (const r of a.runs) {
@@ -287,7 +291,7 @@ export function scenery(view, a, snow) {
             y = H(x, z),
             c = trailColors[r.diff]
           // A verge on one route can be mid-run on the next at a junction.
-          if (snow?.contains(x, z, 1)) continue
+          if (snow?.contains(x, z, 1) || signs.clear(x, z)) continue
           if (lines.stations.some((st) => distance(st.center, [x, z]) < 11 || distance(st.lane, [x, z]) < 7))
             continue
           if ((x - rx) ** 2 + (z - rz) ** 2 < 125 ** 2) flexible.push([x, z, 0.104, 0.104, rot])

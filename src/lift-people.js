@@ -1,3 +1,4 @@
+import { kitPrint } from './equipment.js'
 import { fitCrowd } from './crowd-lod.js'
 import * as T from 'three/webgpu'
 import { attribute, cameraPosition, positionWorld } from 'three/tsl'
@@ -47,9 +48,9 @@ function proxy(outfit, standing, skis, tram, carrying) {
     b.line(tint, x * 1.3, h + 0.46, z, x * 1.9, h + 0.03, z + 0.18, 0.101, 0.078, 6)
     b.line(pants, x, h, z, x, h * 0.54, upright ? 0.09 : 0.395, 0.122, 0.1, 6)
     b.line(pants, x, h * 0.54, upright ? 0.09 : 0.395, x, 0.04, upright ? 0 : 0.451, 0.1, 0.09, 6)
-    if (skis) b.box(tint, x, 0.012, 0.46, 0.117, 0.046, 1.54)
+    if (skis) b.box(kitPrint(outfit).base, x, 0.012, 0.46, 0.117, 0.046, 1.54)
   }
-  if (carrying) packProxy(b, 'ski', tint)
+  if (carrying) packProxy(b, 'ski', kitPrint(outfit).base)
   return b.geom()
 }
 

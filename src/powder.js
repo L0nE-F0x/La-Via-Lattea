@@ -6,7 +6,9 @@ import { darkness } from './daylight.js'
 // Integrate a small, turbulent sphere of suspended powder along the view
 // ray. Reuse that optical depth for each billow instead of raymarching
 // each particle on the GPU. The denser core scatters less skylight.
+let mist
 export function cloudMap() {
+  if (mist) return mist
   const n = 128,
     pixels = new Uint8Array(n * n * 4)
   const rng = random(1161628)
@@ -49,6 +51,7 @@ export function cloudMap() {
   map.minFilter = T.LinearMipmapLinearFilter
   map.generateMipmaps = true
   map.needsUpdate = true
+  mist = map
   return map
 }
 
@@ -97,11 +100,27 @@ export function particles(scene, geometry, capacity, map = null) {
 // jumping cuts off emission but leaves the cloud from the last turn behind.
 export function powderSpray(scene, camera, terrain, prefs) {
   const H = terrain.height
-  const small = matchMedia('(pointer:coarse)').matches
+  const small = globalThis.matchMedia?.('(pointer:coarse)').matches
   const rng = random(92103)
   const clouds = particles(scene, new T.PlaneGeometry(1, 1), small ? 125 : 234, cloudMap())
   const chips = particles(scene, new T.IcosahedronGeometry(1, 0), small ? 1080 : 2240)
   const blue = new T.Color(0x526996)
+  // Use the same coarse canopy stamp as the ground. A plume leaving
+  // the trees should not turn white until it crosses into open light.
+  function shade(x, z) {
+    const atlas = terrain.shade
+    if (!atlas?.texture) return 1
+    const { data, width: n } = atlas.texture.image
+    const u = (0.5 + (x - atlas.origin.value.x) / atlas.width) * n - 0.5
+    const v = (0.5 + (z - atlas.origin.value.y) / atlas.width) * n - 0.5
+    const i = Math.floor(u),
+      j = Math.floor(v),
+      k = i + j * n
+    if (i < 0 || i >= n - 1 || j < 0 || j >= n - 1) return 1
+    const a = mix(data[k], data[k + 1], u - i)
+    const b = mix(data[k + n], data[k + n + 1], u - i)
+    return 1 - (0.53 * mix(a, b, v - j)) / 255
+  }
   const pool = Array.from({ length: small ? 500 : 1120 }, () => ({ life: 0 }))
   let cursor = 0,
     cost = 0,
@@ -158,7 +177,7 @@ export function powderSpray(scene, camera, terrain, prefs) {
     const moved = (x - x0) ** 2 + (z - z0) ** 2
     if (elapsed < 0 || elapsed > 0.6 || moved > 100) {
       for (const item of pool) item.life = 0
-      airtime = 0
+      airtime = haze = cost = 0
       x0 = x
       z0 = z
     }
@@ -176,7 +195,7 @@ export function powderSpray(scene, camera, terrain, prefs) {
       const energy = clamp(speed / 15) * load
       const quality = small || prefs.quality === 'Performance' ? 0.43 : 1
       cost += quality * ((530 + 830 * loose) * energy * dt + landing * 117)
-      haze += quality * ((80 + 112 * loose) * energy * dt + landing * 18)
+      haze += quality * ((75 + 55 * loose) * energy * dt + landing * 18)
       const u = Math.sin(yaw),
         v = Math.cos(yaw),
         turn = edge + slip
@@ -195,21 +214,24 @@ export function powderSpray(scene, camera, terrain, prefs) {
         const along = -(0.13 + rng() * 0.59) + skid * rng() * 0.5
         item.x = mix(x0, x, fraction) + a * along + side * b * 0.125
         item.z = mix(z0, z, fraction) + b * along - side * a * 0.125
-        const outward = side * kick * (1.63 + 5.41 * rng())
-        const forward = speed * (0.19 + 0.41 * rng())
+        // Most powder shears sideways just off the tail. A smaller fan of
+        // dense fragments keeps its momentum and arcs over the low plume.
+        const high = rng() ** 2
+        const outward = side * kick * (dust ? 2.37 + 4.94 * rng() : 1.8 + 5.85 * rng())
+        const forward = speed * (0.24 + 0.36 * rng())
         item.vx = u * forward + v * outward
         item.vz = v * forward - u * outward
         const ground = H(item.x, item.z)
         const slope = (H(item.x + item.vx * 0.14, item.z + item.vz * 0.14) - ground) / 0.14
         item.y = ground + 0.069 + 0.072 * surface.groomed
-        item.vy = slope + kick * (0.69 + (dust ? 2.79 : 3.74) * rng() ** 1.39)
+        item.vy = slope + kick * ((dust ? 0.74 : 1.04) + (dust ? 2.56 : 3.59) * high)
         item.dust = dust
         item.age = 0
-        item.life = (dust ? 0.55 + rng() * 0.54 : 0.36 + rng() * 0.47) * (1 - 0.29 * moisture)
+        item.life = (dust ? 0.43 + rng() * 0.48 : 0.36 + rng() * 0.47) * (1 - 0.29 * moisture)
         item.size = dust
-          ? (0.54 + rng() * 0.76) * (0.75 + 0.37 * loose)
-          : (0.003 + rng() ** 3 * 0.015) * (1 + 0.34 * loose)
-        item.alpha = dust ? (0.23 + 0.099 * loose) * (1 - 0.35 * moisture) : 0.61 + 0.36 * rng()
+          ? (0.46 + rng() * 0.67) * (0.84 + 0.24 * loose)
+          : (0.004 + rng() ** 3 * 0.013) * (1 + 0.25 * loose)
+        item.alpha = dust ? (0.22 + 0.055 * loose) * (1 - 0.35 * moisture) : 0.65 + 0.32 * rng()
         item.phase = 6.28 * rng()
         item.born = dt * (1 - fraction)
       }
@@ -228,14 +250,22 @@ export function powderSpray(scene, camera, terrain, prefs) {
       }
       const dust = item.dust
       if (dust) {
+        // Integrate exponential drag exactly so a low frame rate leaves
+        // the same plume, including partially elapsed birth frames.
         const drag = 1 - Math.exp(-3.08 * step)
+        const span = drag / 3.08
+        item.x += item.vx * span + 0.91 * (step - span)
+        item.z += item.vz * span + 0.26 * (step - span)
+        item.y += item.vy * span - 0.42 * (step - span)
         item.vx = mix(item.vx, 0.91, drag)
         item.vz = mix(item.vz, 0.26, drag)
         item.vy = mix(item.vy, -0.42, drag)
-      } else item.vy -= 9.81 * step
-      item.x += item.vx * step
-      item.z += item.vz * step
-      item.y += item.vy * step
+      } else {
+        item.x += item.vx * step
+        item.z += item.vz * step
+        item.y += step * (item.vy - 4.905 * step)
+        item.vy -= 9.81 * step
+      }
       const ground = H(item.x, item.z)
       if (item.y < ground) {
         if (!dust) {
@@ -245,23 +275,30 @@ export function powderSpray(scene, camera, terrain, prefs) {
         item.y = ground + 0.013
       }
       const alpha = item.alpha * (1 - f * f)
+      const eye = camera.position
+      const d2 = (item.x - eye.x) ** 2 + (item.y - eye.y) ** 2 + (item.z - eye.z) ** 2
       if (dust) {
-        const r = item.size * (0.24 + 1.52 * Math.sqrt(f))
-        const light = 0.82 + 0.21 * clamp((item.y - ground) * 2) + 0.075 * Math.cos(item.phase)
+        const r = item.size * (0.17 + 1.41 * Math.sqrt(f))
+        // Fade soft billows before they clip the chase camera. Dense
+        // crystals still show through the more translucent wake.
+        const clear = clamp((d2 - r * r * 0.59) / 5.21)
+        const light =
+          (0.71 + 0.25 * clamp((item.y - ground) * 2) + 0.068 * Math.cos(item.phase)) * shade(item.x, item.z)
         clouds.draw(
           item.x,
           item.y,
           item.z,
           r * 1.18,
           r,
-          alpha * (1 - 0.44 * f),
+          alpha * (1 - 0.48 * f) * clear,
           light,
           camera.quaternion,
           item.phase + f * 0.68,
         )
       } else {
-        const r = item.size * (1 - 0.55 * f)
-        chips.draw(item.x, item.y, item.z, r, r * 1.38, alpha, 1.18, null, item.phase + f * 12)
+        const clear = clamp((d2 - 0.24) / 1.91)
+        const r = item.size * (1 - 0.55 * f) * (0.52 + 0.48 * clear)
+        chips.draw(item.x, item.y, item.z, r, r * 1.38, alpha * clear, 1.18, null, item.phase + f * 12)
       }
     }
     chips.finish()

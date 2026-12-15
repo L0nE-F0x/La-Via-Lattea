@@ -110,7 +110,7 @@ export function loft(b, color, rows, n = 24, fold = 0) {
   b.add(g, 0xffffff)
 }
 
-export function board(b) {
+export function board(b, print) {
   // A continuous sidecut with a rounded, upturned shovel on either end.
   const p = [],
     idx = [],
@@ -122,7 +122,14 @@ export function board(b) {
       f = Math.abs(z / 0.846)
     const w = (0.132 + 0.027 * f * f) * Math.sqrt(Math.max(0, 1 - Math.max(0, (f - 0.84) / 0.16) ** 2))
     const h = 0.036 + 0.109 * Math.max(0, (f - 0.71) / 0.29) ** 2
-    const top = z > 0.618 ? saffron : z > 0.56 ? warm : z < -0.61 ? 0x014151 : 0x037984
+    const top =
+      z > 0.618
+        ? (print?.highlight ?? saffron)
+        : z > 0.56
+          ? warm
+          : z < -0.61
+            ? (print?.accent ?? 0x014151)
+            : (print?.base ?? 0x037984)
     for (const [u, y, c] of [
       [-w, h - 0.025, 0x152332],
       [-w, h - 0.009, steel],
@@ -131,7 +138,7 @@ export function board(b) {
       [w * 0.98, h, top],
       [w, h - 0.009, steel],
       [w, h - 0.025, 0x122035],
-      [0, h - 0.025, z > 0.42 ? 0xfd8a00 : 0x034355],
+      [0, h - 0.025, z > 0.42 ? (print?.highlight ?? 0xfd8a00) : (print?.ink ?? 0x034355)],
     ]) {
       const j = p.length / 3
       p.push(u, y, z)
@@ -600,6 +607,9 @@ export function limb(c, upper, arm, detail, s) {
   }
   return b
 }
+// The grip, shaft and basket use the wrist's local -Y axis. One rigid
+// mesh is enough for the whole hand, including its trailing pole.
+export const poleLength = 1.074
 export function gloves(s, detail, ski, carrying) {
   const b = new Batch()
   b.line(binding, 0, 0.045, 0, 0, -0.05, 0.001, 0.069, 0.054)
@@ -623,15 +633,13 @@ export function gloves(s, detail, ski, carrying) {
     b.box(0xc8d0db, 0.066 * s, -0.011, 0.024, 0.01, 0.021, 0.023)
     b.box(0x28303e, 0.038 * s, -0.079, 0.012, 0.013, 0.038, 0.061)
   }
-  if (ski)
-    b.line(steel, 0, -0.11, 0.017, 0.04 * s, -0.748, -0.746, 0.011).ball(
-      jet,
-      0.04 * s,
-      -0.718,
-      -0.71,
-      0.055,
-      0.012,
-      0.055,
-    )
+  if (ski) {
+    b.line(binding, 0, -0.134, 0, 0, -0.219, 0, 0.017, 0.02, 7)
+      .line(0xffac34, 0, -0.213, 0, 0, -0.241, 0, 0.014, 0.014, 7)
+      .line(0x344760, 0, -0.239, 0, 0, -0.439, 0, 0.013, 0.011, 7)
+      .line(steel, 0, -0.438, 0, 0, -1.024, 0, 0.011, 0.0075, 7)
+      .line(jet, 0, -1.013, 0, 0, -1.034, 0, 0.018, 0.049, 9)
+      .line(jet, 0, -1.034, 0, 0, -poleLength, 0, 0.009, 0.004, 6)
+  }
   return b
 }
