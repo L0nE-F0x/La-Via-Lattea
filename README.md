@@ -2,7 +2,7 @@
 
 A work-in-progress Three.js snowboard game in the Cottian Alps. Start in Sestriere, ride a lift or drive the pass to Montgenèvre. Chrome and other current browsers use WebGPU where available, with WebGL 2 as a fallback.
 
-[See the latest captures from this branch](GALLERY.md)
+[See the latest captures](GALLERY.md) · [Codex handoff and roadmap](HANDOFF.md) · [Phase 3 team briefs](docs/phase3/README.md)
 
 ## Play
 
