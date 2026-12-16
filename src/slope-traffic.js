@@ -116,8 +116,8 @@ export function waypoints(line, seed, H, free, lesson = false, width = 1) {
 // A downhill rider may coast across a short bench on stored momentum. A
 // longer run-out needs a stop, and a sustained descent to put the gear back
 // on. Look ahead along the route rather than using the cross-slope gradient.
-const walkSpeed = 1.46
-const changeTime = 1.64
+export const walkSpeed = 1.46
+export const changeTime = 1.64
 function flatFinish(path, i) {
   const end = path[i],
     prior = path[Math.max(0, i - 3)]
@@ -129,10 +129,14 @@ function availableEnergy(v2, drop, len) {
   return v2 + 19.62 * drop - len * (0.73 + 0.009 * v2)
 }
 
-function travelModes(path, gear, launch) {
-  let riding = false,
+// Nobody stops dead where a lift lets go of them. A skier glides a few
+// metres before taking the skis off on level ground. A walker finishes a
+// stride before putting them on.
+function travelModes(path, gear, launch, onFoot) {
+  const gliding = gear && launch > 0 && onFoot === false
+  let riding = gliding,
     coast = 0,
-    nextStart = 0,
+    nextStart = launch > 0 && onFoot ? 1.4 : 0,
     first = 0,
     energy = launch * launch
   for (let i = 0; i + 1 < path.length; i++) {
@@ -155,10 +159,12 @@ function travelModes(path, gear, launch) {
       // Filter small bumps from the DEM. Never replace lost kinetic
       // energy with a guaranteed minimum ski speed across the village.
       coast = grade < 0.046 ? coast + next.len : 0
-      if (energy <= 0 || (energy < 4 && grade < 0.038) || (coast > 28 && span > 8)) {
+      const leaving = gliding && !first
+      const slow = energy < 4 && grade < 0.038 && !(leaving && n.s < 1.2)
+      if (energy <= 0 || slow || (coast > 28 && span > 8)) {
         riding = false
         // A DEM ripple is too short to justify two equipment changes.
-        if (n.s - path[first].s < 11) for (let k = first; k < i; k++) path[k].walk = true
+        if (!leaving && n.s - path[first].s < 11) for (let k = first; k < i; k++) path[k].walk = true
         nextStart = n.s + 9
       }
     }
@@ -188,7 +194,7 @@ export function timedPath(input, H, maxSpeed, launch = 3.1, startOnFoot) {
     n.curve = bend / Math.max(1, n.len)
     n.speed = Math.min(maxSpeed, Math.sqrt(5.6 / Math.max(0.001, Math.abs(n.curve))))
   }
-  travelModes(path, maxSpeed > walkSpeed, launch)
+  travelModes(path, maxSpeed > walkSpeed, launch, startOnFoot)
   for (let i = 0; i < path.length; i++) {
     const n = path[i]
     const change = i ? n.walk !== path[i - 1].walk : startOnFoot !== undefined && startOnFoot !== n.walk
@@ -234,6 +240,37 @@ function changing(n, age) {
   }
 }
 
+// Slope of the snow under a pair of skis or a board.
+export function tilt(H, x, z, yaw) {
+  const sx = Math.sin(yaw) * 0.72,
+    sz = Math.cos(yaw) * 0.72
+  return {
+    pitch: Math.atan2(H(x - sx, z - sz) - H(x + sx, z + sz), 1.44),
+    roll: Math.atan2(H(x + sz, z - sx) - H(x - sz, z + sx), 1.44),
+  }
+}
+// Height of the soles above the surveyed terrain. A groomed piste is a
+// little higher, and boots sink in further than a pair of skis.
+export const footing = (walk, ski, piste, scale = 1) =>
+  walk ? 0.043 + 0.037 * piste : (ski ? 0.042 : 0.036) * scale + 0.057 * piste
+
+// A lift ramp is built up above the terrain. Remember the difference where
+// a guest leaves it and take it out over the next few metres.
+export function touchdown(q, skis, H, snow) {
+  const ground = tilt(H, q.x, q.z, q.yaw)
+  return {
+    y: Math.max(0, q.y - H(q.x, q.z) - footing(!skis, true, snow.groomedAt(q.x, q.z))),
+    pitch: skis ? (q.pitch ?? 0) - ground.pitch : 0,
+    roll: skis ? (q.roll ?? 0) - ground.roll : 0,
+  }
+}
+export function settle(start, age) {
+  const t = clamp(age / 0.95)
+  if (!start || t === 1) return undefined
+  const f = 1 - t * t * (3 - 2 * t)
+  return { y: start.y * f, pitch: start.pitch * f, roll: start.roll * f }
+}
+
 // Constant tangential acceleration and cubic Hermite interpolation. Time
 // and position belong to this guest, independent of the observer.
 export function sampleJourney(track, age) {
@@ -272,7 +309,7 @@ export function sampleJourney(track, age) {
     (6 * u * v * (b.p[axis] - a.p[axis])) / b.len + v * (1 - 3 * u) * fn(a.yaw) + u * (3 * u - 2) * fn(b.yaw)
   const yaw = Math.atan2(heading(0, sin), heading(1, cos))
   const turn = a.walk ? 0 : clamp((-mix(a.curve, b.curve, u) * speed * speed) / 9.81, -0.65, 0.65)
-  return { x, z, yaw, speed, turn, walk: a.walk, step: (a.s + u * b.len) * 4.76 }
+  return { x, z, yaw, speed, turn, walk: a.walk, carry: +a.walk, step: (a.s + u * b.len) * 4.76 }
 }
 
 // A course retains its roster through culling, changes in demand and

@@ -65,8 +65,12 @@ export function schedule(l, index) {
           : l.len - pickup
   const offset = ((index % 7) * spacing) / 7
   const manifest = new Map()
-  let firstDeparture = -Infinity
+  let firstDeparture = -Infinity,
+    service = null,
+    epoch = 0
   function reset(clock) {
+    service = clock
+    epoch++
     manifest.clear()
     firstDeparture = clock.open ? clock.now - (clock.hour - OPEN) * 3600 + release : Infinity
   }
@@ -75,6 +79,8 @@ export function schedule(l, index) {
     // reservations, including those cached for rendering the queue.
     for (const [key, r] of manifest) if (r.at > now + release) manifest.delete(key)
   }
+  // A reservation lasts until closing time or the next change of service.
+  const holds = (r) => manifest.get(2 * r.seq + (r.dir < 0 ? 1 : 0)) === r
   const start = (seq, dir) => seq * spacing + (dir < 0 ? half : 0) - offset
   const number = (time, dir) => Math.floor((time + offset - (dir < 0 ? half : 0)) / spacing)
   const count = (hour, dir) =>
@@ -102,8 +108,15 @@ export function schedule(l, index) {
     return r
   }
   return {
+    get clock() {
+      return service
+    },
+    get epoch() {
+      return epoch
+    },
     reset,
     close,
+    holds,
     slow,
     fast,
     dwell,
@@ -279,6 +292,15 @@ export function occupant(q, r, lane) {
     return { ...pose, yaw: q.yaw - lane * 1.25, y: q.y + 0.025 }
   }
   return place(q, seatOffset(r, lane))
+}
+
+// Standing ski boots are 47 cm ahead of the chair pivot. Rotate that
+// offset with the ramp so collision and piste traffic meet the actual skis.
+export function bootPosition(q) {
+  const pitch = q.pitch ?? 0
+  const feet = place(q, 0, 0.47 * Math.cos(pitch))
+  feet.y -= 0.47 * Math.sin(pitch)
+  return feet
 }
 
 // The walking rig is centred at the feet. The seated rig is centred at

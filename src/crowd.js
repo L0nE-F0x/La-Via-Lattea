@@ -10,9 +10,19 @@ import { equipWalker, packProxy } from './travelling-gear.js'
 import { distance, nearRoutes } from './routes.js'
 import { demand } from './resort.js'
 import { residents } from './residents.js'
-import { obstacleIndex, afterLift, course, sampleJourney } from './slope-traffic.js'
+import {
+  obstacleIndex,
+  afterLift,
+  course,
+  footing,
+  sampleJourney,
+  settle,
+  tilt,
+  touchdown,
+} from './slope-traffic.js'
 import { advanceCourse, applyImpact, delayJourney, publishBody } from './guest-contacts.js'
 import { recoverGuest } from './guest-fall.js'
+import { guestJourneys } from './guest-journey.js'
 
 // Batch distant people by outfit. Never replace a skier with a different
 // guest when the animated model budget is reached.
@@ -127,10 +137,12 @@ function performers(scene, H, prefs, snow) {
       g.full = full && group.used < models.length
       const actor = g.full ? models[group.used++] : null
       const node = actor ? actor.root : temp
-      const sx = Math.sin(yaw) * 0.72,
-        sz = Math.cos(yaw) * 0.72
-      const pitch = Math.atan2(H(x - sx, z - sz) - H(x + sx, z + sz), 1.44)
-      const roll = Math.atan2(H(x + sz, z - sx) - H(x - sz, z + sx), 1.44)
+      const { settle } = q
+      let { pitch, roll } = tilt(H, x, z, yaw)
+      if (settle) {
+        pitch += settle.pitch
+        roll += settle.roll
+      }
       const skiing = !walk && g.kind === 'ski'
       // Read only at impact, before the next frame can reassign the pool slot.
       if (g.body) g.body.skiLegs = skiing ? actor?.limbs : null
@@ -139,8 +151,7 @@ function performers(scene, H, prefs, snow) {
       // player's contact height near the camera, including the handoff
       // from the chair ramp, without sampling snow for the distant crowd.
       const piste = d < 60 ? snow.groomedAt(x, z) * clamp((60 - d) / 10) : 0
-      const boots = walk ? 0.043 : (skiing ? 0.042 : 0.036) * (g.scale ?? 1)
-      node.position.set(x, H(x, z) + boots + (walk ? 0.037 : 0.057) * piste, z)
+      node.position.set(x, H(x, z) + footing(walk, skiing, piste, g.scale) + (settle?.y ?? 0), z)
       node.scale.setScalar(g.scale ?? 1)
       node.rotation.set(
         walk ? 0 : pitch,
@@ -222,6 +233,9 @@ export function crowd({ scene, terrain, trunks, camera }, a, prefs, world) {
     if (g.teacher && (!g.fall || g.fall.upright)) teacher = Math.min(teacher, d)
     visitors.push({ g, q, d, priority: d * (g.full ? 0.77 : 1) })
   }
+  // One guest per village who can be followed all day. The lift draws them
+  // in the line and on the chair, this crowd everywhere else.
+  const journeys = (world.traffic.journeys = guestJourneys(a, world, { terrain, free, observed }))
   world.traffic.arrival = (guest, q, skis, age, carried) => {
     incoming.push({ guest, q, skis, age, carried })
   }
@@ -251,6 +265,7 @@ export function crowd({ scene, terrain, trunks, camera }, a, prefs, world) {
       const track = afterLift(q, skis && !carried, seed, tracks, H, free)
       after.push({
         track,
+        ramp: touchdown(q, skis, H, world.snow),
         started: t - age,
         seed,
         leaving: carried,
@@ -281,10 +296,13 @@ export function crowd({ scene, terrain, trunks, camera }, a, prefs, world) {
           true,
         )
         g.started = t
+        g.ramp = null
       }
+      pose.settle = settle(g.ramp, age)
       emit(g, pose)
     }
     pedestrians(p, t, yaw, speed, mode === 'ride', trunks, emit)
+    journeys.walk(t, p, mode === 'walk', emit)
     render(visitors, locals, t)
     return teacher
   }
@@ -295,7 +313,10 @@ export function crowd({ scene, terrain, trunks, camera }, a, prefs, world) {
     locals,
     bodies,
     visitors,
-    playback: (samples, t) => render(samples, [], t),
+    playback(samples, t) {
+      journeys.playback(t)
+      render(samples, [], t)
+    },
     restore: () => render(visitors, [], now),
   }
 }
