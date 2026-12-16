@@ -481,8 +481,11 @@ export function createReplayUI({
 
   root.addEventListener('input', (event) => {
     if (!event.target.matches('.replay-scrubber')) return
+    // Capture the dragged value before pause() triggers a synchronous state
+    // render that resets the range input back to the old playhead position.
+    const u = Number(event.target.value) / 1000
     adapter.pause()
-    adapter.seekProgress(Number(event.target.value) / 1000)
+    adapter.seekProgress(u)
   })
 
   // Free camera orbit drag + pinch zoom + scroll wheel forwarded to engine.source.look / .zoom
