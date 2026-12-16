@@ -16,23 +16,7 @@ import { V, clamp, Batch } from './geometry.js'
 import { outfits, trousers, loft } from './snowgear.js'
 import { loadModel } from './resort-models.js'
 import { coatModel, pants as playerPants } from './rider-kit.js'
-
-// The same landmarks as connect() in people.js. Its local -Y axis runs
-// from one joint to the next. Explicit inverses let a single garment bind
-// to any pose, including loading a chair while the GLB is still in flight.
-function joint(x, y, direction, length = 1) {
-  const q = new T.Quaternion().setFromUnitVectors(V(0, -1, 0), direction)
-  return new T.Matrix4().compose(V(x, y, 0), q, V(1, length, 1)).invert()
-}
-const down = V(0, -1, 0)
-const rest = [joint(0, 0.94, down), joint(0, 0.919, down)]
-for (const s of [-1, 1])
-  rest.push(
-    joint(s * 0.099, 0.94, down, 0.434),
-    joint(s * 0.099, 0.506, down, 0.422),
-    joint(s * 0.183, 1.349, V(s, 0, 0), 0.321),
-    joint(s * 0.504, 1.349, V(s, 0, 0), 0.283),
-  )
+import { fitSuit, suitSkeleton } from './garment-rig.js'
 
 function ease(x, from, to) {
   const t = clamp((x - from) / (to - from))
@@ -234,7 +218,7 @@ function garment(model, asset, id, kit) {
   const cache = kit ? selected : variants
   const key = kit ?? asset + id
   if (cache.has(key)) return cache.get(key)
-  const baseAsset = asset.startsWith('distant-') ? asset.slice(8) : asset
+  const baseAsset = asset.split('-').at(-1)
   const spec = garmentSpecs[baseAsset] ?? garmentSpecs.shell
   const geometry = model.geometry.clone()
   const dye = model.geometry.attributes.color
@@ -243,27 +227,13 @@ function garment(model, asset, id, kit) {
     weights = [],
     colors = [],
     zones = []
+  fitSuit(geometry.attributes, baseAsset, indices, weights)
   const coat = gradeCoat(outfits[id])
   const pants = gradePants(kit ? playerPants[kit.pants][1] : trousers[id])
   const sample = new T.Color()
   const white = new T.Color(0xffffff)
   for (let i = 0; i < position.count; i++) {
-    const x = position.getX(i),
-      y = position.getY(i),
-      u = Math.abs(x)
-    const first = x < 0 ? 2 : 6
-    if (y > 1.13) {
-      const arm = ease(u, 0.139, 0.298)
-      const fore = ease(u, 0.417, 0.588)
-      indices.push(0, first + 2, first + 3, 0)
-      weights.push(1 - arm, arm * (1 - fore), arm * fore, 0)
-    } else {
-      const trunk = ease(y, 0.854, 1.109)
-      const leg = ease(y, 0.94, 0.773)
-      const shin = ease(y, 0.602, 0.412)
-      indices.push(0, 1, first, first + 1)
-      weights.push(trunk, (1 - trunk) * (1 - leg), (1 - trunk) * leg * (1 - shin), (1 - trunk) * leg * shin)
-    }
+    const y = position.getY(i)
     const yZone = ease(y, spec.waist[0], spec.waist[1])
     zones.push(yZone)
     if (dye) {
@@ -332,10 +302,8 @@ export function cut(id, variant = 0) {
 
 export function skinSuit(model, key, id, rig, kit) {
   const { geometry, material } = garment(model, key, id, kit)
-  const { torso, hips, limbs } = rig
-  const joints = [torso, hips, ...limbs.flatMap((l) => [l.thigh, l.calf, l.upper, l.fore])]
   const skin = new T.SkinnedMesh(geometry, material)
-  skin.bind(new T.Skeleton(joints, rest), new T.Matrix4())
+  skin.bind(suitSkeleton(rig), new T.Matrix4())
   return skin
 }
 
@@ -352,5 +320,8 @@ export async function dress(stance, torso, hips, limbs, outerwear, id, variant, 
   skin.castShadow = skin.receiveShadow = true
   stance.add(skin)
   torso.add(collar.clone())
-  for (const part of [outerwear, ...skin.skeleton.bones.slice(1)]) part.visible = false
+  outerwear.visible = hips.visible = false
+  for (const { thigh, calf, upper, fore } of limbs) {
+    thigh.visible = calf.visible = upper.visible = fore.visible = false
+  }
 }
