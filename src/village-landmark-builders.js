@@ -611,11 +611,11 @@ function buildBorgata(ctx) {
     bd = 4.2
   rock.box(0x827a70, bx, (y0 + bot) / 2, -0.45, bw, y0 - bot, bd)
   // Rear full-width stone volume (z in [-2.55 .. +0.78])
-  rock.box(0x827a70, bx, y0 + 1.62, -0.88, bw, 3.25, 3.32)
+  rock.box(0x827a70, bx, y0 + 1.76, -0.88, bw, 3.52, 3.32)
   // Projecting left bakehouse stone wing housing the semicircular voussoir arch (u in [-4.0 .. -0.75], z in [+0.78 .. +1.65])
-  rock.box(0x827a70, -2.38, y0 + 1.62, 1.22, 3.25, 3.25, 0.88)
+  rock.box(0x827a70, -2.38, y0 + 1.76, 1.22, 3.25, 3.52, 0.88)
   const frontF = wall([-2.38, 0, 1.67], [1, 0, 0])
-  rubbleWall(rock, frontF, [-1.5, 1.5], [bot + 0.15, y0 + 3.18], {
+  rubbleWall(rock, frontF, [-1.5, 1.5], [bot + 0.15, y0 + 3.42], {
     size: 0.4,
     depth: 0.055,
     holes: [rect(0, y0 + 1.35, 2.0, 2.55)],
@@ -623,18 +623,18 @@ function buildBorgata(ctx) {
   // Broad semicircular stone voussoir archway framing the hamlet alcove!
   archStones(rock, frontF, 0, y0, 1.85, 2.5, 0.45)
   // Right recessed masonry pier & timber lintel carrying the lauze roof over Osteria del Forno
-  wood.box(0x694227, 2.95, y0 + 1.62, 1.52, 0.24, 3.25, 0.24)
-  wood.box(0x694227, 1.1, y0 + 3.15, 1.52, 4.1, 0.24, 0.26)
+  wood.box(0x694227, 2.95, y0 + 1.76, 1.52, 0.24, 3.52, 0.24)
+  wood.box(0x694227, 1.1, y0 + 3.42, 1.52, 4.1, 0.24, 0.26)
   // Dressed granite corner quoins
-  quoins(rock, -4.0, 1.65, y0 - 0.6, y0 + 3.15, -1, 1, 0.36)
-  quoins(rock, -4.0, -2.55, y0 - 0.6, y0 + 3.15, -1, -1, 0.36)
-  quoins(rock, 3.2, -2.55, y0 - 0.6, y0 + 3.15, 1, -1, 0.36)
+  quoins(rock, -4.0, 1.65, y0 - 0.6, y0 + 3.42, -1, 1, 0.36)
+  quoins(rock, -4.0, -2.55, y0 - 0.6, y0 + 3.42, -1, -1, 0.36)
+  quoins(rock, 3.2, -2.55, y0 - 0.6, y0 + 3.42, 1, -1, 0.36)
   // Recessed dark arched doorway inside the stone arch
   wood.box(0x52311d, -2.38, y0 + 1.25, 1.48, 1.68, 2.38, 0.12)
   ctx.addWindow(-2.38, y0 + 1.55, 1.56, 0.86, 0.92, { lit: 1.05, frameCol: 0x432717, muntins: 2 })
 
   // Steep dark grey lauze-slate stone gable roof (authentic high-hamlet silhouette!)
-  ctx.addGableRoof(bx, y0 + 3.24, -0.45, bw + 0.2, bd + 0.4, 2.15, {
+  ctx.addGableRoof(bx, y0 + 3.52, -0.45, bw + 0.2, bd + 0.4, 2.15, {
     roofCol: 0x484e57,
     fasciaCol: 0x5c3c27,
     eaveX: 0.62,
@@ -643,7 +643,7 @@ function buildBorgata(ctx) {
   })
   // Signature stone Bell-Cote (campaniletto) on the left ridge + hung bronze hamlet bell!
   const cx = bx - 2.35,
-    cy = y0 + 5.18,
+    cy = y0 + 5.46,
     cz = -0.45
   rock.box(0x8c857c, cx, cy + 0.35, cz, 1.45, 0.7, 0.52)
   for (const s of [-0.52, 0.52]) rock.box(0x888076, cx + s, cy + 1.15, cz, 0.38, 1.0, 0.46)
@@ -656,14 +656,14 @@ function buildBorgata(ctx) {
   // Projecting stone bakehouse oven chimney with gentle woodsmoke!
   const fx = bx + 2.65,
     fz = -1.75
-  rock.box(0x7e776e, fx, y0 + 4.45, fz, 1.05, 3.8, 1.05)
-  rock.box(0x525760, fx, y0 + 6.42, fz, 1.28, 0.14, 1.28)
-  snow.box(SNOW, fx, y0 + 6.56, fz, 1.22, 0.15, 1.22)
-  ctx.steamSpots.push({ x: fx, y: y0 + 6.72, z: fz, scale: 1.45 })
+  rock.box(0x7e776e, fx, y0 + 4.72, fz, 1.05, 3.85, 1.05)
+  rock.box(0x525760, fx, y0 + 6.72, fz, 1.28, 0.14, 1.28)
+  snow.box(SNOW, fx, y0 + 6.86, fz, 1.22, 0.15, 1.22)
+  ctx.steamSpots.push({ x: fx, y: y0 + 7.02, z: fz, scale: 1.45 })
 
-  // Regional weathered-slate fascia signboard mounted proudly on the front eave fascia below the snow lip
-  wood.box(0x462d1f, bx - 0.15, y0 + 2.98, 2.58, 4.15, 0.7, 0.1)
-  signs.panel('sign_1', bx - 0.15, y0 + 2.98, 2.65, 4.02, 0.63, 0, 0.95)
+  // Regional weathered-slate fascia signboard mounted cleanly on the raised front eave fascia clear of Osteria del Forno
+  wood.box(0x462d1f, bx - 0.15, y0 + 3.44, 2.58, 4.15, 0.7, 0.1)
+  signs.panel('sign_1', bx - 0.15, y0 + 3.44, 2.65, 4.02, 0.63, 0, 0.95)
 
   // Deep-set timber-shuttered hamlet windows on sides and back
   ctx.addWindow(bx + 1.8, y0 + 1.9, -2.56, 1.1, 1.15, { yaw: Math.PI, lit: 0.85, shutterCol: 0x5c3721 })
@@ -849,14 +849,14 @@ function buildSauze(ctx) {
   }
   wood.box(0x6d3f22, 0, y0 + 2.98, 1.68, 8.35, 0.18, 0.18)
   for (let i = -5; i <= 5; i++) {
-    wood.box(0x8c5733, i * 0.76, y0 + 3.06, 0.85, 0.09, 0.13, 2.05)
+    wood.box(0x8c5733, i * 0.76, y0 + 3.06, 0.85, 0.09, 0.12, 2.02, 0.14)
   }
-  // Burgundy & cream striped retractable sun-awning + festive string lights
+  // Burgundy & cream striped retractable sun-awning + festive string lights sitting cleanly above pitched rafters
   for (let i = 0; i < 10; i++) {
     const sx = -3.75 + (i + 0.5) * 0.75
-    metal.box(i % 2 ? 0xf5ebd6 : 0x8c292b, sx, y0 + 3.16, 0.92, 0.74, 0.05, 1.75, 0.14)
+    metal.box(i % 2 ? 0xf5ebd6 : 0x8c292b, sx, y0 + 3.22, 0.92, 0.74, 0.05, 1.75, 0.14)
   }
-  ctx.snowCap(0, y0 + 3.22, 0.9, 7.6, 0.12, 1.65, 0.14)
+  ctx.snowCap(0, y0 + 3.29, 0.9, 7.6, 0.12, 1.65, 0.14)
   ctx.addFestoon(-3.9, y0 + 2.86, 1.68, 3.9, y0 + 2.86, 1.68, 11, 0.22)
 
   // Main Belvedere Clotes fascia sign mounted on pergola front
@@ -894,22 +894,23 @@ function buildJouvenceaux(ctx) {
     gw = 6.1,
     gd = 4.2
   // Full stone foundation podium + recessed ground-floor stone wall (front at z=+0.72) under overhanging hayloft
+  // Raised porch clearance (y0+2.92) keeps both the recessed counter and Ristoro della Grangia menu fully unobstructed!
   rock.box(0x7c766d, gx, (y0 + bot) / 2, -0.45, gw - 0.15, y0 - bot, gd - 0.15)
-  rock.box(0x7c766d, gx, y0 + 1.12, -0.92, gw - 0.25, 2.25, 3.24)
+  rock.box(0x7c766d, gx, y0 + 1.44, -0.92, gw - 0.25, 2.88, 3.24)
   const gf = wall([gx, 0, 0.72], [1, 0, 0])
-  rubbleWall(rock, gf, [-2.8, 2.8], [y0, y0 + 2.2], { size: 0.38, depth: 0.05 })
+  rubbleWall(rock, gf, [-2.8, 2.8], [y0, y0 + 2.84], { size: 0.38, depth: 0.05 })
   // Heavy corner larch posts supporting the cantilevered upper hayloft porch
   for (const sx of [-1, 1]) {
-    wood.box(0x6d4327, gx + sx * (gw / 2 - 0.22), y0 + 1.12, 1.56, 0.24, 2.26, 0.24)
+    wood.box(0x6d4327, gx + sx * (gw / 2 - 0.22), y0 + 1.44, 1.56, 0.24, 2.88, 0.24)
   }
   // Corbelled heavy larch cantilever beams supporting overhanging upper hayloft gallery!
   wood.age = 0.72
   for (let i = -3; i <= 3; i++) {
-    wood.line(0x6d4327, gx + i * 0.92, y0 + 2.26, -2.55, gx + i * 0.92, y0 + 2.26, 2.02, 0.11, 0.1, 8)
+    wood.line(0x6d4327, gx + i * 0.92, y0 + 2.94, -2.55, gx + i * 0.92, y0 + 2.94, 2.02, 0.11, 0.1, 8)
   }
   // Stacked horizontal chestnut-larch upper logwork (blockbau look!)
-  for (let row = 0; row < 8; row++) {
-    const ly = y0 + 2.48 + row * 0.23
+  for (let row = 0; row < 7; row++) {
+    const ly = y0 + 3.16 + row * 0.23
     const hue = row % 2 ? 0x6f4328 : 0x825131
     wood.box(hue, gx, ly, -0.45, gw + 0.35, 0.21, gd + 0.32)
     // Protruding interlocking corner log notches
@@ -920,36 +921,37 @@ function buildJouvenceaux(ctx) {
     }
   }
   // Carved front wooden hayloft balcony rail & sunlit warm dormer windows
-  wood.box(0x7c4d2d, gx, y0 + 3.15, 1.94, gw + 0.25, 0.12, 0.14)
-  snow.box(SNOW, gx, y0 + 3.24, 1.94, gw + 0.2, 0.075, 0.16)
+  wood.box(0x7c4d2d, gx, y0 + 3.74, 1.94, gw + 0.25, 0.12, 0.14)
+  snow.box(SNOW, gx, y0 + 3.83, 1.94, gw + 0.2, 0.075, 0.16)
   for (let i = -11; i <= 11; i++) {
-    wood.box(i % 2 ? 0x8b5734 : 0x6b4024, gx + i * 0.26, y0 + 2.75, 1.92, 0.11, 0.76, 0.06)
+    wood.box(i % 2 ? 0x8b5734 : 0x6b4024, gx + i * 0.26, y0 + 3.38, 1.92, 0.11, 0.68, 0.06)
   }
-  ctx.addWindow(gx - 1.35, y0 + 3.25, 1.82, 1.05, 1.05, { lit: 1.0, frameCol: 0x4b2c1a })
-  ctx.addWindow(gx + 1.35, y0 + 3.25, 1.82, 1.05, 1.05, { lit: 0.35, frameCol: 0x4b2c1a })
-  ctx.addWindow(gx, y0 + 3.25, -2.72, 1.25, 1.1, { yaw: Math.PI, lit: 0.85, frameCol: 0x4b2c1a })
+  ctx.addWindow(gx - 1.45, y0 + 3.82, 1.82, 1.0, 0.96, { lit: 1.0, frameCol: 0x4b2c1a })
+  ctx.addWindow(gx + 1.45, y0 + 3.82, 1.82, 1.0, 0.96, { lit: 0.35, frameCol: 0x4b2c1a })
+  ctx.addWindow(gx, y0 + 3.82, -2.72, 1.25, 1.05, { yaw: Math.PI, lit: 0.85, frameCol: 0x4b2c1a })
 
   // Steep dark mountain-slate overhanging roof on the Grangia
-  ctx.addGableRoof(gx, y0 + 4.22, -0.45, gw + 0.45, gd + 0.65, 2.05, {
+  ctx.addGableRoof(gx, y0 + 4.66, -0.45, gw + 0.45, gd + 0.65, 2.05, {
     roofCol: 0x424852,
     fasciaCol: 0x5c3721,
     eaveX: 0.65,
     eaveZ: 0.72,
     useRock: true,
   })
-  wood.box(0x472a18, gx, y0 + 4.02, 2.0, 3.9, 0.68, 0.09)
-  signs.panel('sign_4', gx, y0 + 4.02, 2.07, 3.78, 0.62, 0, 0.9)
+  wood.box(0x472a18, gx, y0 + 4.46, 2.0, 3.9, 0.68, 0.09)
+  signs.panel('sign_4', gx, y0 + 4.46, 2.07, 3.78, 0.62, 0, 0.9)
 
-  // Outdoor Ristoro della Grangia counter tucked beneath the corbelled timber overhang
-  ctx.addCafeCounter(-0.65, y0, 1.28, {
+  // Warm recessed stone-wall window beside the left bench + open Ristoro della Grangia counter
+  ctx.addWindow(gx - 2.0, y0 + 1.68, 0.74, 0.92, 1.05, { lit: 0.95, frameCol: 0x4b2c1a })
+  ctx.addCafeCounter(-0.35, y0, 1.28, {
     width: 2.6,
     plinthCol: 0x7c746a,
     topCol: 0x9b6437,
     espressoCol: 0x7c2d1f,
     withAwning: false,
   })
-  ctx.addWallLantern(gx - 2.65, y0 + 1.95, 1.72, 0, 1.0)
-  ctx.addWallLantern(gx + 2.45, y0 + 1.95, 1.72, 0, 1.0)
+  ctx.addWallLantern(gx - 2.65, y0 + 2.25, 1.72, 0, 1.0)
+  ctx.addWallLantern(gx + 2.45, y0 + 2.25, 1.72, 0, 1.0)
 
   // Signature Right Monument: Covered Hexagonal Village Wash-House Fountain (Fontana Coperta)
   const fx = 3.05,
@@ -1158,22 +1160,24 @@ function buildClaviere(ctx) {
     hd = 4.1
   rock.box(0x8c8a84, hx, (y0 + bot) / 2, -0.35, hw, y0 - bot, hd)
   rock.box(0x8c8a84, hx, y0 + 0.75, -0.85, hw, 1.5, 3.1)
-  // Left ground-floor masonry bastion supporting watch-turret
-  rock.box(0x8c8a84, hx - 2.15, y0 + 0.75, 1.18, 2.5, 1.5, 1.04)
-  const cf = wall([hx - 2.15, 0, 1.72], [1, 0, 0])
-  rubbleWall(rock, cf, [-1.2, 1.2], [bot + 0.15, y0 + 1.45], { size: 0.36, depth: 0.045 })
-  // Upper whitewashed floor (z in [-2.36 .. +0.72] at ground, overhanging slightly above porch to +1.66 above y0+2.5)
-  stucco.box(0xf0ebe0, hx, y0 + 2.65, -0.82, hw - 0.12, 2.35, 3.12)
-  stucco.box(0xf0ebe0, hx + 0.6, y0 + 3.28, 1.18, 5.4, 1.08, 0.96)
-  // Timber porch corner post supporting overhanging upper customs storey
-  wood.box(0x224637, hx + hw / 2 - 0.18, y0 + 1.42, 1.56, 0.22, 2.85, 0.22)
+  // Left ground & mid-level customs bastion linking turret cleanly to upper overhanging storey (u in [-3.50 .. -1.15])
+  rock.box(0x8c8a84, -2.32, y0 + 0.75, 1.19, 2.35, 1.5, 0.94)
+  stucco.box(0xf0ebe0, -2.32, y0 + 2.28, 1.19, 2.32, 1.56, 0.94)
+  const cf = wall([-2.32, 0, 1.67], [1, 0, 0])
+  rubbleWall(rock, cf, [-1.1, 1.1], [bot + 0.15, y0 + 1.45], { size: 0.36, depth: 0.045 })
+  // Upper whitewashed floor (z in [-2.36 .. +0.72] at ground, overhanging above y0+3.04 so Bistrot del Confine & menu sit completely open!)
+  stucco.box(0xf0ebe0, hx, y0 + 2.78, -0.82, hw - 0.12, 2.58, 3.12)
+  stucco.box(0xf0ebe0, hx + 0.6, y0 + 3.56, 1.18, 5.4, 1.02, 0.96)
+  // Timber porch corner post & moulded fascia supporting overhanging upper customs storey
+  wood.box(0x224637, hx + hw / 2 - 0.18, y0 + 1.54, 1.56, 0.22, 3.08, 0.22)
+  wood.box(0x224637, hx + 0.6, y0 + 3.02, 1.62, 5.35, 0.12, 0.16)
   for (const sx of [-1, 1]) {
-    quoins(rock, hx + sx * (hw / 2 - 0.04), -2.36, y0 + 1.4, y0 + 3.75, sx, -1, 0.32)
+    quoins(rock, hx + sx * (hw / 2 - 0.04), -2.36, y0 + 1.4, y0 + 4.0, sx, -1, 0.32)
   }
-  quoins(rock, hx + hw / 2 - 0.04, 1.64, y0 + 2.75, y0 + 3.75, 1, 1, 0.32)
+  quoins(rock, hx + hw / 2 - 0.04, 1.64, y0 + 3.04, y0 + 4.0, 1, 1, 0.32)
 
   // Steep dark frontier slate roof over customs pavilion
-  ctx.addGableRoof(hx, y0 + 3.82, -0.35, hw + 0.1, hd + 0.25, 1.95, {
+  ctx.addGableRoof(hx, y0 + 4.08, -0.35, hw + 0.1, hd + 0.25, 1.95, {
     roofCol: 0x3b444f,
     fasciaCol: 0x224637,
     eaveX: 0.58,
@@ -1184,13 +1188,13 @@ function buildClaviere(ctx) {
   // Signature Octagonal Corner Watch-Turret (Torretta di Confine) on left front corner!
   const tx = hx - hw / 2 + 0.45,
     tz = 1.25
-  rock.line(0x8b8982, tx, bot, tz, tx, y0 + 2.4, tz, 1.05, 1.02, 8)
-  stucco.line(0xf1ece1, tx, y0 + 2.4, tz, tx, y0 + 4.95, tz, 0.98, 0.98, 8)
-  wood.line(0x234a3a, tx, y0 + 4.82, tz, tx, y0 + 5.05, tz, 1.08, 1.08, 8)
+  rock.line(0x8b8982, tx, bot, tz, tx, y0 + 2.55, tz, 1.05, 1.02, 8)
+  stucco.line(0xf1ece1, tx, y0 + 2.55, tz, tx, y0 + 5.15, tz, 0.98, 0.98, 8)
+  wood.line(0x234a3a, tx, y0 + 5.02, tz, tx, y0 + 5.25, tz, 1.08, 1.08, 8)
   // Watch-turret narrow glowing lantern windows around the octagon
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * Math.PI * 2 - 0.5
-    ctx.addWindow(tx + Math.sin(a) * 0.97, y0 + 4.1, tz + Math.cos(a) * 0.97, 0.46, 0.85, {
+    ctx.addWindow(tx + Math.sin(a) * 0.97, y0 + 4.25, tz + Math.cos(a) * 0.97, 0.46, 0.85, {
       yaw: a,
       lit: i % 2 === 0 ? 1.1 : 0.4,
       frameCol: 0x224637,
@@ -1198,22 +1202,22 @@ function buildClaviere(ctx) {
     })
   }
   // Steep pointed octagonal turret spire + snow cap + wrought-iron finial
-  rock.line(0x37414c, tx, y0 + 5.02, tz, tx, y0 + 6.95, tz, 1.22, 0.08, 8)
-  snow.line(SNOW, tx, y0 + 5.2, tz, tx, y0 + 7.04, tz, 1.15, 0.06, 8)
-  metal.line(IRON, tx, y0 + 6.96, tz, tx, y0 + 7.55, tz, 0.032, 0.012, 6)
-  metal.box(0xb83227, tx + 0.16, y0 + 7.36, tz, 0.36, 0.14, 0.025)
+  rock.line(0x37414c, tx, y0 + 5.22, tz, tx, y0 + 7.15, tz, 1.22, 0.08, 8)
+  snow.line(SNOW, tx, y0 + 5.4, tz, tx, y0 + 7.24, tz, 1.15, 0.06, 8)
+  metal.line(IRON, tx, y0 + 7.16, tz, tx, y0 + 7.75, tz, 0.032, 0.012, 6)
+  metal.box(0xb83227, tx + 0.16, y0 + 7.56, tz, 0.36, 0.14, 0.025)
 
   // Pine-green customs fascia signboard
-  wood.box(0x1f3f32, hx + 0.6, y0 + 3.42, 1.78, 3.85, 0.7, 0.1)
-  signs.panel('sign_7', hx + 0.6, y0 + 3.42, 1.85, 3.74, 0.64, 0, 0.94)
+  wood.box(0x1f3f32, hx + 0.6, y0 + 3.6, 1.78, 3.85, 0.7, 0.1)
+  signs.panel('sign_7', hx + 0.6, y0 + 3.6, 1.85, 3.74, 0.64, 0, 0.94)
 
-  // Shuttered pine-green customs windows (front window on recessed porch backwall + side + rear)
-  ctx.addWindow(hx + 1.85, y0 + 2.52, 0.74, 1.08, 1.12, { lit: 1.0, shutterCol: 0x214738 })
-  ctx.addWindow(hx - 1.2, y0 + 2.55, -2.37, 1.1, 1.15, { yaw: Math.PI, lit: 0.85, shutterCol: 0x214738 })
-  ctx.addWindow(hx + 1.5, y0 + 2.55, -2.37, 1.1, 1.15, { yaw: Math.PI, lit: 0.3, shutterCol: 0x214738 })
+  // Shuttered pine-green customs windows (left bastion window flush on stucco + rear windows, completely clear of porch counter!)
+  ctx.addWindow(-1.82, y0 + 2.26, 1.67, 0.72, 0.92, { lit: 1.0, shutterCol: 0x214738 })
+  ctx.addWindow(hx - 1.2, y0 + 2.65, -2.37, 1.1, 1.15, { yaw: Math.PI, lit: 0.85, shutterCol: 0x214738 })
+  ctx.addWindow(hx + 1.5, y0 + 2.65, -2.37, 1.1, 1.15, { yaw: Math.PI, lit: 0.3, shutterCol: 0x214738 })
 
-  // Outdoor Bistrot del Confine counter sheltered cleanly under the recessed front porch
-  ctx.addCafeCounter(0.32, y0, 1.32, {
+  // Outdoor Bistrot del Confine counter sheltered cleanly under the raised front porch
+  ctx.addCafeCounter(0.42, y0, 1.32, {
     width: 2.55,
     plinthCol: 0x87847c,
     topCol: 0x9b683e,
@@ -1221,8 +1225,8 @@ function buildClaviere(ctx) {
     espressoCol: 0xa82e24,
     withAwning: true,
   })
-  ctx.addWallLantern(hx - 1.55, y0 + 2.55, 1.76, 0, 1.0)
-  ctx.addWallLantern(hx + 2.85, y0 + 2.55, 1.76, 0, 1.0)
+  ctx.addWallLantern(-1.18, y0 + 2.75, 1.74, 0, 1.0)
+  ctx.addWallLantern(hx + 2.85, y0 + 2.75, 1.74, 0, 1.0)
 
   // Signature Right Monument: Carved Stone IT / FR Frontier Milestone Pillar + Red/White Barrier Post!
   const mx = 3.45,
@@ -1260,9 +1264,15 @@ function buildMontgenevre(ctx) {
   rock.box(0xc9c0b0, bx, (y0 + bot) / 2, -0.4, bw, y0 - bot, bd)
   // Full-width rear pavilion core (z in [-2.45 .. +0.72])
   stucco.box(0xf2e9d8, bx, y0 + 1.8, -0.86, bw - 0.08, 3.6, 3.16)
-  // Left closed parlour wing extending to z=+1.65 (u in [-4.4 .. -1.45]) with French blue wainscoting & window
+  // Left closed parlour wing extending to z=+1.65 (u in [-4.4 .. -1.45]) with carved French blue boiserie wainscoting & window
   stucco.box(0xf2e9d8, -2.92, y0 + 1.8, 1.18, 2.95, 3.6, 0.94)
-  wood.box(0x1b3f66, -2.92, y0 + 0.62, 1.66, 2.92, 1.22, 0.08)
+  wood.box(0x1b3f66, -2.92, y0 + 0.64, 1.66, 2.92, 1.26, 0.08)
+  // Cream moulded dado rail & framed recessed boiserie panels along the blue French café panelling
+  stucco.box(0xf2e9d8, -2.92, y0 + 1.28, 1.7, 2.98, 0.09, 0.08)
+  for (const px of [-3.65, -2.25]) {
+    wood.box(0x285482, px, y0 + 0.66, 1.7, 1.08, 0.84, 0.04)
+    wood.box(0x163354, px, y0 + 0.66, 1.715, 0.92, 0.68, 0.03)
+  }
   // Upper frieze header spanning above the open Buvette serving bay (y0+2.85 .. y0+3.6)
   stucco.box(0xf2e9d8, 0.35, y0 + 3.22, 1.18, 3.85, 0.78, 0.94)
   // Cream limestone corner pilasters framing both parlour and open buvette porch
