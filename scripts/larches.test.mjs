@@ -2,7 +2,16 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
-import { BoxGeometry, Group, Mesh, MeshBasicMaterial, Scene, Texture } from 'three/webgpu'
+import {
+  BoxGeometry,
+  DoubleSide,
+  Group,
+  Mesh,
+  MeshBasicMaterial,
+  MeshStandardMaterial,
+  Scene,
+  Texture,
+} from 'three/webgpu'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { cutout } from '../src/conifers.js'
 import { playerRadius } from '../src/contacts.js'
@@ -185,7 +194,7 @@ for (const small of [false, true]) {
   })
 }
 
-test('the fullest views in the resort fit their buffers without borrowing a species', (t) => {
+function resort() {
   const read = (file) => readFileSync(new URL('../public/' + file, import.meta.url))
   const snow = createSnowSurface(JSON.parse(read('atlas.json')).runs)
   const mask = gunzipSync(read('cover.vl'))
@@ -195,7 +204,11 @@ test('the fullest views in the resort fit their buffers without borrowing a spec
     return (mask[(i + j * 5600) >>> 2] >>> ((i & 3) * 2)) & 3
   }
   const forestClear = (x, z) => snow.contains(x, z)
-  const terrain = { height, land, forestClear }
+  return { height, land, forestClear }
+}
+
+test('the fullest views in the resort fit their buffers without borrowing a species', (t) => {
+  const terrain = resort()
   // The stands with the most spruce, golden and bare larch beside any piste.
   for (const small of [false, true]) {
     const { scene, move } = plantWoods(t, small, terrain)
@@ -219,6 +232,31 @@ test('the fullest views in the resort fit their buffers without borrowing a spec
         assert.equal(kind, kinds[species(X, Z, height(X, Z), id)])
       }
     }
+  }
+})
+
+test('every larch beside the rider keeps its model in the densest groves', (t) => {
+  const terrain = resort()
+  for (const small of [false, true]) {
+    const { scene, move, sculpt } = plantWoods(t, small, terrain)
+    for (const kind of larches) sculpt(kind, sculpture(kind))
+    let most = 0
+    // On and off piste, the peaks for golden and bare on each device.
+    for (const [x, z] of [
+      [-1360, -5840],
+      [-160, 1520],
+      [560, -6640],
+      [-320, -5440],
+    ]) {
+      move(x, z)
+      for (const kind of larches) {
+        const [model, close] = ['model', 'close'].map((layer) => scene.getObjectByName(kind + '-' + layer))
+        assert(model.count < model.instanceMatrix.count, kind + ' ' + model.count)
+        assert(close.count < close.instanceMatrix.count, kind + ' ' + close.count)
+        most = Math.max(most, model.count)
+      }
+    }
+    assert(most > (small ? 20 : 60), 'these are still the densest groves')
   }
 })
 
@@ -253,9 +291,46 @@ test('thin twigs keep their density and colour through every mipmap', () => {
     assert(data.every((v) => v === 0))
 })
 
-// These files are optional. Check each one against the collision circle and
+test('each larch model can be missing on its own', (t) => {
+  const terrain = { land: () => 1, height: () => 2040 }
+  let expected
+  for (const present of [[], ['golden'], ['bare'], larches]) {
+    const { scene, contacts, move, sculpt } = plantWoods(t, false, terrain)
+    for (const kind of larches)
+      assert.equal(sculpt(kind, present.includes(kind) ? sculpture(kind) : null), present.includes(kind))
+    move(600, 300)
+    const trees = [...standing(scene).values()]
+    for (const kind of larches) {
+      const layers = new Set(trees.filter((tree) => tree.kind === kind).map((tree) => tree.layer))
+      assert.deepEqual(
+        [...layers].sort(),
+        present.includes(kind) ? ['close', 'far', 'model'] : ['close', 'far'],
+      )
+    }
+    // Trees and footprints are the same whichever files arrived.
+    const forest = trees.map(({ kind, matrix, color }) => [kind, ...matrix, ...color].join()).sort()
+    const solid = contacts.map(String)
+    expected ??= { forest, solid }
+    assert.deepEqual({ forest, solid }, expected)
+  }
+})
+
+test('a cut-out model keeps its alpha threshold', (t) => {
+  const { scene, sculpt } = plantWoods(t, false, { land: () => 1, height: () => 2040 })
+  const model = sculpture('golden')
+  model.children[0].material = new MeshStandardMaterial({ alphaTest: 0.5, side: DoubleSide })
+  assert.equal(sculpt('golden', model), true)
+  const { material } = scene.getObjectByName('golden-model')
+  assert.equal(material.alphaTest, 0.5)
+  assert.equal(material.side, DoubleSide)
+})
+
+// These files are optional. Check each one against the agreed dimensions and
 // the procedural tree it replaces as soon as it is added.
-for (const name of ['larch-golden', 'larch-bare']) {
+for (const [name, budget] of [
+  ['larch-golden', 2800],
+  ['larch-bare', 2400],
+]) {
   const path = new URL('../public/' + name + '.glb', import.meta.url)
   test(
     name + ' stands 12 m tall with its trunk inside the collision circle',
@@ -276,7 +351,7 @@ for (const name of ['larch-golden', 'larch-bare']) {
       assert(Math.abs(min.y) < 0.02 && Math.abs(max.y - 12) < 0.02, `from ${min.y} to ${max.y} m`)
       const { position } = geometry.attributes
       const index = geometry.index?.array ?? Array.from({ length: position.count }, (_, i) => i)
-      assert(index.length / 3 <= 4000, index.length / 3 + ' triangles')
+      assert(index.length / 3 <= budget, index.length / 3 + ' triangles')
       // Slice every edge at the snow line, 49 cm above the base of the model.
       let root = 0,
         crown = 0
@@ -291,8 +366,12 @@ for (const name of ['larch-golden', 'larch-bare']) {
         a.lerp(b, (0.49 - a.y) / (b.y - a.y))
         root = Math.max(root, Math.hypot(a.x, a.z))
       }
-      assert(root > 0.08 && root < 0.38, `trunk reaches ${root.toFixed(2)} m at the snow`)
-      assert(crown < 3.6, `crown reaches ${crown.toFixed(2)} m`)
+      // The narrowest tree at full lean on both axes still has to fit inside
+      // its circle of 0.32 m times its breadth. That allows about 0.28 m.
+      const shift = Math.hypot(0.044, 0.044) * 0.49
+      assert(root > 0.08, 'the trunk meets the snow')
+      assert(root * 0.79 + shift <= 0.32 * 0.79, `trunk reaches ${root.toFixed(3)} m at the snow`)
+      assert(crown < 3.31, `crown reaches ${crown.toFixed(2)} m`)
     },
   )
 }
