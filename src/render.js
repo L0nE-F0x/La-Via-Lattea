@@ -11,6 +11,9 @@ import { normalizeKit } from './rider-kit.js'
 import { groundFall } from './board-fall.js'
 import { cabinPivot, smooth } from './lift-system.js'
 import { pitchFlip } from './riding.js'
+import { darkness } from './daylight.js'
+import { grain } from './craft.js'
+import { windowRenderer } from './window-view.js'
 
 function film(renderer, scene, camera) {
   const pipeline = new T.RenderPipeline(renderer)
@@ -31,7 +34,10 @@ function film(renderer, scene, camera) {
   const rolloff = float(1.085).div(luma.sub(0.77).max(0).mul(0.745).add(1))
   const vignette = float(1).sub(screenUV.sub(0.5).length().smoothstep(0.21, 0.8).mul(0.19))
   pipeline.outputNode = vec4(light.mul(split).mul(rolloff).mul(vignette), 1)
-  return pipeline
+  return (source = scene) => {
+    beauty.scene = source
+    pipeline.render()
+  }
 }
 
 // Wait once on arrival, including the final postprocessing pass. The first
@@ -62,15 +68,18 @@ async function presented(renderer) {
 export async function createView(prefs, { houses, road }, onStage, kit = normalizeKit()) {
   const models = Promise.all([preparePlayer(kit), loadModel('car')])
   const forestArt = prepareLarches()
-  let renderer, pipeline, street
+  let renderer, pipeline, interiorFilm
+  const drawWindows = windowRenderer()
+  const threshold = new T.Vector3()
+  const up = new T.Vector3(0, 1, 0)
   async function setup(forceWebGL) {
     renderer = new T.WebGPURenderer({
-      antialias: prefs.quality === 'High',
+      antialias: prefs.quality !== 'Performance',
       logarithmicDepthBuffer: true,
       forceWebGL,
     })
     await renderer.init()
-    pipeline = street = null
+    pipeline = interiorFilm = null
     renderer.shadowMap.type = T.PCFShadowMap
     renderer.domElement.id = 'game'
     document.body.prepend(renderer.domElement)
@@ -108,6 +117,15 @@ export async function createView(prefs, { houses, road }, onStage, kit = normali
     revision++
     const quality = prefs.quality
     if (quality === 'High' && renderer.backend.isWebGPUBackend) pipeline ??= film(renderer, scene, camera)
+    const samples = Math.min(
+      renderer.getMaxAnisotropy() || 1,
+      quality === 'High' ? 16 : quality === 'Balanced' ? 8 : 4,
+    )
+    for (const map of [terrain.grain, grain]) {
+      if (map.anisotropy === samples) continue
+      map.anisotropy = samples
+      map.needsUpdate = true
+    }
     renderer.shadowMap.enabled = quality !== 'Performance'
     renderer.setPixelRatio(
       Math.min(devicePixelRatio, quality === 'High' ? 1.5 : quality === 'Balanced' ? 1 : 0.74),
@@ -200,7 +218,7 @@ export async function createView(prefs, { houses, road }, onStage, kit = normali
     }
     terrain.focus(p, kind, rot + spin, carve?.cant, support)
     trees.sight.fit(camera, p, actors[kind])
-    if (pipeline && prefs.quality === 'High') pipeline.render()
+    if (pipeline && prefs.quality === 'High') pipeline()
     else renderer.render(scene, camera)
   }
   return {
@@ -252,31 +270,39 @@ export async function createView(prefs, { houses, road }, onStage, kit = normali
         await presented(renderer)
       } while (!ready || drawing !== revision)
     },
-    drawInterior(room, hour) {
+    get daylight() {
+      return 1 - darkness.value
+    },
+    drawInterior(room) {
       if (!ready) return
-      // One view from the threshold supplies every window. The exterior
-      // is stationary indoors. Refresh on entry, light changes or recovery.
-      const light = Math.floor(hour * 2)
-      if (room.lightSlot !== light || room.windows.map !== street?.texture) {
-        if (!street) street = new T.RenderTarget(1280, 512)
-        const outside = new T.PerspectiveCamera(58, 2.5, 0.21, 29500)
-        const [x, z] = room.outside,
-          yaw = room.door.yaw
-        outside.position.set(x + 0.58 * Math.sin(yaw), room.height + 2.09, z + 0.58 * Math.cos(yaw))
-        outside.rotation.set(-0.028, yaw + Math.PI, 0, 'YXZ')
-        terrain.setHour(hour)
-        for (const actor of Object.values(actors)) actor.root.visible = false
-        trees.sight.clear()
-        renderer.setRenderTarget(street)
-        try {
-          renderer.render(scene, outside)
-        } finally {
-          renderer.setRenderTarget(null)
-        }
-        room.windows.map = street.texture
-        room.lightSlot = light
+      for (const actor of Object.values(actors)) actor.root.visible = false
+      trees.sight.clear()
+      const [x, z] = room.door.p
+      terrain.move(x, z)
+      terrain.focus(threshold.set(x, room.height, z), 'seat', 0)
+      const sun = terrain.sun
+      room.sun.color.copy(sun.color)
+      room.sun.position
+        .copy(sun.position)
+        .sub(sun.target.position)
+        .applyAxisAngle(up, -Math.PI - room.door.yaw)
+        .setLength(14)
+      if (!renderer.shadowMap.enabled) room.sun.intensity *= 0.26
+      room.daylight.visible = !renderer.shadowMap.enabled
+      // Window views share the sun and the same nearby town. Draw its
+      // 2048² outdoor shadow once per frame even when two bays are in shot.
+      const auto = sun.shadow.autoUpdate
+      sun.shadow.autoUpdate = false
+      sun.shadow.needsUpdate = true
+      try {
+        drawWindows(renderer, scene, room, prefs.quality)
+      } finally {
+        sun.shadow.autoUpdate = auto
       }
-      renderer.render(room.scene, room.camera)
+      if (pipeline && prefs.quality === 'High') {
+        interiorFilm ??= film(renderer, room.scene, room.camera)
+        interiorFilm(room.scene)
+      } else renderer.render(room.scene, room.camera)
     },
     configure,
     setHour: terrain.setHour,

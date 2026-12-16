@@ -1,11 +1,13 @@
 import { person } from './people.js'
 import { attachEquipment, kitPrint } from './equipment.js'
-import { interiorShading } from './interior-shading.js'
+import { interiorShading, finishMaterial } from './interior-shading.js'
+import { windowViews } from './window-view.js'
+import { roomProps } from './room-props.js'
 import { loft } from './snowgear.js'
 import * as T from 'three/webgpu'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { Batch, clamp, label, mesh, random } from './geometry.js'
-import { Craft, timber, stone, glow } from './craft.js'
+import { Craft, timber, stone, glow, grain } from './craft.js'
 import { slideBox } from './contacts.js'
 import { deflect } from './motion.js'
 import { partnerShopByKey } from './sestriere-shops.js'
@@ -45,10 +47,13 @@ export function viewInside(room, view, heading, look, air, step, speed, time, ho
   const bob = air ? 0 : Math.sin(2 * step) * 0.018 * clamp(speed / 2)
   camera.position.set(x, 1.59 + air + bob, z)
   camera.rotation.set(look - 0.055, heading + Math.PI, 0, 'YXZ')
-  const sun = clamp(Math.min(hour - 6, 19 - hour) / 2)
+  const sun = view.daylight ?? clamp(Math.min(hour - 6, 19 - hour) / 2)
   room.daylight.opacity = sun
-  room.sun.intensity = 0.28 + sun * 1.42
-  light.intensity = 0.86 + sun * 0.58
+  room.sun.intensity = sun * (view.terrain?.sun.intensity ?? 3.5) * 0.83
+  room.sun.shadow.needsUpdate = sun > 0
+  room.pendant.shadow.needsUpdate = true
+  light.intensity = 0.56 + sun * 0.64
+  for (const source of room.sky) source.intensity = 0.18 + 5.6 * sun
   if (room.clerk) {
     const { root, pose } = room.clerk
     root.rotation.y = Math.PI - clamp(Math.atan2(x - root.position.x, root.position.z - z), -0.85, 0.85)
@@ -73,7 +78,7 @@ function painted(w, h, paint) {
   paint(c.getContext('2d'))
   const map = new T.CanvasTexture(c)
   map.colorSpace = T.SRGBColorSpace
-  map.anisotropy = 4
+  map.anisotropy = 8
   return map
 }
 
@@ -166,8 +171,24 @@ function panorama(shop, partner = null) {
         [398, 142],
         [462, 174],
       ])
-      trail('#1c2a3a', [[518, 182], [652, 92]], 3, [8, 7])
-      trail('#1c2a3a', [[506, 182], [296, 98]], 3, [8, 7])
+      trail(
+        '#1c2a3a',
+        [
+          [518, 182],
+          [652, 92],
+        ],
+        3,
+        [8, 7],
+      )
+      trail(
+        '#1c2a3a',
+        [
+          [506, 182],
+          [296, 98],
+        ],
+        3,
+        [8, 7],
+      )
       // Highlighted Cit Roc meeting point callout badge.
       g.fillStyle = '#e0ac58'
       g.beginPath()
@@ -339,6 +360,8 @@ function workshopSignTexture() {
 // Three base rooms plus lazy-cached bespoke interiors for Sestriere's partner
 // venues (Surf Shoppe, Preskige) and alpine market, family home and apartment.
 export function interiors() {
+  const windows = windowViews(grain)
+  const camera = new T.PerspectiveCamera(66, 1, 0.045, 42)
   const cache = new Map(),
     prints = new Map(),
     staff = new Map()
@@ -356,7 +379,7 @@ export function interiors() {
     const serviceMeta = !partner ? alpineRoomByService(door.service) : null
     const service = serviceMeta?.service ?? null
     const variant = partner ? 'shop:' + partner : service ? 'service:' + service : door.kind
-    if (!cache.has(variant)) cache.set(variant, furnish(door.kind, art, partner, service))
+    if (!cache.has(variant)) cache.set(variant, furnish(door.kind, art, partner, service, windows, camera))
     const room = cache.get(variant)
     const sign = room.nameboard.map
     const g = sign.image.getContext('2d')
@@ -414,7 +437,7 @@ export function interiors() {
             : service === 'market'
               ? 3
               : team[(seed + (door.area ?? 0)) % team.length]
-      if (!staff.has(id)) staff.set(id, person('walk', id))
+      if (!staff.has(id)) staff.set(id, person('walk', id, 'counter'))
       room.clerk?.root.removeFromParent()
       room.clerk = staff.get(id)
       room.clerk.root.position.set(service === 'market' ? 0.55 : shop ? 0.45 : 0.64, 0, 3.28)
@@ -424,7 +447,7 @@ export function interiors() {
   }
 }
 
-function furnish(kind, art, partner = null, service = null) {
+function furnish(kind, art, partner, service, windows, camera) {
   const shop = kind === 'shop',
     lodge = kind === 'lodge',
     surf = shop && partner === 'surf',
@@ -453,16 +476,23 @@ function furnish(kind, art, partner = null, service = null) {
             ? ink
             : wine
   const scene = new T.Scene()
-  const camera = new T.PerspectiveCamera(66, 1, 0.045, 42)
   const light = new T.HemisphereLight(0xddeaff, 0xd89f86, 1.44)
   scene.add(light)
   const sun = new T.DirectionalLight(0xfff1da, 1.7)
-  sun.position.set(4, 3, -2.5)
+  // One shadow map for this room, shared with all its reflections.
+  sun.castShadow = true
+  sun.shadow.autoUpdate = false
+  sun.shadow.mapSize.set(1024, 1024)
+  Object.assign(sun.shadow.camera, { left: -7.8, right: 7.8, top: 7.8, bottom: -7.8, near: 1, far: 27 })
+  sun.shadow.normalBias = 0.011
+  sun.shadow.bias = -0.00024
+  sun.shadow.radius = 1.65
   scene.add(sun)
   const wood = new Craft(5),
     rock = new Craft(20),
     b = new Batch(),
     lamps = new Batch()
+  const { prop, install } = roomProps(b, wood, lamps)
   const rng = random(lodge ? 344 : shop ? 263 : 987)
   const boxes = []
   const plane = (m, x, y, z, w, h, yaw = 0, rx = 0) => {
@@ -510,8 +540,17 @@ function furnish(kind, art, partner = null, service = null) {
   for (const s of [-1, 1]) {
     patch(0, 0.006, s * 3.94, 11, 0.32, 0.39, 0.51)
     patch(s * 5.46, 0.006, 0, 0.34, 8, 0.39, 0.51)
-    rock.box(cream, 0, 2, s * 4.096, 11, 4, 0.2)
-    rock.box(cream, s * 5.596, 2, 0, 0.2, 4, 8.22)
+    // True openings allow raking sunlight through the muntins. These
+    // strips and the bevels below stay inside the existing mesh batches.
+    if (s > 0) rock.box(cream, 0, 2, 4.096, 11, 4, 0.2)
+    else {
+      for (const side of [-1, 1]) rock.box(cream, side * 3.25, 2, -4.096, 4.5, 4, 0.2)
+      rock.box(cream, 0, 3.25, -4.096, 2, 1.5, 0.2)
+    }
+    rock.box(cream, s * 5.596, 0.6, 0, 0.2, 1.2, 8.22)
+    rock.box(cream, s * 5.596, 3.54, 0, 0.2, 0.92, 8.22)
+    rock.box(cream, s * 5.596, 2.14, 0, 0.2, 1.88, 0.78)
+    for (const end of [-1, 1]) rock.box(cream, s * 5.596, 2.14, end * 3.8, 0.2, 1.88, 0.62)
     for (let j = 0; j < 44; j++)
       wood.box(j % 2 ? spruce : 0xa96638, (j - 21.5) * 0.25, 0.54, s * 3.95, 0.246, 1.08, 0.113)
     wood.box(walnut, 0, 1.071, s * 3.908, 11, 0.119, 0.183)
@@ -527,32 +566,56 @@ function furnish(kind, art, partner = null, service = null) {
     }
     wood.box(walnut, s * 2.716, 1.92, 3.875, 0.209, 3.84, 0.259)
   }
-  const windows = new T.MeshBasicMaterial({ color: 0xf5faff })
-  // The left and right panes each frame part of the local street panorama.
-  function glass(x, y, z, w, h, yaw, start, span) {
-    const uv = plane(windows, x, y, z, w, h, yaw).geometry.getAttribute('uv')
-    for (let i = 0; i < uv.count; i++) uv.setXY(i, start + span * uv.getX(i), 1 - uv.getY(i))
-  }
+  // Cool snow bounce at the window jambs. Keep it broad enough to
+  // reach the faces at the counter without bleaching the window frames.
+  const sky = [-1, 1].map((side) => {
+    const light = new T.PointLight(0xbcd9ff, 6, 9, 1)
+    light.position.set(side * 5.94, 2.32, 0)
+    scene.add(light)
+    return light
+  })
   for (const s of [-1, 1]) {
     for (const z of [-1.94, 1.94]) {
-      glass(s * 5.385, 2.14, z, 3.1, 1.88, -s * halfPi, (s < 0 ? 0 : 0.45) + (s * z < 0 ? 0.1 : 0), 0.45)
+      windows.install(plane, s, z)
       for (const t of [-1, 1]) {
         wood.box(walnut, s * 5.333, 2.14, z + 1.539 * t, 0.159, 2.046, 0.118)
         wood.box(walnut, s * 5.333, 2.14 + 0.944 * t, z, 0.159, 0.117, 3.232)
         wood.box(oak, s * 5.325, 2.14, z + 0.49 * t, 0.091, 1.79, 0.069)
+        b.box(iron, s * 5.37, 2.14, z + 0.49 * t, 0.023, 1.79, 0.091)
+        b.box(iron, s * 5.37, 2.14, z + 1.48 * t, 0.023, 1.79, 0.039)
+        b.box(iron, s * 5.37, 2.14 + 0.886 * t, z, 0.023, 0.041, 2.98)
       }
+      b.box(iron, s * 5.37, 2.562, z, 0.023, 0.109, 2.99)
+      b.box(iron, s * 5.269, 1.817, z - 0.49, 0.026, 0.193, 0.052)
+      b.line(brass, s * 5.27, 1.849, z - 0.49, s * 5.195, 1.849, z - 0.49, 0.021)
+      b.line(brass, s * 5.195, 1.849, z - 0.49, s * 5.195, 1.849, z - 0.336, 0.019, 0.013)
       wood.box(oak, s * 5.319, 2.562, z, 0.096, 0.086, 2.99)
       wood.box(spruce, s * 5.252, 1.179, z, 0.397, 0.1, 3.36)
     }
     // Framed ski prints either side of the exit.
     wood.box(walnut, s * 3.21, 2.117, -3.938, 2.78, 1.6, 0.102)
-    plane(new T.MeshBasicMaterial({ map: art(s === 1 ? '02' : '04') }), s * 3.21, 2.117, -3.881, 2.66, 1.486)
+    b.box(cream, s * 3.21, 2.117, -3.882, 2.67, 1.49, 0.012)
+    const print = new T.MeshStandardMaterial({ map: art(s === 1 ? '02' : '04'), roughness: 0.42 })
+    plane(print, s * 3.21, 2.117, -3.874, 2.485, 1.328)
   }
-  wood.box(walnut, 0, 1.316, -3.892, 2.16, 2.685, 0.29)
-  for (let i = -3; i <= 3; i++) wood.box(oak, i * 0.252, 1.138, -3.704, 0.246, 2.283, 0.088)
-  b.box(iron, 0, 1.52, -3.635, 1.421, 1.268, 0.058)
-  glass(0, 1.52, -3.599, 1.33, 1.19, 0, 0.31, 0.38)
+  for (const side of [-1, 1]) {
+    wood.box(walnut, side * 0.876, 1.316, -3.892, 0.408, 2.685, 0.29)
+    wood.box(oak, side * 0.756, 1.138, -3.704, 0.246, 2.283, 0.088)
+    b.box(iron, side * 0.686, 1.52, -3.635, 0.048, 1.268, 0.058)
+    b.box(iron, 0, 1.52 + side * 0.614, -3.635, 1.33, 0.04, 0.058)
+  }
+  wood.box(walnut, 0, 2.389, -3.892, 1.35, 0.54, 0.29)
+  wood.box(walnut, 0, 0.44, -3.892, 1.35, 0.9, 0.29)
+  for (let i = -2; i <= 2; i++) {
+    wood.box(oak, i * 0.252, 0.44, -3.704, 0.246, 0.9, 0.088)
+    wood.box(oak, i * 0.252, 2.21, -3.704, 0.246, 0.14, 0.088)
+  }
+  windows.install(plane, 0)
   wood.box(walnut, 0, 1.52, -3.578, 0.087, 1.24, 0.069)
+  for (const y of [1.01, 1.51]) {
+    b.line(iron, 0.746, y, -3.66, 0.746, y, -3.643, 0.053)
+    b.line(brass, 0.746, y, -3.643, 0.746, y, -3.556, 0.025)
+  }
   b.line(brass, 0.746, 1.01, -3.556, 0.746, 1.51, -3.556, 0.028)
   plane(label('EXIT', '#174438', '#fff7cc'), 0, 2.49, -3.726, 1.258, 0.227)
   const nameboard = label('', bg)
@@ -562,6 +625,17 @@ function furnish(kind, art, partner = null, service = null) {
   b.box(brass, 0, 2.864, 3.447, 4.546, 0.913, 0.076)
   plane(nameboard, 0, 2.864, 3.406, 4.467, 0.842, Math.PI)
 
+  // The central pendant throws a soft cone across the counter and rug.
+  // The two outer pendants retain a diffuse spill on the rafters above.
+  const pendant = new T.SpotLight(0xffc17c, 10.5, 8, 1.3, 0.63, 2)
+  pendant.position.set(0, 2.45, -0.22)
+  pendant.castShadow = true
+  pendant.shadow.autoUpdate = false
+  pendant.shadow.mapSize.set(512, 512)
+  pendant.shadow.radius = 2
+  pendant.shadow.normalBias = 0.017
+  pendant.shadow.bias = -0.0003
+  scene.add(pendant)
   for (const x of [-3.35, 0, 3.35]) {
     const z = x === 0 ? -0.22 : -1.19
     b.line(iron, x, 2.966, z, x, 3.89, z, 0.021)
@@ -569,106 +643,106 @@ function furnish(kind, art, partner = null, service = null) {
     b.line(accent, x, 2.608, z, x, 2.923, z, 0.39, 0.093, 28)
     b.line(brass, x, 2.606, z, x, 2.634, z, 0.394, 0.38, 28)
     lamps.ball(0xffe2ae, x, 2.605, z, 0.367, 0.067, 0.367)
-    lamp(x, 2.45, z, x === 0 ? 11 : 8)
+    if (x) lamp(x, 2.45, z, 5.6)
   }
   const rug = service
     ? alpineRoomRug(service, painted, random)
     : painted(768, 512, (g) => {
-    g.fillStyle = bg
-    g.fillRect(0, 0, 768, 512)
-    g.strokeStyle = school ? '#e4b768' : '#e7cca5'
-    for (const d of [8, 16, 50, 61]) {
-      g.lineWidth = d === 50 ? 6 : 3
-      g.strokeRect(d, d, 768 - 2 * d, 512 - 2 * d)
-    }
-    if (surf) {
-      // Coastal-teal alpine chevron stripes for Surf Shoppe.
-      g.strokeStyle = '#ea9f47'
-      g.lineWidth = 6
-      for (let j = 0; j < 4; j++) {
-        const y = 128 + j * 86
-        g.beginPath()
-        for (let i = 0; i <= 10; i++) {
-          const x = 84 + i * 60
-          const dy = i % 2 ? -24 : 24
-          if (i === 0) g.moveTo(x, y + dy)
-          else g.lineTo(x, y + dy)
+        g.fillStyle = bg
+        g.fillRect(0, 0, 768, 512)
+        g.strokeStyle = school ? '#e4b768' : '#e7cca5'
+        for (const d of [8, 16, 50, 61]) {
+          g.lineWidth = d === 50 ? 6 : 3
+          g.strokeRect(d, d, 768 - 2 * d, 512 - 2 * d)
         }
-        g.stroke()
-      }
-      g.strokeStyle = '#f2e0bd'
-      g.lineWidth = 3
-      for (let j = 0; j < 3; j++) {
-        const y = 171 + j * 86
-        g.beginPath()
-        for (let i = 0; i <= 10; i++) {
-          const x = 84 + i * 60
-          const dy = i % 2 ? 18 : -18
-          if (i === 0) g.moveTo(x, y + dy)
-          else g.lineTo(x, y + dy)
+        if (surf) {
+          // Coastal-teal alpine chevron stripes for Surf Shoppe.
+          g.strokeStyle = '#ea9f47'
+          g.lineWidth = 6
+          for (let j = 0; j < 4; j++) {
+            const y = 128 + j * 86
+            g.beginPath()
+            for (let i = 0; i <= 10; i++) {
+              const x = 84 + i * 60
+              const dy = i % 2 ? -24 : 24
+              if (i === 0) g.moveTo(x, y + dy)
+              else g.lineTo(x, y + dy)
+            }
+            g.stroke()
+          }
+          g.strokeStyle = '#f2e0bd'
+          g.lineWidth = 3
+          for (let j = 0; j < 3; j++) {
+            const y = 171 + j * 86
+            g.beginPath()
+            for (let i = 0; i <= 10; i++) {
+              const x = 84 + i * 60
+              const dy = i % 2 ? 18 : -18
+              if (i === 0) g.moveTo(x, y + dy)
+              else g.lineTo(x, y + dy)
+            }
+            g.stroke()
+          }
+        } else if (school) {
+          // Deep alpine navy with crimson accent bar & compass crest for Preskige.
+          g.strokeStyle = '#c4372c'
+          g.lineWidth = 10
+          g.strokeRect(32, 32, 704, 448)
+          g.strokeStyle = '#e4b768'
+          g.lineWidth = 4
+          g.beginPath()
+          g.arc(384, 256, 124, 0, Math.PI * 2)
+          g.stroke()
+          g.beginPath()
+          g.arc(384, 256, 86, 0, Math.PI * 2)
+          g.stroke()
+          for (let i = 0; i < 8; i++) {
+            const a = (i * Math.PI) / 4
+            const r0 = i % 2 ? 32 : 18
+            const r1 = i % 2 ? 84 : 122
+            g.beginPath()
+            g.moveTo(384 + Math.cos(a) * r0, 256 + Math.sin(a) * r0)
+            g.lineTo(384 + Math.cos(a) * r1, 256 + Math.sin(a) * r1)
+            g.stroke()
+          }
+          for (const sx of [162, 606]) {
+            g.beginPath()
+            g.moveTo(sx - 56, 296)
+            g.lineTo(sx - 18, 224)
+            g.lineTo(sx + 16, 296)
+            g.moveTo(sx - 6, 270)
+            g.lineTo(sx + 24, 210)
+            g.lineTo(sx + 60, 296)
+            g.stroke()
+          }
+        } else {
+          function diamond(x, y, r) {
+            g.lineWidth = Math.max(2, r / 8)
+            g.beginPath()
+            g.moveTo(x - r, y)
+            g.lineTo(x, y + r)
+            g.lineTo(x + r, y)
+            g.lineTo(x, y - r)
+            g.closePath()
+            g.stroke()
+          }
+          for (let i = 0; i < 22; i++) for (const y of [32, 480]) diamond(48 + 32 * i, y, 10)
+          for (let i = 0; i < 14; i++) for (const x of [32, 736]) diamond(x, 48 + 32 * i, 10)
+          for (let j = 0; j < 3; j++)
+            for (let i = 0; i < 5; i++) {
+              const x = 144 + i * 120,
+                y = 136 + j * 120
+              diamond(x, y, 52)
+              diamond(x, y, 25)
+              diamond(x, y, 13)
+            }
         }
-        g.stroke()
-      }
-    } else if (school) {
-      // Deep alpine navy with crimson accent bar & compass crest for Preskige.
-      g.strokeStyle = '#c4372c'
-      g.lineWidth = 10
-      g.strokeRect(32, 32, 704, 448)
-      g.strokeStyle = '#e4b768'
-      g.lineWidth = 4
-      g.beginPath()
-      g.arc(384, 256, 124, 0, Math.PI * 2)
-      g.stroke()
-      g.beginPath()
-      g.arc(384, 256, 86, 0, Math.PI * 2)
-      g.stroke()
-      for (let i = 0; i < 8; i++) {
-        const a = (i * Math.PI) / 4
-        const r0 = i % 2 ? 32 : 18
-        const r1 = i % 2 ? 84 : 122
-        g.beginPath()
-        g.moveTo(384 + Math.cos(a) * r0, 256 + Math.sin(a) * r0)
-        g.lineTo(384 + Math.cos(a) * r1, 256 + Math.sin(a) * r1)
-        g.stroke()
-      }
-      for (const sx of [162, 606]) {
-        g.beginPath()
-        g.moveTo(sx - 56, 296)
-        g.lineTo(sx - 18, 224)
-        g.lineTo(sx + 16, 296)
-        g.moveTo(sx - 6, 270)
-        g.lineTo(sx + 24, 210)
-        g.lineTo(sx + 60, 296)
-        g.stroke()
-      }
-    } else {
-      function diamond(x, y, r) {
-        g.lineWidth = Math.max(2, r / 8)
-        g.beginPath()
-        g.moveTo(x - r, y)
-        g.lineTo(x, y + r)
-        g.lineTo(x + r, y)
-        g.lineTo(x, y - r)
-        g.closePath()
-        g.stroke()
-      }
-      for (let i = 0; i < 22; i++) for (const y of [32, 480]) diamond(48 + 32 * i, y, 10)
-      for (let i = 0; i < 14; i++) for (const x of [32, 736]) diamond(x, 48 + 32 * i, 10)
-      for (let j = 0; j < 3; j++)
-        for (let i = 0; i < 5; i++) {
-          const x = 144 + i * 120,
-            y = 136 + j * 120
-          diamond(x, y, 52)
-          diamond(x, y, 25)
-          diamond(x, y, 13)
+        const yarn = random(20)
+        for (let i = 0; i < 512; i++) {
+          g.fillStyle = i % 2 ? '#230e1933' : '#f8e7c51b'
+          g.fillRect(0, i, 768, yarn())
         }
-    }
-    const yarn = random(20)
-    for (let i = 0; i < 512; i++) {
-      g.fillStyle = i % 2 ? '#230e1933' : '#f8e7c51b'
-      g.fillRect(0, i, 768, yarn())
-    }
-  })
+      })
   patch(0, 0.005, -0.63, 4.05, 2.72, 0.055, 0.46)
   plane(new T.MeshLambertMaterial({ map: rug }), 0, 0.009, -0.63, 4.064, 2.727, 0, -halfPi)
   let fire, hearth
@@ -686,12 +760,14 @@ function furnish(kind, art, partner = null, service = null) {
   }
   function cup(x, y, z) {
     patch(x, y + 0.002, z, 0.188, 0.188, 0.054, 0.59, 'round')
-    b.line(cream, x, y, z, x, y + 0.015, z, 0.094, 0.101, 20)
-    b.line(cream, x, y + 0.012, z, x, y + 0.117, z, 0.041, 0.061, 20)
-    b.line(accent, x, y + 0.091, z, x, y + 0.1, z, 0.057, 0.059, 20)
-    b.line(0xd1904c, x, y + 0.116, z, x, y + 0.118, z, 0.055, 0.055, 20)
-    b.line(0x5c2b18, x, y + 0.117, z, x, y + 0.119, z, 0.046, 0.046, 20)
-    b.add(new T.TorusGeometry(0.034, 0.008, 6, 12), cream, x + 0.059, y + 0.068, z)
+    prop('cappuccino', x, y, z, x * 2, 1, () => {
+      b.line(cream, x, y, z, x, y + 0.015, z, 0.094, 0.101, 20)
+      b.line(cream, x, y + 0.012, z, x, y + 0.117, z, 0.041, 0.061, 20)
+      b.line(accent, x, y + 0.091, z, x, y + 0.1, z, 0.057, 0.059, 20)
+      b.line(0xd1904c, x, y + 0.116, z, x, y + 0.118, z, 0.055, 0.055, 20)
+      b.line(0x5c2b18, x, y + 0.117, z, x, y + 0.119, z, 0.046, 0.046, 20)
+      b.add(new T.TorusGeometry(0.034, 0.008, 6, 12), cream, x + 0.059, y + 0.068, z)
+    })
   }
   function table(x, z) {
     obstacle(x, z, 1.04, 1.04, false)
@@ -705,18 +781,20 @@ function furnish(kind, art, partner = null, service = null) {
     cup(x - 0.205, 0.826, z + 0.16)
     cup(x + 0.2, 0.826, z - 0.161)
     patch(x, 0.829, z, 0.145, 0.145, 0.092, 0.62, 'round')
-    b.line(accent, x, 0.826, z, x, 1.01, z, 0.074, 0.057)
-    b.line(brass, x, 0.986, z, x, 1.014, z, 0.064)
-    const flower = new T.IcosahedronGeometry(1)
-    for (let i = 0; i < 9; i++) {
-      const a = i * 2.4,
-        h = 1.231 - i * 0.017
-      const u = x + Math.sin(a) * (0.038 + i * 0.014),
-        v = z + Math.cos(a) * (0.038 + i * 0.014)
-      b.line(fir, x, 0.964, z, u, h, v, 0.008, 0.005, 5)
-      b.add(flower, i % 3 === 1 ? 0xffb948 : cream, u, h, v, 0.041, 0.032, 0.04)
-      b.add(flower, i % 2 ? 0x559e62 : fir, u, h - 0.058, v, 0.042, 0.06, 0.041)
-    }
+    prop('edelweiss', x, 0.826, z, x, 1, () => {
+      b.line(accent, x, 0.826, z, x, 1.01, z, 0.074, 0.057)
+      b.line(brass, x, 0.986, z, x, 1.014, z, 0.064)
+      const flower = new T.IcosahedronGeometry(1)
+      for (let i = 0; i < 9; i++) {
+        const a = i * 2.4,
+          h = 1.231 - i * 0.017
+        const u = x + Math.sin(a) * (0.038 + i * 0.014),
+          v = z + Math.cos(a) * (0.038 + i * 0.014)
+        b.line(fir, x, 0.964, z, u, h, v, 0.008, 0.005, 5)
+        b.add(flower, i % 3 === 1 ? 0xffb948 : cream, u, h, v, 0.041, 0.032, 0.04)
+        b.add(flower, i % 2 ? 0x559e62 : fir, u, h - 0.058, v, 0.042, 0.06, 0.041)
+      }
+    })
   }
   const cushion = (color, x, y, z, w, h, d, tilt = 0) => {
     b.add(new RoundedBoxGeometry(w, h, d, 2, 0.089).rotateZ(tilt), color, x, y, z)
@@ -737,6 +815,7 @@ function furnish(kind, art, partner = null, service = null) {
       rock,
       b,
       lamps,
+      prop,
       patch,
       obstacle,
       plane,
@@ -820,15 +899,18 @@ function furnish(kind, art, partner = null, service = null) {
         }
       }
       obstacle(s * 3.24, -0.17, 1.22, 2.824)
-      wood.box(walnut, s * 3.24, 0.06, -0.17, 0.99, 0.12, 2.631)
-      cushion(walnut, s * 3.24, 0.209, -0.17, 1.116, 0.344, 2.756)
-      cushion(accent, s * 3.731, 0.771, -0.17, 0.248, 0.91, 2.808)
-      for (const j of [-1, 1]) {
-        cushion(accent, s * 3.24, 0.468, -0.17 + j * 0.61, 1.143, 0.228, 1.222)
-        cushion(accent, s * 3.205, 0.68, -0.17 + j * 1.31, 1.14, 0.436, 0.204)
-        cushion(j === 1 ? cream : wine, s * 3.45, 0.799, -0.17 + j * 0.91, 0.25, 0.482, 0.454, -s * 0.31)
-        patch(s * 3.392, 0.586, -0.17 + j * 0.91, 0.196, 0.405, 0.13, 0.61)
-      }
+      prop('velluto', s * 3.24, 0, -0.8, -s * 1.43, 1.06, () => {
+        wood.box(walnut, s * 3.24, 0.06, -0.17, 0.99, 0.12, 2.631)
+        cushion(walnut, s * 3.24, 0.209, -0.17, 1.116, 0.344, 2.756)
+        cushion(accent, s * 3.731, 0.771, -0.17, 0.248, 0.91, 2.808)
+        for (const j of [-1, 1]) {
+          cushion(accent, s * 3.24, 0.468, -0.17 + j * 0.61, 1.143, 0.228, 1.222)
+          cushion(accent, s * 3.205, 0.68, -0.17 + j * 1.31, 1.14, 0.436, 0.204)
+          cushion(j === 1 ? cream : wine, s * 3.45, 0.799, -0.17 + j * 0.91, 0.25, 0.482, 0.454, -s * 0.31)
+          patch(s * 3.392, 0.586, -0.17 + j * 0.91, 0.196, 0.405, 0.13, 0.61)
+        }
+      })
+      prop('velluto', s * 3.24, 0, 0.46, -s * 1.71, 1.06)
       table(s * 1.707, -0.21)
     }
   } else {
@@ -899,8 +981,7 @@ function furnish(kind, art, partner = null, service = null) {
         b.box(col, x + dir * 0.025, y + 0.088, z, 0.275, 0.086, 0.106)
         b.box(col, x - dir * 0.045, y + 0.21, z, 0.125, 0.18, 0.108, 0, 0, -dir * 0.11)
         b.box(cream, x - dir * 0.052, y + 0.305, z, 0.118, 0.042, 0.1)
-        for (const by of [0.14, 0.225])
-          b.box(brass, x + dir * 0.02, y + by, z, 0.026, 0.022, 0.116)
+        for (const by of [0.14, 0.225]) b.box(brass, x + dir * 0.02, y + by, z, 0.026, 0.022, 0.116)
       }
 
       // Left side (-3.96): Freeride & splitboard quiver rack facing center aisle.
@@ -1016,8 +1097,26 @@ function furnish(kind, art, partner = null, service = null) {
         const pa = (k / 6) * Math.PI * 2
         const px = -2.92 + Math.cos(pa) * 0.08,
           pz = 3.28 + Math.sin(pa) * 0.08
-        b.line(k % 2 ? iron : 0xd4502e, px, 0.43, pz, px + Math.cos(pa) * 0.02, 1.64, pz + Math.sin(pa) * 0.02, 0.011)
-        b.line(0x1f2229, px + Math.cos(pa) * 0.02, 1.54, pz + Math.sin(pa) * 0.02, px + Math.cos(pa) * 0.02, 1.68, pz + Math.sin(pa) * 0.02, 0.019)
+        b.line(
+          k % 2 ? iron : 0xd4502e,
+          px,
+          0.43,
+          pz,
+          px + Math.cos(pa) * 0.02,
+          1.64,
+          pz + Math.sin(pa) * 0.02,
+          0.011,
+        )
+        b.line(
+          0x1f2229,
+          px + Math.cos(pa) * 0.02,
+          1.54,
+          pz + Math.sin(pa) * 0.02,
+          px + Math.cos(pa) * 0.02,
+          1.68,
+          pz + Math.sin(pa) * 0.02,
+          0.019,
+        )
         b.line(brass, px, 0.52, pz, px, 0.54, pz, 0.042)
       }
 
@@ -1071,7 +1170,12 @@ function furnish(kind, art, partner = null, service = null) {
       plane(new T.MeshBasicMaterial({ map: workshopSignTexture() }), 3.812, 2.74, 3.835, 1.66, 0.48, Math.PI)
 
       // Countertop: 3 rental helmets, wax/goggle display tray & address card.
-      for (let i = 0; i < 3; i++) helmet(-1.82 + i * 0.48, 1.172, 2.29, surfPalette[i], i % 2 ? 0x70bfd5 : 0xe79441)
+      prop('casco', -0.85, 1.172, 2.29, Math.PI - 0.32, 1.1, () => {
+        for (let i = 0; i < 3; i++)
+          helmet(-1.82 + i * 0.48, 1.172, 2.29, surfPalette[i], i % 2 ? 0x70bfd5 : 0xe79441)
+      })
+      prop('scarpone', -1.79, 1.172, 2.29, Math.PI + 0.41, 1.15)
+      prop('scarpone', -1.49, 1.172, 2.29, Math.PI + 0.53, 1.15)
       patch(-0.24, 1.176, 2.3, 0.72, 0.34, 0.07, 0.55)
       wood.box(walnut, -0.24, 1.19, 2.3, 0.72, 0.038, 0.34)
       for (let j = 0; j < 3; j++) {
@@ -1200,6 +1304,7 @@ function furnish(kind, art, partner = null, service = null) {
       wood.box(walnut, 3.812, 2.66, 3.89, 1.82, 0.48, 0.09)
       plane(label('MEETING POINT · CIT ROC', '#152947', '#ffefc4'), 3.812, 2.66, 3.835, 1.72, 0.39, Math.PI)
 
+      prop('campana', 1, 1.172, 2.3, Math.PI - 0.21, 1)
       // Reception countertop: open Lesson Ledger, brass bell, trail maps & pennant.
       patch(-1.56, 1.176, 2.32, 0.64, 0.44, 0.08, 0.58)
       wood.box(walnut, -1.56, 1.21, 2.34, 0.62, 0.07, 0.42, 0.14)
@@ -1310,6 +1415,10 @@ function furnish(kind, art, partner = null, service = null) {
       }
       for (let i = 0; i < 4; i++) {
         const x = -1.87 + i * 0.483
+        if (i % 2 === 0) {
+          prop(i === 0 ? 'scarpone' : 'casco', x, 1.172, 2.287, Math.PI + 0.28, 1.1)
+          continue
+        }
         patch(x, 1.175, 2.287, 0.286, 0.316, 0.102, 0.62, 'round')
         b.line(iron, x, 1.172, 2.287, x, 1.274, 2.287, 0.131, 0.123, 16)
         b.ball(palette[i], x, 1.328, 2.287, 0.171, 0.151, 0.184)
@@ -1359,28 +1468,31 @@ function furnish(kind, art, partner = null, service = null) {
       wood.box(walnut, -0.445, 1.191, 2.354, 1.081, 0.038, 0.314)
       for (let i = 0; i < 4; i++) cup(-0.82 + i * 0.25, 1.21, 2.354)
       patch(-1.598, 1.175, 2.452, 0.908, 0.744, 0.111, 0.59)
-      cushion(wine, -1.598, 1.464, 2.551, 0.947, 0.584, 0.59)
-      b.box(iron, -1.598, 1.388, 2.25, 0.801, 0.352, 0.155)
-      b.box(iron, -1.598, 1.204, 2.203, 0.895, 0.064, 0.415)
-      b.box(brass, -1.598, 1.218, 1.998, 0.89, 0.022, 0.027)
-      b.box(wine, -1.598, 1.631, 2.293, 0.911, 0.179, 0.419)
-      b.line(brass, -1.598, 1.635, 2.095, -1.598, 1.635, 2.054, 0.075, 0.075, 18)
-      b.line(cream, -1.598, 1.635, 2.054, -1.598, 1.635, 2.049, 0.057, 0.057, 18)
-      b.line(iron, -1.598, 1.615, 2.044, -1.574, 1.669, 2.044, 0.006)
-      for (const s of [-1, 1]) {
-        const x = -1.598 + s * 0.204
-        b.line(brass, x, 1.552, 2.139, x, 1.424, 2.139, 0.068, 0.046)
-        b.line(iron, x, 1.463, 2.139, x + s * 0.179, 1.448, 2.114, 0.022)
-        for (let i = -1; i <= 1; i++)
-          lamps.ball(i === 1 ? 0x7ce8ac : cream, x + i * 0.057, 1.631, 2.079, 0.015, 0.015, 0.012)
-        cup(x, 1.236, 2.103)
-      }
+      prop('barista', -1.598, 1.172, 2.444, Math.PI, 1, () => {
+        cushion(wine, -1.598, 1.464, 2.551, 0.947, 0.584, 0.59)
+        b.box(iron, -1.598, 1.388, 2.25, 0.801, 0.352, 0.155)
+        b.box(iron, -1.598, 1.204, 2.203, 0.895, 0.064, 0.415)
+        b.box(brass, -1.598, 1.218, 1.998, 0.89, 0.022, 0.027)
+        b.box(wine, -1.598, 1.631, 2.293, 0.911, 0.179, 0.419)
+        b.line(brass, -1.598, 1.635, 2.095, -1.598, 1.635, 2.054, 0.075, 0.075, 18)
+        b.line(cream, -1.598, 1.635, 2.054, -1.598, 1.635, 2.049, 0.057, 0.057, 18)
+        b.line(iron, -1.598, 1.615, 2.044, -1.574, 1.669, 2.044, 0.006)
+        for (const s of [-1, 1]) {
+          const x = -1.598 + s * 0.204
+          b.line(brass, x, 1.552, 2.139, x, 1.424, 2.139, 0.068, 0.046)
+          b.line(iron, x, 1.463, 2.139, x + s * 0.179, 1.448, 2.114, 0.022)
+          for (let i = -1; i <= 1; i++)
+            lamps.ball(i === 1 ? 0x7ce8ac : cream, x + i * 0.057, 1.631, 2.079, 0.015, 0.015, 0.012)
+          b.line(cream, x, 1.236, 2.103, x, 1.324, 2.103, 0.036, 0.052)
+        }
+      })
     }
   }
-  wood.bake(scene, timber, false)
-  rock.bake(scene, stone, false)
-  b.bake(scene)
-  mesh(lamps.geom(), glow, scene)
+  const boards = wood.bake(scene, finishMaterial(timber, grain, 0.54))
+  rock.bake(scene, finishMaterial(stone, grain, 0.89))
+  const objects = b.bake(scene)
+  const bulbs = mesh(lamps.geom(), glow, scene)
   finish()
-  return { scene, camera, windows, light, sun, daylight, fire, hearth, boxes, nameboard, bg }
+  install(scene, sky[0], objects, boards, bulbs)
+  return { scene, camera, windows, light, sun, sky, pendant, daylight, fire, hearth, boxes, nameboard, bg }
 }

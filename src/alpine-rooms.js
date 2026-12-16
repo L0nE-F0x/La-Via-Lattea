@@ -147,15 +147,82 @@ function sharedGeos(T, RoundedBoxGeometry) {
     // Triangular cheese wedge prism: origin (0,z=0), (r,0), (ax,az) from y=-h to +h.
     const pos = [
       // Top (+y)
-      0, h, 0, r, h, 0, ax, h, az,
+      0,
+      h,
+      0,
+      r,
+      h,
+      0,
+      ax,
+      h,
+      az,
       // Bottom (-y)
-      0, -h, 0, ax, -h, az, r, -h, 0,
+      0,
+      -h,
+      0,
+      ax,
+      -h,
+      az,
+      r,
+      -h,
+      0,
       // Side 1 (along +x)
-      0, -h, 0, r, -h, 0, r, h, 0, 0, -h, 0, r, h, 0, 0, h, 0,
+      0,
+      -h,
+      0,
+      r,
+      -h,
+      0,
+      r,
+      h,
+      0,
+      0,
+      -h,
+      0,
+      r,
+      h,
+      0,
+      0,
+      h,
+      0,
       // Side 2 (along angle a)
-      0, -h, 0, 0, h, 0, ax, h, az, 0, -h, 0, ax, h, az, ax, -h, az,
+      0,
+      -h,
+      0,
+      0,
+      h,
+      0,
+      ax,
+      h,
+      az,
+      0,
+      -h,
+      0,
+      ax,
+      h,
+      az,
+      ax,
+      -h,
+      az,
       // Rind back face
-      r, -h, 0, ax, -h, az, ax, h, az, r, -h, 0, ax, h, az, r, h, 0,
+      r,
+      -h,
+      0,
+      ax,
+      -h,
+      az,
+      ax,
+      h,
+      az,
+      r,
+      -h,
+      0,
+      ax,
+      h,
+      az,
+      r,
+      h,
+      0,
     ]
     wedge.setAttribute('position', new T.Float32BufferAttribute(pos, 3))
     wedge.computeVertexNormals()
@@ -471,6 +538,7 @@ export function furnishAlpineRoom(service, ctx) {
     rock,
     b,
     lamps,
+    prop,
     patch,
     obstacle,
     plane,
@@ -525,7 +593,18 @@ export function furnishAlpineRoom(service, ctx) {
       b.ball(0xe8c7b8, x + len * 0.5, y + r, z, 0.012, r * 0.92, r * 0.92)
       b.ball(0x8e2c26, x + len * 0.5 + 0.008, y + r, z, 0.006, r * 0.82, r * 0.82)
       for (let k = -1; k <= 1; k++)
-        b.line(LINEN, x + k * len * 0.25, y + r, z, x + k * len * 0.25 + 0.012, y + r, z, r * 1.04, r * 1.04, 12)
+        b.line(
+          LINEN,
+          x + k * len * 0.25,
+          y + r,
+          z,
+          x + k * len * 0.25 + 0.012,
+          y + r,
+          z,
+          r * 1.04,
+          r * 1.04,
+          12,
+        )
     }
   }
   const fruitCrate = (x, y, z, w, d, fruitCol, dirX = 1) => {
@@ -648,13 +727,15 @@ export function furnishAlpineRoom(service, ctx) {
     b.line(CREAM, -1.04, 1.322, 2.52, -1.04, 1.375, 2.52, 0.088, 0.088, 16)
     // Cured Salame Piemontese & speck carving board on right deli half.
     patch(-0.56, 1.176, 2.38, 0.54, 0.38, 0.06, 0.5)
-    wood.box(OAK, -0.56, 1.19, 2.38, 0.52, 0.032, 0.36)
-    salamiLink(-0.62, 1.206, 2.44, 0.32, 0.038, false)
-    salamiLink(-0.58, 1.206, 2.33, 0.28, 0.034, false)
-    for (let sl = 0; sl < 5; sl++)
-      b.line(0x9b312a, -0.44 + sl * 0.028, 1.206, 2.25, -0.44 + sl * 0.028, 1.216, 2.25, 0.032, 0.032, 10)
-    b.box(STEEL, -0.74, 1.215, 2.24, 0.14, 0.008, 0.032, 0, 0.2, 0)
-    b.box(WALNUT, -0.64, 1.22, 2.22, 0.09, 0.022, 0.024, 0, 0.2, 0)
+    prop('fonduta', -0.56, 1.174, 2.38, Math.PI, 1.1, () => {
+      wood.box(OAK, -0.56, 1.19, 2.38, 0.52, 0.032, 0.36)
+      salamiLink(-0.62, 1.206, 2.44, 0.32, 0.038, false)
+      salamiLink(-0.58, 1.206, 2.33, 0.28, 0.034, false)
+      for (let sl = 0; sl < 5; sl++)
+        b.line(0x9b312a, -0.44 + sl * 0.028, 1.206, 2.25, -0.44 + sl * 0.028, 1.216, 2.25, 0.032, 0.032, 10)
+      b.box(STEEL, -0.74, 1.215, 2.24, 0.14, 0.008, 0.032, 0, 0.2, 0)
+      b.box(WALNUT, -0.64, 1.22, 2.22, 0.09, 0.022, 0.024, 0, 0.2, 0)
+    })
     // Overhead brass salumi rail (z = 2.74, clear behind counter front) with 5 hanging salamis.
     for (const px of [-2.12, -0.18]) b.line(BRASS, px, 1.62, 2.74, px, 2.16, 2.74, 0.018)
     b.line(BRASS, -2.14, 2.15, 2.74, -0.16, 2.15, 2.74, 0.018)
@@ -664,9 +745,11 @@ export function furnishAlpineRoom(service, ctx) {
     }
     // Countertop fresh rustic bread basket & vintage grocer scale.
     patch(0.24, 1.176, 2.32, 0.56, 0.36, 0.06, 0.52)
-    wood.box(SPRUCE, 0.24, 1.23, 2.32, 0.54, 0.11, 0.34)
-    loaf(0.12, 1.26, 2.32, 0.24, 0.11, 0.16, 0.18)
-    loaf(0.36, 1.26, 2.32, 0.22, 0.105, 0.15, -0.22)
+    prop('forno', 0.24, 1.174, 2.32, Math.PI, 1.08, () => {
+      wood.box(SPRUCE, 0.24, 1.23, 2.32, 0.54, 0.11, 0.34)
+      loaf(0.12, 1.26, 2.32, 0.24, 0.11, 0.16, 0.18)
+      loaf(0.36, 1.26, 2.32, 0.22, 0.105, 0.15, -0.22)
+    })
     patch(0.84, 1.176, 2.34, 0.28, 0.28, 0.05, 0.5, 'round')
     b.box(SAGE, 0.84, 1.23, 2.34, 0.24, 0.11, 0.24)
     b.line(SAGE, 0.84, 1.28, 2.34, 0.84, 1.46, 2.34, 0.095, 0.095, 16)
@@ -680,7 +763,16 @@ export function furnishAlpineRoom(service, ctx) {
     b.box(IRON, 1.56, 1.395, 2.36, 0.512, 0.297, 0.098, 0.16)
     b.box(0x2a5459, 1.56, 1.397, 2.308, 0.462, 0.212, 0.021, 0.16)
     for (let j = 0; j < 3; j++)
-      lamps.box(j === 2 ? 0x8bdbc2 : 0xf9d291, 1.595 - j * 0.034, 1.451 - j * 0.048, 2.298 - j * 0.008, 0.288 - j * 0.068, 0.015, 0.01, 0.16)
+      lamps.box(
+        j === 2 ? 0x8bdbc2 : 0xf9d291,
+        1.595 - j * 0.034,
+        1.451 - j * 0.048,
+        2.298 - j * 0.008,
+        0.288 - j * 0.068,
+        0.015,
+        0.01,
+        0.16,
+      )
     for (const [bx, bz] of [
       [1.98, 2.34],
       [1.18, 2.44],
@@ -707,8 +799,7 @@ export function furnishAlpineRoom(service, ctx) {
     }
     // Tier 1 (y = 0.265): 5 timber crates of apples, oranges, lemons, tomatoes & pears.
     const crateCols = [TOMATO, 0xe87b22, 0x7db342, 0xf2c938, 0xc83a2c]
-    for (let k = 0; k < 5; k++)
-      fruitCrate(-3.88, 0.265, -1.84 + k * 0.65, 0.68, 0.56, crateCols[k], 1)
+    for (let k = 0; k < 5; k++) fruitCrate(-3.88, 0.265, -1.84 + k * 0.65, 0.68, 0.56, crateCols[k], 1)
     // Tier 2 (y = 0.825): Fresh Alpine Bakery — sourdough loaves, focaccia & baguette crock.
     for (let k = 0; k < 5; k++) {
       const bz = -1.84 + k * 0.56
@@ -851,7 +942,14 @@ export function furnishAlpineRoom(service, ctx) {
     wood.box(WALNUT, 3.812, 2.54, 3.89, 1.84, 0.5, 0.09)
     plane(
       new T.MeshBasicMaterial({
-        map: smallSign(painted, '#1d4f38', '#fff2d0', '#e0ac58', 'PRODOTTI TIPICI', 'VINI · OLIO · MIELE ALPINO'),
+        map: smallSign(
+          painted,
+          '#1d4f38',
+          '#fff2d0',
+          '#e0ac58',
+          'PRODOTTI TIPICI',
+          'VINI · OLIO · MIELE ALPINO',
+        ),
       }),
       3.812,
       2.54,
@@ -878,10 +976,12 @@ export function furnishAlpineRoom(service, ctx) {
       if (hot) lamps.line(0xff6b22, bx, 1.214, bz, bx, 1.218, bz, 0.09, 0.09, 16)
     }
     // Burnished copper stockpot simmering on the front-left burner.
-    b.line(COPPER, -1.66, 1.216, 2.34, -1.66, 1.43, 2.34, 0.125, 0.132, 18)
-    b.add(geos.dome, COPPER, -1.66, 1.425, 2.34, 0.132, 0.05, 0.132)
-    b.ball(BRASS, -1.66, 1.482, 2.34, 0.022, 0.018, 0.022)
-    for (const s of [-1, 1]) b.box(BRASS, -1.66 + s * 0.145, 1.38, 2.34, 0.036, 0.022, 0.05)
+    prop('polenta', -1.66, 1.216, 2.34, Math.PI, 1, () => {
+      b.line(COPPER, -1.66, 1.216, 2.34, -1.66, 1.43, 2.34, 0.125, 0.132, 18)
+      b.add(geos.dome, COPPER, -1.66, 1.425, 2.34, 0.132, 0.05, 0.132)
+      b.ball(BRASS, -1.66, 1.482, 2.34, 0.022, 0.018, 0.022)
+      for (const s of [-1, 1]) b.box(BRASS, -1.66 + s * 0.145, 1.38, 2.34, 0.036, 0.022, 0.05)
+    })
     // Cast-iron skillet on front-right burner.
     b.line(IRON, -1.18, 1.216, 2.34, -1.18, 1.265, 2.34, 0.115, 0.125, 16)
     b.line(IRON, -1.06, 1.25, 2.34, -0.88, 1.28, 2.26, 0.014)
@@ -895,9 +995,11 @@ export function furnishAlpineRoom(service, ctx) {
     }
     // Centre prep station: oak cutting board with bread loaf, cheese, salami, kettle & mugs.
     patch(-0.18, 1.176, 2.34, 0.56, 0.38, 0.06, 0.5)
-    wood.box(PALE_OAK, -0.18, 1.19, 2.34, 0.52, 0.032, 0.34)
-    loaf(-0.28, 1.206, 2.34, 0.24, 0.115, 0.16, 0.15)
-    b.add(geos.wedge, BUTTER, -0.02, 1.245, 2.3, 0.16, 0.085, 0.15)
+    prop('fonduta', -0.18, 1.174, 2.34, Math.PI + 0.08, 1.13, () => {
+      wood.box(PALE_OAK, -0.18, 1.19, 2.34, 0.52, 0.032, 0.34)
+      loaf(-0.28, 1.206, 2.34, 0.24, 0.115, 0.16, 0.15)
+      b.add(geos.wedge, BUTTER, -0.02, 1.245, 2.3, 0.16, 0.085, 0.15)
+    })
     // Red enamel alpine kettle & coffee mugs.
     patch(0.46, 1.176, 2.48, 0.24, 0.24, 0.05, 0.5, 'round')
     b.line(TOMATO, 0.46, 1.174, 2.48, 0.46, 1.32, 2.48, 0.105, 0.085, 16)
@@ -956,9 +1058,20 @@ export function furnishAlpineRoom(service, ctx) {
       wood.line(0x3a1f16, -3.812 + i * 0.16, 0.42, 2.98, -3.812 + i * 0.15, 0.44, 3.46, 0.078)
     }
     // Firewood basket stacked with split logs resting cleanly beside right jamb.
-    wood.box(SPRUCE, -2.79, 0.44, 3.06, 0.3, 0.3, 0.38)
-    for (let lg = 0; lg < 4; lg++)
-      wood.line(0x6d4226, -2.9, 0.48 + (lg % 2) * 0.1, 2.95 + Math.floor(lg / 2) * 0.16, -2.68, 0.49 + (lg % 2) * 0.1, 2.95 + Math.floor(lg / 2) * 0.16, 0.048)
+    prop('legna', -2.8, 0.285, 3.06, Math.PI - 0.24, 0.78, () => {
+      wood.box(SPRUCE, -2.79, 0.44, 3.06, 0.3, 0.3, 0.38)
+      for (let lg = 0; lg < 4; lg++)
+        wood.line(
+          0x6d4226,
+          -2.9,
+          0.48 + (lg % 2) * 0.1,
+          2.95 + Math.floor(lg / 2) * 0.16,
+          -2.68,
+          0.49 + (lg % 2) * 0.1,
+          2.95 + Math.floor(lg / 2) * 0.16,
+          0.048,
+        )
+    })
     // Animated hearth flames anchored at userData.baseX = -3.812.
     fire = [0, 1, 2].map((group) => {
       const blaze = new Batch()
@@ -1007,10 +1120,11 @@ export function furnishAlpineRoom(service, ctx) {
     for (const lx of [-4.12, -3.6])
       for (const lz of [0.48, 0.96]) wood.box(WALNUT, lx, 0.28, lz, 0.06, 0.56, 0.06)
     patch(-3.86, 0.594, 0.72, 0.24, 0.24, 0.06, 0.5, 'round')
-    b.line(TERRACOTTA, -3.86, 0.59, 0.72, -3.86, 0.82, 0.72, 0.085, 0.052, 14)
-    lamps.line(0xffe7b8, -3.86, 0.82, 0.72, -3.86, 1.08, 0.72, 0.165, 0.115, 18)
-    b.line(BRASS, -3.86, 0.81, 0.72, -3.86, 0.83, 0.72, 0.06, 0.06, 12)
-
+    prop('cervo', -3.86, 0.59, 0.72, Math.PI, 1, () => {
+      b.line(TERRACOTTA, -3.86, 0.59, 0.72, -3.86, 0.82, 0.72, 0.085, 0.052, 14)
+      lamps.line(0xffe7b8, -3.86, 0.82, 0.72, -3.86, 1.08, 0.72, 0.165, 0.115, 18)
+      b.line(BRASS, -3.86, 0.81, 0.72, -3.86, 0.83, 0.72, 0.06, 0.06, 12)
+    })
     // 4. Right Side (+3.86, -0.46): Solid Oak Family Dining Table & 4 Alpine Chairs.
     obstacle(3.86, -0.46, 1.36, 2.6)
     // Heavy trestle table (seated cleanly at y = 0).
@@ -1107,8 +1221,10 @@ export function furnishAlpineRoom(service, ctx) {
     mug(-0.82, 1.174, 2.24, CREAM)
     mug(-0.62, 1.174, 2.26, SLATE)
     // Bamboo breakfast board, fresh bread, fruit bowl & Guest Welcome Binder.
-    wood.box(PALE_OAK, -0.22, 1.186, 2.34, 0.44, 0.026, 0.3)
-    loaf(-0.24, 1.2, 2.34, 0.22, 0.1, 0.14, 0.2)
+    prop('forno', -0.22, 1.174, 2.34, Math.PI - 0.09, 0.92, () => {
+      wood.box(PALE_OAK, -0.22, 1.186, 2.34, 0.44, 0.026, 0.3)
+      loaf(-0.24, 1.2, 2.34, 0.22, 0.1, 0.14, 0.2)
+    })
     b.line(OCHRE, 0.26, 1.174, 2.44, 0.26, 1.255, 2.44, 0.085, 0.145, 16)
     b.add(geos.fruit, 0xe87b22, 0.22, 1.275, 2.42, 0.042, 0.04, 0.042)
     b.add(geos.fruit, 0x72ad44, 0.3, 1.275, 2.46, 0.042, 0.04, 0.042)
@@ -1155,8 +1271,10 @@ export function furnishAlpineRoom(service, ctx) {
       wood.box(PALE_OAK, -4.52, 0.27, nz, 0.48, 0.54, 0.38)
       b.box(IRON, -4.275, 0.36, nz, 0.018, 0.024, 0.14)
       patch(-4.52, 0.544, nz, 0.22, 0.22, 0.05, 0.45, 'round')
-      b.line(SLATE, -4.52, 0.54, nz, -4.52, 0.74, nz, 0.072, 0.046, 14)
-      lamps.line(0xffe8ba, -4.52, 0.74, nz, -4.52, 0.96, nz, 0.135, 0.095, 16)
+      prop('cervo', -4.52, 0.54, nz, Math.PI, 0.86, () => {
+        b.line(SLATE, -4.52, 0.54, nz, -4.52, 0.74, nz, 0.072, 0.046, 14)
+        lamps.line(0xffe8ba, -4.52, 0.74, nz, -4.52, 0.96, nz, 0.135, 0.095, 16)
+      })
     }
 
     // 3. Right Side (+3.96, -0.52): Modern Holiday Lounge Couch & Side Coffee Table.
@@ -1219,7 +1337,9 @@ export function furnishAlpineRoom(service, ctx) {
       const u = 3.84 + j * 0.44
       for (const s of [-1, 1]) {
         const X = u + s * 0.068
-        const blade = new Batch().box(j ? OCHRE : TOMATO, 0, 0, 0, 0.112, 0.038, 1.6).bake(scene, X, 1.3, 3.44)
+        const blade = new Batch()
+          .box(j ? OCHRE : TOMATO, 0, 0, 0, 0.112, 0.038, 1.6)
+          .bake(scene, X, 1.3, 3.44)
         blade.rotation.x = -HALF_PI - 0.06
         attachEquipment(blade, 'ski', kitPrint(4 + j))
         b.box(IRON, X, 1.18, 3.4, 0.088, 0.32, 0.082)
@@ -1228,7 +1348,16 @@ export function furnishAlpineRoom(service, ctx) {
     b.add(geos.poleRing, BRASS, 4.74, 1.14, 3.36)
     for (let p = 0; p < 4; p++) {
       const a = (p / 4) * Math.PI * 2
-      b.line(p % 2 ? IRON : OCHRE, 4.74 + Math.cos(a) * 0.06, 0.495, 3.36 + Math.sin(a) * 0.06, 4.74 + Math.cos(a) * 0.06, 1.68, 3.36 + Math.sin(a) * 0.06, 0.011)
+      b.line(
+        p % 2 ? IRON : OCHRE,
+        4.74 + Math.cos(a) * 0.06,
+        0.495,
+        3.36 + Math.sin(a) * 0.06,
+        4.74 + Math.cos(a) * 0.06,
+        1.68,
+        3.36 + Math.sin(a) * 0.06,
+        0.011,
+      )
     }
     // Upper oak shelf with 2 ski helmets & goggles + wall locker plaque.
     wood.box(PALE_OAK, 3.812, 2.24, 3.52, 2.24, 0.065, 0.38)

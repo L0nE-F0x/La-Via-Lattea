@@ -22,6 +22,14 @@ test('walking indoors', async (t) => {
       const room = enter({ kind, name: kind }, [0, 0], 0)
       const { scene, p } = room
       scene.updateMatrixWorld()
+      const panes = scene.children.filter((m) => room.windows.banks.some((b) => b.glass === m.material))
+      assert.equal(panes.length, 5, 'two pairs of windows plus the glazed front door')
+      for (const pane of panes) {
+        const origin = pane.localToWorld(new Vector3(0.29, 0.21, -0.005))
+        const out = new Vector3(0, 0, -1).transformDirection(pane.matrixWorld)
+        const ray = new Raycaster(origin, out, 0, 0.9)
+        assert.equal(ray.intersectObjects(scene.children).length, 0, 'open aperture for sunlight')
+      }
       function walk(vx, vz) {
         for (let i = 0; i < 180; i++) moveInside(room, { vx, vz, yaw: 0 }, 1 / 60)
       }

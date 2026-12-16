@@ -2727,6 +2727,12 @@ export async function createGame(a, prefs, ui) {
       return
     }
     if (room) {
+      // The guest in the room is an observer of the street, never a pedestrian obstacle.
+      view.setHour(clock.hour)
+      surround(p)
+      view.moveTrees(...p)
+      const outside = snowAtPlayer()
+      fx(p, room.door.yaw, 'observer', time, 0, 0, 0, 0, outside.groomed >= 0.5, clock.open, clock.hour, outside)
       viewInside(room, view, camYaw + viewOffset, lookUp, air, step, speed, time, clock.hour)
       if (time >= nextHUD) {
         hud()

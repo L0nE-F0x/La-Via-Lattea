@@ -1,4 +1,16 @@
 import * as T from 'three/webgpu'
+import { attribute, texture } from 'three/tsl'
+
+// Preserve Craft's grain direction, tint and bump relief. A roughness
+// field catches grazing light in the varnish between the darker pores.
+export function finishMaterial(surface, grain, roughness) {
+  const material = new T.MeshStandardNodeMaterial({ side: surface.side })
+  material.colorNode = surface.colorNode
+  material.normalNode = surface.normalNode
+  const pores = texture(grain, attribute('fibre', 'vec4').xy.mul(0.72)).r
+  material.roughnessNode = pores.oneMinus().sub(0.5).mul(0.3).add(roughness).clamp()
+  return material
+}
 
 // Feathered contact patches share a single draw on all surfaces in a room,
 // from the floor to the cups. No light maps or shadow passes.
