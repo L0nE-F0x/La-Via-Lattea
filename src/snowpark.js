@@ -222,7 +222,7 @@ function paintAtlas(ctx, { spec, site, altitude }) {
   face(700, 33)
   ctx.fillStyle = '#ffc83d'
   ctx.fillText(`VIA LATTEA · ${altitude} M`, w - 40, h / 2 + 33, 330)
-  ;[w, h] = tile('board', '#f4f8fc')
+  ;[w, h] = tile('board', '#c3cfdb')
   ctx.fillStyle = '#112638'
   ctx.fillRect(0, 0, w, 84)
   ctx.fillStyle = '#fafaff'
@@ -244,10 +244,10 @@ function paintAtlas(ctx, { spec, site, altitude }) {
     ctx.fillText(f.size, 52, y + 2)
     ctx.fillStyle = '#112638'
     ctx.textAlign = 'left'
-    face(700, 35)
-    ctx.fillText(f.name, 96, y + 2, 240)
+    face(700, 40)
+    ctx.fillText(f.name, 92, y + 2, 270)
     ctx.textAlign = 'right'
-    face(500, 32)
+    face(700, 33)
     ctx.fillText(`${Math.round(f.deck)} m table`, w - 24, y + 2, 180)
   })
   ctx.fillStyle = '#f0390c'
@@ -294,7 +294,7 @@ function printedAtlas(shape) {
     map.needsUpdate = true
   }
   draw()
-  const fonts = ['400 92px "Anton"', '700 60px "Barlow Condensed"', '500 32px "Barlow Condensed"']
+  const fonts = ['400 92px "Anton"', '700 60px "Barlow Condensed"']
   if (fonts.some((f) => !document.fonts.check(f)))
     Promise.allSettled(fonts.map((f) => document.fonts.load(f))).then(draw)
   return map
@@ -314,28 +314,32 @@ class Prints {
     const normal = new T.Vector3(...right).cross(new T.Vector3(...up)).normalize()
     const nu = sway ? 6 : 1,
       nv = sway ? 5 : 1
-    const base = this.p.length / 3
-    for (let j = 0; j <= nv; j++)
-      for (let i = 0; i <= nu; i++) {
-        const a = (2 * i) / nu - 1,
-          b = (2 * j) / nv - 1
-        // A feather flag is cut to a curve along its top edge.
-        const trim = sway ? Math.max(0, b - 0.45) * 0.62 * ((a + 1) / 2) ** 1.6 : 0
-        const v = b - trim
-        this.p.push(
-          cx + right[0] * a + up[0] * v,
-          cy + right[1] * a + up[1] * v,
-          cz + right[2] * a + up[2] * v,
-        )
-        this.n.push(normal.x, normal.y, normal.z)
-        this.uv.push((x + ((a + 1) / 2) * w) / atlasSize, 1 - (y + ((1 - v) / 2) * h) / atlasSize)
-        this.wave.push(sway ? ((a + 1) / 2) ** 1.3 : 0, sway ? sway + b * 1.1 + a * 2.1 : 0)
-      }
-    for (let j = 0; j < nv; j++)
-      for (let i = 0; i < nu; i++) {
-        const k = base + j * (nu + 1) + i
-        this.i.push(k, k + 1, k + nu + 1, k + 1, k + nu + 2, k + nu + 1)
-      }
+    // Cloth is printed on both faces, so a flag also reads from below.
+    for (const side of sway ? [1, -1] : [1]) {
+      const base = this.p.length / 3
+      for (let j = 0; j <= nv; j++)
+        for (let i = 0; i <= nu; i++) {
+          const a = (2 * i) / nu - 1,
+            b = (2 * j) / nv - 1
+          // A feather flag is cut to a curve along its top edge.
+          const trim = sway ? Math.max(0, b - 0.45) * 0.62 * ((a + 1) / 2) ** 1.6 : 0
+          const v = b - trim
+          this.p.push(
+            cx + right[0] * a + up[0] * v,
+            cy + right[1] * a + up[1] * v,
+            cz + right[2] * a + up[2] * v,
+          )
+          this.n.push(normal.x * side, normal.y * side, normal.z * side)
+          this.uv.push((x + ((a * side + 1) / 2) * w) / atlasSize, 1 - (y + ((1 - v) / 2) * h) / atlasSize)
+          this.wave.push(sway ? ((a + 1) / 2) ** 1.3 : 0, sway ? sway + b * 1.1 + a * 2.1 : 0)
+        }
+      for (let j = 0; j < nv; j++)
+        for (let i = 0; i < nu; i++) {
+          const k = base + j * (nu + 1) + i
+          const faces = [k, k + 1, k + nu + 1, k + 1, k + nu + 2, k + nu + 1]
+          this.i.push(...(side > 0 ? faces : faces.reverse()))
+        }
+    }
   }
   geometry() {
     const g = new T.BufferGeometry()
@@ -491,6 +495,27 @@ export function furnish(shape, height) {
   flag(aside(spec.gate + 0.5, -5.4))
   flag(aside(spec.gate + 0.5, 5.4))
 
+  // A cut spruce branch pushed into the snow: one leaning stem with uneven
+  // sprigs. They leave it in several directions, so no view shows it edge-on.
+  const branch = ([x, y, z]) => {
+    const size = 0.85 + 0.35 * rng(),
+      turn = rng() * Math.PI,
+      lean = [(rng() - 0.5) * 0.4, (rng() - 0.5) * 0.4]
+    const spot = (reach, h, way = 0) => [
+      x + (Math.cos(way) * reach + lean[0] * h) * size,
+      y + h * size,
+      z + (Math.sin(way) * reach + lean[1] * h) * size,
+    ]
+    b.line(0x5c4330, ...spot(0, -0.12), ...spot(0, 0.46), 0.011, 0.006, 5)
+    for (let i = 0; i < 10; i++) {
+      const h = 0.08 + i * 0.038,
+        reach = (0.19 - i * 0.012) * (0.75 + 0.5 * rng()),
+        way = turn + i * 2.4
+      b.line(spruce, ...spot(0, h), ...spot(reach, h + 0.06 + 0.07 * rng(), way), 0.026, 0.006, 5)
+    }
+    b.line(spruce, ...spot(0, 0.42), ...spot(0, 0.58), 0.026, 0.005, 5)
+  }
+
   for (const f of features) {
     const put = (u, v) => {
       const p = f.place(u, v)
@@ -502,30 +527,7 @@ export function furnish(shape, height) {
       b.line(bamboo, x, y - 0.4, z, x, y + 1.02, z, 0.02, 0.016, 7)
       b.line(f.color, x, y + 0.52, z, x, y + 1.05, z, 0.024, 0.021, 7)
       // Spruce twigs along both edges of the landing.
-      for (let u = f.deck; u < f.exit - 3; u += 3.6) {
-        const [a, h, c] = put(u, side * (f.halfWidth(u) + 0.16))
-        const x = a + 0.07 * (rng() - 0.5),
-          z = c + 0.07 * (rng() - 0.5)
-        const size = 0.8 + 0.4 * rng()
-        b.line(0x5c4330, a, h - 0.1, c, x, h + 0.36 * size, z, 0.011, 0.006, 5)
-        for (const [low, high, radius] of [
-          [0.08, 0.23, 0.088],
-          [0.17, 0.32, 0.066],
-          [0.26, 0.43, 0.043],
-        ])
-          b.line(
-            spruce,
-            mix(a, x, low * 2.4),
-            h + low * size,
-            mix(c, z, low * 2.4),
-            mix(a, x, high * 2.4),
-            h + high * size,
-            mix(c, z, high * 2.4),
-            radius * size,
-            0.004,
-            7,
-          )
-      }
+      for (let u = f.deck; u < f.exit - 3; u += 3.6) branch(put(u, side * (f.halfWidth(u) + 0.16)))
     }
     // Size board at the foot of the ramp, clear of the line through it.
     const far = slim ? f.landWidth / 2 + 2.3 : f.half - 2.4
@@ -607,7 +609,7 @@ export function snowpark(view, atlas, world, { site = parkSite, now, tell = anno
   const { batch, prints, boxes } = furnish(shape, shape.height)
   const props = mesh(batch.geom(), solid, root)
   props.name = 'ParkProps'
-  const cloth = new T.MeshLambertNodeMaterial({ map: printedAtlas(shape), side: T.DoubleSide })
+  const cloth = new T.MeshLambertNodeMaterial({ map: printedAtlas(shape) })
   const clock = uniform(0)
   const wave = attribute('wave', 'vec2')
   const flutter = wave.y
@@ -617,7 +619,8 @@ export function snowpark(view, atlas, world, { site = parkSite, now, tell = anno
   cloth.positionNode = positionLocal.add(
     vec3(Math.sin(shape.axis), 0, Math.cos(shape.axis)).mul(flutter.mul(wave.x).mul(0.15)),
   )
-  mesh(prints.geometry(), cloth, root).name = 'ParkPrints'
+  // On the props, so a banner never outlasts its posts in the distance.
+  mesh(prints.geometry(), cloth, props).name = 'ParkPrints'
   // Keep the route for guests beside the jump lane.
   world.laneBoxes.push(...shape.keepOut)
   terrain.height = shape.height

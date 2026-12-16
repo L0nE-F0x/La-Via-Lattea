@@ -65,5 +65,8 @@ as `ribbon`, in metres. `terrain.js`, `snow-shader.js` and `render.js` need no c
 ## Evidence
 
 The stills and `ride.mp4` come from one scripted ride with real key presses on a stepped clock: an Indy on
-blue, a Melon 180 on red and a backflip on black, 1030 points. Images 7 to 10 use an inspection camera. Image
-11 is the WebGL fallback.
+blue, a Melon 180 on red and a backflip on black, 1030 points. Images 7 to 10 and 12 to 15 use an inspection
+camera. Image 11 is the WebGL fallback. Image 12 looks across the join at 175 m, where the piste is 14.8 m
+wide and its right edge is 1.17 m higher than the left. The jumps are a sheet that follows the ground, and
+its buried edge stays at least 6 cm below the drawn piste all the way round. Images 13 to 15 show 14:30,
+17:25 and 21:00.

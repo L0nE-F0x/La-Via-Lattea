@@ -14,7 +14,9 @@ import { planSigns } from '../src/piste-signs.js'
 import { at, bearing, distance, nearest, point, prepare, widthAt } from '../src/routes.js'
 import { course, obstacleIndex } from '../src/slope-traffic.js'
 import { createSnowSurface, pisteThickness } from '../src/snow-surface.js'
-import { furnish, snowMesh } from '../src/snowpark.js'
+import { furnish, snowMesh, snowpark } from '../src/snowpark.js'
+import { Scene, Texture } from 'three/webgpu'
+import { float, normalWorld, positionLocal, vec3 } from 'three/tsl'
 
 const atlas = JSON.parse(readFileSync('public/atlas.json'))
 atlas.runs.forEach(prepare)
@@ -498,4 +500,59 @@ test('the game builds the piste on the survey and rides on the height with the j
     order,
     order.toSorted((a, b) => a - b),
   )
+})
+
+test('signs and flags disappear in the distance together with their posts, and flags read from both sides', () => {
+  // Only the printing needs a browser. Any drawing call is accepted.
+  const context = new Proxy({}, { get: () => () => {}, set: () => true })
+  const before = globalThis.document
+  globalThis.document = {
+    createElement: () => ({ getContext: () => context }),
+    fonts: { check: () => true },
+  }
+  try {
+    const scene = new Scene()
+    const surface = {
+      colorNode: vec3(1),
+      normalNode: normalWorld,
+      positionNode: positionLocal,
+      opacityNode: float(1),
+    }
+    const terrain = { height, surface, grain: new Texture(), focus() {} }
+    const park = snowpark({ scene, terrain }, atlas, { laneBoxes: [] }, { now: () => 0, tell() {} })
+    const line = atlas.runs[parkSite.run]
+    const shown = (name) => {
+      for (let o = scene.getObjectByName(name); o; o = o.parent) if (!o.visible) return false
+      return true
+    }
+    const near = at(line, 100)
+    for (const [away, want] of [
+      [0, true],
+      [2000, false],
+      [0, true],
+    ]) {
+      park.update([near[0] + away, near[1]], 1)
+      for (const name of ['ParkProps', 'ParkPrints']) assert.equal(shown(name), want, `${name} at ${away} m`)
+      assert(shown('ParkSnow'), 'the jumps stay part of the hill')
+    }
+    // Where a flag has print, the other face has the same spot mirrored.
+    const { position, normal, uv, wave } = scene.getObjectByName('ParkPrints').geometry.attributes
+    const faces = new Map()
+    for (let i = 0; i < position.count; i++) {
+      if (!wave.getY(i)) continue
+      const spot = [position.getX(i), position.getY(i), position.getZ(i)].map((x) => x.toFixed(4)).join()
+      faces.set(spot, [...(faces.get(spot) ?? []), i])
+    }
+    assert(faces.size > 100)
+    const [left, width] = [568 / 1024, 148 / 1024]
+    for (const pair of faces.values()) {
+      assert.equal(pair.length, 2)
+      const [a, b] = pair
+      assert(normal.getX(a) * normal.getX(b) + normal.getZ(a) * normal.getZ(b) < -0.99)
+      assert(Math.abs(uv.getX(a) + uv.getX(b) - 2 * left - width) < 1e-6)
+      assert.equal(wave.getY(a), wave.getY(b))
+    }
+  } finally {
+    globalThis.document = before
+  }
 })
