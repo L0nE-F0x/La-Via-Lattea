@@ -29,6 +29,8 @@ async function visit(mobile) {
     return mobile ? button.tap() : button.click()
   }
 
+  if (new URL(url).searchParams.has('webgl'))
+    await page.addInitScript(() => localStorage.setItem('viaSettings', JSON.stringify({ quality: 'Balanced' })))
   await page.goto(url)
   await tap('[data-act="map"]')
   await tap('[data-tab="runs"]')

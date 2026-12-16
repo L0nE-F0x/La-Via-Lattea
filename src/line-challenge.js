@@ -15,6 +15,7 @@
 // That module needs the terrain, so keep the numbers here. A test compares them.
 export const standardLine = {
   run: 55,
+  gate: 70,
   name: 'Standard line',
   kickers: [
     { name: 'Blue kicker', short: 'Blue', size: 'S', lip: 86 },
@@ -99,8 +100,9 @@ export function createLineChallenge({ line = standardLine, onChange = () => {} }
     const { time } = snap
     const next = kickers[linked]
     if (snap.wipeout) {
-      // A tumble on the way to the first kicker costs nothing.
-      if (linked || touched || snap.s >= next.lip) enter('ended', 'fall', time)
+      // The approach is free. The padded gate legs can stop the rider
+      // just uphill of the gate centre, before reaching the Blue lip.
+      if (linked || touched || snap.s >= (line.gate ?? next.lip) - 2) enter('ended', 'fall', time)
       return
     }
     if (!here) {

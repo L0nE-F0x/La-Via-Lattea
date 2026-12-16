@@ -207,6 +207,15 @@ test('tricks between the kickers are left alone', () => {
   assert.equal(last().points, 150)
 })
 
+test('a fall on the gate leg offers a retry before the first lip', () => {
+  const { see, last } = session()
+  see()
+  see({ s: parkSite.gate - 1, wipeout: { kind: 'obstacle', age: 0.02, impact: 12 } })
+  assert.equal(last().status, 'ended')
+  assert.equal(last().reason, 'fall')
+  assert.equal(last().linked, 0)
+})
+
 test('a tumble on the run-in costs nothing', () => {
   const { see, hit, last } = session()
   see()

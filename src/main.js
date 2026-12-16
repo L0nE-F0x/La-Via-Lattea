@@ -52,10 +52,13 @@ import { guideMarkup, showGuide } from './guide.js'
 import { settingOptions, loadPreferences, savePreferences, validPreference } from './preferences.js'
 import { sound } from './sound.js'
 import { createRiderStats } from './rider-stats.js'
+import { createLineHUD } from './line-challenge.js'
+import './line-challenge.css'
 import { createStatsObserver } from './stats-observer.js'
 import { createReplayAdapter, createTelemetryReplayBuffer } from './replay-contract.js'
 import { createTrickFeed, openStatsDialog } from './stats-ui.js'
 import { createReplayUI } from './replay-ui.js'
+import './replay-photo.css'
 const icons = {
   ArrowRight,
   Map,
@@ -138,7 +141,9 @@ const riderStats = createRiderStats()
 const telemetryBuffer = createTelemetryReplayBuffer()
 const replayAdapter = createReplayAdapter({ fallback: telemetryBuffer })
 const trickFeed = createTrickFeed($('#trick-feed'))
+const lineHUD = createLineHUD($('#line'), { retryKey: 'Enter' })
 const statsObserver = createStatsObserver({
+  onLine: lineHUD.update,
   stats: riderStats,
   replayBuffer: telemetryBuffer,
   onFeed: (entry) => trickFeed.push(entry),
@@ -152,7 +157,10 @@ const replayUI = createReplayUI({
   icon,
   refresh,
   getRiderName: () => riders[kit.rider].name,
-  onExit: () => game?.clear(),
+  onExit() {
+    if ($('#replay').contains(document.activeElement)) document.activeElement.blur()
+    game?.clear()
+  },
   onClickSound: () => {
     sound.unlock()
     sound.click()
@@ -657,6 +665,9 @@ addEventListener('keydown', (e) => {
   else if ($('#play').hidden) {
     if (k === 'enter') act('start')
     if (k === 'arrowright' || k === 'arrowleft') act(k === 'arrowright' ? 'next' : 'prev')
+  } else if (k === 'enter' && lineHUD.canRetry()) {
+    e.preventDefault()
+    $('#line button').click()
   } else if (k === 'p') {
     e.preventDefault()
     act('replay')

@@ -123,6 +123,10 @@ async function play(mobile) {
     const path = new URL(r.url()).pathname
     if (path.startsWith('/audio/')) audio.add(path.slice(7))
   })
+  if (new URL(url).searchParams.has('webgl'))
+    await page.addInitScript(() => {
+      if (!localStorage.viaSettings) localStorage.viaSettings = JSON.stringify({ quality: 'Balanced' })
+    })
   await page.goto(url)
   if (mobile) {
     await tap('#volume')
@@ -151,6 +155,8 @@ async function play(mobile) {
     await act('controls')
     await act('guide:3')
     await check('.guide-spread', 'Flick back')
+    await act('guide:4')
+    await check('.guide-spread', 'Save PNG')
     await act('close')
   }
   await act('start')

@@ -63,6 +63,22 @@ const pages = [
     ],
   },
   {
+    title: 'Park',
+    image: '27/boardslide',
+    alt: 'Riding sideways along the yellow box on Baby dx',
+    tip: 'Search Pistes for Baby dx. Aim at the yellow box on the left. On Standard · Snowpark, land Blue, Red and Black cleanly in one run.',
+    moves: [
+      ['50-50 on box', 'Coast', 'Centre stick'],
+      ['Boardslide', 'A D', 'Hold sideways'],
+      ['Retry line', 'Enter', 'Tap retry'],
+      ['Replay', 'P', 'Tap replay'],
+      ['Photo in replay', 'S', 'Photo'],
+      ['Toggle grid', 'G', 'Grid'],
+      ['Save PNG', 'S', 'Save PNG'],
+      ['Back to replay', 'Esc', 'Back'],
+    ],
+  },
+  {
     title: 'Explore',
     image: '17/lanterns',
     alt: 'A ski shop with brass lanterns at the entrance',
