@@ -50,6 +50,7 @@ import { createReplay } from './replay.js'
 import { createMountainArrival } from './mountain-arrival.js'
 import { createCitRocSquare } from './cit-roc-square.js'
 import { townRadar } from './town-radar.js'
+import { villageMotors } from './village-motor.js'
 import { createTownMotor } from './town-motor.js'
 import { createSnowPicnic, picnicSite } from './snow-picnic.js'
 import { stayOf, village } from './holiday.js'
@@ -153,6 +154,7 @@ export async function createGame(a, prefs, ui) {
   const town = createTownDrive(view, a, world)
   const valley = createMountainArrival(view, a, world)
   const motor = createTownMotor(view, a, world, town)
+  const districts = villageMotors(view, a, world)
   const picnic = createSnowPicnic(view, { kit: ui.getKit })
   const pantry = kitchen(holiday)
   let road = world.road,
@@ -160,7 +162,7 @@ export async function createGame(a, prefs, ui) {
     parked = null,
     gateway = null,
     outing = null
-  const asphalt = (x, z) => (driver ? motor.ground(x, z) : road.asphalt(x, z))
+  const asphalt = (x, z) => (driver ? road.ground(x, z) : road.asphalt(x, z))
   const enterRoom = interiors()
   let room = null
   const clock = resortClock()
@@ -170,6 +172,7 @@ export async function createGame(a, prefs, ui) {
   const clearForest = view.terrain.forestClear
   view.terrain.forestClear = (x, z) => plaza.clear(x, z) || !!clearForest?.(x, z)
   motor.obstacles.push(() => resort.boxes())
+  districts.obstacles.push(() => resort.boxes())
   const journey = journeyPanel($('#journey'))
   let following = null
   view.setResort(world, a.lifts)
@@ -189,9 +192,16 @@ export async function createGame(a, prefs, ui) {
   // Only the walkable surface crosses the town pavement. The surveyed
   // piste remains the input to terrace placement, jumps and crest detection.
   const walkingFloor = (x, z) =>
-    Math.max(deck.height(x, z), town.walk(x, z), motor.walk(x, z), valley.walk(x, z), plaza.walk(x, z))
+    Math.max(
+      deck.height(x, z),
+      town.walk(x, z),
+      motor.walk(x, z),
+      valley.walk(x, z),
+      plaza.walk(x, z),
+      districts.floor(x, z),
+    )
   // At Ciclabile bassa the piste and SP23 share the same ledge.
-  const boardFloor = (x, z) => Math.max(deck.height(x, z), valley.walk(x, z))
+  const boardFloor = (x, z) => Math.max(deck.height(x, z), valley.walk(x, z), districts.floor(x, z))
   const floorAtPlayer = () => slide.floor(p, mode === 'walk' ? walkingFloor(...p) : boardFloor(...p))
   const snowAtPlayer = () => slide.under ?? snow.sample(p, clock.hour)
   const gradient = (d) => slide.slope(p, d) ?? fallLine(boardFloor, p, d)
@@ -208,9 +218,10 @@ export async function createGame(a, prefs, ui) {
     town.update(q)
     valley.update(q)
     motor.update(q)
+    districts.update(q, clock.hour)
     plaza.update(q, frameTime, clock)
     const drive = driver
-      ? motor.pass(driver)
+      ? road.pass(driver)
       : mode === 'drive' && road === world.road
         ? { dir: driveDir, s: routeS, speed, offset, yaw }
         : null
@@ -226,6 +237,7 @@ export async function createGame(a, prefs, ui) {
       ...world.barriers,
       ...plaza.cameraBoxes,
       ...motor.boxes,
+      ...districts.boxes,
       ...resort.boxes(),
       ...deck.boxes,
       ...park.boxes(0),
@@ -329,6 +341,7 @@ export async function createGame(a, prefs, ui) {
         : undefined),
     driving: driver
       ? {
+          area: road.area ?? 0,
           street: driver.street,
           parked: driver.parked,
           surface: driver.surface,
@@ -1050,7 +1063,8 @@ export async function createGame(a, prefs, ui) {
       nearest(valley.road, q).d < 8 ||
       nearest(town.road, q).d < 6 ||
       plaza.raised(...q) ||
-      motor.street(...q)
+      motor.street(...q) ||
+      districts.onRoad(...q)
     )
       return { error: 'Find snow away from the road' }
     if (
@@ -1169,25 +1183,31 @@ export async function createGame(a, prefs, ui) {
       nextHUD = 0
     }
   }
-  function driveTown(saved) {
-    if (saved !== parked || !saved) setArea(a.areas[0])
-    const state = motor.state(saved)
-    road = motor
+  function driveTown(saved, index = saved?.area ?? 0, tour = saved?.tour ?? false) {
+    if (saved !== parked || !saved) setArea(a.areas[index])
+    road = index ? districts.get(index) : motor
+    const state = road.state(saved ?? (tour ? road.entry : null))
+    state.tour = tour
     reset('drive', state.p, state.yaw)
     driver = state
     parked = null
     hudKeys()
-    toast('Sestriere · Town drive<small>Hold back to reverse · Stop to get out</small>')
+    toast(
+      safe(area.name) +
+        (tour
+          ? ' · Town drive<small>Follow the streets to the P on your radar</small>'
+          : ' · Town drive<small>Hold back to reverse · Stop to get out</small>'),
+    )
   }
   function parkHere() {
-    const spot = motor.exit(driver, fx.bodies)
+    const spot = road.exit(driver, fx.bodies)
     if (!spot)
       return toast(
         Math.abs(speed) > 0.6
           ? 'Stop before getting out'
           : 'Move off the main road and leave space for the doors',
       )
-    parked = { p: [...p], yaw, speed: 0 }
+    parked = { p: [...p], yaw, speed: 0, area: road.area ?? 0, tour: driver.tour }
     const bay = driver.parked
     if (bay) holiday.stamp('park')
     reset('walk', spot.p, spot.yaw)
@@ -1313,6 +1333,8 @@ export async function createGame(a, prefs, ui) {
     pin = exitLift = null
     if (currentMode !== holiday.mode || currentTrip !== holiday.trip) syncHoliday(true)
     if (dest === 'motor') return driveTown()
+    if (/^(streets|tour)[1-8]$/.test(dest))
+      return driveTown(null, Number(dest.at(-1)), dest.startsWith('tour'))
     if (dest === 'upper') return driveTown(motor.starts.fraiteve)
     if (dest === 'garage') {
       const bay = motor.bays.filter((b) => b.kind === 'covered').at(-2)
@@ -1623,7 +1645,7 @@ export async function createGame(a, prefs, ui) {
     keys.add(k)
     if (k === 'alt' && document.pointerLockElement) document.exitPointerLock()
     if (k === 'b' && holiday.active) return ui.openTrip('bag')
-    if (k === 'r' && driver) return driveTown()
+    if (k === 'r' && driver) return driveTown(null, road.area ?? 0, driver.tour)
     if (k === 'f' && outing) return picnicAction('pic-end')
     if (k === 't') return timePanel()
     if (k === 'v' && mode === 'lift') {
@@ -1786,6 +1808,7 @@ export async function createGame(a, prefs, ui) {
       ...valley.posts,
       ...motor.posts,
       ...motor.boxes,
+      ...districts.boxes,
       ...plaza.boxes,
       ...(mode === 'walk' ? [] : plaza.rideBoxes),
       ...resort.boxes(),
@@ -2011,7 +2034,7 @@ export async function createGame(a, prefs, ui) {
       const entry = speed
       const townTrip = road !== world.road
       if (driver) {
-        motor.step(driver, dt, { steer: left, push, brake }, fx.bodies)
+        road.step(driver, dt, { steer: left, push, brake }, fx.bodies)
         p = [...driver.p]
         yaw = driver.yaw
         speed = driver.speed
@@ -2261,7 +2284,7 @@ export async function createGame(a, prefs, ui) {
     const nearTown = distance(p, near.p) < 105
     $('#resortTime').textContent = clockText(clock.hour)
     const title = driver
-      ? driver.street || 'Sestriere'
+      ? driver.street || area.name
       : gateway
         ? gateway.key === 'east'
           ? valley.name
@@ -2511,7 +2534,9 @@ export async function createGame(a, prefs, ui) {
               ? 'Reverse to back out'
               : driver.surface === 'snow'
                 ? 'Snow · Low grip'
-                : 'Sestriere · Free steering'),
+                : road.area && distance(p, road.bays[1].p) > 35
+                  ? area.name + ' · P ' + Math.round(distance(p, road.bays[1].p)) + ' m'
+                  : area.name + ' · Free steering'),
       )
     } else if (mode === 'lift' || mode === 'drive') {
       const lift = mode === 'lift',
@@ -2562,7 +2587,7 @@ export async function createGame(a, prefs, ui) {
         ? `<strong>${speed < -0.05 ? 'R ' : ''}${Math.round(Math.abs(speed) * 3.6)}</strong> km/h${skating ? '<small>One foot</small>' : riding ? `<small>${pitch()}° · ${surface.kind}${body.switch ? ' · Switch' : ''}</small>` : ''}${charge ? '<progress value="' + charge + '" max=".75"></progress>' : ''}`
         : ''
     if (driver || gateway)
-      townRadar($('#radar canvas'), driver ?? { p, yaw }, motor, town, gateway ? road : null)
+      townRadar($('#radar canvas'), driver ?? { p, yaw }, driver ? road : motor, town, gateway ? road : null)
     else ui.drawRadar(a, pos())
   }
   function stopFollowing() {
@@ -2619,6 +2644,7 @@ export async function createGame(a, prefs, ui) {
           ...world.barriers,
           ...plaza.cameraBoxes,
           ...motor.boxes,
+          ...districts.boxes,
           ...resort.boxes(target.stage === 'groomer'),
           ...deck.boxes,
         ],
@@ -2849,6 +2875,7 @@ export async function createGame(a, prefs, ui) {
         ...world.barriers,
         ...plaza.cameraBoxes,
         ...motor.boxes,
+        ...districts.boxes,
         ...resort.boxes(),
         ...box.boxes(0),
       ]
@@ -2892,7 +2919,13 @@ export async function createGame(a, prefs, ui) {
         range = mix(range, Math.min(range, clearance), smooth(-14, -2, tunnelDepth(routeS)))
       }
       if (driver) {
-        const clearance = clearRange(p, r, range, [...world.solids, ...motor.boxes], view.trunks)
+        const clearance = clearRange(
+          p,
+          r,
+          range,
+          [...world.solids, ...motor.boxes, ...districts.boxes],
+          view.trunks,
+        )
         range = Math.max(1.8, clearance)
       }
       if (unloading) chase.range = range
@@ -2936,8 +2969,8 @@ export async function createGame(a, prefs, ui) {
       aim.set(p[0] - dx, h + target + lookUp * range, p[1] - dz)
       if (surfaceLift) aim.y -= 0.51 * smooth(3.6, 2.4, range)
     }
-    if (driver) {
-      const { centre, soffit } = motor.roof
+    if (driver && road.roof) {
+      const { centre, soffit } = road.roof
       const gap = Math.min(distance(p, centre), distance([cam.x, cam.z], centre))
       cam.y = mix(cam.y, Math.min(cam.y, soffit - 0.25), smooth(14, 9, gap))
     }

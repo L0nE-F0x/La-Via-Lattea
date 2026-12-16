@@ -2,6 +2,12 @@
 
 [Play on Netlify](https://la-via-lattea.netlify.app/) · These browser captures show builds on this branch, which can be ahead of the live game. Open any picture for the full view.
 
+## 31 · Take the wheel in every village
+
+<a href="public/progress/31/sauze.webp"><img width="100%" src="public/progress/31/sauze.webp" alt="Descending Via Clotes between chalets in Sauze d’Oulx" /></a>
+
+Open **Plan a trip → Streets**. Try the loop at Jouvenceaux, the hairpins above Sansicario or the drive to the bays in Claviere. [See all eight new village drives](https://la-via-lattea.netlify.app/progress/#checkpoint-31).
+
 ## 30 · A picnic above the village
 
 <a href="public/progress/30/view.webp"><img width="100%" src="public/progress/30/view.webp" alt="A snowboarder resting beside a flask and watching the mountains above Sestriere" /></a>

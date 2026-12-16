@@ -5,32 +5,8 @@ import { Batch, clamp, disposeGroup, group, label, mesh, mix } from './geometry.
 import { smooth } from './lift-system.js'
 import { at, bearing, distance, nearest, point, prepare, smoothRoad } from './routes.js'
 
-// Via Fraiteve, Sestriere. © OpenStreetMap contributors, ODbL 1.0.
-// Extract of 15 December 2026 in the metres used by scripts/atlas.py.
-// Nodes run from the SP23 up to the north end of the mapped street.
-export const viaFraiteve = {
-  way: 37716138,
-  name: 'Via Fraiteve',
-  nodes: [
-    [268079486, -157.4, 388.8],
-    [9900498864, -155.8, 381.5],
-    [9900498821, -152.9, 368.8],
-    [271633691, -148.4, 357.6],
-    [271633689, -139.9, 340.1],
-    [9900498866, -121.3, 303.3],
-    [9727730566, -109.6, 275.9],
-    [2269251526, -108.1, 267.1],
-    [2269251636, -107.9, 258.9],
-    [9900498865, -109.0, 251.1],
-    [271633688, -112.0, 240.7],
-    [3724049963, -134.2, 206.0],
-    [271633687, -136.8, 201.9],
-    [4084900645, -144.8, 187.8],
-    [4084900646, -147.2, 181.6],
-    [3724049983, -152.5, 162.6],
-    [1667782406, -154.9, 151.6],
-  ],
-}
+import { viaFraiteve } from './town-survey.js'
+export { viaFraiteve }
 
 // Game fit, not survey: metres from the SP23, sideways shift of the centre
 // line and half the paved width. The simplified walls of the game's houses

@@ -3,102 +3,9 @@ import { clamp, mix } from './geometry.js'
 import { smooth } from './lift-system.js'
 import { at, bearing, distance, nearest, point, prepare, smoothRoad } from './routes.js'
 
-// Streets of western Sestriere. © OpenStreetMap contributors, ODbL 1.0.
-// Extract of 15 December 2026 in the metres used by scripts/atlas.py. Ends
-// marked "fitted" move a mouth away from the marker posts beside the SP23.
-export const streets = [
-  {
-    name: 'Via Portici',
-    way: 232561016,
-    half: 2.9,
-    p: [
-      [-157.4, 388.8],
-      [-164.2, 392],
-      [-201.9, 410.8],
-      [-223.5, 433.8],
-      [-221, 450.8],
-      [-215.7, 465.9],
-    ],
-  },
-  {
-    name: 'Via Vincenzo Possetto',
-    way: 155527577,
-    half: 2.9,
-    p: [
-      [-140.3, 401.5],
-      [-169.5, 446.1],
-      [-188, 466.5],
-      [-197.4, 471.6],
-      [-207.8, 471.5],
-      [-215.7, 465.9],
-    ],
-  },
-  {
-    // Unnamed in the survey. The last two points are fitted.
-    name: 'Via Portici · link to the SP23',
-    way: 232561018,
-    half: 2.9,
-    p: [
-      [-223.5, 433.8],
-      [-234.4, 404],
-      [-239.2, 393.7],
-      [-245.5, 385.2],
-      [-253.1, 378.8],
-      [-263.4, 373],
-      [-276.1, 367.4],
-      [-287.3, 364.3],
-      [-302.7, 362.3],
-      [-315.4, 362.6],
-      [-325, 362.2],
-      [-333, 359.6],
-      [-341.2, 354.5],
-    ],
-  },
-  {
-    // Parking aisle beside the square. The last two points are fitted.
-    name: 'Parcheggio Piazza',
-    way: 359734973,
-    half: 2.9,
-    lot: true,
-    p: [
-      [-111.5, 405.2],
-      [-110.7, 409],
-      [-108.9, 413.2],
-      [-105.7, 417.1],
-      [-91.3, 427],
-      [-84.7, 429.4],
-      [-78.5, 428.9],
-      [-74.4, 426],
-      [-47.8, 406.7],
-      [-14.9, 382.7],
-      [-11, 373],
-      [-8.6, 357.2],
-    ],
-  },
-  {
-    name: 'Parcheggio Piazza',
-    way: 359734974,
-    half: 2.7,
-    lot: true,
-    p: [
-      [-62.3, 386.1],
-      [-59.5, 391.9],
-      [-47.8, 406.7],
-    ],
-  },
-  {
-    // A game aisle across the mapped car park, way 1058656607.
-    name: 'Parcheggio Possetto',
-    half: 3,
-    lot: true,
-    p: [
-      [-186, 402.9],
-      [-184, 412],
-      [-181, 443],
-      [-178, 455.5],
-    ],
-  },
-]
+import { streets } from './town-survey.js'
+export { streets }
+
 // OSM ways 1080112304 and 1080112310–13. The SP23 in the game still takes
 // its traffic over the south side.
 export const roundabout = { name: 'Rotonda Piazza Fraiteve', p: [-19.8, 355.3], radius: 10, half: 3.2 }
@@ -223,6 +130,44 @@ export function townLanes(height, pass, town, snow = { pisteHeight: () => 0 }) {
     return best < 4 ? name : null
   }
 
+  const { ground, grid, clear, mesh } = paveStreets(
+    height,
+    snow,
+    added,
+    { west: -352, north: 332, cols: 360, rows: 152 },
+    pass,
+    passDistance,
+  )
+  // Whatever is drawn on top at this point: SP23, Via Fraiteve, the streets
+  // above or the snow.
+  function surface(x, z) {
+    let h = Math.max(town.road.asphalt(x, z), grid(x, z))
+    if (passDistance(x, z) <= highway.ribbon) h = Math.max(h, pass.asphalt(x, z))
+    return h
+  }
+  // Only the raised pavement changes the floor for somebody on foot.
+  const walk = (x, z) => Math.max(height(x, z), grid(x, z))
+  return {
+    lanes,
+    sp,
+    passDistance,
+    added,
+    paved,
+    edge,
+    overhang,
+    fraiteve,
+    street,
+    ground,
+    surface,
+    walk,
+    clear,
+    mesh,
+  }
+}
+
+// Smaller streets never meet the through road, so they need no transition
+// to its ribbon. One clearance pass is enough when every vertex can move.
+export function paveStreets(height, snow, added, { west, north, cols, rows }, pass, passDistance = () => 99) {
   // The ground as drawn by the near terrain ring on desktop and on touch.
   const desktop = villageSurface(height, snow, 1.5),
     touch = villageSurface(height, snow, 2)
@@ -230,10 +175,6 @@ export function townLanes(height, pass, town, snow = { pisteHeight: () => 0 }) {
 
   // One square grid carries every junction, aisle and bay. The mesh and the
   // tyres read the same triangles, so they cannot disagree at a crossing.
-  const west = -352,
-    north = 332,
-    cols = 360,
-    rows = 152
   const n = cols * rows
   const beyond = new Float32Array(n).fill(99), // added()
     verge = new Float32Array(n).fill(99), // paved()
@@ -301,9 +242,9 @@ export function townLanes(height, pass, town, snow = { pisteHeight: () => 0 }) {
     a + b <= 1
       ? level[k] * (1 - a - b) + level[k + 1] * a + level[k + cols] * b
       : level[k + cols + 1] * (a + b - 1) + level[k + cols] * (1 - a) + level[k + 1] * (1 - b)
-  const quarters = [0, 0.25, 0.5, 0.75, 1]
+  const quarters = pass ? [0, 0.25, 0.5, 0.75, 1] : [0, 0.5, 1]
   // The terrain triangles cross this grid. Lift any corner they pierce.
-  for (let pass_ = 0; pass_ < 4; pass_++) {
+  for (let pass_ = 0; pass_ < (pass ? 4 : 1); pass_++) {
     const raise = new Float32Array(n)
     for (const k of cells) {
       if (Math.min(verge[k], verge[k + 1], verge[k + cols], verge[k + cols + 1]) > 0.4) continue
@@ -317,6 +258,30 @@ export function townLanes(height, pass, town, snow = { pisteHeight: () => 0 }) {
       for (const q of [k, k + 1, k + cols, k + cols + 1]) raise[q] = Math.max(raise[q], most)
     }
     for (const k of inner) if (main_[k] > 4.6) level[k] += raise[k]
+  }
+  // On the steepest hillside streets, fill the low side of the bench.
+  // Limit the fill near house doors. Keep both the tyres and the visible
+  // asphalt on this same raised plane, including at tight switchbacks.
+  if (!pass) {
+    const original = level.slice()
+    const bench = inner.filter((k) => verge[k] <= 0.5)
+    // Sweep in both directions so a long climb cannot leave a step where
+    // the fill ends. Repeat once for roads that wind back on themselves.
+    for (let i = 0; i < 4; i++) {
+      const step = i % 2 ? 1 : -1
+      for (const k of bench) {
+        const row = k + step * cols
+        let h = level[k]
+        if (verge[k + step] <= 0.5) h = Math.max(h, level[k + step] - 0.16)
+        if (verge[row] <= 0.5) h = Math.max(h, level[row] - 0.16)
+        if (verge[row - 1] <= 0.5) h = Math.max(h, level[row - 1] - 0.226)
+        if (verge[row + 1] <= 0.5) h = Math.max(h, level[row + 1] - 0.226)
+        level[k] = Math.min(h, original[k] + 1.3)
+      }
+      bench.reverse()
+    }
+    const softened = blur(level, 1)
+    for (const k of inner) if (verge[k] < 0.5) level[k] = Math.max(original[k], softened[k])
   }
   // Pile the ploughed snow beyond the kerb and end it under the terrain.
   for (const k of inner) {
@@ -339,15 +304,6 @@ export function townLanes(height, pass, town, snow = { pisteHeight: () => 0 }) {
     const k = i + j * cols
     return isCell[k] ? plane(k, u - i, v - j) : -Infinity
   }
-  // Whatever is drawn on top at this point: SP23, Via Fraiteve, the streets
-  // above or the snow.
-  function surface(x, z) {
-    let h = Math.max(town.road.asphalt(x, z), grid(x, z))
-    if (passDistance(x, z) <= highway.ribbon) h = Math.max(h, pass.asphalt(x, z))
-    return h
-  }
-  // Only the raised pavement changes the floor for somebody on foot.
-  const walk = (x, z) => Math.max(height(x, z), grid(x, z))
   const sample = (x, z) => {
     const i = clamp(Math.round(x - west), 0, cols - 1),
       j = clamp(Math.round(z - north), 0, rows - 1)
@@ -359,22 +315,7 @@ export function townLanes(height, pass, town, snow = { pisteHeight: () => 0 }) {
     return beyond[sample(x, z)] < 4.5
   }
   const mesh = { west, north, cols, rows, cells, level, verge, near }
-  return {
-    lanes,
-    sp,
-    passDistance,
-    added,
-    paved,
-    edge,
-    overhang,
-    fraiteve,
-    street,
-    ground,
-    surface,
-    walk,
-    clear,
-    mesh,
-  }
+  return { grid, ground, clear, mesh }
 }
 
 // White poles where the ploughed bank is continuous.

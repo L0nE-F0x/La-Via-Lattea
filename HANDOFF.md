@@ -1,10 +1,10 @@
 # Via Lattea handoff · 16 December 2026
 
-## Start here · Checkpoint 30
+## Start here · Checkpoint 31
 
-[Play Via Lattea](https://la-via-lattea.netlify.app/) · [Latest gameplay gallery](https://la-via-lattea.netlify.app/progress/#checkpoint-30) · [Phase 7 walkthrough](docs/phase7/README.md)
+[Play Via Lattea](https://la-via-lattea.netlify.app/) · [Latest gameplay gallery](https://la-via-lattea.netlify.app/progress/#checkpoint-31) · [Phase 7 walkthrough](docs/phase7/README.md)
 
-**Phase 7 · Digital resort** begins with a drive, a stay and a picnic. Open **Plan a trip** and choose the approach via Pragelato or Cesana. In Sestriere, steer the car freely in the western streets, try parking at Possetto, or walk down from the shop row to the Cit Roc ski schools. Use **H** for the itinerary, **B** for the backpack. The market and kitchens are walk-in interiors. Groceries stay in the current local holiday save.
+**Phase 7 · Digital resort** now has playable streets at all nine bases. Start with **Plan a trip → Streets** and choose **Drive to parking** in Claviere. Follow Via Nazionale towards the P on the radar. **Start at the bays** skips the approach. Open **Plan a trip** and choose the approach via Pragelato or Cesana. In Sestriere, steer the car freely in the western streets, try parking at Possetto, or walk down from the shop row to the Cit Roc ski schools. Use **H** for the itinerary, **B** for the backpack. The market and kitchens are walk-in interiors. Groceries stay in the current local holiday save.
 
 The owner wants to pitch a playable trip planner to Vialattea. The game is independent and transactions are simulated. Keep real provider links and current weather separate from game data. Priorities include verified street and piste geometry, venue-approved information and official booking and operations integrations. Keep online play deferred. Codex coordinates integration, credits, testing and publication. Preserve the department worktrees.
 
@@ -20,7 +20,7 @@ The goal is a browser-playable ski holiday across all nine Via Lattea bases, fro
 | 4 · A living resort | **Live** · checkpoint 28 | Follow a guest on foot, in line, on the lift and down to a café at each of nine bases. Visit each village’s landmark, pass cars and shuttles on the road and follow an evening grooming shift. |
 | 5 · A ski holiday that carries over | **Pilot live** · checkpoint 29 | Sestriere trip planner, real provider links, model forecast, nine street maps, guided town drive, playable rentals and lesson, hotel, energy, wallet and journal. Remaining work is in the [pilot notes](docs/phase5/README.md). |
 | 6 · Multiplayer | **Deferred** | Once the solo holiday works, explore a small private group riding together. Prove joining, leaving and reconnecting on one run before expanding. |
-| 7 · Digital resort | **First playable area** · checkpoint 30 | Mountain arrivals, free driving in western Sestriere, a walk to Cit Roc, homes and apartments in Sestriere and Pragelato, groceries and picnics. Extend the playable streets and ground surveys town by town. |
+| 7 · Digital resort | **All nine bases have local drives** · checkpoint 31 | Mountain arrivals, free driving and parking, a walk to Cit Roc, homes and apartments in Sestriere and Pragelato, groceries and picnics. Extend the playable streets and ground surveys town by town. |
 
 ### Geographic detail and commercial integrations
 
@@ -42,6 +42,13 @@ Commit each completed checkpoint and push it to [GitHub main](https://github.com
 ## Checkpoint history
 
 Everything below is a record of the project at the time of each checkpoint. Earlier “Next” notes, spending limits, filenames and branch tips may have been superseded. Use the roadmap and integration notes above for current work.
+
+## Checkpoint 31 · Take the wheel in every village
+
+- Eight additional local drives use 6.5 km of selected OpenStreetMap centre lines, three game bays per village, a roadside diagram and a radar marker. The [walkthrough](docs/phase7/README.md) lists roads and controls. The mountain approaches and pass remain separate guided drives. No Meshy credits used.
+- The town car and pavement grid are shared. Register sign footprints before guest route planning and stream the geometry near the road. Keep the car, boots, board and forest clearances on the same layout. See `src/village-drives.js` for the fitted routes and the entry and bay coordinates. The production build exports the street lines to `town-drives.json`.
+- The new playtest exercises the parking starts on keyboard and emulated touch. A separate continuous Claviere drive reached bay 2 and returned to walking. Field checks are still needed for kerb widths, signage, road access, address accuracy and actual parking sites.
+- Include `~/.local/share/via-lattea/handoffs/assignment-messaging.md` in every future assignment brief. Send Viby one combined report at each merge, phase deployment or blocker. Do not wake a finished agent or reprocess an already merged tip.
 
 ## Checkpoint 30 · A weekend in the Via Lattea
 

@@ -514,3 +514,7 @@
     font-size: 28px;
   }
 }
+
+.drive-help {
+  grid-column: 1 / -1;
+}

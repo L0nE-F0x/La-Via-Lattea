@@ -395,7 +395,7 @@ async function start(dest) {
       const [engine, network] = await Promise.all([import('./game.js'), data()])
       const [, key, n] = dest?.match(/^(\D+)(\d+)$/) || []
       const item = network[key]?.[n]
-      const area = ['areas', 'square', 'guest', 'shift', 'night', 'road'].includes(key)
+      const area = ['areas', 'streets', 'tour', 'square', 'guest', 'shift', 'night', 'road'].includes(key)
         ? network.areas[n]
         : network.areas[item?.area ?? 0]
       $('#loading h2').textContent = area.name

@@ -1,3 +1,6 @@
+import { villageDrives } from './village-drives.js'
+import { streets as sestriere, viaFraiteve } from './town-survey.js'
+
 // x points east and z south, in the same local metres as the piste atlas.
 let streets
 async function load() {
@@ -16,8 +19,8 @@ export async function streetGuide(root, player, data) {
     root.innerHTML = `<div class="trip-grid street-layout"><canvas width="1080" height="1080"></canvas><div>
       <div class="trip-kicker">Western Alps · 9 bases</div>
       <label class="trip-date">Base<select name="village"></select></label>
-      <div class="street-key">▤ Streets & buildings<br>┄ Tracks & paths<br><b>●</b> Village centre <i>●</i> Rider</div>
-      <small>For orientation in the game. Some streets and paths appear only on this map. White lines follow the main routes. North is up.</small>
+      <div class="street-key">▤ Streets & buildings<br>┄ Tracks & paths<br><b>●</b> Village centre <i>●</i> Rider<br><span style="color:#ffcc69">▶ Town drive</span> · P Parking</div>
+      <small>North is up. Gold marks playable streets. Parking is simulated for the game.</small>
       <div data-visit></div>
       <div class="trip-links"><a target="_blank" rel="noopener noreferrer" data-google>Google Maps ↗</a>
       <button data-act="villages" data-village>Village guide →</button></div>
@@ -41,16 +44,16 @@ export async function streetGuide(root, player, data) {
           [44.96 - place.p[1] / 111130, 6.88 + place.p[0] / 78900].map((n) => n.toFixed(5)).join(','),
         )
       root.querySelector('[data-visit]').innerHTML =
-        `<button class="trip-go" data-act="travel:areas${i}">Walk here →</button>${i === 0 ? '<button class="trip-alt" data-act="travel:pilotdrive">Drive Via Fraiteve →</button>' : ''}`
+        `<button class="trip-go" data-act="travel:${i ? 'tour' + i : 'upper'}">Drive to parking →</button><button class="trip-alt" data-act="travel:${i ? 'streets' + i : 'motor'}">Start at the bays →</button><button class="trip-alt" data-act="travel:areas${i}">Walk here →</button>`
       canvas.setAttribute('aria-label', place.name + ' street map')
-      draw(canvas, place, a, player)
+      draw(canvas, place, a, player, i)
     }
     select.onchange()
   } catch {
     root.textContent = 'Unable to load streets. Try again when connected.'
   }
 }
-function draw(canvas, place, a, player) {
+function draw(canvas, place, a, player, index) {
   const ctx = canvas.getContext('2d')
   const [x, z] = place.p
   ctx.setTransform(1080 / 1280, 0, 0, 1080 / 1280, 540, 540)
@@ -83,6 +86,16 @@ function draw(canvas, place, a, player) {
     lines.forEach(path)
   })
   ctx.setLineDash([])
+  const district = villageDrives[index]
+  const lanes = district?.lanes ?? [...sestriere, { p: viaFraiteve.nodes.map(([, x, z]) => [x, z]) }]
+  for (const [color, width] of [
+    ['#122d42', 21],
+    ['#ffca5f', 12],
+  ]) {
+    ctx.strokeStyle = color
+    ctx.lineWidth = width
+    for (const lane of lanes) path(lane.p.map(([u, v]) => [u - x, v - z]))
+  }
   ctx.strokeStyle = '#102840'
   ctx.lineWidth = 8
   ctx.font = '600 37px Barlow, sans-serif'
@@ -98,7 +111,17 @@ function draw(canvas, place, a, player) {
     ctx.stroke()
     ctx.fill()
   }
+  const [sx, sz] = district?.entry ?? [-155, 152]
+  pin(sx - x, sz - z, '#ffca5f', 31)
+  ctx.fillStyle = '#102840'
+  ctx.fillText('▶', sx - x + 2, sz - z + 12)
+  taken.push([sx - x, sz - z, 46])
   pin(0, 0, '#ff7740', 24)
+  const [px, pz] = district?.lot ?? [-84, 429]
+  pin(px - x, pz - z, '#176797', 33)
+  ctx.fillStyle = '#fff'
+  ctx.fillText('P', px - x, pz - z + 13)
+  taken.push([px - x, pz - z, 50])
   if (player) {
     const u = player[0] - x,
       v = player[1] - z

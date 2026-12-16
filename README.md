@@ -20,7 +20,7 @@ Visit **Alimentari** for bread, salami, toma and tea. Prepare lunch at the count
 
 For a lesson, use the default holiday with rental equipment to arrive at Surf Shoppe. Enter with **E** or the on-screen prompt, walk forward and interact at the desk. Press **H** or tap the day under the village name for the itinerary. Try a lesson at Preskige, meet by Cit Roc and link three turns. Save a replay photo, visit the Alpette terrace, drive Via Fraiteve and check in at the hotel. The next morning, reload and select **Plan a trip → Resume**.
 
-The independent demo uses approximate entrances and simulated prices. Calendar exports are tentative. Official links open externally. The street guide covers all nine bases. Availability of an actual driving route varies by town. See the [pilot walkthrough, data sources and limitations](docs/phase5/README.md).
+The independent demo uses approximate entrances and simulated prices. Calendar exports are tentative. Official links open externally. Open **Plan a trip → Streets** to choose any of the nine bases. Follow the gold streets from **Drive to parking** or choose **Start at the bays**. Parking locations are simulated. See the [pilot walkthrough, data sources and limitations](docs/phase5/README.md).
 
 ### Around the villages
 
@@ -101,14 +101,14 @@ Live lighting follows a winter sun, from dawn through dusk to moonlight. Clear a
 - Terrain uses regional height surveys on a 5 m game grid near the ski network, blending into the 24 m Copernicus backdrop. These are smoothed bare-earth measurements of different dates. Winter grooming, recent earthworks, buildings and bridge decks can change the actual line.
 - Around Sestriere, 51 mapped piste polygons guide the widths of 35 segments. They are approximated symmetrically around mapped lines, with fallback widths where coverage runs out. The town uses 26 surveyed building outlines, 22 with a height attribute. The towers use individual footprint radii and floor counts. Facades, the remaining buildings, stations, forests, ticketing, voices, menus and prices involve artistic assumptions.
 - Guests keep their routes and outfits across the near and far models. A skier can stop at the end of a run and start a new lap out of view. The simulation streams nearby areas and does not maintain a permanent saved identity for everyone on the mountain.
-- The road is a guided route with braking, steering and acceleration. Fast travel is available through the map. Open terrain allows exploration beyond trails. Collision, crowds and physics are simplified.
+- The long drives follow guided routes. Town drives have free steering on selected streets. Fast travel is available through the map. Open terrain allows exploration beyond trails. Collision, crowds and physics are simplified.
 - The nine mastered music tracks, voices and effects are in public/audio. With a local ELEVENLABS_API_KEY in .env, `npm run audio` generates **missing voices and effects** using account credits. Music is checked into Git. No API key belongs in the client or Netlify build.
 
 ## Sources and reuse
 
 The project code uses the MIT license. The following data and assets have separate terms.
 
-- Trail, lift, building, forest, road and boundary data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), via Geofabrik 2026-12-14 extracts and a 2026-12-15 OpenStreetMap extract for Sestriere. The derived databases public/atlas.json and public/cover.vl are available under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
+- Trail, lift, building, forest, road and boundary data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), via Geofabrik 2026-12-14 extracts and a 2026-12-15 OpenStreetMap extract for Sestriere. The [street guide](public/streets.json) and [selected village roads](src/village-drives.js) use OpenFreeMap and OpenMapTiles data from 14 December 2026. The street data, public/atlas.json and public/cover.vl are available under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
 - Regione Piemonte [ICE 2009–2011 DTM 5](https://www.geoportale.piemonte.it/geonetwork/auth/api/records/r_piemon%3A224de2ac-023e-441c-9ae0-ea493b217a8e) and [BDTRE 2026](https://www.geoportale.piemonte.it/geonetwork/geonetwork/api/records/r_piemon%3Ada9b12ba-866a-4f0f-8704-5b7b753e4f15), both [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). We resampled the terrain and simplified selected Sestriere building footprints.
 - French terrain © IGN [RGE ALTI®](https://www.data.gouv.fr/datasets/rge-alti-r), Géoplateforme, retrieved 2026-12-15 under [Licence Ouverte 2.0](https://www.etalab.gouv.fr/licence-ouverte-open-licence/). Resampled and blended into the regional grid.
 - Sant’Edoardo is an original Blender reconstruction based on the BDTRE footprint, [Vallesusa Tesori](https://www.vallesusa-tesori.it/en/luoghi/comune-di-sestriere/) and [Uappala Sestriere](https://www.uappalasestriere.com/le-nostre-escursioni/chiesa-di-sant%27edoardo) visual references. Its materials are generated locally.
@@ -172,7 +172,7 @@ The four clothing meshes use a shared rest pose. `src/wardrobe.js` fits ten join
 
 ## Testing and checkpoints
 
-After building, `node scripts/park-playtest.mjs` verifies a cold start from the map, pass purchase, replay and trick history on desktop and emulated touch. Run `node scripts/freestyle-playtest.mjs` to exercise both slides, the bypass, a linked line, saved photos, a crash at two speeds and a reload. Set `GAME_URL` to test a deployed build.
+After building, `node scripts/park-playtest.mjs` verifies a cold start from the map, pass purchase, replay and trick history on desktop and emulated touch. Run `node scripts/freestyle-playtest.mjs` to exercise both slides, the bypass, a linked line, saved photos, a crash at two speeds and a reload. Run `node scripts/village-drive-playtest.mjs` to test the additional eight village drives. Set `GAME_URL` to test a deployed build.
 
 For development, run `npm ci` and `npm run dev`. At each completed checkpoint, commit and push to `origin/main`. Netlify runs `npm run build` and publishes `dist`. Verify the deployed commit and the live game before sharing the Netlify links.
 

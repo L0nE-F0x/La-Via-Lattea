@@ -27,14 +27,18 @@ export function townRadar(canvas, car, motor, town, route) {
   if (route) {
     draw(route, 8, '#eab778')
   } else {
-    draw(motor.sites.sp, highway.half, '#eab778')
-    draw(town.road, 3, '#cee4e9')
+    if (!motor.area) {
+      draw(motor.sites.sp, highway.half, '#eab778')
+      draw(town.road, 3, '#cee4e9')
+    }
     for (const l of motor.lanes) draw(l.line, l.half, l.lot ? '#74c9c7' : '#cee4e9')
-    ctx.strokeStyle = '#eab778'
-    ctx.lineWidth = 2 * roundabout.half
-    ctx.beginPath()
-    ctx.arc(...roundabout.p, roundabout.radius, 0, 2 * Math.PI)
-    ctx.stroke()
+    if (!motor.area) {
+      ctx.strokeStyle = '#eab778'
+      ctx.lineWidth = 2 * roundabout.half
+      ctx.beginPath()
+      ctx.arc(...roundabout.p, roundabout.radius, 0, 2 * Math.PI)
+      ctx.stroke()
+    }
     for (const bay of motor.bays) {
       ctx.save()
       ctx.translate(...bay.p)
@@ -45,6 +49,30 @@ export function townRadar(canvas, car, motor, town, route) {
     }
   }
   ctx.restore()
+  // Keep the P upright and just inside the radar when parking is off screen.
+  if (!route && motor.area) {
+    const [x, z] = motor.bays[1].p
+    const u = x - car.p[0],
+      v = z - car.p[1],
+      r = car.yaw - Math.PI
+    const d = Math.hypot(u, v)
+    if (d > 24) {
+      const dx = u * Math.cos(r) - v * Math.sin(r),
+        dz = u * Math.sin(r) + v * Math.cos(r)
+      const t = Math.min(1, 48 / d)
+      ctx.beginPath()
+      ctx.arc(dx * t, dz * t, 10, 0, Math.PI * 2)
+      ctx.fillStyle = '#0e6b79'
+      ctx.fill()
+      ctx.strokeStyle = '#8df1e0'
+      ctx.lineWidth = 1.5
+      ctx.stroke()
+      ctx.font = 'bold 14px sans-serif'
+      ctx.fillStyle = '#fff'
+      ctx.textAlign = 'center'
+      ctx.fillText('P', dx * t, dz * t + 5)
+    }
+  }
   if (route) ctx.scale(2, 2)
   ctx.beginPath()
   ctx.moveTo(0, -7)

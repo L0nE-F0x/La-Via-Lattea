@@ -21,6 +21,7 @@ import { clockText } from './resort.js'
 import { boardProfiles } from './board-profiles.js'
 import { downloadPlan } from './holiday-calendar.js'
 import { forecast } from './resort-forecast.js'
+import { villageDrives } from './village-drives.js'
 import { streetGuide } from './street-guide.js'
 
 const web = {
@@ -96,10 +97,18 @@ function driveGuide(active, icon) {
     ['road0', 'Across the border', 'Sestriere to Montgenèvre', 'car'],
   ]
   return `<div class="trip-grid"><div><div class="trip-kicker">Choose a drive</div>${choices.map(([dest, name, desc, i]) => `<button class="trip-route" data-act="travel:${dest}">${icon(i)}<span>${name}<small>${desc}</small></span>${icon('chevron-right')}</button>`).join('')}</div>
-    <div class="trip-ticket driving-guide"><div class="trip-kicker">In town</div><h3>Take the wheel</h3>
+    <div class="trip-ticket driving-guide"><div class="trip-kicker">Free steering · 8 more bases</div>
+    ${villageDrives
+      .slice(1)
+      .map(
+        ({ name, lanes }, i) =>
+          `<button class="trip-route" data-act="travel:streets${i + 1}">${icon('car')}<span>${name}<small>${lanes[0].name === name ? 'Mountain hairpins' : lanes[0].name} · 3 bays</small></span>${icon('chevron-right')}</button>`,
+      )
+      .join('')}
+    ${btn('towns', 'Street maps', 'trip-alt')}</div>
+    <div class="drive-help"><h3>Take the wheel</h3>
     <p>Steer with A and D or the stick. Push forward to accelerate. Hold back to brake, then reverse. Stop and use the prompt to park and step out. The radar marks open bays in turquoise and covered bays in purple.</p>
-    <small>The valley approaches begin on the final mountain roads. These drives follow the road, with steering within the lane. The town drive gives you control at junctions.</small>
-    ${btn('towns', 'Street maps', 'trip-alt')}
+    <small>The valley approaches begin on the final mountain roads. These drives follow the road, with steering within the lane. In town, follow the radar back to parking. Each town has a selection of playable streets and simulated bays.</small>
     ${active ? btn('today', 'My day', 'trip-alt') : ''}</div></div>`
 }
 

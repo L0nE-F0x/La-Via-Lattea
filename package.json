@@ -6,6 +6,7 @@
     "test": "node --test scripts/*.test.mjs",
     "dev": "vite",
     "build": "vite build",
+    "postbuild": "node scripts/export-town-drives.mjs",
     "audio": "node --env-file=.env scripts/audio.mjs",
     "playtest": "node scripts/playtest.mjs"
   },

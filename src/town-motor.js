@@ -161,7 +161,7 @@ function stripe(b, height, from, to, width, color = 0xe9eef5) {
   g.dispose()
 }
 
-function surfaceMesh(town, grain, owner) {
+export function surfaceMesh(town, grain, owner, spaces = bays) {
   const { west, north, cols, cells, level, verge } = town.mesh
   const index = new Map(),
     pos = [],
@@ -183,11 +183,11 @@ function surfaceMesh(town, grain, owner) {
       }
     }
     const ring = Math.abs(distance([x, z], roundabout.p) - roundabout.radius)
-    if (ring < d) {
+    if (town.sp && ring < d) {
       d = ring
       lot = 0
     }
-    if (bays.some((b) => boxDistance([...b.p, b.w, b.l, b.yaw], x, z) < 0.5)) lot = 1
+    if (spaces.some((b) => boxDistance([...b.p, b.w, b.l, b.yaw], x, z) < 0.5)) lot = 1
     pos.push(x, level[k], z)
     kerb.push(Math.min(verge[k], 3))
     track.push(d)
@@ -228,11 +228,23 @@ function surfaceMesh(town, grain, owner) {
   return m
 }
 
+export function paintBays(detail, ground, bays) {
+  // Painted bays. Neighbours share a line.
+  for (const b of bays) {
+    const place = (u, v) => spot(b.p, b.yaw, u, v)
+    for (const s of [-1, 1])
+      stripe(detail, ground, place((s * b.w) / 2, -b.l / 2), place((s * b.w) / 2, b.l / 2), 0.1)
+    if (b.kind === 'kerb')
+      for (const s of [-1, 1])
+        stripe(detail, ground, place(-b.w / 2, (s * b.l) / 2), place(b.w / 2, (s * b.l) / 2), 0.1)
+  }
+}
+
 export function createTownMotor(view, atlas, world, drive) {
   const { scene, terrain } = view
   const pass = world.road
   const town = townLanes(terrain.height, pass, drive, world.snow)
-  const { surface: ground, edge, paved, passDistance } = town
+  const { surface: ground, edge, passDistance } = town
   const root = group(scene)
   root.name = 'TownMotor'
   surfaceMesh(town, terrain.grain, root)
@@ -249,15 +261,7 @@ export function createTownMotor(view, atlas, world, drive) {
     detail.line(red, x, y - 0.3, z, x, y + 1.55, z, 0.034, 0.034, 8)
     detail.line(white, x, y + 1.12, z, x, y + 1.36, z, 0.039, 0.039, 8)
   }
-  // Painted bays. Neighbours share a line.
-  for (const b of bays) {
-    const place = (u, v) => spot(b.p, b.yaw, u, v)
-    for (const s of [-1, 1])
-      stripe(detail, ground, place((s * b.w) / 2, -b.l / 2), place((s * b.w) / 2, b.l / 2), 0.1)
-    if (b.kind === 'kerb')
-      for (const s of [-1, 1])
-        stripe(detail, ground, place(-b.w / 2, (s * b.l) / 2), place(b.w / 2, (s * b.l) / 2), 0.1)
-  }
+  paintBays(detail, ground, bays)
   // A dashed give-way line across the mouth of every street on the SP23.
   const mouths = []
   for (const l of town.lanes)
@@ -393,6 +397,62 @@ export function createTownMotor(view, atlas, world, drive) {
   const wooded = terrain.forestClear
   terrain.forestClear = (x, z) => town.clear(x, z) || !!wooded?.(x, z)
 
+  // Follow the aisle towards the roundabout, with the square behind the car.
+  const aisle = lane(359734973)
+  const startAt = nearest(aisle, [-69, 422.1]).s
+  const startYaw = bearing(at(aisle, startAt), at(aisle, startAt + 6))
+  const start = { p: point(at(aisle, startAt), startYaw - Math.PI / 2, 0.9), yaw: startYaw }
+  const upper = { p: [...drive.start.car.p], yaw: drive.start.car.yaw }
+  const approach = prepare({
+    p: pass.p.slice(
+      0,
+      pass.s.findIndex((d) => d > highway.to + 30),
+    ),
+  })
+  // Where the car is on the SP23, in the form the resort traffic expects.
+  function onPass(state) {
+    if (passDistance(...state.p) > highway.half + 0.8) return null
+    const { s } = nearest(approach, state.p)
+    const along = bearing(at(pass, Math.max(0, s - 3)), at(pass, s + 3))
+    const dir = Math.cos(state.yaw - along) >= 0 ? 1 : -1
+    const yaw = dir > 0 ? along : wrap(along + Math.PI)
+    const c = at(pass, s)
+    const offset = (state.p[0] - c[0]) * Math.cos(yaw) - (state.p[1] - c[1]) * Math.sin(yaw)
+    return { dir, s, speed: Math.abs(state.speed ?? 0), offset, yaw: state.yaw }
+  }
+
+  return {
+    start,
+    starts: { piazza: start, fraiteve: upper },
+    ...streetCar(view, atlas, world, town, { fixed, bays, start }),
+    ground,
+    walk: town.walk,
+    street: town.street,
+    edge,
+    pass: onPass,
+    bays,
+    posts,
+    boxes,
+    roof: { centre, size, yaw: along, soffit },
+    mouths,
+    lanes: town.lanes,
+    sites: town,
+    note: 'Sestriere · Drive where you like',
+    group: root,
+    update(p) {
+      root.visible = distance(p, [-170, 400]) < 1100
+    },
+    dispose() {
+      disposeGroup(root)
+      root.removeFromParent()
+    },
+  }
+}
+
+// Both the pass town and the smaller village drives use the same tyre,
+// obstacle and parking model. The streets supply their own ground and kerbs.
+export function streetCar(view, atlas, world, town, { fixed, bays, start }) {
+  const { surface: ground, edge, paved, passDistance } = town
   // Live collections stream around the player, so read them every step.
   const obstacles = []
   const around = (p) => {
@@ -521,9 +581,9 @@ export function createTownMotor(view, atlas, world, drive) {
     }
     s.street = town.street(...s.p) ?? s.street ?? null
     s.parked = Math.abs(s.speed) < 0.05 ? bayAt(s) : null
-    const limit = nearest(town.sp, s.p)
+    const limit = town.sp && nearest(town.sp, s.p)
     s.hint =
-      limit.d < highway.half && limit.s > town.sp.len - 22
+      limit && limit.d < highway.half && limit.s > town.sp.len - 22
         ? 'Turn round here · The SP23 continues on the drive to Montgenèvre'
         : s.waiting
           ? 'Guest crossing'
@@ -561,12 +621,6 @@ export function createTownMotor(view, atlas, world, drive) {
     return null
   }
 
-  // Follow the aisle towards the roundabout, with the square behind the car.
-  const aisle = lane(359734973)
-  const startAt = nearest(aisle, [-69, 422.1]).s
-  const startYaw = bearing(at(aisle, startAt), at(aisle, startAt + 6))
-  const start = { p: point(at(aisle, startAt), startYaw - Math.PI / 2, 0.9), yaw: startYaw }
-  const upper = { p: [...drive.start.car.p], yaw: drive.start.car.yaw }
   function fresh(from = start) {
     const s = ready({ p: [...from.p], yaw: from.yaw, speed: 0 })
     s.street = town.street(...s.p)
@@ -579,53 +633,5 @@ export function createTownMotor(view, atlas, world, drive) {
     return free(p, saved.yaw) ? fresh(saved) : fresh()
   }
 
-  const approach = prepare({
-    p: pass.p.slice(
-      0,
-      pass.s.findIndex((d) => d > highway.to + 30),
-    ),
-  })
-  // Where the car is on the SP23, in the form the resort traffic expects.
-  function onPass(state) {
-    if (passDistance(...state.p) > highway.half + 0.8) return null
-    const { s } = nearest(approach, state.p)
-    const along = bearing(at(pass, Math.max(0, s - 3)), at(pass, s + 3))
-    const dir = Math.cos(state.yaw - along) >= 0 ? 1 : -1
-    const yaw = dir > 0 ? along : wrap(along + Math.PI)
-    const c = at(pass, s)
-    const offset = (state.p[0] - c[0]) * Math.cos(yaw) - (state.p[1] - c[1]) * Math.sin(yaw)
-    return { dir, s, speed: Math.abs(state.speed ?? 0), offset, yaw: state.yaw }
-  }
-
-  return {
-    start,
-    starts: { piazza: start, fraiteve: upper },
-    state: (saved) => (saved ? restore(saved) : fresh()),
-    step,
-    exit,
-    free,
-    ground,
-    walk: town.walk,
-    street: town.street,
-    edge,
-    pass: onPass,
-    parked: bayAt,
-    bays,
-    posts,
-    boxes,
-    obstacles,
-    roof: { centre, size, yaw: along, soffit },
-    mouths,
-    lanes: town.lanes,
-    sites: town,
-    note: 'Sestriere · Drive where you like',
-    group: root,
-    update(p) {
-      root.visible = distance(p, [-170, 400]) < 1100
-    },
-    dispose() {
-      disposeGroup(root)
-      root.removeFromParent()
-    },
-  }
+  return { state: (saved) => (saved ? restore(saved) : fresh()), step, exit, free, parked: bayAt, obstacles }
 }
