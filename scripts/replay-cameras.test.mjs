@@ -7,7 +7,7 @@ import { cameras, freeCamera, guard, snowLift, soften } from '../src/replay-came
 import { director, slowMotion } from '../src/replay-director.js'
 import { createReplay } from '../src/replay.js'
 import { at, nearest } from '../src/routes.js'
-import { atlas, jumpAt, piste, ride, snowHeight, standIn } from './replay-ride.mjs'
+import { atlas, beside, jumpAt, markers, piste, ride, snowHeight, standIn } from './replay-ride.mjs'
 
 const moving = ['chase', 'front', 'side', 'orbit', 'drone']
 const pistes = ['Kandahar Agnelli', 'Kandahar Nasi bis', '1', '2', 'Standard', '3', '4', 'Baby dx']
@@ -73,8 +73,29 @@ test('every camera keeps the rider in clear view and in frame down eight Sestrie
   for (const name of pistes) assertClear(film2(name), name)
 })
 
-// The first finished section: lower Standard, 70 to 280 m from its start.
-test('every camera covers the whole Phase 1 section of Standard', () => {
+// How near a piste marker comes in front of the lens, for the points of it
+// that are in the picture. The game dissolves one from 2.2 m.
+function nearestPost({ eye, aim, fov }, posts) {
+  const camera = new PerspectiveCamera(fov, 16 / 9, 0.11, 500)
+  camera.position.copy(eye)
+  camera.lookAt(aim)
+  camera.updateMatrixWorld()
+  let near = Infinity
+  for (const [x, z] of posts) {
+    if (Math.hypot(x - eye.x, z - eye.z) > 6) continue
+    for (let up = 0.1; up <= 2.3; up += 0.2) {
+      const q = V(x, snowHeight(x, z) + up, z).applyMatrix4(camera.matrixWorldInverse)
+      const depth = -q.z
+      q.applyMatrix4(camera.projectionMatrix)
+      if (depth > 0.11 && Math.abs(q.x) < 1 && Math.abs(q.y) < 1) near = Math.min(near, depth)
+    }
+  }
+  return near
+}
+
+// The first finished section: lower Standard, 70 to 280 m from its start,
+// and then the runout. Ride the middle and both edges.
+test('the cameras pass the Phase 1 checks on lower Standard and its runout', () => {
   const line = atlas.runs[55]
   assert.equal(line.name, 'Standard')
   for (const [s, x, z] of [
@@ -82,21 +103,54 @@ test('every camera covers the whole Phase 1 section of Standard', () => {
     [280, 353, 487],
   ])
     assert(Math.hypot(at(line, s)[0] - x, at(line, s)[1] - z) < 1)
+  const posts = markers(line)
+  assert.deepEqual([...new Set(posts.map((post) => post[2]))].slice(1, 5), [104, 156, 208, 260])
+  for (const lane of [0, 4.5, -4.5]) {
+    const view = standIn()
+    const replay = createReplay({ view, markers: () => posts })
+    const pilot = (t, m) => jumpAt(t < 8 ? 4 : 11, { flip: t < 8 ? -1 : 1, grab: 1 })(t, m)
+    ride(view, { line: beside(line, lane), s: 66, seconds: 26, pilot })
+    replay.open({ last: Infinity })
+    const clip = loadClip(replay.save())
+    const along = (t) => {
+      const { p } = clip.sample(t)
+      return nearest(line, [p.x, p.z]).s
+    }
+    assert(along(0) < 70 && along(clip.duration) > 385, `${along(0)} to ${along(clip.duration)}`)
+    const jumps = clip.moments.filter((m) => m.type === 'jump' && m.flip)
+    assert.equal(jumps.length, 2)
+    for (const { at, until } of jumps) assert(along(at) > 70 && along(until) < 280)
+    assertClear(clip, 'lane ' + lane)
+    const direct = director(clip, { height: snowHeight })
+    for (const camera of [...moving, 'planted', 'auto'])
+      for (let t = 0; t <= clip.duration; t += 1 / 60) {
+        const shot = direct.view(camera, t)
+        const label = `lane ${lane} ${camera} at ${along(t).toFixed(0)} m`
+        assert(sight(clip, shot.eye, body(clip.sample(t))).snow > 0.42, 'close to the snow, ' + label)
+        if (camera === 'auto' || camera === 'planted')
+          assert(nearestPost(shot, posts) > 2.3, 'a marker flickers, ' + label)
+      }
+  }
+})
+
+// draw() centres the sun's shadow box and the lamps on this position.
+test('a replay draws around the recorded rider, wherever the live one is', () => {
   const view = standIn()
   const replay = createReplay({ view })
-  const pilot = (t, m) => jumpAt(t < 8 ? 4 : 11, { flip: t < 8 ? -1 : 1, grab: 1 })(t, m)
-  ride(view, { line, s: 66, seconds: 18, pilot })
+  const { log } = ride(view, { line: atlas.runs[55], s: 66, seconds: 14 })
+  const [x, , z] = log.at(-1).p3
   replay.open({ last: Infinity })
-  const clip = loadClip(replay.save())
-  const along = (t) => {
-    const { p } = clip.sample(t)
-    return nearest(line, [p.x, p.z]).s
-  }
-  assert(along(0) < 70 && along(clip.duration) > 280, `${along(0)} to ${along(clip.duration)}`)
-  const jumps = clip.moments.filter((m) => m.type === 'jump' && m.flip)
-  assert.equal(jumps.length, 2)
-  for (const { at, until } of jumps) assert(along(at) > 70 && along(until) < 280)
-  assertClear(clip, 'Phase 1')
+  replay.pause()
+  for (const { id } of cameras)
+    for (const u of [0, 0.5]) {
+      replay.camera(id)
+      replay.seek(u * replay.clip.duration)
+      replay.frame(1 / 60)
+      const [drawn] = view.calls.at(-1)
+      const { p } = replay.clip.sample(u * replay.clip.duration)
+      assert.deepEqual({ ...drawn }, { ...p })
+      assert(Math.hypot(drawn.x - x, drawn.z - z) > 68, 'further off than the shadow box reaches')
+    }
 })
 
 test('a ride through the trees pulls the moving cameras in but never loses the rider', () => {
@@ -136,11 +190,17 @@ test('a tripod stands clear of branches and piste markers', () => {
   const post = [before[0] + 0.5, before[2]]
   const after = plan([post])
   assert(Math.hypot(after[0] - post[0], after[2] - post[1]) > 4)
-  // The moving cameras pass it by without flinching.
+  // A moving camera takes the other side of the rider instead, at the same
+  // distance. One post further out changes nothing.
+  const clip = loadClip(saved)
   const chase = (markers) =>
     director(loadClip({ ...saved, markers }), { height: snowHeight }).view('chase', 3).eye
   const eye = chase([])
-  assert.deepEqual(chase([[eye.x, eye.z]]), eye)
+  const rider = body(clip.sample(3))
+  const other = chase([[eye.x, eye.z]])
+  assert(other.distanceTo(eye) > 1.2)
+  assert(Math.abs(other.distanceTo(rider) - eye.distanceTo(rider)) < 0.6)
+  assert.deepEqual(chase([[eye.x + 30, eye.z]]), eye)
 })
 
 test('a shot glides: no steps in position, aim or zoom within it', () => {

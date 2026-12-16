@@ -63,6 +63,12 @@ export function director(clip, { height, calm = false }) {
         ? 1
         : -1)
 
+  // One camera for the whole clip makes no cuts, so it may take either side.
+  function single(camera) {
+    const shots = [side(), -side()].map((way) => makeShot(track, camera, 0, clip.duration, way, height))
+    return shots[1].cost < shots[0].cost - 0.1 ? shots[1] : shots[0]
+  }
+
   // Cutting between two similar views of the rider reads as a stumble. Ask
   // for 30 degrees between them, or a clear change of size.
   const bearingTo = ({ eye }, t) => {
@@ -164,14 +170,7 @@ export function director(clip, { height, calm = false }) {
 
   function plan(camera) {
     if (!plans.has(camera))
-      plans.set(
-        camera,
-        camera === 'auto'
-          ? edit()
-          : camera === 'planted'
-            ? tripods()
-            : [makeShot(track, camera, 0, clip.duration, side(), height)],
-      )
+      plans.set(camera, camera === 'auto' ? edit() : camera === 'planted' ? tripods() : [single(camera)])
     return plans.get(camera)
   }
 

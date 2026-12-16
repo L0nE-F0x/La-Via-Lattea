@@ -16,7 +16,7 @@ import {
   touchdown,
   wipeout,
 } from '../src/riding.js'
-import { at, bearing, distance, nearest, prepare, wrap } from '../src/routes.js'
+import { at, bearing, distance, nearest, point, prepare, widthAt, wrap } from '../src/routes.js'
 import { createSnowSurface } from '../src/snow-surface.js'
 import { height } from './height.mjs'
 
@@ -36,6 +36,24 @@ export const piste = (name, longest = true) =>
 
 // The parts of createView() that a replay touches, with the real mountain and
 // the real forest but no renderer.
+// The flexible markers along both edges, placed the way scenery.js does it.
+// Each is [x, z, metres along the piste].
+export function markers(line) {
+  const posts = []
+  for (let j = 52; j < line.len; j += 52)
+    for (const sign of [-1, 1]) {
+      const across = bearing(at(line, j - 7), at(line, j + 7)) + Math.PI / 2
+      posts.push([...point(at(line, j), across, widthAt(line, j) * 0.5 * sign), j])
+    }
+  return posts
+}
+// The same piste, ridden this far to the left of its middle.
+export function beside(line, metres) {
+  const p = []
+  for (let s = 0; s <= line.len; s += 6)
+    p.push(point(at(line, s), bearing(at(line, Math.max(0, s - 7)), at(line, s + 7)) + Math.PI / 2, metres))
+  return prepare({ ...line, p })
+}
 export function standIn({ trees = true } = {}) {
   const calls = []
   const trunks = []

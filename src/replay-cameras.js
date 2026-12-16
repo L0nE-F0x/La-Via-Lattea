@@ -163,6 +163,32 @@ export function snowLift(height, cx, cy, cz, ex, ey, ez) {
 // In the last few metres a lens pulled in behind a trunk looks over the helmet.
 const overHelmet = (range) => 1.35 * smooth(2.7, 0.9, range)
 
+// The game dissolves a piste marker that comes within about two metres of the
+// lens, and it flickers as it goes. Count the points of a move that show one
+// there or behind the marker, so that the director can choose another.
+function passing(track, { start, n, eye }, height) {
+  let count = 0
+  for (const [x, z] of track.markers) {
+    const top = height(x, z) + 2.3
+    for (let i = 0; i < n; i++) {
+      const ex = eye[3 * i],
+        ez = eye[3 * i + 2]
+      const px = x - ex,
+        pz = z - ez
+      if (Math.abs(px) > 8 || Math.abs(pz) > 8) continue
+      const dx = track.ax[start + i] - ex,
+        dz = track.az[start + i] - ez
+      const range = Math.hypot(dx, dz) || 1
+      const depth = (px * dx + pz * dz) / range,
+        beside = Math.abs(px * dz - pz * dx) / range
+      if (depth < 0.1 || depth > range) continue
+      const line = mix(eye[3 * i + 1], track.ay[start + i], depth / range)
+      if (beside < 0.35 ? line < top : depth < 2.6 && beside < depth && line - 0.6 * depth < top) count++
+    }
+  }
+  return count
+}
+
 // Pull the ideal path in from trunks and walls, then lift it over the snow.
 // Returns how much the move had to give up, as a cost for the director.
 // `ahead` is the lead room in front of the rider. It shrinks with the range,
@@ -214,7 +240,8 @@ function settle(track, path, height, { ahead = 0, window = 0.28 } = {}) {
     given += 3 * (1 - kept[i]) + 0.5 * Math.min(1, raise[i] / 3)
     close = Math.min(close, range)
   }
-  path.cost = given / n + Math.max(0, 2.6 - close)
+  const posts = passing(track, path, height)
+  path.cost = given / n + Math.max(0, 2.6 - close) + (posts && 0.5 + 0.02 * posts)
   return path
 }
 

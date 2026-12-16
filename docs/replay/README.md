@@ -91,7 +91,8 @@ What the game sends in, all from the wiring patch:
 
 `landing.jump` is `{ name, size, distance, time, peak, speed, zone }`, with `size` `'S'`, `'M'` or `'L'` and `zone`
 `'deck'`, `'landing'` or `'runout'`. The tape takes its `distance` and `peak`, so that a replay and the trick
-history show the same numbers. Takeoffs and crashes need no event. The recorder finds them in the frames.
+history show the same numbers. The snowpark also sends window events (`src/park-events.js` on its branch). The
+tape does not listen to them, so nothing is counted twice. Takeoffs and crashes need no event. The recorder finds them in the frames.
 
 ## Cameras
 
@@ -105,6 +106,12 @@ Jumps with at least 0.55 s of air play at 0.35 speed. With reduced motion there 
 Cameras read the ground from `view.terrain.snowHeight` when they are planned, so the kickers count as soon as
 the snowpark shapes that height. They keep clear of everything in `boxes` and `posts`, which include the park
 furniture once the snowpark is in.
+
+`draw()` centres the sun's shadow box, the lamps and the forest on the rider it is given. In a replay that is the
+recorded rider.
+
+On the Phase 1 section and its runout, tests ride the middle and both edges. No sight line comes within 0.42 m of
+the snow. The director and the trackside camera never show a piste marker close enough to dissolve.
 
 ## Evidence
 
@@ -129,5 +136,7 @@ presses. The flip runs from 92 to 108 m. A test rides the whole section with eve
 - The rider wears the current outfit, not the one from the time of the ride.
 - Driving and interiors are not recorded.
 - Cameras do not step around other guests.
+- Each moving camera takes the side of the rider with fewer piste markers. Near the edge of a narrow piste one can
+  still flicker past it for a few frames, mostly in the runout. The director picks another camera there.
 - Cameras frame the rider, not the kicker. In a side view of a big jump the ramp can be out of the picture.
 - A grab snaps into place after a jump along the timeline. It is smooth in playback.
