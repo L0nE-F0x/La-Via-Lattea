@@ -65,9 +65,16 @@ export function createStatsObserver({ stats, replayBuffer = null, onFeed = null,
     lastParkLanding = null
   }
 
+  function currentPiste(snap) {
+    if (snap?.park?.route && isInParkZone(snap.p, snap.park)) {
+      return formatRouteDisplayName(snap.park.route, snap.surface)
+    }
+    return formatRouteDisplayName(snap?.route, snap?.surface)
+  }
+
   function currentRoute(snap) {
     if (snap?.park && isInParkZone(snap.p, snap.park)) {
-      return snap.park.name || formatRouteDisplayName(snap.park.route || snap.route, snap.surface)
+      return snap.park.name || currentPiste(snap)
     }
     return formatRouteDisplayName(snap?.route, snap?.surface)
   }
@@ -102,6 +109,7 @@ export function createStatsObserver({ stats, replayBuffer = null, onFeed = null,
     const jump = rawJump || null
     const featureName = landing.feature || jump?.name || jump?.feature || ''
     const route = jump?.park || recentEvent?.park || currentRoute(snap)
+    const piste = currentPiste(snap)
     activeParkJump = null
     lastParkLanding = null
 
@@ -123,6 +131,7 @@ export function createStatsObserver({ stats, replayBuffer = null, onFeed = null,
           : Math.round((snap.speed || 0) * 3.6),
       area,
       route,
+      piste,
       gameTime: snap.time,
       replayTime: snap.time,
       hour: snap.hour,
@@ -233,6 +242,7 @@ export function createStatsObserver({ stats, replayBuffer = null, onFeed = null,
         air: snap.air || 0,
         area,
         route,
+        piste: currentPiste(snap),
         gameTime: snap.time,
       })
     }
@@ -330,8 +340,8 @@ export function createStatsObserver({ stats, replayBuffer = null, onFeed = null,
       if (prev.landing && landing.age < prev.landing.age - 0.02) {
         handledLanding = false
       }
-      if ((landing.points > 0 || landing.jump || landing.feature) && !landing.caught) pendingLanding = landing
-      if (landing.settled && (landing.points > 0 || landing.jump || landing.feature) && !handledLanding) {
+      if (landing.points > 0 && !landing.caught) pendingLanding = landing
+      if (landing.settled && landing.points > 0 && !handledLanding) {
         emitTrick(landing, snap, flight)
         handledLanding = true
         pendingLanding = null

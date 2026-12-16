@@ -471,13 +471,15 @@ export function createRiderStats(env = globalThis) {
     air = 0,
     area = 'Sestriere',
     route = '',
+    piste = '',
     gameTime = 0,
   }) {
     if (dt <= 0 || dt > 1.5) return
     const dist = nonNeg(distanceM)
     const drop = nonNeg(verticalDropM)
     const speed = nonNeg(speedKmh)
-    const inSestriere = isSestriereLocation(area, route, '')
+    const pisteName = cleanText(piste || route, 64)
+    const inSestriere = isSestriereLocation(area, pisteName || route, '')
 
     applyBoth((b) => {
       b.rideTimeS = round1(b.rideTimeS + dt)
@@ -492,15 +494,15 @@ export function createRiderStats(env = globalThis) {
         if (air > b.highestAirM) b.highestAirM = round1(air)
       }
       addUnique(b.areasVisited, area, MAX_VISITED_AREAS)
-      if (route && route !== 'On piste' && route !== 'Off piste') {
-        addUnique(b.pistesVisited, route, MAX_VISITED_PISTES)
+      if (pisteName && pisteName !== 'On piste' && pisteName !== 'Off piste') {
+        addUnique(b.pistesVisited, pisteName, MAX_VISITED_PISTES)
       }
       if (inSestriere) {
         b.sestriere.distanceM = round1(b.sestriere.distanceM + dist)
         b.sestriere.verticalDropM = round1(b.sestriere.verticalDropM + drop)
         if (speed > b.sestriere.topSpeedKmh) b.sestriere.topSpeedKmh = round1(speed)
-        if (route && route !== 'On piste' && route !== 'Off piste') {
-          addUnique(b.sestriere.pistes, route, MAX_VISITED_PISTES)
+        if (pisteName && pisteName !== 'On piste' && pisteName !== 'Off piste') {
+          addUnique(b.sestriere.pistes, pisteName, MAX_VISITED_PISTES)
         }
       }
     })
@@ -553,6 +555,7 @@ export function createRiderStats(env = globalThis) {
     speedKmh = 0,
     area = 'Sestriere',
     route = 'On piste',
+    piste = '',
     gameTime = null,
     replayTime = null,
     hour = null,
@@ -577,6 +580,7 @@ export function createRiderStats(env = globalThis) {
     const isParkHit = Boolean(parkJump || featText || cleanSize || cleanDist > 0)
     const cleanArea = cleanText(area, 48) || 'Sestriere'
     const cleanRoute = cleanText(route, 64) || 'On piste'
+    const pisteName = cleanText(piste || (/snowpark/i.test(cleanRoute) ? '' : cleanRoute), 64)
     const fullLabel = formatTrickLabel({
       flip: flipDir,
       grab: grabText,
@@ -586,7 +590,7 @@ export function createRiderStats(env = globalThis) {
       feature: featText,
       label,
     })
-    const inSestriere = isSestriereLocation(cleanArea, cleanRoute, '')
+    const inSestriere = isSestriereLocation(cleanArea, pisteName || cleanRoute, '')
 
     seq += 1
     const entry = {
@@ -636,16 +640,16 @@ export function createRiderStats(env = globalThis) {
       b.currentStreak += 1
       if (b.currentStreak > b.bestStreak) b.bestStreak = b.currentStreak
       addUnique(b.areasVisited, cleanArea, MAX_VISITED_AREAS)
-      if (cleanRoute && cleanRoute !== 'On piste' && cleanRoute !== 'Off piste') {
-        addUnique(b.pistesVisited, cleanRoute, MAX_VISITED_PISTES)
+      if (pisteName && pisteName !== 'On piste' && pisteName !== 'Off piste') {
+        addUnique(b.pistesVisited, pisteName, MAX_VISITED_PISTES)
       }
       if (inSestriere) {
         b.sestriere.tricksLanded += 1
         if (isParkHit) b.sestriere.parkHits += 1
         if (cleanDist > b.sestriere.longestJumpM) b.sestriere.longestJumpM = cleanDist
         if (pts > b.sestriere.bestTrickPoints) b.sestriere.bestTrickPoints = pts
-        if (cleanRoute && cleanRoute !== 'On piste' && cleanRoute !== 'Off piste') {
-          addUnique(b.sestriere.pistes, cleanRoute, MAX_VISITED_PISTES)
+        if (pisteName && pisteName !== 'On piste' && pisteName !== 'Off piste') {
+          addUnique(b.sestriere.pistes, pisteName, MAX_VISITED_PISTES)
         }
       }
     })

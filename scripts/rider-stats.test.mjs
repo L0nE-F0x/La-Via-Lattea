@@ -361,6 +361,65 @@ test('dynamic state().park corridor detection works without hard-coded coordinat
   assert.equal(history[0].route, 'Sestriere Snowpark')
   assert.equal(history[0].area, 'Sestriere')
   assert.equal(stats.getSessionStats().parkHits, 0, 'ordinary jump without landing.jump does not count as parkHit')
+  // Riding lower Standard through the snowpark counts as one piste ('Standard'), not two
+  assert.deepEqual(stats.getSessionStats().pistesVisited, ['Standard'])
+  assert.deepEqual(stats.getSessionStats().sestriere.pistes, ['Standard'])
+})
+
+test('slow 0-point kicker roll-offs do not count as landed tricks, parkHits or streaks', () => {
+  const env = mockStorage()
+  const stats = createRiderStats(env)
+  const observer = createStatsObserver({ stats })
+  const park = { name: 'Snowpark Sestriere', route: 'Standard', startPoint: [512, 624], endPoint: [353, 487], halfWidth: 45 }
+  observer.observe({
+    p: [460, 578],
+    mode: 'ride',
+    time: 5.0,
+    speed: 5,
+    surface: 'groomed',
+    pitch: 12,
+    air: 0,
+    switch: false,
+    landing: null,
+    score: 0,
+    wipeout: null,
+    height: 2060,
+    hour: 10,
+    route: 'Standard',
+    park,
+  })
+  observer.observe({
+    p: [458, 576],
+    mode: 'ride',
+    time: 5.5,
+    speed: 5,
+    surface: 'groomed',
+    pitch: 12,
+    air: 0,
+    switch: false,
+    landing: {
+      age: 0.1,
+      points: 0,
+      degrees: 0,
+      grab: 0,
+      flip: 0,
+      save: false,
+      caught: false,
+      settled: true,
+      jump: { name: 'Blue kicker', size: 'S', distance: 1.7, time: 0.3, peak: 0.2, speed: 5, zone: 'deck' },
+    },
+    score: 0,
+    wipeout: null,
+    height: 2059,
+    hour: 10,
+    route: 'Standard',
+    park,
+  })
+  const s = stats.getSessionStats()
+  assert.equal(s.tricksLanded, 0)
+  assert.equal(s.parkHits, 0)
+  assert.equal(s.currentStreak, 0)
+  assert.deepEqual(s.pistesVisited, ['Standard'])
 })
 
 test('Snowpark v2: snapshot() is sole trick counter with landing.jump ({name,size,distance,time,peak,speed,zone}) and events never double-count', () => {
