@@ -1,6 +1,7 @@
 import { slideBox } from './contacts.js'
 import { distance, point } from './routes.js'
 import { elevations } from './quarter.js'
+import { applyPartnerDoors } from './sestriere-shops.js'
 
 const names = {
   cafe: ['Caffè Stella', 'Caffè Bosco', 'Caffè Luna', 'Caffè Rosa', 'Caffè Alpino', 'Caffè Sole'],
@@ -109,7 +110,7 @@ export function entrances(a, lines, H) {
       doors.push({ ...best, name, kind, area, building })
     }
   }
-  return doors
+  return applyPartnerDoors(doors)
 }
 
 export function doorAt(doors, p) {
