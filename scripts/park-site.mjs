@@ -11,11 +11,14 @@ const atlas = JSON.parse(readFileSync(new URL('../public/atlas.json', import.met
 atlas.runs.forEach(prepare)
 const [name = parkSite.run, gate = parkSite.gate, offset] = process.argv.slice(2)
 const run = /^\d+$/.test(name) ? Number(name) : name
-const own = run === parkSite.run && Number(gate) === parkSite.gate
-const site = { ...parkSite, run, gate: Number(gate), offset: own ? parkSite.offset : undefined }
-if (offset !== undefined) site.offset = Number(offset)
-
 const line = parkRun(atlas.runs, run)
+const start = Number(gate)
+// The narrow jumps where the full ones would leave no room to pass.
+let narrow = Infinity
+for (let s = start; s < Math.min(start + 170, line.len); s += 5) narrow = Math.min(narrow, widthAt(line, s))
+const own = run === parkSite.run && start === parkSite.gate
+const site = own ? { ...parkSite } : { ...parkSite, run, gate: start, offset: undefined, slim: narrow < 27.5 }
+if (offset !== undefined) site.offset = Number(offset)
 const park = parkShape(line, height, site)
 const snow = createSnowSurface(atlas.runs)
 const last = park.features.at(-1)
@@ -39,7 +42,9 @@ for (const f of park.features)
 console.log(
   `${line.name}, ${line.len.toFixed(0)} m long, gate at ${site.gate} m, jumps ${park.spec.offset.toFixed(1)} m off centre`,
 )
-console.log(`Narrowest ${width.toFixed(0)} m (wants 28), bends ${degrees.toFixed(0)}° (wants under 6)`)
+console.log(
+  `Narrowest ${width.toFixed(0)} m (28 for the full jumps), ${site.slim ? 'slim' : 'full'} jumps, bends ${degrees.toFixed(0)}° (wants under 6)`,
+)
 console.log(
   park.features.map((f) => `${f.size} at ${f.lip.toFixed(0)} m with a ${f.deck} m table`).join(', '),
 )

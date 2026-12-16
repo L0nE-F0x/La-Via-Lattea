@@ -12,13 +12,14 @@ const smooth = (a, b, x) => {
 // is the name of a piste, or its index where two share a name. `gate` is in
 // metres from the top. `offset` is the middle of the jumps, positive to the
 // rider's left. Leave it out to use as much of the width as guests can spare.
-export const parkSite = {
-  park: 'Snowpark Sestriere',
-  area: 'Sestriere',
-  run: 'Baby dx',
-  gate: 74,
-  offset: 9.6,
+// `slim` builds narrower jumps and keeps the furniture off the open side.
+export const parkSites = {
+  // The Phase 1 section, 70 to 280 m. It narrows to 15 m beside the red
+  // landing, and guests keep at least 5.5 m all the way past.
+  standard: { park: 'Snowpark Sestriere', area: 'Sestriere', run: 55, gate: 70, offset: 2.5, slim: true },
+  babyDx: { park: 'Snowpark Sestriere', area: 'Sestriere', run: 'Baby dx', gate: 74, offset: 9.6 },
 }
+export const parkSite = parkSites.standard
 
 // Three tabletops, without a hill. `runIn` is the clear piste before each
 // ramp. Angles are in degrees from the hill under them: the lip points
@@ -69,12 +70,19 @@ export const jumpLine = [
   },
 ]
 
+// The same jumps for a narrow piste. Less snow flares out at either end
+// and the sides are cut steeper.
+const slimWidths = { S: [3.4, 4.2], M: [3.6, 4.2], L: [3.8, 4.4] }
+export const slimLine = jumpLine.map((jump) => {
+  const [width, landWidth] = slimWidths[jump.size]
+  return { ...jump, width, landWidth, flare: 0.3, batter: 1.2 }
+})
+
 // Height of the cut behind the lip, and the last straight metre of ramp
-// that sets the takeoff angle. Batter is the slope of the shaped sides.
+// that sets the takeoff angle.
 export const lipStep = 0.3
 export const lipRun = 0.42
 const straight = 1.1
-const batter = 1
 const shoulder = 0.55
 const knuckle = 2.6
 
@@ -136,7 +144,7 @@ function build(spec, line, offset, ground) {
       dz = z - origin[1]
     return [sin * dx + cos * dz, cos * dx - sin * dz]
   }
-  const { ramp, deck, width, landWidth } = spec
+  const { ramp, deck, width, landWidth, flare = 1, batter = 1 } = spec
   const snow = (u, v = 0) => ground(...place(u, v))
   // Fit the approach over a few metres so a dimple in the survey cannot
   // tip the run-in. Cross slope blends from the piste to a level lip.
@@ -155,8 +163,8 @@ function build(spec, line, offset, ground) {
   }
   const halfWidth = (u) =>
     u <= 0
-      ? width / 2 + 0.7 * smooth(-1.5, -ramp, u)
-      : mix(width, landWidth, smooth(0.2, 3, u)) / 2 + 0.9 * smooth(deck + 6, exit, u)
+      ? width / 2 + 0.7 * flare * smooth(-1.5, -ramp, u)
+      : mix(width, landWidth, smooth(0.2, 3, u)) / 2 + 0.9 * flare * smooth(deck + 6, exit, u)
   // Let the shaped snow run out well below the hill at both ends.
   const reach = [-ramp - 8, exit]
   const half = Math.max(width, landWidth) / 2 + 0.9 + 6
@@ -277,7 +285,7 @@ export function parkRun(runs, run) {
 
 // The shaped snow is only ever added on top of the surveyed hill. Every
 // consumer of the height sees the same jumps: board, camera, spray, falls.
-export function parkShape(line, ground, site = parkSite, jumps = jumpLine) {
+export function parkShape(line, ground, site = parkSite, jumps = site.slim ? slimLine : jumpLine) {
   const spec = setOut(line, ground, site, jumps)
   const { features } = spec
   const bounds = features.reduce(
@@ -340,15 +348,29 @@ export function parkShape(line, ground, site = parkSite, jumps = jumpLine) {
     const length = Math.hypot(b[0] - a[0], b[1] - a[1])
     return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, thickness, length, yaw]
   }
+  // How far the shaped snow reaches towards the open side of the piste.
+  function spread(from, to) {
+    let most = 0
+    for (const f of features)
+      for (let u = Math.max(from - f.lip, f.reach[0]); u <= Math.min(to - f.lip, f.exit); u += 0.5)
+        for (let d = f.half; d > most; d -= 0.1) if (lift(...f.place(u, -spec.side * d)) > 0.05) most = d
+    return most
+  }
   // Guests on the piste stay out of the jump lane. The first box steers
-  // them across before the gate, the second holds them clear of the snow.
-  const last = features.at(-1)
-  const keepOut = [
-    strip(aside(spec.gate - 36, 8.9), aside(spec.gate - 7, -8.6), 0.5),
-    strip(aside(spec.gate - 8, 3), aside(last.lip + last.exit + 5, 3), 23.2),
-  ]
+  // them across before the gate. The rest follow the run down and hold
+  // them clear of the snow. On a narrow piste they close in between jumps.
+  const last = features.at(-1),
+    foot = last.lip + last.exit
+  const gateEdge = spec.slim ? 6.4 : 8.6
+  const keepOut = [strip(aside(spec.gate - 36, 8.9), aside(spec.gate - 7, -gateEdge), 0.5)]
+  for (let s = spec.gate - 8; s < foot + 5;) {
+    const end = keepOut.length < 2 ? spec.gate + 4 : Math.min(s + 24, foot + 5)
+    const edge = !spec.slim || keepOut.length < 2 ? gateEdge : spread(s - 2, end + 2) + 0.25
+    const middle = (14.6 - edge) / 2
+    keepOut.push(strip(aside(s, middle), aside(end, middle), 14.6 + edge))
+    s = end
+  }
   // Where the park is, for maps, statistics and cameras.
-  const foot = last.lip + last.exit
   const placed = {
     name: spec.park,
     area: spec.area,

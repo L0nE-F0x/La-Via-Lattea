@@ -370,8 +370,10 @@ export function furnish(shape, height) {
   const b = new Batch(),
     prints = new Prints(),
     boxes = []
-  const { spec, axis, aside, strip, features } = shape
-  const { side: trees } = spec
+  const { line, spec, axis, aside, strip, features } = shape
+  const { side: trees, slim } = spec
+  // On a narrow piste the signs stand by the trees, off the open side.
+  const signs = slim ? 1 : -1
   const rng = random(70211)
   const along = [Math.sin(axis), 0, Math.cos(axis)]
   const right = [Math.cos(axis), 0, -Math.sin(axis)]
@@ -434,7 +436,7 @@ export function furnish(shape, height) {
 
   // Rope and bamboo wings funnel the run into the gate.
   for (const [from, to] of [
-    [-4.75, -7.7],
+    [-4.75, slim ? -5.5 : -7.7],
     [4.75, 8.2],
   ]) {
     const a = aside(spec.gate, from),
@@ -464,7 +466,7 @@ export function furnish(shape, height) {
   // The information board stands just outside the rope, beside the gate.
   // It is tall enough to read over the rope from the run-in.
   {
-    const p = aside(spec.gate - 1.5, -8.1)
+    const p = aside(spec.gate - 1.5, signs * (slim ? 7 : 8.1))
     const y = height(...p)
     for (const k of [-1, 1]) {
       const x = p[0] + right[0] * k + along[0] * 0.09,
@@ -526,14 +528,16 @@ export function furnish(shape, height) {
       }
     }
     // Size board at the foot of the ramp, clear of the line through it.
-    const far = f.half - 2.4
-    const [x, y, z] = put(-f.ramp - 1.5, -trees * far)
+    const far = slim ? f.landWidth / 2 + 2.3 : f.half - 2.4
+    const [x, y, z] = put(-f.ramp - 1.5, signs * trees * far)
     b.line(steel, x, y - 0.4, z, x, y + 1.95, z, 0.042)
     b.line(orange, x, y - 0.1, z, x, y + 0.72, z, 0.12, 0.12, 14)
     b.line(white, x, y + 0.4, z, x, y + 0.5, z, 0.124, 0.124, 14)
     board(f.size, [x - along[0] * 0.07, z - along[2] * 0.07], y + 1.64, 0.72, 0.72)
     solidBox([x, z, 0.3, 0.3, axis], 2)
-    flag(f.place(f.deck + 1, trees * (f.half - 0.9)))
+    // Just off the groomed snow, before the first trees.
+    const verge = widthAt(line, f.lip + f.deck + 1) / 2 - Math.abs(spec.offset) + 0.8
+    flag(f.place(f.deck + 1, trees * Math.min(f.half - 0.9, verge)))
     // Lumps that rolled off while the sides were cut. Scatter the larger
     // blocks near the toe and half bury them.
     for (let k = 0; k < 46; k++) {

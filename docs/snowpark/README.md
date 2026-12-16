@@ -1,13 +1,14 @@
 # Sestriere snowpark
 
-Three kickers on the left side of Baby dx, between the top of the run and the village. The right side of the
-piste stays open for guests and for anyone who wants to ski past.
+Three kickers on the left side of lower Standard (`atlas.runs[55]`), the Phase 1 section. The gate is at 70 m
+and the last landing ends at 239 m. The right side stays open: at least 5.7 m of untouched piste past every
+jump, and nothing at all from 280 m to the bottom. Guests come past in single file.
 
-| Kicker  | Lip at | Table | Takeoff | Landing | Coasting jump |
-| ------- | ------ | ----- | ------- | ------- | ------------- |
-| Blue S  | 90 m   | 6.5 m | 2°      | 21.5°   | 15 m, 1.0 s   |
-| Red M   | 142 m  | 9.5 m | 2.5°    | 23°     | 23 m, 1.3 s   |
-| Black L | 202 m  | 13 m  | 4.5°    | 23.5°   | 30 m, 1.5 s   |
+| Kicker  | Lip at | Table | Width, takeoff / landing | Coasting jump |
+| ------- | ------ | ----- | ------------------------ | ------------- |
+| Blue S  | 86 m   | 6.5 m | 3.4 / 4.2 m              | 16 m, 1.0 s   |
+| Red M   | 138 m  | 9.5 m | 3.6 / 4.2 m              | 22 m, 1.2 s   |
+| Black L | 204 m  | 12 m  | 3.8 / 4.4 m              | 26 m, 1.4 s   |
 
 Letting the board run clears every table. Holding Jump up the ramp adds height. A full pop at full speed
 overshoots the black landing and costs half the points, so scrub speed for it. Flips work from a pop on any
@@ -15,18 +16,16 @@ kicker and without one on red and black.
 
 ## Moving it
 
-The site is not final. Only `parkSite` in `src/park-shape.js` says where the park stands: the piste, the
-distance of the gate from the top and the offset from the middle. The jumps take their angles from the hill
-they land on and their tables from the speed a rider brings there. The banner, the board, the ropes and the
-route for guests follow. Try a place before moving it:
+`parkSites` in `src/park-shape.js` says where the park can stand, and `parkSite` picks one. A site is the
+piste, the distance of the gate from the top, the offset from the middle and `slim` for a narrow piste. The
+jumps take their angles from the hill they land on and their tables from the speed a rider brings there. The
+banner, the board, the ropes and the route for guests follow. `parkSites.babyDx` is the first, wider park.
+It is not in the game, but every test still runs on it. Try another place before moving:
 
 ```sh
 node scripts/park-site.mjs                       # where it is now
 node scripts/park-site.mjs 25 444                # a piste by its index in the atlas, and the gate
 ```
-
-It wants a straight piste, 28 m wide, for about 170 m. Kandahar Agnelli (25) at 444 m also works. Standard
-(55) at 74 m is only 15 m wide, which leaves no room for guests.
 
 ## Events
 
@@ -48,5 +47,5 @@ statistics stop counting each trick twice. `state().landing.jump` has the number
 ## Evidence
 
 The stills and `ride.mp4` come from one scripted ride with real key presses on a stepped clock: an Indy on
-blue, a Melon 180 on red and a backflip on black, 1030 points. Images 7 to 9 use an inspection camera. Image
-4 also moves the camera to the side during the ride. Image 10 is the WebGL fallback.
+blue, a Melon 180 on red and a backflip on black, 1030 points. Images 7 to 10 use an inspection camera. Image
+11 is the WebGL fallback.
