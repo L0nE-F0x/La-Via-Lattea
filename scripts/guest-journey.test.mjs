@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
-import { PerspectiveCamera, Scene, Vector3 } from 'three/webgpu'
+import { Matrix4, PerspectiveCamera, Quaternion, Scene, Vector3 } from 'three/webgpu'
 import { height } from './height.mjs'
 import { fitDoor, villageSurface } from '../src/base-ground.js'
 import { crowd } from '../src/crowd.js'
@@ -275,6 +275,36 @@ test('boots, skis and lean match on both sides of the handovers in Sestriere and
       assert(Math.abs(a.pitch - b.pitch) < 0.02 && Math.abs(a.roll - b.roll) < 0.02)
     }
   }
+})
+
+test('from a distance the batched figure keeps its height through both handovers', () => {
+  const r = resort()
+  const record = r.journeys.start(sestriere, 'queue')
+  const matrix = new Matrix4(),
+    place = new Vector3(),
+    size = new Vector3()
+  // Find the instance drawn at this guest's boots, whichever batch it is in.
+  const figure = () => {
+    const found = []
+    for (const mesh of r.scene.children) {
+      if (!mesh.isInstancedMesh) continue
+      for (let slot = 0; slot < mesh.count; slot++) {
+        mesh.getMatrixAt(slot, matrix)
+        matrix.decompose(place, new Quaternion(), size)
+        const d = distance([place.x, place.z], record.p)
+        if (d < 0.62) found.push({ d, height: size.y })
+      }
+    }
+    return found.sort((a, b) => a.d - b.d)[0]?.height
+  }
+  const heights = { snow: [], lift: [] }
+  for (let n = 0; n < 1500 && record.stage !== 'lift'; n++) {
+    r.frame(1 / 30, point(record.p, record.yaw, -60))
+    heights[r.seen(sestriere)[0]].push(figure())
+  }
+  assert(heights.snow.length > 30 && heights.lift.length > 300)
+  for (const h of [...heights.snow, ...heights.lift.slice(0, -60)])
+    assert(Math.abs(h - 0.921) < 0.002, 'height ' + h)
 })
 
 test('a stopped lift, a late chair and a skipped ride never duplicate or lose the guest', () => {

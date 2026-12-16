@@ -138,6 +138,25 @@ function arrivalBoxes(atlas, area) {
   }
 }
 
+// Look up trunks and boulders by place. A village has hundreds of them.
+function scatter(reach = 8) {
+  const bins = new Map()
+  const key = (x, z) => Math.floor(x / reach) * 65536 + Math.floor(z / reach)
+  return {
+    add(x, z, r) {
+      for (const u of new Set([key(x - r, z - r), key(x + r, z - r), key(x - r, z + r), key(x + r, z + r)])) {
+        if (!bins.has(u)) bins.set(u, [])
+        bins.get(u).push({ x, z, r })
+      }
+    },
+    hits([x, z]) {
+      const near = bins.get(key(x, z))
+      if (near) for (const o of near) if ((o.x - x) ** 2 + (o.z - z) ** 2 < o.r ** 2) return true
+      return false
+    },
+  }
+}
+
 const cell = 1.25
 const steps = [
   [1, 0],
@@ -227,7 +246,10 @@ export function* footpath(from, to, H, cost) {
   const line = [path[0].p]
   for (let i = 0; i < path.length - 1;) {
     let j = Math.min(path.length - 1, i + 42)
-    for (; j > i + 1; j--) if (direct(path[i], path[j], H, cost, toll)) break
+    for (; j > i + 1; j--) {
+      if (direct(path[i], path[j], H, cost, toll)) break
+      if (j % 6 === 0) yield
+    }
     line.push(path[j].p)
     i = j
     yield
@@ -281,7 +303,7 @@ export function* layout(index, atlas, world, terrain, free) {
 
   // Trees and rocks are planted from a fixed seed. Look up the ones in the
   // village without generating the rest of the valley around it.
-  const trees = []
+  const trees = scatter()
   if (terrain.land) {
     const reach = 190
     const [x, z] = st.entrance
@@ -296,8 +318,8 @@ export function* layout(index, atlas, world, terrain, free) {
     visit(
       x,
       z,
-      (X, Z, h, d, seed, size) => trees.push([X, Z, 0.55 + 0.3 * size]),
-      (X, Z, h, d, seed, size) => trees.push([X, Z, 0.5 + 1.3 * size]),
+      (X, Z, h, d, seed, size) => trees.add(X, Z, 0.55 + 0.3 * size),
+      (X, Z, h, d, seed, size) => trees.add(X, Z, 0.5 + 1.3 * size),
     )
     yield
   }
@@ -312,7 +334,7 @@ export function* layout(index, atlas, world, terrain, free) {
     if (!free(p, 0.62)) return Infinity
     for (const box of arrival.boxes) if (slideBox([...p], box, 0.7)) return Infinity
     for (const h of huts) if (distance(h.p, p) < 14) return Infinity
-    for (const [x, z, r] of trees) if (Math.abs(p[0] - x) < r && distance(p, [x, z]) < r) return Infinity
+    if (trees.hits(p)) return Infinity
     let w = free(p, 1.29) ? 1 : 1.9
     if (world.snow?.contains(...p)) w *= 1.2
     if (distance(p, arrival.p) < 2.8 || file(p)) w *= 3.5
