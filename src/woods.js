@@ -1,7 +1,7 @@
 import * as T from 'three/webgpu'
 import { loadModel } from './resort-models.js'
 import { playerRadius } from './contacts.js'
-import { forest, nearStructure } from './forest.js'
+import { forest, kinds, nearStructure, species } from './forest.js'
 import { conifer, trunk } from './conifers.js'
 import {
   bool,
@@ -166,8 +166,14 @@ export function woodland(scene, terrain, houses = [], contacts = []) {
   const visible = high.z.lessThan(0).or(beyondLens.and(offset.dot(offset).greaterThan(edge.mul(edge))))
   const branchMat = stoneMat.clone()
   branchMat.maskNode = visible
-  const trees = ['spruce', 'snowy', 'larch'].map((species) => conifer(instanced, species, small, branchMat))
-  for (const { close } of trees) {
+  const trees = kinds.map((kind) => conifer(instanced, kind, small, branchMat))
+  // Colour every layer before its shader is built. A species can be missing
+  // from the first view and appear further up the mountain.
+  const white = new T.Color(1, 1, 1)
+  trunks.setColorAt(0, white)
+  for (const { close, far } of trees) {
+    close.setColorAt(0, white)
+    far.setColorAt(0, white)
     close.material.maskNode = visible
     // The sun still sees the full canopy, including the needle alpha map.
     close.material.maskShadowNode = bool(true)
@@ -178,7 +184,7 @@ export function woodland(scene, terrain, houses = [], contacts = []) {
     pz = 1e6
   // Check the art pack at build time so a missing model costs no request.
   // Begin fetching after the first forest frame, keeping the procedural
-  // evergreen on screen until its replacement is ready.
+  // tree on screen until its replacement is ready, or for good without one.
   let firstFrame = true
   async function loadRocks(index, key) {
     const model = await loadModel(key)
@@ -194,36 +200,42 @@ export function woodland(scene, terrain, houses = [], contacts = []) {
     outcrops[index] = { near: layer(near, detailLimit), far: layer(far, rockLimit) }
     px = Infinity
   }
+  // Dress some of the close trees of one species in a sculpted model. The
+  // same matrix places every version, so a model only has to stand 12 m
+  // tall on y = 0 with its trunk on the axis.
+  function sculpt(kind, model) {
+    const mesh = model?.getObjectByProperty('isMesh', true)
+    if (!mesh || Array.isArray(mesh.material)) return false
+    model.updateMatrixWorld()
+    const geometry = mesh.geometry.applyMatrix4(mesh.matrixWorld)
+    geometry.computeBoundingBox()
+    const box = geometry.boundingBox
+    const scale = 12 / (box.max.y - box.min.y)
+    if (!Number.isFinite(scale)) return false
+    geometry.translate(0, -box.min.y, 0).scale(scale, scale, scale)
+    const material = new T.MeshStandardNodeMaterial().copy(mesh.material)
+    material.maskNode = visible.or(positionGeometry.xz.length().lessThan(0.42))
+    material.maskShadowNode = bool(true)
+    const detail = instanced(geometry, material, small ? 12 : 24, true)
+    if (material.map) material.map.anisotropy = 4
+    detail.name = kind + '-model'
+    detail.setColorAt(0, new T.Color())
+    detail.count = 0
+    trees[kinds.indexOf(kind)].detail = detail
+    px = Infinity
+    return true
+  }
   async function loadTrees() {
-    const files = Object.keys(import.meta.glob('/public/{spruce,fir}.glb'))
+    const art = { spruce: 'spruce', fir: 'snowy', 'larch-golden': 'golden', 'larch-bare': 'bare' }
+    const files = Object.keys(import.meta.glob('/public/{spruce,fir,larch-golden,larch-bare}.glb'))
     if (!files.length) return
     const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js')
     const loader = new GLTFLoader()
     for (const path of files) {
       const file = path.split('/').pop()
-      const type = trees[file === 'spruce.glb' ? 0 : 1]
       loader
         .loadAsync('./' + file)
-        .then(({ scene: model }) => {
-          const mesh = model.getObjectByProperty('isMesh', true)
-          if (!mesh || Array.isArray(mesh.material)) return
-          model.updateMatrixWorld()
-          const geometry = mesh.geometry.applyMatrix4(mesh.matrixWorld)
-          geometry.computeBoundingBox()
-          const box = geometry.boundingBox
-          const scale = 12 / (box.max.y - box.min.y)
-          if (!Number.isFinite(scale)) return
-          geometry.translate(0, -box.min.y, 0).scale(scale, scale, scale)
-          const material = new T.MeshStandardNodeMaterial().copy(mesh.material)
-          material.maskNode = visible.or(positionGeometry.xz.length().lessThan(0.42))
-          material.maskShadowNode = bool(true)
-          type.detail = instanced(geometry, material, small ? 12 : 24, true)
-          if (material.map) material.map.anisotropy = 4
-          type.detail.name = mesh.name
-          type.detail.setColorAt(0, new T.Color())
-          type.detail.count = 0
-          px = Infinity
-        })
+        .then(({ scene: model }) => sculpt(art[file.replace('.glb', '')], model))
         .catch(() => {})
     }
   }
@@ -297,15 +309,18 @@ export function woodland(scene, terrain, houses = [], contacts = []) {
         0.46 * rise,
       ])
     }
-    function plant(X, Z, h, d2, seed, k) {
+    function plant(X, Z, h, d2, seed, k, kind) {
+      const type = trees[kind]
       const rng = random(seed)
-      const species = rng()
-      const type =
-        trees[species > 0.815 ? 2 : species < clamp(0.39 + (h - 2000) * 0.00038, 0.27, 0.51) ? 1 : 0]
+      rng() // The species used this roll.
       const close = d2 < ((small ? 30 : 49) * clamp(k, 0.71, 1)) ** 2
       const detail = type.detail
       const detailed =
-        close && detail && k > 0.66 && (seed >>> 0) % 5 === 0 && detail.count < detail.instanceMatrix.count
+        close &&
+        detail &&
+        k > 0.66 &&
+        (seed >>> 0) % (kind > 1 ? 3 : 5) === 0 &&
+        detail.count < detail.instanceMatrix.count
       let m = detailed
         ? detail
         : close &&
@@ -335,7 +350,11 @@ export function woodland(scene, terrain, houses = [], contacts = []) {
         tint.setRGB(shadeK * (0.91 + rng() * 0.15), shadeK, shadeK * (0.89 + rng() * 0.19)),
       )
       m.setMatrixAt(m.count++, obj.matrix)
-      if (m === type.close) trunks.setMatrixAt(trunks.count++, obj.matrix)
+      if (m === type.close) {
+        // Weathered grey on a bare larch, the painted bark on the others.
+        trunks.setColorAt(trunks.count, kind === 3 ? tint.setRGB(0.78, 1.14, 1.4) : tint.setScalar(1))
+        trunks.setMatrixAt(trunks.count++, obj.matrix)
+      }
       if (
         !detailed &&
         d2 < (small ? 15 : 22) ** 2 &&
@@ -364,7 +383,8 @@ export function woodland(scene, terrain, houses = [], contacts = []) {
           const d2 = (u - x) ** 2 + (v - z) ** 2
           if (d2 > 1430 ** 2) continue
           const seed = Math.imul(u * 100, 131071) ^ Math.imul(v * 100, 524287)
-          plant(u, v, height(u, v), d2, seed, 0.54 + random(seed)() * 0.79)
+          const h = height(u, v)
+          plant(u, v, h, d2, seed, 0.54 + random(seed)() * 0.79, species(u, v, h, seed))
         }
       }
       shade.house(X, Z, w, d, rot, n)
@@ -384,5 +404,5 @@ export function woodland(scene, terrain, houses = [], contacts = []) {
     })
     upload(banks)
   }
-  return { move, sight }
+  return { move, sight, sculpt }
 }
