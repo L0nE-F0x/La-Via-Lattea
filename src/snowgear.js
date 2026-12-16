@@ -1,39 +1,39 @@
 import * as T from 'three/webgpu'
 import { Batch, V, clamp, mix, random } from './geometry.js'
 
-export const navy = 0x162538,
-  jet = 0x141821,
-  binding = 0x222734,
+export const navy = 0x22364f,
+  jet = 0x252b36,
+  binding = 0x323a4b,
   steel = 0x98a7ba,
   warm = 0xffe6cb,
   saffron = 0xffaf13
 export const outfits = [0xec4219, 0x018997, 0xffb315, 0xdb1935, 0x0c63d8, 0x71368e, 0x237169, 0xec6626]
-export const trousers = [0x293854, 0x194457, 0x173442, 0x3c344b, 0x194998, 0x472f45, 0x273e4a, 0x354764]
-export const yokes = [warm, 0x133f57, navy, warm, outfits[4], 0xb6496a, 0xcab38a, outfits[7]]
-export const faceMaterial = new T.MeshPhongMaterial({
+export const trousers = [0x314465, 0x24556a, 0x264b5c, 0x4c4460, 0x2659a8, 0x593d58, 0x33505e, 0x3d5272]
+export const yokes = [warm, 0x1f4f68, navy, warm, outfits[4], 0xb6496a, 0xcab38a, outfits[7]]
+export const faceMaterial = new T.MeshStandardMaterial({
   vertexColors: true,
   side: T.DoubleSide,
-  shininess: 14,
-  specular: 0x201b1a,
+  roughness: 0.78,
+  metalness: 0,
 })
-export const textile = new T.MeshPhongMaterial({
+export const textile = new T.MeshStandardMaterial({
   vertexColors: true,
   side: T.DoubleSide,
   map: weave(),
-  shininess: 13,
-  specular: 0x29262b,
+  roughness: 0.72,
+  metalness: 0,
 })
-export const shell = new T.MeshPhongMaterial({
+export const shell = new T.MeshStandardMaterial({
   vertexColors: true,
   side: T.DoubleSide,
-  shininess: 34,
-  specular: 0x444b5d,
+  roughness: 0.42,
+  metalness: 0.06,
 })
-export const lens = new T.MeshPhongMaterial({
+export const lens = new T.MeshStandardMaterial({
   vertexColors: true,
   side: T.DoubleSide,
-  shininess: 84,
-  specular: 0x626676,
+  roughness: 0.14,
+  metalness: 0.18,
 })
 // A tile of spun fibres and wider warp threads. Oblique UV axes hide
 // projection seams on rounded sleeves and folded cloth.

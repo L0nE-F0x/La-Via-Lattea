@@ -13,6 +13,21 @@ const stone = 0x9e9384,
   honey = 0xac784b
 const plaster = [0xf8f0df, 0xecc7a4, 0xfffcf2, 0xfff6ee, 0xe8b17d, 0xd9ccc2, 0xfff4dc]
 const stain = [0x865638, 0x683f2c, 0x75523e, 0x754731, 0x643f2c]
+const basementTint = {
+  cabin: 0xa3a09b,
+  chalet: 0xb1aba1,
+  lodge: 0xb4aea5,
+  hotel: 0xafa9a0,
+}
+
+// Match which walls carry windows on each near GLB so far and loading
+// fallbacks do not extinguish lit windows on solid stone or timber sides.
+export function buildingWindowFace(key, faceAngle, modelYaw) {
+  if (!key || key === 'hotel') return true
+  const delta = Math.abs(Math.atan2(Math.sin(faceAngle - modelYaw), Math.cos(faceAngle - modelYaw)))
+  if (key === 'cabin') return delta < 2.5
+  return delta < 0.5
+}
 
 export class Buildings extends Batch {
   uv = []
@@ -59,7 +74,25 @@ export function frame(b, X, Y, Z, angle) {
     corner(-w / 2, base + height, 0, 0.013)
     b.i.push(k, k + 1, k + 2, k, k + 2, k + 3)
   }
-  return { box, panel }
+  // Unwindowed wall quad with facade UV (0, -1) so solid timber and plaster
+  // sides stay strictly unlit at night.
+  function quad(color, v, w, base, height) {
+    b.fillUV()
+    const tint = new T.Color(color),
+      k = b.p.length / 3
+    const corner = (u, h) => {
+      b.p.push(X + a * u + s * v, Y + h, Z - s * u + a * v)
+      b.n.push(s, 0, a)
+      b.c.push(tint.r, tint.g, tint.b)
+      b.uv.push(0, -1)
+    }
+    corner(-w / 2, base)
+    corner(w / 2, base)
+    corner(w / 2, base + height)
+    corner(-w / 2, base + height)
+    b.i.push(k, k + 1, k + 2, k, k + 2, k + 3)
+  }
+  return { box, panel, quad }
 }
 
 function balcony(box, shade, y, v, w, n, lofty) {
@@ -88,15 +121,27 @@ function balcony(box, shade, y, v, w, n, lofty) {
   }
 }
 
-function walls(face, w, d, f, seed, k, tint, shade, lofty, detail) {
-  const { panel, box } = face,
+function walls(face, w, d, f, seed, k, tint, shade, lofty, detail, guide, faceAngle) {
+  const { panel, box, quad } = face,
     v = d / 2
   const n = Math.max(1, Math.round(w / (lofty ? 3.34 : 3.729))),
     step = w / n
+  const key = guide?.key
+  const windowed = !key || buildingWindowFace(key, faceAngle, guide.yaw)
   const balconySide = k % 2 === 1 || (!lofty && seed % 3 !== 0)
-  panel(0xc3b49f, v, w, -6.24, 6.24, rows.basement, n, seed % 8)
+  if (guide?.basement !== false)
+    panel(basementTint[key] ?? 0xc3b49f, v, w, -6.24, 6.24, rows.basement, n, seed % 8)
   for (let i = 0; i < f; i++) {
     const y = i * 3.12
+    const offset = (seed + k + i * 3) % 8
+    if (!windowed) {
+      if (i === 0 || key === 'cabin') {
+        panel(basementTint[key] ?? 0xb5aea4, v, w, y, 3.12, rows.basement, n, offset)
+      } else {
+        quad(key === 'chalet' ? wood : 0xdcd1c1, v, w, y, 3.12)
+      }
+      continue
+    }
     const terrace = i > 0 && balconySide
     const clad = i === f - 1 && f > 1
     let type = seed % 3 ? rows.shutters : rows.plaster
@@ -104,7 +149,21 @@ function walls(face, w, d, f, seed, k, tint, shade, lofty, detail) {
     if (lofty && seed % 4) type = rows.hotel
     if (clad) type = seed % 2 ? rows.wood : rows.attic
     if (i === 0) type = rows.stone
-    panel(i === 0 || clad ? 0xffffff : tint, v, w, y, 3.12, type, n, (seed + k + i * 3) % 8)
+    let wallTint = i === 0 || clad ? 0xffffff : tint
+    if (key === 'hotel') {
+      type = i === 0 ? rows.stone : rows.hotel
+      wallTint = i === 0 ? 0xdad5cc : 0xdcc098
+    } else if (key === 'lodge') {
+      type = i === 0 ? rows.stone : i < f - 1 ? rows.balcony : rows.shutters
+      wallTint = i === 0 ? 0xe0dbd2 : 0xe8ded0
+    } else if (key === 'chalet') {
+      type = i === 0 ? rows.stone : rows.wood
+      wallTint = 0xffffff
+    } else if (key === 'cabin') {
+      type = i === 0 ? rows.stone : rows.shutters
+      wallTint = i === 0 ? 0xc2beb8 : 0xb8b3ab
+    }
+    panel(wallTint, v, w, y, 3.12, type, n, offset)
     if (!detail) continue
     if (terrace) balcony(box, shade, y + 0.067, v, w, n, lofty)
     else if (i) box(shade, 0, y, v + 0.03, w + 0.108, 0.156, 0.148)
@@ -135,7 +194,7 @@ function walls(face, w, d, f, seed, k, tint, shade, lofty, detail) {
       }
     }
   }
-  if (!detail) return
+  if (!detail || !windowed) return
   for (let j = 1; j < n; j++) {
     const u = j * step - w / 2
     if (j % 3 === 0 || !lofty) box(shade, u, f * 3.12 - 1.518, v + 0.066, 0.155, 3.12, 0.191)
@@ -186,7 +245,7 @@ function roofPack(b, yaw, eave, d, top, slope, seed) {
   )
 }
 
-function shell(b, X, Y, Z, width, depth, r, f, seed, detail) {
+function shell(b, X, Y, Z, width, depth, r, f, seed, detail, guide = null) {
   // Run the ridge parallel to the longer wall. Cap the rise on wide hotels.
   const w = Math.min(width, depth),
     d = Math.max(width, depth)
@@ -202,8 +261,9 @@ function shell(b, X, Y, Z, width, depth, r, f, seed, detail) {
     top = h + rise
   const { box } = frame(b, X, Y, Z, yaw)
   for (let k = 0; k < 4; k++) {
-    const face = frame(b, X, Y, Z, yaw + (k * Math.PI) / 2)
-    walls(face, k % 2 ? d : w, k % 2 ? w : d, f, seed, k, tint, shade, lofty, detail)
+    const faceAngle = yaw + (k * Math.PI) / 2
+    const face = frame(b, X, Y, Z, faceAngle)
+    walls(face, k % 2 ? d : w, k % 2 ? w : d, f, seed, k, tint, shade, lofty, detail, guide, faceAngle)
     if (k % 2) continue
     // The gable is a flush triangle. No void between the sash wall and roof.
     face.panel(wood, d / 2, w, h, rise)
@@ -273,22 +333,39 @@ function shell(b, X, Y, Z, width, depth, r, f, seed, detail) {
   }
 }
 
-function lodge(w, d, f, seed) {
+function lodge(w, d, f, seed, guide = null) {
   const b = new Buildings()
-  shell(b, 0, 0, 0, w, d, 0, f, seed, true)
+  shell(b, 0, 0, 0, w, d, 0, f, seed, true, guide)
   return b.geom()
+}
+
+// Keep the GLB masonry foundation tucked cleanly inside the closed base
+// perimeter (all four GLBs span >= 0.4948 at y = 0) with a 15 mm overlap inside
+// the bottom cap, preventing both the 8 cm coplanar z-fight and daylight gaps.
+function addBasementCourse(b, x, h, z, w, d, r, i, base, height, tint, scale = 1) {
+  const bw = w * scale,
+    bd = d * scale
+  for (let k = 0; k < 4; k++) {
+    const face = frame(b, x, h, z, r + (k * Math.PI) / 2)
+    const span = k % 2 ? bd : bw
+    face.panel(tint, (k % 2 ? bw : bd) / 2, span, base, height, rows.basement, Math.ceil(span / 4), i % 8)
+  }
 }
 
 // Most balconies are still in view when the player crosses a streaming
 // boundary. Reuse their meshes and only replace the single distant batch.
-export function village(parent) {
+export function village(parent, options = {}) {
   const nearby = new Map()
   const active = new Set()
-  const detailed = facades(parent, (id) => {
-    if (!nearby.has(id)) return
-    remove(nearby.get(id))
-    nearby.delete(id)
-  })
+  const detailed = facades(
+    parent,
+    (id) => {
+      if (!nearby.has(id)) return
+      remove(nearby.get(id))
+      nearby.delete(id)
+    },
+    options.loaders,
+  )
   let far, b
   function remove(m) {
     m.removeFromParent()
@@ -303,23 +380,7 @@ export function village(parent) {
     add(x, z, h, w, d, r, f, i, detail, door) {
       // Anchor the hood and first balcony to the entrance on the street
       // side. The downhill wall can need another course of masonry.
-      if (door) {
-        h = door.h
-        for (let k = 0; k < 4; k++) {
-          const span = k % 2 ? d : w
-          frame(b, x, h, z, r + (k * Math.PI) / 2).panel(
-            0xc3b49f,
-            (k % 2 ? w : d) / 2,
-            span,
-            -9.36,
-            3.12,
-            rows.basement,
-            Math.ceil(span / 4),
-            i % 8,
-          )
-        }
-      }
-      if (!detail) return shell(b, x, h, z, w, d, r, f, i, false)
+      if (door) h = door.h
       const yaw = door?.yaw ?? r + (w < d ? Math.PI / 2 : 0) + (i % 2 ? Math.PI : 0)
       const flip = Math.abs(Math.sin(yaw - r)) > 0.5
       const width = flip ? d : w,
@@ -330,26 +391,24 @@ export function village(parent) {
         ? Math.abs((door.wall[0] - x) * Math.cos(yaw) - (door.wall[1] - z) * Math.sin(yaw))
         : 0
       const key = offset < 0.3 && facade(width, depth, f, i)
+      const tint = basementTint[key] ?? 0xc3b49f
+      if (!detail) {
+        if (door) addBasementCourse(b, x, h, z, w, d, r, i, -9.36, 3.12, tint)
+        return shell(b, x, h, z, w, d, r, f, i, false, key ? { key, yaw, basement: true } : null)
+      }
       if (key) {
-        for (let k = 0; k < 4; k++) {
-          const face = frame(b, x, h, z, r + (k * Math.PI) / 2)
-          const span = k % 2 ? d : w
-          face.panel(
-            0xc3b49f,
-            (k % 2 ? w : d) / 2,
-            span,
-            -6.24,
-            6.32,
-            rows.basement,
-            Math.ceil(span / 4),
-            i % 8,
-          )
-        }
+        // Inset slightly behind the GLB outer wall (0.986 -> 0.493 norm) and
+        // tuck 1.5 cm into the closed GLB base without poking above it.
+        addBasementCourse(b, x, h, z, w, d, r, i, -6.24, 6.255, tint, 0.986)
+        if (door || f >= 3) addBasementCourse(b, x, h, z, w, d, r, i, -9.8, 3.56, tint, 0.986)
         if (detailed.add(key, i, x, h, z, yaw, width, depth, f)) return
+      } else if (door) {
+        addBasementCourse(b, x, h, z, w, d, r, i, -9.36, 3.12, tint)
       }
       active.add(i)
       if (!nearby.has(i)) {
-        const house = mesh(lodge(w, d, f, i), lodgeMaterial, parent, x, h, z)
+        const guide = key ? { key, yaw: yaw - r, basement: false } : null
+        const house = mesh(lodge(w, d, f, i, guide), lodgeMaterial, parent, x, h, z)
         house.rotation.y = r
         nearby.set(i, house)
       }

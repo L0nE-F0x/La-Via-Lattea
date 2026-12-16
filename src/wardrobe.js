@@ -1,4 +1,17 @@
 import * as T from 'three/webgpu'
+import {
+  attribute,
+  clamp as clampNode,
+  float,
+  luminance,
+  max,
+  min,
+  mix,
+  pow,
+  smoothstep,
+  texture,
+  vec3,
+} from 'three/tsl'
 import { V, clamp, Batch } from './geometry.js'
 import { outfits, trousers, loft } from './snowgear.js'
 import { loadModel } from './resort-models.js'
@@ -26,6 +39,193 @@ function ease(x, from, to) {
   return t * t * (3 - 2 * t)
 }
 
+function luma(c) {
+  return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
+}
+
+// Measured waist seams and base trouser luminances for the four shipped GLBs.
+// Normalising trouser folds around each model's base reflectance keeps dark
+// creases legible and matches trouser colours across cuts without extreme gains.
+export const garmentSpecs = {
+  rider: { waist: [0.892, 0.87], pantsBase: 0.016, fixedCoat: true, hasYoke: false, hasCyan: false },
+  shell: { waist: [0.89, 0.868], pantsBase: 0.038, fixedCoat: false, hasYoke: true, hasCyan: false },
+  puffer: { waist: [0.916, 0.896], pantsBase: 0.047, fixedCoat: false, hasYoke: false, hasCyan: false },
+  anorak: { waist: [0.91, 0.89], pantsBase: 0.014, fixedCoat: false, hasYoke: false, hasCyan: true },
+}
+
+export function gradeCoat(hex) {
+  const c = new T.Color(hex)
+  const y = luma(c)
+  // Keep jacket dyes energy-conserving (<= 0.90) so bright swatches keep
+  // baffle and crease shading, with a modest lift on darker hues like Plum.
+  const lift = 0.9 + 0.22 * (1 - clamp(y / 0.28))
+  const peak = Math.max(c.r, c.g, c.b, 1e-4)
+  const scale = Math.min(lift, 0.9 / peak)
+  const floor = 0.005 * (1 - clamp(y / 0.32))
+  return new T.Color(c.r * scale + floor, c.g * scale + floor, c.b * scale + floor)
+}
+
+export function gradePants(hex) {
+  const c = new T.Color(hex)
+  const y = luma(c)
+  // Lift crushed dark trousers (Graphite, Midnight) into a readable physical
+  // dark-fabric band while keeping vivid choices faithful and unclipped.
+  const lift = 0.032 * (1 - ease(y, 0, 0.095))
+  const targetY = Math.min(y + lift, 0.215)
+  const peak = Math.max(c.r, c.g, c.b, 1e-4)
+  const gain = Math.min(targetY / Math.max(y, 0.012), 0.54 / peak, 1.9)
+  let r = c.r * gain
+  let g = c.g * gain
+  let b = c.b * gain
+  const darkFill = 1 - ease(y, 0, 0.085)
+  const curY = 0.2126 * r + 0.7152 * g + 0.0722 * b
+  const fill = Math.max(0, targetY - curY) * darkFill
+  r += fill * 0.94
+  g += fill * 0.98
+  b += fill * 1.08
+  return new T.Color(r, g, b)
+}
+
+function mix3(a, b, t) {
+  return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
+}
+
+// Shared colour grading model applied per-pixel on near GLBs and per-vertex
+// on the distant crowd pack so guests stay consistent across LOD transitions.
+export function shadeFabric(tex, yZone, spec, coat, pants) {
+  const texY = 0.2126 * tex.r + 0.7152 * tex.g + 0.0722 * tex.b
+  const hemGuard = 1 - ease(texY, 0.08, 0.14)
+  const isPants = clamp(ease(yZone, 0.05, 0.35) * hemGuard + ease(yZone, 0.92, 0.99))
+  const rel = clamp(Math.pow(Math.max(texY / spec.pantsBase, 0.01), 0.85), 0.36, 1.24)
+  const pantsCol = [pants.r * rel, pants.g * rel, pants.b * rel]
+
+  let jacketCol
+  if (spec.fixedCoat) {
+    const toe = (1 - ease(texY, 0, 0.05)) * 0.016
+    jacketCol = [tex.r + toe * 0.9, tex.g + toe * 0.95, tex.b + toe * 1.12]
+  } else {
+    const dyed = [tex.r * coat.r, tex.g * coat.g, tex.b * coat.b]
+    const dyeMask = ease(texY, 0.035, 0.22)
+    const trimLift = (1 - ease(texY, 0, 0.07)) * 0.018
+    const darkTrim = [
+      tex.r * 0.85 + trimLift * 0.92,
+      tex.g * 0.85 + trimLift * 0.96,
+      tex.b * 0.85 + trimLift * 1.1,
+    ]
+    jacketCol = mix3(darkTrim, dyed, dyeMask)
+    if (spec.hasYoke) {
+      const isYoke = (1 - ease(texY, 0.09, 0.24)) * ease(texY, 0.009, 0.02) * ease(tex.b - tex.r, 0.006, 0.02)
+      const yokeDetail = clamp(Math.pow(Math.max(texY / 0.032, 0.01), 0.78), 0.45, 1.32)
+      const yokeBase = mix3([0.044, 0.055, 0.074], [coat.r * 0.24, coat.g * 0.24, coat.b * 0.24], 0.08)
+      jacketCol = mix3(
+        jacketCol,
+        [yokeBase[0] * yokeDetail, yokeBase[1] * yokeDetail, yokeBase[2] * yokeDetail],
+        isYoke,
+      )
+    }
+    if (spec.hasCyan) {
+      const isCyan = ease(Math.min(tex.g, tex.b) - tex.r, 0.035, 0.13)
+      const stripeDetail = clamp(texY / 0.24, 0.65, 1.18)
+      const stripeBase = mix3([0.046, 0.054, 0.068], [coat.r * 0.28, coat.g * 0.28, coat.b * 0.28], 0.32)
+      jacketCol = mix3(
+        jacketCol,
+        [stripeBase[0] * stripeDetail, stripeBase[1] * stripeDetail, stripeBase[2] * stripeDetail],
+        isCyan,
+      )
+    }
+  }
+  const out = mix3(jacketCol, pantsCol, isPants)
+  return new T.Color(clamp(out[0]), clamp(out[1]), clamp(out[2]))
+}
+
+function fabricColorNode(map, spec, coat, pants) {
+  const tex = texture(map).rgb
+  const texY = luminance(tex)
+  const yZone = attribute('pantsZone', 'float')
+  const hemGuard = smoothstep(0.08, 0.14, texY).oneMinus()
+  const isPants = clampNode(
+    smoothstep(0.05, 0.35, yZone)
+      .mul(hemGuard)
+      .add(smoothstep(0.92, 0.99, yZone)),
+    0,
+    1,
+  )
+  const rel = clampNode(pow(max(texY.div(spec.pantsBase), 0.01), 0.85), 0.36, 1.24)
+  const coatNode = vec3(coat.r, coat.g, coat.b)
+  const pantsCol = vec3(pants.r, pants.g, pants.b).mul(rel)
+
+  let jacketCol
+  if (spec.fixedCoat) {
+    const toe = smoothstep(0, 0.05, texY).oneMinus().mul(0.016)
+    jacketCol = tex.add(vec3(0.9, 0.95, 1.12).mul(toe))
+  } else {
+    const dyed = tex.mul(coatNode)
+    const dyeMask = smoothstep(0.035, 0.22, texY)
+    const trimLift = smoothstep(0, 0.07, texY).oneMinus().mul(0.018)
+    const darkTrim = tex.mul(0.85).add(vec3(0.92, 0.96, 1.1).mul(trimLift))
+    jacketCol = mix(darkTrim, dyed, dyeMask)
+    if (spec.hasYoke) {
+      const isYoke = smoothstep(0.09, 0.24, texY)
+        .oneMinus()
+        .mul(smoothstep(0.009, 0.02, texY))
+        .mul(smoothstep(0.006, 0.02, tex.b.sub(tex.r)))
+      const yokeDetail = clampNode(pow(max(texY.div(0.032), 0.01), 0.78), 0.45, 1.32)
+      const yokeCol = mix(vec3(0.044, 0.055, 0.074), coatNode.mul(0.24), 0.08).mul(yokeDetail)
+      jacketCol = mix(jacketCol, yokeCol, isYoke)
+    }
+    if (spec.hasCyan) {
+      const isCyan = smoothstep(0.035, 0.13, min(tex.g, tex.b).sub(tex.r))
+      const stripeDetail = clampNode(texY.div(0.24), 0.65, 1.18)
+      const stripeCol = mix(vec3(0.046, 0.054, 0.068), coatNode.mul(0.28), 0.32).mul(stripeDetail)
+      jacketCol = mix(jacketCol, stripeCol, isCyan)
+    }
+  }
+  return clampNode(mix(jacketCol, pantsCol, isPants), 0, 1)
+}
+
+export function gradeBootColor(tex) {
+  const y = luma(tex)
+  const dark = 1 - ease(y, 0, 0.2)
+  const targetY = y + dark * (0.024 + 0.032 * ease(y, 0, 0.045))
+  const gain = Math.min(targetY / Math.max(y, 0.004), 2.4)
+  const r = tex.r * gain
+  const g = tex.g * gain
+  const b = tex.b * gain
+  const curY = 0.2126 * r + 0.7152 * g + 0.0722 * b
+  const fill = Math.max(0, targetY - curY)
+  return new T.Color(clamp(r + fill * 0.92), clamp(g + fill * 0.97), clamp(b + fill * 1.08))
+}
+
+function bootColorNode(map) {
+  const tex = texture(map).rgb
+  const y = luminance(tex)
+  const dark = smoothstep(0, 0.2, y).oneMinus()
+  const targetY = y.add(dark.mul(smoothstep(0, 0.045, y).mul(0.032).add(0.024)))
+  const gain = min(targetY.div(max(y, 0.004)), float(2.4))
+  const scaled = tex.mul(gain)
+  const fill = max(targetY.sub(luminance(scaled)), 0)
+  return clampNode(scaled.add(vec3(0.92, 0.97, 1.08).mul(fill)), 0, 1)
+}
+
+const bootMaterials = new WeakMap()
+async function gradeBoot(kind, limbs) {
+  const scene = await loadModel(kind)
+  const part = scene?.children[0]
+  if (!part?.material?.map) return
+  let graded = bootMaterials.get(part.material)
+  if (!graded) {
+    const original = part.material
+    graded = new T.MeshStandardNodeMaterial().copy(original)
+    graded.colorNode = bootColorNode(original.map)
+    bootMaterials.set(original, graded)
+    bootMaterials.set(graded, graded)
+    part.material = graded
+  }
+  for (const { shoe } of limbs) {
+    if (bootMaterials.has(shoe.material)) shoe.material = graded
+  }
+}
+
 const variants = new Map()
 // Only live outfit selections retain a custom suit. Its three poses share
 // one set of buffers, separate from the wardrobe worn by the crowd.
@@ -34,21 +234,19 @@ function garment(model, asset, id, kit) {
   const cache = kit ? selected : variants
   const key = kit ?? asset + id
   if (cache.has(key)) return cache.get(key)
+  const baseAsset = asset.startsWith('distant-') ? asset.slice(8) : asset
+  const spec = garmentSpecs[baseAsset] ?? garmentSpecs.shell
   const geometry = model.geometry.clone()
   const dye = model.geometry.attributes.color
   const { position } = geometry.attributes
   const indices = [],
     weights = [],
-    colors = []
-  const white = new T.Color(0xffffff),
-    coat = new T.Color(outfits[id]),
-    pants = new T.Color(kit ? playerPants[kit.pants][1] : trousers[id])
-  const shade = new T.Color()
-  // White shell panels accept the guest's palette, dark trims and zips
-  // stay dark. The rider has a dedicated orange and ivory paint job.
-  coat.multiplyScalar(1.32).addScalar(0.025)
-  if (kit?.pants) pants.multiplyScalar(11).addScalar(0.18)
-  else pants.multiplyScalar(5.7).addScalar(0.49)
+    colors = [],
+    zones = []
+  const coat = gradeCoat(outfits[id])
+  const pants = gradePants(kit ? playerPants[kit.pants][1] : trousers[id])
+  const sample = new T.Color()
+  const white = new T.Color(0xffffff)
   for (let i = 0; i < position.count; i++) {
     const x = position.getX(i),
       y = position.getY(i),
@@ -66,17 +264,34 @@ function garment(model, asset, id, kit) {
       indices.push(0, 1, first, first + 1)
       weights.push(trunk, (1 - trunk) * (1 - leg), (1 - trunk) * leg * (1 - shin), (1 - trunk) * leg * shin)
     }
-    shade.copy(asset === 'rider' ? white : coat)
-    if (asset !== 'rider' || kit?.pants) shade.lerp(pants, ease(y, 0.899, 0.869))
-    if (dye) shade.multiply(new T.Color().fromBufferAttribute(dye, i))
-    colors.push(shade.r, shade.g, shade.b)
+    const yZone = ease(y, spec.waist[0], spec.waist[1])
+    zones.push(yZone)
+    if (dye) {
+      // guests.glb stores sRGB texel samples in COLOR_0; decode to linear before
+      // running the exact same fabric grading model as the near textured GLBs.
+      sample.fromBufferAttribute(dye, i).convertSRGBToLinear()
+      const shaded = shadeFabric(sample, yZone, spec, coat, pants)
+      colors.push(shaded.r, shaded.g, shaded.b)
+    } else {
+      const base = spec.fixedCoat ? white : coat
+      sample.copy(base).lerp(pants, yZone)
+      colors.push(sample.r, sample.g, sample.b)
+    }
   }
   geometry.setAttribute('skinIndex', new T.Uint16BufferAttribute(indices, 4))
   geometry.setAttribute('skinWeight', new T.Float32BufferAttribute(weights, 4))
+  geometry.setAttribute('pantsZone', new T.Float32BufferAttribute(zones, 1))
   geometry.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
   geometry.userData.shared = true
-  const material = model.material.clone()
-  material.vertexColors = true
+  let material
+  if (!dye && model.material?.map) {
+    material = new T.MeshStandardNodeMaterial().copy(model.material)
+    material.vertexColors = false
+    material.colorNode = fabricColorNode(model.material.map, spec, coat, pants)
+  } else {
+    material = model.material.clone()
+    material.vertexColors = true
+  }
   const costume = { geometry, material }
   cache.set(key, costume)
   return costume
@@ -90,7 +305,7 @@ const baseCut = [0, 0, 1, 0, 2, 1, 0, 2]
 const snood = new Batch()
 loft(
   snood,
-  0x242836,
+  0x32394a,
   [
     [0.464, 0.092, 0.09, 0.023],
     [0.52, 0.095, 0.094, 0.029],
@@ -103,6 +318,12 @@ loft(
   22,
 )
 const collar = snood.bake()
+collar.material = new T.MeshStandardMaterial({
+  vertexColors: true,
+  side: T.DoubleSide,
+  roughness: 0.76,
+  metalness: 0,
+})
 collar.geometry.userData.shared = true
 
 export function cut(id, variant = 0) {
@@ -120,7 +341,8 @@ export function skinSuit(model, key, id, rig, kit) {
 
 export async function dress(stance, torso, hips, limbs, outerwear, id, variant, kit) {
   const asset = kit ? coatModel(kit) : cut(id, variant)
-  const scene = await loadModel(asset)
+  const boot = limbs[0]?.shoe?.scale?.x < 0 ? 'hardboot' : 'softboot'
+  const [scene] = await Promise.all([loadModel(asset), gradeBoot(boot, limbs)])
   const model = scene?.children[0]
   if (!model) return
   const skin = skinSuit(model, asset, id, { torso, hips, limbs }, kit)

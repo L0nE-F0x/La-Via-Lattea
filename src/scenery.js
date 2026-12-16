@@ -21,6 +21,7 @@ import { tunnelDepth, tunnels } from './road.js'
 import { roadTunnels } from './road-tunnels.js'
 import { buildCar } from './vehicle.js'
 import { baitaShell } from './lodges.js'
+import { townDetail } from './facades.js'
 import { village, ticketDetails, terrace } from './architecture.js'
 import * as T from 'three/webgpu'
 import { V, Batch, group, mesh, solid, disposeGroup } from './geometry.js'
@@ -216,16 +217,10 @@ export function scenery(view, a, snow) {
     (Math.abs(x - hut.position.x) < 14 && Math.abs(z - hut.position.z) < 14) ||
     (Math.abs(x - counter.position.x) < 10 && Math.abs(z - counter.position.z) < 10)
   view.terrain.liftClear = (x, z) => view.terrain.forestClear(x, z) || view.terrain.temporaryClear(x, z)
-  function refreshTown() {
-    bx = Infinity
-  }
-  let bx = Infinity,
-    bz = Infinity
+  const detail = townDetail(lines.buildings.length)
   const houses = village(buildings)
   function town([x, z]) {
-    if (Math.hypot(x - bx, z - bz) < 146) return
-    bx = x
-    bz = z
+    if (!detail.moved(x, z)) return
     townCenter([x, z])
     marks.doors(showDoors(x, z))
     houses.begin()
@@ -250,7 +245,8 @@ export function scenery(view, a, snow) {
       if (Math.hypot(x - box[0], z - box[1]) < 225 + Math.hypot(box[2], box[3]) / 2) solids.push(box)
     for (let i = 0; i < lines.buildings.length; i++) {
       const [X, Z, w, d, r, f] = lines.buildings[i],
-        dist = Math.hypot(x - X, z - Z)
+        dist = Math.hypot(x - X, z - Z),
+        near = detail.detailed(i, dist)
       if (
         dist > 1800 ||
         Math.hypot(X - counter.position.x, Z - counter.position.z) < w * 0.58 + 6 ||
@@ -259,7 +255,7 @@ export function scenery(view, a, snow) {
         continue
       const h = H(X, Z)
       if (dist < 235) solids.push(lines.buildings[i])
-      houses.add(X, Z, h, w, d, r, f, i, dist <= 185, entries.get(i))
+      houses.add(X, Z, h, w, d, r, f, i, near, entries.get(i))
     }
     houses.finish()
   }
@@ -269,7 +265,7 @@ export function scenery(view, a, snow) {
   const dine = terrace(hut)
   function base(p, angle, fr) {
     placeOffice(counter, office, p, angle, fr, surfaceAt)
-    bx = Infinity
+    detail.refresh()
     parkCar(vehicle, p, angle, surfaceAt)
     marks.base()
   }
@@ -364,7 +360,7 @@ export function scenery(view, a, snow) {
     vehicle,
     counter,
     hut,
-    refreshTown,
+    refreshTown: detail.refresh,
     landing: lines.landing,
     start: lines.start,
   }

@@ -4,6 +4,15 @@
 
 Commit each completed checkpoint and push it to [GitHub main](https://github.com/L0nE-F0x/La-Via-Lattea/tree/main). Netlify automatically deploys that branch. Confirm the live deploy matches the commit and verify the production links before handing it over. The owner plays exclusively on Netlify.
 
+## Checkpoint 26 · Last light in Sauze
+
+[Play on Netlify](https://la-via-lattea.netlify.app/) · [Five views of the village and rider](https://la-via-lattea.netlify.app/progress/#checkpoint-26)
+
+- The rider fabric work at `b42115c` brings the fitting room, player and guests closer in colour. Check Céline in a teal puffer with graphite trousers before and after saving. The gallery uses a fixed camera on 29 bassa.
+- The village work at `187fcc5` assigns a stable selection of window panes to each building. Visit Sauze d’Oulx with Live weather at 17:15 and 21:00. In Sestriere use **Map → Places → Hotel Pino** to check the doorway and return to the same spot.
+- The town refreshes every 60 m. Full detail starts within 260 m and persists until the building is over 285 m away. At the first refresh from the top of Standard, house 216 is still about 254 m away. Its detailed model should appear before the park gate at 70 m.
+- Run `node --test scripts/fabric-colours.test.mjs scripts/window-lighting.test.mjs` for the focused checks. If the building meshes or their UVs change, review the pane coordinates in `scripts/window_masks.py` and run `python scripts/window_masks.py` with NumPy and Pillow. The four generated PNGs ship with the game.
+
 ## Checkpoint 25 · Through the larches
 
 [Play on Netlify](https://la-via-lattea.netlify.app/) · [Five views above Sauze d’Oulx](https://la-via-lattea.netlify.app/progress/#checkpoint-25)

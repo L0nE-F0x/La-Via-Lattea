@@ -2,6 +2,12 @@
 
 [Play on Netlify](https://la-via-lattea.netlify.app/) · These browser captures show builds on this branch, which can be ahead of the live game. Open any picture for the full view.
 
+## 26 · Last light in Sauze
+
+<a href="public/progress/26/dusk.webp"><img width="49%" src="public/progress/26/dusk.webp" alt="Sauze d’Oulx at dusk" /></a> <a href="public/progress/26/piste.webp"><img width="49%" src="public/progress/26/piste.webp" alt="Céline on 29 bassa in a teal puffer and graphite trousers" /></a>
+
+Visit **Sauze d’Oulx** with the weather set to **Live**. Compare 17:15 and 21:00 from the same spot. [See the village lights and Céline’s outfit](https://la-via-lattea.netlify.app/progress/#checkpoint-26).
+
 ## 25 · Through the larches
 
 <a href="public/progress/25/sunset.webp"><img width="49%" src="public/progress/25/sunset.webp" alt="16 bis at golden hour" /></a> <a href="public/progress/25/golden.webp"><img width="49%" src="public/progress/25/golden.webp" alt="A golden larch on 29 bis" /></a>
