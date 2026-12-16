@@ -2,7 +2,7 @@ import * as T from 'three/webgpu'
 import { attribute, mix as blend, positionWorld, texture, uniform, vec2, vec3 } from 'three/tsl'
 import { Batch, clamp, group, mesh, mix, solid } from './geometry.js'
 import { at, bearing, distance, nearest, point, widthAt } from './routes.js'
-import { parkRun } from './park-shape.js'
+import { boxSite, parkRun } from './park-shape.js'
 import { pisteThickness } from './snow-surface.js'
 import { boxFeel, boxRide } from './box-ride.js'
 
@@ -22,10 +22,7 @@ const smoother = (a, b, x) => {
   return t * t * t * (t * (6 * t - 15) + 10)
 }
 
-// Where the box stands. This is the only thing to change to move it. `at` is
-// the front edge of the deck in metres from the top of the run, and `offset`
-// its middle, positive to the rider's left. See `boxShape` for the rest.
-export const boxSite = { name: 'Baby dx box', run: 19, at: 96, offset: 9 }
+export { boxSite }
 
 // One beginner box: a snow ramp that meets the deck flush, five panels of
 // 2.4 m and a small drop off the end. `front` and `end` are the heights of

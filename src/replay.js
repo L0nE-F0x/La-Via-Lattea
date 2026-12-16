@@ -158,8 +158,8 @@ export function createReplay({
     shot.fov = (Math.atan(Math.tan((shot.fov * Math.PI) / 360) * widen) * 360) / Math.PI
   }
 
-  function visit(p) {
-    surround(p)
+  function visit(p, frameTime) {
+    surround(p, frameTime)
     view.moveTrees?.(...p)
   }
 
@@ -176,7 +176,7 @@ export function createReplay({
       cam.updateProjectionMatrix()
     }
     if (frame.effects) view.setHour?.(frame.effects.hour)
-    visit([frame.p.x, frame.p.z])
+    visit([frame.p.x, frame.p.z], frame.time)
     stage(previous)
     // draw() hides the rider when the player chose first person. Show them
     // again unless this is the very view that was recorded.

@@ -1,7 +1,7 @@
 import './atlas.css'
 import { displayName, ensurePrepared, planRoute, validPoint } from './navigation.js'
 import { distance, nearest, at } from './routes.js'
-import { parkRun, parkSite } from './park-shape.js'
+import { boxSite, parkRun, parkSite } from './park-shape.js'
 
 const relief = new Image()
 const colors = ['#4ed797', '#329afe', '#ff525c', '#171d2c', '#f59f43']
@@ -753,8 +753,13 @@ export function openMap(panel, a, pos, { icon, refresh, primary }) {
   // Both halves of Standard share a name. Label the park only in the map
   // so waypoints, route planning and ride history keep the atlas names.
   const park = parkRun(a.runs, parkSite.run)
-  const mapName = (tab, item) =>
-    displayName(tab, item) + (tab === 'runs' && item === park ? ' · Snowpark' : '')
+  const box = parkRun(a.runs, boxSite.run)
+  function mapName(tab, item) {
+    const name = displayName(tab, item)
+    if (tab === 'runs' && item === park) return name + ' · Snowpark'
+    if (tab === 'runs' && item === box) return name + ' · Beginner box'
+    return name
+  }
   const hasPos = Boolean(pos && validPoint(pos.p))
   const pin = hasPos ? normalizePin(pos.pin) : null
 

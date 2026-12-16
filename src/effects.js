@@ -24,7 +24,7 @@ export function effects(view, a, prefs, world) {
     fall = null,
     recordedGuests = null,
   ) {
-    const riding = mode === 'ride' && !fall
+    const riding = mode === 'ride' && !fall && surface.kind !== 'box'
     // Reposition the mark texture for the shot. Only live turns leave
     // grooves or advance the grooming clock.
     if (recordedGuests) tracks.move(p)

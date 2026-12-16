@@ -21,6 +21,11 @@ export const parkSites = {
 }
 export const parkSite = parkSites.standard
 
+// Where the box stands. This is the only thing to change to move it. `at` is
+// the front edge of the deck in metres from the top of the run, and `offset`
+// its middle, positive to the rider's left. See `boxShape` for the rest.
+export const boxSite = { name: 'Baby dx box', run: 19, at: 96, offset: 9 }
+
 // Three tabletops, without a hill. `runIn` is the clear piste before each
 // ramp. Angles are in degrees from the hill under them: the lip points
 // `kick` above it, the deck falls `ease` less and the landing `drop` more.
