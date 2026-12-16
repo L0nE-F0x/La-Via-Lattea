@@ -1,32 +1,23 @@
 # Via Lattea handoff · 16 December 2026
 
-## Start here · Checkpoint 27
+## Start here · Checkpoint 28
 
-[Play the live game](https://la-via-lattea.netlify.app/) · [Latest gameplay gallery](https://la-via-lattea.netlify.app/progress/#checkpoint-27) · [Phase 3 integration and checks](docs/phase3/README.md)
+[Play Via Lattea](https://la-via-lattea.netlify.app/) · [Latest gameplay gallery](https://la-via-lattea.netlify.app/progress/#checkpoint-28) · [Phase 4 departments and checks](docs/phase4/README.md)
 
-**Phase 3 is complete.** Start from the current `origin/main`. For the fastest playtest, open Piste map → Pistes and search **Beginner box**. Then search **Snowpark** to ride Standard. The Park tab in Controls covers both activities and photo mode.
+**Phase 4 is complete.** Start from the current `origin/main`. Press **G** or choose **Piste map → Village guide**. In Sestriere follow Alice to Cit Roc, down piste 1 and back to Bar del Colle. In Montgenèvre watch Margaux ski Mandarine, visit the café or take the car to Italy. For a night trip choose **See the groomer** and follow the 19:00 shift.
 
-Review the owner’s playtest feedback before starting Phase 4. The first goal is to follow a guest through an Italian base and a French base. Keep online play deferred. Use the named Via Lattea game agents for their specialties. Codex owns shared integration, Meshy spend, testing, release and live verification.
-
-| Phase 3 department | Frozen tip in main | Responsibility |
-| --- | --- | --- |
-| Via Lattea Gameplay Engineer · Claude Code | `611d4d5` | [Baby dx box](docs/phase3/claude-1.md), ramp, contact, pose, exit and bypass |
-| Via Lattea Replay and Rendering Engineer · Claude Code | `339e026` | [Crash replay](docs/phase3/claude-2.md), fall variety, matching gear and repeatable debris |
-| Via Lattea Gameplay Engineer · Claude Code | `91bdc0f` | [Standard line](docs/phase3/agy-1.md), settled scoring, retry and career totals |
-| Via Lattea Game UI and Camera Engineer · Antigravity | `1878aff` | [Photo mode](docs/phase3/agy-2.md), framing controls, local PNG and state restoration |
-
-The departments started in independent copies at `45cf750`. All four tips are ancestors of the integrated game at `c487ac6`. See the [branch and file roster](docs/phase3/README.md#departments). The four original briefs are historical records. No new paid assets were needed.
+Phase 5 is the next planned milestone. Review the owner’s feedback and the existing save format before connecting daily progress. Keep online play deferred. Codex owns shared integration, Meshy spend, testing and publication. The Via Lattea departments have dedicated saved agents and skills.
 
 ## Game roadmap
 
-The goal is a browser-playable ski holiday across all nine Via Lattea bases, from the first espresso through the last run and après-ski. The owner prioritised graphics, freestyle and replays together, then resort life and progression. Phases 1 to 3 below record releases. The later milestones and assignments are the recommended breakdown of those priorities. **Keep multiplayer and shared resort features at the end.**
+The goal is a browser-playable ski holiday across all nine Via Lattea bases, from the first espresso through the last run and après-ski. The owner prioritised graphics, freestyle and replays together, then resort life and progression. Phases 1 to 4 below record releases. The later milestones and assignments are the recommended breakdown of those priorities. **Keep multiplayer and shared resort features at the end.**
 
 | Phase | Status | Player outcome and finish line |
 | --- | --- | --- |
 | 1 · First Sestriere run | **Live** · checkpoint 22, `a25a288` | Ride the three Standard kickers on improved mountain terrain and snow. Watch a 45-second replay through nine cameras, see one result per trick and hear the nine-track soundtrack. The mobile replay follow-up shipped in `8b4c51b`. |
 | 2 · Resort visuals and assets | **Live** · checkpoints 23–26, `688b3c2` | Improved surface maps on 26 existing assets, two Cresta rock formations, the drive to France, two larches, rider fabrics and lit villages. |
 | 3 · Freestyle, crashes and photography | **Live** · checkpoint 27 | Ride the Baby dx box, link Blue, Red and Black on Standard, review a fall in slow motion and save a clean still. |
-| 4 · A living resort | **Planned** | Give guests continuous journeys between streets, queues, carriers, pistes and cafés. Add believable traffic and resort operations. Give each village its own architecture, landmarks and local details. Prove an Italian and a French base first, then cover all nine. |
+| 4 · A living resort | **Live** · checkpoint 28 | Follow a guest on foot, in line, on the lift and down to a café at each of nine bases. Visit each village’s landmark, pass cars and shuttles on the road and follow an evening grooming shift. |
 | 5 · A ski holiday that carries over | **Planned** | Connect existing passes, money, rider stats, shops, hotels, food and time of day. Add persistent goals, equipment choices and a reason to return tomorrow. Test a whole day, sleep, reload and continue without losing existing saves. |
 | 6 · Multiplayer | **Deferred** | Once the solo holiday works, explore a small private group riding together. Prove joining, leaving and reconnecting on one run before expanding. |
 | 7 · Shared resort experiences | **Deferred** | Build on proven multiplayer with group outings, shared challenges and social spaces across the resort. Revisit scope with the owner when Phase 6 works. |
@@ -36,7 +27,7 @@ The goal is a browser-playable ski holiday across all nine Via Lattea bases, fro
 The [visual audit](docs/visual-audit.md) and [Meshy inventory](docs/meshy-asset-inventory.md) describe a checkpoint 21 baseline. Their numbered production passes and asset waves are separate from the game roadmap. Verify findings against current code before opening work. The four new rock and tree models used 120 credits. The remaining asset ideas belong to the backlog.
 
 - **Freestyle follow-ups** — bindings, fitted gloves, backpacks and rider close-ups. Crashes already use the skier’s own equipment.
-- **Phase 4 candidates** — lift carriers and terminals, street furniture, grooming and snowmaking equipment, vehicles, local buildings, landmarks, portraits and the resort dog.
+- **Phase 4** — village buildings, street furniture, landmarks, working snowcats and road traffic use original geometry. No credits spent. Further changes to lift carriers and terminals, snowmaking equipment, portraits and the resort dog remain optional.
 - **Phase 5 candidates** — café and shop fixtures, dishes, equipment displays, hut and hotel variety. Continue checking reflections, shadows, snow contact, frame times and loading on both renderers throughout.
 - The owner welcomes Meshy use and can reload credits. Codex coordinates purchases, checks the current balance and generation cost, reviews one result before a batch and records spend. Never assume a historic balance is current. Keep private inputs, receipts, credentials and raw downloads outside Git. See the [offline pipeline](README.md#rebuilding-the-character-lift-and-scenery-models). The existing ElevenLabs music pass is complete.
 
@@ -48,7 +39,28 @@ Commit each completed checkpoint and push it to [GitHub main](https://github.com
 
 Everything below is a record of the project at the time of each checkpoint. Earlier “Next” notes, spending limits, filenames and branch tips may have been superseded. Use the roadmap and integration notes above for current work.
 
+## Checkpoint 28 · From the square to the slopes
+
+[Phase 4 integration and verification](docs/phase4/README.md) covers the four departments, playtests, controls and clock. The team started in separate copies at `3a4277f`. The merged commits include journeys `521d55d`, villages `d2e9402`, road `f415316` and operations `6f133c8`.
+
+- Nine village counters serve different local specials. The wallet reserves €65 while the player still needs a lift pass.
+- Each guest keeps the same outfit and boards a reserved seat on a scheduled departure. Press **Space** or tap the speed button to switch between 1× and 4×. **Esc** returns to the rider.
+- The road between Sestriere and Montgenèvre has traffic in both directions. Steering assistance helps with oncoming vehicles. Instant replay shows the recorded traffic and keeps the live state paused.
+- Each base has a grooming crew. Advancing to the evening shift clears the earlier crowd. Changing to an earlier hour starts a new day.
+- The build at `4b2ad1d` passed 555 tests without skips. Browser checks cover WebGPU High, WebGL 2 Balanced, keyboard and emulated touch. Physical phone testing and a human listening pass remain open.
+
 ## Checkpoint 27 · Three jumps and a photograph
+
+[Phase 3 integration and checks](docs/phase3/README.md) · [Gameplay gallery](https://la-via-lattea.netlify.app/progress/#checkpoint-27)
+
+| Phase 3 department | Frozen tip in main | Responsibility |
+| --- | --- | --- |
+| Via Lattea Gameplay Engineer · Claude Code | `611d4d5` | [Baby dx box](docs/phase3/claude-1.md), ramp, contact, pose, exit and bypass |
+| Via Lattea Replay and Rendering Engineer · Claude Code | `339e026` | [Crash replay](docs/phase3/claude-2.md), fall variety, matching gear and repeatable debris |
+| Via Lattea Gameplay Engineer · Claude Code | `91bdc0f` | [Standard line](docs/phase3/agy-1.md), settled scoring, retry and career totals |
+| Via Lattea Game UI and Camera Engineer · Antigravity | `1878aff` | [Photo mode](docs/phase3/agy-2.md), framing controls, local PNG and state restoration |
+
+The departments started in independent copies at `45cf750`. All four tips are ancestors of the integrated game at `c487ac6`. See the [branch and file roster](docs/phase3/README.md#departments). The four original briefs are historical records. No new paid assets were needed.
 
 - **Baby dx** has a 12 m deck, 9 m left of centre at 96 m. Cover 65% of it and leave over the end for a 100-point 50-50. Hold a turn for at least 4 m sideways for a 150-point Boardslide. The approach ramp starts at 87 m. The right bypass is over 25 m wide.
 - **Lower Standard** links one clean settled trick from each kicker in order. The total is the sum already paid. Enter or the card button retries the run. R keeps the short reset. A fall at the padded gate offers a retry. The earlier run-in is free.

@@ -2,6 +2,12 @@
 
 [Play on Netlify](https://la-via-lattea.netlify.app/) · These browser captures show builds on this branch, which can be ahead of the live game. Open any picture for the full view.
 
+## 28 · From the square to the slopes
+
+<a href="public/progress/28/piazza.webp"><img width="49%" src="public/progress/28/piazza.webp" alt="The clock and ski rack in Piazza del Colle" /></a> <a href="public/progress/28/crew.webp"><img width="49%" src="public/progress/28/crew.webp" alt="The groomer working above Montgenèvre at night" /></a>
+
+Press **G** or choose **Village guide** on the piste map. [Follow a skier, cross the pass and watch a grooming shift](https://la-via-lattea.netlify.app/progress/#checkpoint-28).
+
 ## 27 · Three jumps and a photograph
 
 <a href="public/progress/27/boardslide.webp"><img width="49%" src="public/progress/27/boardslide.webp" alt="Boardslide on the Baby dx box" /></a> <a href="public/progress/27/orbit.webp"><img width="49%" src="public/progress/27/orbit.webp" alt="Orbit photo over the Black landing with Sestriere below" /></a>

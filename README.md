@@ -2,7 +2,7 @@
 
 A work-in-progress Three.js snowboard game in the Cottian Alps. Start in Sestriere, ride a lift or drive the pass to Montgenèvre. Chrome and other current browsers use WebGPU where available, with WebGL 2 as a fallback.
 
-[See the latest captures](GALLERY.md) · [Codex handoff and roadmap](HANDOFF.md) · [Phase 3 integration notes](docs/phase3/README.md)
+[See the latest captures](GALLERY.md) · [Codex handoff and roadmap](HANDOFF.md) · [Phase 4 integration notes](docs/phase4/README.md)
 
 ## Play
 
@@ -11,6 +11,14 @@ A work-in-progress Three.js snowboard game in the Cottian Alps. Start in Sestrie
 Choose **Customize rider** before you start. Pick a man or woman, then use the arrows beside the name to try the four riders. Mix jacket style, colour, trousers and board print. Drag the preview or use the turn buttons. **Save rider** keeps the outfit in this browser. To change it later, pause and choose **Title screen**. You keep your pass and points when you return to Sestriere during the same visit.
 
 Switch off Music in Settings to hear the edge of your board cut through the snow and skiers pass on either side. Spoken dialogue has its own switch. Captions stay on. Voices and music are pre-rendered, and the browser mixes the sounds around you without an API account.
+
+### Around the villages
+
+Open **Piste map → Village guide** or press **G**. Use the arrows or select a village by name. Pick **Visit the square**, walk toward the counter and press **E** or tap the order prompt. The nine outdoor cafés have different specials. If you still need a day pass, the counter keeps €65 aside.
+
+Choose **Follow a guest** during lift hours. Follow Alice through Sestriere, onto Cit Roc and down piste 1. Across the border, Margaux takes Prarial and skis Mandarine. Look around with the mouse or drag on touch. Press **Space** or tap **1×** to speed up the trip. Press **Esc** or tap the close button to return to your rider.
+
+Choose **See the groomer** to visit the piste now or follow a night shift at 19:00. Moving the clock to an earlier hour starts a new day. From Sestriere or Montgenèvre, the guide also offers the mountain drive. Keep right as the ski shuttle approaches. The road passes through two tunnels.
 
 ### Sestriere snowpark
 
