@@ -1,0 +1,504 @@
+/* Replay Photography UI
+ * Extends Via Lattea's alpine broadcast replay overlay (#replay) with a
+ * clean pause-and-compose photo mode, rule-of-thirds viewfinder guide,
+ * local PNG capture controls and failure-restoration alert.
+ *
+ * Uses #replay-scoped specificity so layout rules hold regardless of CSS
+ * import order relative to src/stats-replay.css. No backdrop-filter on #replay.
+ */
+
+/* --- Top Bar Photo Trigger & Grid Adaptation --- */
+#replay .replay-photo-trigger[aria-pressed='true'],
+#replay .replay-photo-trigger[aria-pressed='true']:hover {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+#replay.is-photo .replay-brand {
+  border-left-color: #ffd43b;
+}
+
+#replay.is-photo .replay-badge {
+  background: #ffd43b;
+  color: #09182b;
+}
+
+#replay.is-photo .replay-badge i {
+  background: #09182b;
+}
+
+#replay.is-photo .replay-telemetry,
+#replay.is-photo .replay-moment,
+#replay.is-photo .replay-drawer,
+#replay.is-photo .replay-controls,
+#replay.is-photo .replay-hints {
+  display: none;
+}
+
+/* --- Rule-of-Thirds Composition Guide (pure HUD, never in canvas PNG) --- */
+.replay-photo-grid {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.replay-photo-grid[hidden] {
+  display: none;
+}
+
+.rpg-line {
+  position: absolute;
+  background: rgba(255, 255, 255, 0.24);
+  box-shadow: 0 0 1px rgba(4, 14, 28, 0.55);
+}
+
+.rpg-line.is-v1,
+.rpg-line.is-v2 {
+  top: 0;
+  bottom: 0;
+  width: 1px;
+}
+
+.rpg-line.is-v1 {
+  left: 33.3333%;
+}
+
+.rpg-line.is-v2 {
+  left: 66.6667%;
+}
+
+.rpg-line.is-h1,
+.rpg-line.is-h2 {
+  left: 0;
+  right: 0;
+  height: 1px;
+}
+
+.rpg-line.is-h1 {
+  top: 33.3333%;
+}
+
+.rpg-line.is-h2 {
+  top: 66.6667%;
+}
+
+.rpg-corner {
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  border-color: rgba(255, 212, 59, 0.58);
+  border-style: solid;
+  border-width: 0;
+}
+
+.rpg-corner.is-tl {
+  top: 8px;
+  left: 8px;
+  border-top-width: 2px;
+  border-left-width: 2px;
+}
+
+.rpg-corner.is-tr {
+  top: 8px;
+  right: 8px;
+  border-top-width: 2px;
+  border-right-width: 2px;
+}
+
+.rpg-corner.is-bl {
+  bottom: 8px;
+  left: 8px;
+  border-bottom-width: 2px;
+  border-left-width: 2px;
+}
+
+.rpg-corner.is-br {
+  bottom: 8px;
+  right: 8px;
+  border-bottom-width: 2px;
+  border-right-width: 2px;
+}
+
+/* --- Subtle Shutter Flash Pulse --- */
+.replay-photo-flash {
+  position: fixed;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  background: rgba(255, 255, 255, 0.42);
+  opacity: 0;
+}
+
+.replay-photo-flash[hidden] {
+  display: none;
+}
+
+.replay-photo-flash.is-active {
+  animation: replay-photo-shutter 220ms ease-out forwards;
+}
+
+@keyframes replay-photo-shutter {
+  0% {
+    opacity: 0.48;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* --- Photo Composer Bar Inside .replay-deck --- */
+.replay-photo-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.replay-photo-bar[hidden] {
+  display: none;
+}
+
+.replay-photo-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.replay-photo-capture {
+  background: var(--accent);
+  color: #fff;
+  transform: skew(-10deg);
+  border-radius: 4px;
+  min-width: 132px;
+  height: 40px;
+  box-shadow: 0 4px 18px rgba(255, 87, 34, 0.38);
+}
+
+.replay-photo-capture span {
+  transform: skew(10deg);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 0 16px;
+  font:
+    700 16px 'Barlow Condensed',
+    sans-serif;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+}
+
+.replay-photo-capture em {
+  font-style: normal;
+}
+
+.replay-photo-capture svg {
+  width: 16px;
+  height: 16px;
+}
+
+.replay-photo-capture:hover:not(:disabled) {
+  background: #ff7138;
+}
+
+.replay-photo-back {
+  min-height: 36px;
+  padding: 0 12px;
+}
+
+/* --- Capture Status Strip --- */
+.replay-photo-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #dbe8f8;
+  min-width: 0;
+}
+
+.replay-photo-status[hidden] {
+  display: none;
+}
+
+.replay-photo-status.is-saved {
+  background: rgba(78, 215, 151, 0.14);
+  border-color: rgba(78, 215, 151, 0.48);
+  color: #b7f7d8;
+}
+
+.replay-photo-status.is-busy {
+  background: rgba(255, 212, 59, 0.14);
+  border-color: rgba(255, 212, 59, 0.45);
+  color: #ffecaa;
+}
+
+.replay-photo-status-icon {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+}
+
+.replay-photo-status-icon svg {
+  width: 14px;
+  height: 14px;
+}
+
+.replay-photo-status-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* --- Photo Keyboard Hints --- */
+.replay-photo-hints {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  font-size: 11.5px;
+  color: #9cb6d4;
+  padding-top: 2px;
+  border-top: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+.replay-photo-hints[hidden] {
+  display: none;
+}
+
+.replay-photo-hints span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.replay-photo-hints kbd {
+  font-size: 10.5px;
+  padding: 0.12em 0.42em;
+  min-width: 1.6em;
+}
+
+/* --- Failure / Restoration Notice (stays visible even in clean view) --- */
+.replay-photo-notice {
+  position: fixed;
+  z-index: 3;
+  left: 50%;
+  top: 74px;
+  transform: translateX(-50%);
+  max-width: min(520px, calc(100vw - 24px));
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 9px;
+  background: rgba(9, 24, 43, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-left: 4px solid #ffd43b;
+  box-shadow: 0 10px 30px rgba(2, 10, 22, 0.56);
+  color: #eef4fc;
+  font-size: 13px;
+  font-weight: 600;
+  pointer-events: auto;
+}
+
+.replay-photo-notice[hidden] {
+  display: none;
+}
+
+.replay-photo-notice.is-error {
+  border-color: rgba(255, 82, 92, 0.6);
+  border-left-color: #ff525c;
+  color: #ffd5d8;
+}
+
+.replay-photo-notice-icon {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  color: #ff7c84;
+}
+
+.replay-photo-notice-icon svg {
+  width: 16px;
+  height: 16px;
+}
+
+.replay-photo-notice-text {
+  min-width: 0;
+  line-height: 1.3;
+}
+
+.replay-photo-notice-close {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+}
+
+.replay-photo-notice-close:hover {
+  background: #fff;
+  color: var(--ink);
+}
+
+.replay-photo-notice-close svg {
+  width: 13px;
+  height: 13px;
+}
+
+/* --- Clean View Hide in Photo Mode --- */
+#replay.is-clean .replay-photo-grid {
+  display: none;
+}
+
+/* --- Responsive Breakpoints (matching & extending stats-replay.css) --- */
+@media (max-width: 720px), (max-height: 540px) {
+  #replay .replay-top {
+    grid-template-columns: auto minmax(0, 1fr) auto auto auto;
+  }
+  .replay-photo-hints {
+    display: none;
+  }
+  .replay-photo-capture {
+    min-width: 112px;
+    height: 36px;
+  }
+  .replay-photo-capture span {
+    font-size: 15px;
+    padding: 0 12px;
+  }
+}
+
+@media (max-width: 600px) {
+  #replay .replay-top {
+    grid-template-columns: minmax(0, 1fr) auto auto auto;
+  }
+  .replay-photo-notice {
+    top: 108px;
+  }
+}
+
+@media (max-width: 460px) {
+  #replay.is-photo .replay-deck {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+    padding: 7px 9px;
+  }
+  #replay.is-photo .replay-photo-bar {
+    flex-wrap: nowrap;
+    gap: 5px;
+  }
+  #replay.is-photo .replay-photo-group {
+    gap: 4px;
+  }
+  #replay.is-photo .replay-photo-capture {
+    min-width: 96px;
+    height: 36px;
+  }
+  #replay.is-photo .replay-photo-capture span {
+    padding: 0 10px;
+    font-size: 14px;
+    gap: 5px;
+  }
+  #replay.is-photo .replay-photo-back {
+    height: 34px;
+    min-height: 34px;
+    padding: 0 8px;
+  }
+}
+
+@media (max-width: 390px) {
+  #replay .replay-top {
+    gap: 4px;
+  }
+  #replay .replay-brand {
+    padding: 5px 7px;
+    gap: 5px;
+  }
+  #replay .replay-badge {
+    font-size: 14px;
+    padding: 3px 6px;
+    gap: 4px;
+  }
+  #replay .replay-action-btn {
+    padding: 5px 7px;
+    gap: 4px;
+    font-size: 12px;
+    min-height: 32px;
+  }
+  #replay .replay-action-btn svg {
+    width: 13px;
+    height: 13px;
+  }
+  #replay.is-photo .replay-photo-grid-btn span {
+    display: none;
+  }
+  #replay.is-photo .replay-photo-grid-btn {
+    width: 34px;
+    padding: 0;
+  }
+}
+
+@media (max-width: 360px) {
+  #replay.is-photo .replay-photo-group .replay-transport-btn,
+  #replay.is-photo .replay-photo-grid-btn {
+    width: 32px;
+    height: 32px;
+  }
+  #replay.is-photo .replay-photo-capture {
+    min-width: 88px;
+    height: 34px;
+  }
+  #replay.is-photo .replay-photo-capture span {
+    padding: 0 8px;
+    font-size: 13.5px;
+    gap: 4px;
+  }
+  #replay.is-photo .replay-photo-back {
+    height: 32px;
+    min-height: 32px;
+    padding: 0 7px;
+    font-size: 12.5px;
+  }
+}
+
+@media (max-height: 450px) {
+  #replay.is-photo .replay-deck {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    padding: 5px 10px;
+    gap: 4px 12px;
+  }
+  #replay.is-photo .replay-photo-bar,
+  #replay.is-photo .replay-photo-status {
+    grid-column: 1 / -1;
+  }
+  #replay.is-photo .replay-photo-capture {
+    height: 34px;
+  }
+  .replay-photo-notice {
+    top: 56px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .replay-photo-flash.is-active {
+    animation: none;
+    opacity: 0;
+  }
+}

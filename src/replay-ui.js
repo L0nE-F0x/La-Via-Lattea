@@ -1,6 +1,14 @@
 import './stats-replay.css'
 import { REPLAY_SPEEDS } from './replay-contract.js'
 import { formatTimecode } from './rider-stats.js'
+import {
+  createReplayPhotoController,
+  photoDeckMarkup,
+  photoNoticeMarkup,
+  photoOverlayMarkup,
+  photoTriggerMarkup,
+  syncPhotoDOM,
+} from './replay-photo.js'
 
 const esc = (s) =>
   String(s ?? '')
@@ -21,17 +29,50 @@ export function createReplayUI({
   getRiderName = () => '',
   onExit = null,
   onClickSound = null,
+  captureFrame = null,
+  rememberCamera = null,
 }) {
   let cleanView = false
   let drawerOpen = false
   let loopInTemp = null
   let rafId = 0
+  let flashTimer = 0
   let lastWallMs = 0
   let lastStructureKey = ''
   let lastRenderedActive = false
   let lastCameraId = ''
   const activePointers = new Map()
   let lastPinchDist = 0
+
+  function triggerPhotoFlash() {
+    const flashEl = root.querySelector('[data-photo-el="flash"]')
+    if (!flashEl) return
+    clearTimeout(flashTimer)
+    flashEl.hidden = false
+    flashEl.classList.remove('is-active')
+    void flashEl.offsetWidth
+    flashEl.classList.add('is-active')
+    flashTimer = setTimeout(() => {
+      flashEl.classList.remove('is-active')
+      flashEl.hidden = true
+      flashTimer = 0
+    }, 240)
+  }
+
+  const photo = createReplayPhotoController({
+    adapter,
+    captureFrame,
+    rememberCamera,
+    getViewState: () => ({ cleanView, drawerOpen }),
+    setViewState: (view = {}) => {
+      if ('drawerOpen' in view) drawerOpen = Boolean(view.drawerOpen)
+      if ('cleanView' in view) setCleanView(Boolean(view.cleanView))
+    },
+    onChange: () => {
+      if (isOpen()) render(adapter.getState())
+    },
+    onFlash: triggerPhotoFlash,
+  })
 
   function isOpen() {
     return Boolean(adapter.getState().active)
@@ -49,6 +90,8 @@ export function createReplayUI({
     root.classList.toggle('is-clean', cleanView)
     const pill = root.querySelector('.replay-clean-pill')
     if (pill) pill.hidden = !cleanView
+    const gridEl = root.querySelector('[data-photo-el="grid"]')
+    if (gridEl) gridEl.hidden = !photo.isActive() || !photo.getState().grid || cleanView
   }
 
   function findActiveMoment(state) {
@@ -105,9 +148,10 @@ export function createReplayUI({
 
     root.innerHTML = `
       <div class="replay-stage ${state.camera === 'free' ? 'is-free' : ''}" data-r="stage" aria-hidden="true"></div>
+      ${photoOverlayMarkup()}
       <div class="replay-top">
         <div class="replay-brand">
-          <span class="replay-badge"><i></i>Replay</span>
+          <span class="replay-badge"><i></i><span data-r="badge-text">Replay</span></span>
           <span class="replay-engine-pill ${state.isLiveEngine ? 'is-live' : ''}">${esc(state.engineName)}</span>
           <span class="replay-context" data-r="context">${esc(rider || 'Via Lattea')}</span>
         </div>
@@ -120,6 +164,7 @@ export function createReplayUI({
               )
               .join('')}
           </div>
+          ${photoTriggerMarkup({ canReplay: state.canReplay, active: photo.isActive() })}
           <button type="button" class="replay-action-btn" data-replay="clean" title="Hide replay UI (H)">
             ${icon('eye-off')}<span>Hide UI</span>
           </button>
@@ -223,14 +268,17 @@ export function createReplayUI({
           <span><kbd>C</kbd>Camera</span>
           <span><kbd>1</kbd>–<kbd>4</kbd>Speed</span>
           <span><kbd>I</kbd><kbd>O</kbd>Loop trim</span>
+          <span><kbd>S</kbd>Photo</span>
           <span><kbd>H</kbd>Clean view</span>
           <span><kbd>Esc</kbd>Exit</span>
         </div>
+        ${photoDeckMarkup({ canReplay: state.canReplay })}
       </div>
 
       <button type="button" class="replay-clean-pill" data-replay="clean" ${cleanView ? '' : 'hidden'}>
         ${icon('eye')}<span>Show controls · H</span>
       </button>
+      ${photoNoticeMarkup()}
     `
     refresh()
   }
@@ -354,6 +402,8 @@ export function createReplayUI({
         if (pts) pts.textContent = moment.kind === 'wipeout' ? 'Wipeout' : moment.points ? `+${moment.points}` : ''
       }
     }
+
+    syncPhotoDOM(root, photo.getState(), state, { cleanView, drawerOpen })
   }
 
   function render(state = adapter.getState()) {
@@ -363,6 +413,10 @@ export function createReplayUI({
       root.hidden = !active
       document.body.classList.toggle('replaying', active)
       if (!active) {
+        clearTimeout(flashTimer)
+        flashTimer = 0
+        photo.onReplayClosed()
+        root.classList.remove('is-photo', 'is-photo-capturing')
         setCleanView(false)
         drawerOpen = false
         loopInTemp = null
@@ -400,6 +454,7 @@ export function createReplayUI({
 
   function open(opts = {}) {
     if (document.pointerLockElement) document.exitPointerLock()
+    photo.onReplayClosed()
     setCleanView(false)
     adapter.enter(opts)
     render(adapter.getState())
@@ -408,9 +463,44 @@ export function createReplayUI({
 
   function close() {
     if (!isOpen()) return
+    photo.abortForReplayClose()
     adapter.exit()
     render(adapter.getState())
     onExit?.()
+  }
+
+  function exitPhotoMode() {
+    photo.exit({ restore: true })
+    if (!cleanView) root.querySelector('[data-replay="photo"]')?.focus()
+  }
+
+  function handlePhotoAction(action) {
+    switch (action) {
+      case 'capture':
+        photo.capture()
+        break
+      case 'exit':
+        exitPhotoMode()
+        break
+      case 'grid':
+        photo.toggleGrid()
+        break
+      case 'step-back':
+        if (!photo.isCapturing()) {
+          adapter.stepFrame(-1)
+          photo.markAdjusted()
+        }
+        break
+      case 'step-forward':
+        if (!photo.isCapturing()) {
+          adapter.stepFrame(1)
+          photo.markAdjusted()
+        }
+        break
+      case 'dismiss-notice':
+        photo.dismissNotice()
+        break
+    }
   }
 
   function handleAction(action) {
@@ -421,6 +511,13 @@ export function createReplayUI({
         break
       case 'clean':
         setCleanView(!cleanView)
+        break
+      case 'photo':
+        if (photo.isActive()) {
+          exitPhotoMode()
+        } else if (photo.enter()) {
+          root.querySelector('[data-photo="capture"]')?.focus()
+        }
         break
       case 'toggle-play':
         adapter.togglePlay()
@@ -466,10 +563,16 @@ export function createReplayUI({
 
   root.addEventListener('click', (event) => {
     const btn = event.target.closest('button')
-    if (!btn || !root.contains(btn)) return
+    if (!btn || !root.contains(btn) || btn.disabled) return
     onClickSound?.()
+    if (btn.dataset.photo) {
+      handlePhotoAction(btn.dataset.photo)
+      return
+    }
     if (btn.dataset.cam) {
+      if (photo.isCapturing()) return
       adapter.setCamera(btn.dataset.cam)
+      photo.markAdjusted()
       return
     }
     if (btn.dataset.speed) {
@@ -477,7 +580,15 @@ export function createReplayUI({
       return
     }
     if (btn.dataset.markerIndex !== undefined) {
-      adapter.jumpToMarker(Number(btn.dataset.markerIndex), 1.2)
+      if (photo.isCapturing()) return
+      const idx = Number(btn.dataset.markerIndex)
+      if (photo.isActive()) {
+        adapter.pause()
+        adapter.jumpToMarker(idx, 0)
+        photo.markAdjusted()
+      } else {
+        adapter.jumpToMarker(idx, 1.2)
+      }
       return
     }
     if (btn.dataset.replay) {
@@ -487,17 +598,24 @@ export function createReplayUI({
 
   root.addEventListener('input', (event) => {
     if (!event.target.matches('.replay-scrubber')) return
+    if (photo.isCapturing()) return
     // Capture the dragged value before pause() triggers a synchronous state
     // render that resets the range input back to the old playhead position.
     const u = Number(event.target.value) / 1000
     adapter.pause()
     adapter.seekProgress(u)
+    photo.markAdjusted()
   })
 
   // Free camera orbit drag + pinch zoom + scroll wheel forwarded to engine.source.look / .zoom
   root.addEventListener('pointerdown', (event) => {
+    if (photo.isCapturing()) return
     if (!event.target.matches('.replay-stage.is-free')) return
-    event.target.setPointerCapture?.(event.pointerId)
+    try {
+      event.target.setPointerCapture?.(event.pointerId)
+    } catch {
+      // Ignore synthetic or already-ended pointers
+    }
     activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY })
     if (activePointers.size === 2) {
       const [a, b] = [...activePointers.values()]
@@ -509,6 +627,11 @@ export function createReplayUI({
   root.addEventListener('pointermove', (event) => {
     const prev = activePointers.get(event.pointerId)
     if (!prev) return
+    if (photo.isCapturing()) {
+      prev.x = event.clientX
+      prev.y = event.clientY
+      return
+    }
     const dx = event.clientX - prev.x
     const dy = event.clientY - prev.y
     prev.x = event.clientX
@@ -516,10 +639,14 @@ export function createReplayUI({
     if (activePointers.size === 1) {
       const touch = event.pointerType === 'touch'
       adapter.look(dx * (touch ? 0.006 : 0.0042), dy * (touch ? 0.004 : 0.0034))
+      photo.markAdjusted()
     } else if (activePointers.size === 2) {
       const [a, b] = [...activePointers.values()]
       const dist = Math.hypot(a.x - b.x, a.y - b.y)
-      if (lastPinchDist > 8 && dist > 8) adapter.zoom(lastPinchDist / dist)
+      if (lastPinchDist > 8 && dist > 8) {
+        adapter.zoom(lastPinchDist / dist)
+        photo.markAdjusted()
+      }
       lastPinchDist = dist
     }
   })
@@ -536,11 +663,14 @@ export function createReplayUI({
   root.addEventListener(
     'wheel',
     (event) => {
-      if (!isOpen() || adapter.getState().camera !== 'free') return
+      if (!isOpen() || photo.isCapturing() || adapter.getState().camera !== 'free') return
       if (!event.target.matches('.replay-stage.is-free')) return
       event.preventDefault()
       const delta = Math.max(-200, Math.min(200, event.deltaY))
-      if (delta) adapter.zoom(Math.exp(delta * 0.0012))
+      if (delta) {
+        adapter.zoom(Math.exp(delta * 0.0012))
+        photo.markAdjusted()
+      }
     },
     { passive: false },
   )
@@ -548,9 +678,89 @@ export function createReplayUI({
   function handleKeydown(event) {
     if (!isOpen()) return false
     const k = event.key.toLowerCase()
+    if (photo.isActive()) {
+      if (k === 'escape') {
+        event.preventDefault()
+        exitPhotoMode()
+        return true
+      }
+      if (k === 'p') {
+        event.preventDefault()
+        close()
+        return true
+      }
+      if (k === 'h') {
+        event.preventDefault()
+        setCleanView(!cleanView)
+        return true
+      }
+      if (photo.isCapturing()) {
+        const targetBtn = event.target?.closest?.('button')
+        const allowed =
+          targetBtn &&
+          root.contains(targetBtn) &&
+          !targetBtn.disabled &&
+          (k === ' ' || k === 'enter')
+        if (allowed) return false
+        event.preventDefault()
+        return true
+      }
+      if (k === 's') {
+        event.preventDefault()
+        photo.capture()
+        return true
+      }
+      if (k === 'g') {
+        event.preventDefault()
+        photo.toggleGrid()
+        return true
+      }
+      if (k === 'c') {
+        event.preventDefault()
+        adapter.cycleCamera(event.shiftKey ? -1 : 1)
+        photo.markAdjusted()
+        return true
+      }
+      if (k === ',' || (k === 'arrowleft' && event.shiftKey)) {
+        event.preventDefault()
+        adapter.pause()
+        adapter.adjacentMarker(-1, 0)
+        photo.markAdjusted()
+        return true
+      }
+      if (k === '.' || (k === 'arrowright' && event.shiftKey)) {
+        event.preventDefault()
+        adapter.pause()
+        adapter.adjacentMarker(1, 0)
+        photo.markAdjusted()
+        return true
+      }
+      if (k === 'arrowleft' || k === 'arrowright') {
+        event.preventDefault()
+        adapter.stepFrame(k === 'arrowright' ? 1 : -1)
+        photo.markAdjusted()
+        return true
+      }
+      if (k === ' ' || k === 'enter') {
+        const targetBtn = event.target?.closest?.('button')
+        if (targetBtn && root.contains(targetBtn) && targetBtn.dataset.photo !== 'capture') {
+          return false
+        }
+        event.preventDefault()
+        photo.capture()
+        return true
+      }
+      return false
+    }
+
     if (k === 'escape' || k === 'p') {
       event.preventDefault()
       close()
+      return true
+    }
+    if (k === 's') {
+      event.preventDefault()
+      handleAction('photo')
       return true
     }
     if (k === 'h') {
@@ -617,11 +827,15 @@ export function createReplayUI({
     open,
     close,
     isOpen,
+    isPhotoMode: () => photo.isActive(),
     blocksSimulation: () => adapter.blocksSimulation(),
     handleKeydown,
     refresh: () => render(adapter.getState()),
     dispose() {
       window.removeEventListener('resize', revealCamera)
+      clearTimeout(flashTimer)
+      flashTimer = 0
+      photo.dispose()
       unsub()
       cancelAnimationFrame(rafId)
     },
