@@ -16,10 +16,10 @@ import {
   mix as blend,
   uniform,
   attribute,
-  normalize,
   cameraPosition,
 } from 'three/tsl'
-import { clamp, mix, random } from './geometry.js'
+import { alpineRelief, reliefSize } from './alpine-relief.js'
+import { clamp, mix } from './geometry.js'
 
 async function gridFile(name, length) {
   const response = await fetch('./' + name + '.vl')
@@ -28,36 +28,6 @@ async function gridFile(name, length) {
   const bytes = await new Response(stream).arrayBuffer()
   if (bytes.byteLength !== length) throw Error('Incomplete ' + name + ' grid')
   return bytes
-}
-
-// Periodic ridged noise at the spacing of the DEM. A small lookup table
-// avoids evaluating noise again on every rebuild of the distant rings.
-function crags() {
-  const rng = random(38019)
-  const field = new Float32Array(512 * 512)
-  for (const [cells, gain] of [
-    [16, 100],
-    [32, 61],
-    [64, 35],
-    [128, 18],
-    [256, 8],
-  ]) {
-    const seeds = Float32Array.from({ length: cells ** 2 }, () => rng() * 2 - 1)
-    for (let i = 0; i < 512; i++) {
-      const y = (i * cells) / 512,
-        row = Math.floor(y),
-        next = (row + 1) % cells
-      for (let j = 0; j < 512; j++) {
-        const x = (j * cells) / 512,
-          l = Math.floor(x),
-          r = (l + 1) % cells
-        const a = mix(seeds[row * cells + l], seeds[row * cells + r], x - l)
-        const b = mix(seeds[next * cells + l], seeds[next * cells + r], x - l)
-        field[i * 512 + j] += gain * (0.36 - Math.abs(mix(a, b, y - row)))
-      }
-    }
-  }
-  return field
 }
 
 export async function mountains(scene) {
@@ -154,52 +124,88 @@ export async function mountains(scene) {
   const ridge = varying(slope)
   const shadowEdge = ridge.add(granite.b.sub(0.5).mul(0.072)).add(outcrop.r.sub(0.5).mul(0.053))
   const nightSide = shadowEdge.sub(direction.y).smoothstep(-0.08, 0.039).mul(shadowStrength)
-  const softLight = blend(vec3(0.66, 0.74, 0.84), vec3(1.21, 1.15, 1.09), exposed)
-  const ambient = blend(vec3(1), vec3(0.36, 0.51, 0.79), nightSide.mul(range.smoothstep(52, 442))).mul(
+  const softLight = blend(vec3(0.57, 0.69, 0.81), vec3(1.28, 1.22, 1.15), exposed)
+  const ambient = blend(vec3(1), vec3(0.28, 0.424, 0.704), nightSide.mul(range.smoothstep(52, 442))).mul(
     blend(vec3(1), softLight, distant),
   )
-  // Inclined strata and near-vertical fractures cut through the same outcrop.
-  // Steep faces collect stone, while ledges hold small broken snow fields.
-  const seams = vec2(
-    uv.x.sub(uv.y.mul(0.43)).mul(0.0034),
-    w.y.add(uv.x.mul(0.17)).sub(uv.y.mul(0.084)).add(granite.b.mul(24)).mul(0.0028),
+  const relief = alpineRelief()
+  const rockMap = new T.DataTexture(relief.data, reliefSize, reliefSize)
+  rockMap.wrapS = rockMap.wrapT = T.RepeatWrapping
+  rockMap.generateMipmaps = true
+  rockMap.minFilter = T.LinearMipmapLinearFilter
+  rockMap.magFilter = T.LinearFilter
+  rockMap.needsUpdate = true
+  // Recover the measured fall line even on the 96 m outer mesh. Keep
+  // some of the displaced mesh normal so silhouette and light still agree.
+  const grade = vec2(
+    riseAt(vec2(-24, 0)).sub(riseAt(vec2(24, 0))),
+    riseAt(vec2(0, -24)).sub(riseAt(vec2(0, 24))),
   )
-  const strata = texture(grain, seams).r
-  const folds = texture(grain, uv.yx.sub(w.y.mul(vec2(0.84, 0.54))).div(vec2(310, 525))).r
-  const fault = strata
-    .sub(0.51)
+  const survey = vec3(grade.x, 48, grade.y).normalize()
+  const face = blend(normalWorldGeometry, survey, range.smoothstep(320, 1780).mul(0.73)).normalize()
+  // Project two scales of broken relief through the cliff. Long spurs run
+  // down the face, with shorter, oblique shelves breaking their edges.
+  const spurs = texture(
+    rockMap,
+    uv
+      .add(w.y.mul(vec2(0.067, -0.095)))
+      .div(1940)
+      .add(granite.bb.mul(0.034)),
+  )
+  const strike = vec3(0.83, 0, -0.56)
+  const dip = vec3(0.21, 0.94, 0.31)
+  const shelves = texture(
+    rockMap,
+    vec2(w.dot(strike), w.dot(dip)).div(vec2(880, 484)).add(spurs.rr.mul(0.026)),
+  )
+  const shelter = spurs.a.add(shelves.a).sub(1)
+  const weathering = spurs.r
+    .sub(0.5)
     .mul(0.32)
-    .add(granite.r.sub(0.53).mul(0.16))
-    .add(outcrop.r.sub(0.48).mul(0.24))
-    .add(folds.sub(0.46).mul(0.19))
-  const cliff = normalWorldGeometry.y
-    .add(fault.mul(talus.mul(0.54).add(0.64)))
-    .add(granite.b.sub(0.5).mul(0.12))
-    .sub(talus.mul(0.112))
-    .smoothstep(0.704, 0.808)
+    .add(shelves.r.sub(0.5).mul(0.28))
+    .add(outcrop.r.sub(0.5).mul(0.19))
+    .add(granite.r.sub(0.5).mul(0.103))
+    .sub(shelter.mul(0.19))
+  const steep = face.y.smoothstep(0.67, 0.98).oneMinus()
+  const broken = steep.mul(0.65).add(talus.mul(0.35))
+  // Snow clings to shelves and fills hollows. Scoured ridges reveal
+  // stone first, especially above the tree line.
+  const snowCover = face.y
+    .sub(weathering.mul(broken.mul(1.04).add(0.56)))
+    .sub(talus.mul(0.108))
+    .add(exposed.oneMinus().mul(0.044))
+    .smoothstep(0.734, 0.81)
   const forest = attribute('forest', 'float')
-  // Fade out projected shade as the light changes from sun to moon.
   const sunBreak = blend(1, cloudShadow.smoothstep(0.55, 0.82).mul(-0.39).add(1.016), shadowStrength)
+  const recess = shelter.mul(-0.59).add(spurs.r.sub(0.5).mul(0.28)).add(granite.r.sub(0.5).mul(0.18))
   const distantShade = blend(
     vec3(1),
-    blend(vec3(0.56, 0.64, 0.81), vec3(1.08, 1.08, 1.11), fault.smoothstep(-0.17, 0.22)).mul(sunBreak),
+    recess
+      .mul(vec3(1, 0.87, 0.68))
+      .add(0.953)
+      .mul(sunBreak),
     distant,
   )
-  // At grazing angles small patches of crystal facets briefly line up with
-  // the eye. The highlight moves across the piste when the camera moves.
-  const eyeVector = normalize(cameraPosition.sub(w))
-  const glint = eyeVector.xz.dot(powder.rb.sub(0.5)).mul(0.22).add(powder.g)
-  const ice = glint.smoothstep(0.75, 0.87).mul(range.smoothstep(2, 10).oneMinus())
   const grit = powder.g.sub(0.5).mul(0.46).add(detail.g.sub(0.5).mul(0.34)).add(outcrop.g.sub(0.5).mul(0.16))
-  const snow = vec3(0.982, 0.992, 1)
-    .mul(grit.add(0.843))
-    .add(ice.mul(0.72))
+  // Preserve texture where the high sun would clip the diffuse whites.
+  const sunlit = normalWorldGeometry
+    .dot(direction)
+    .smoothstep(0.04, 0.81)
+    .mul(shadowStrength)
+    .mul(nightSide.oneMinus())
+    .mul(shadow.mul(falloff).oneMinus())
+  const snow = vec3(0.965, 0.988, 1)
+    .mul(sunlit.mul(-0.126).add(1))
+    .mul(grit.add(0.81))
     .mul(distantShade)
     .mul(shade)
     .mul(localShade)
-  const rocks = blend(vec3(0.063, 0.093, 0.165), vec3(0.525, 0.403, 0.305), granite.r.smoothstep(0.22, 0.78))
-    .mul(outcrop.r.mul(1.41).add(0.3))
-    .mul(strata.mul(1.42).add(0.12))
+  const rocks = blend(vec3(0.041, 0.061, 0.103), vec3(0.32, 0.252, 0.21), granite.r.smoothstep(0.28, 0.76))
+    .mul(outcrop.r.mul(1.11).add(0.38))
+    .mul(shelves.r.add(0.36))
+    .mul(recess.add(0.93))
+    .mul(sunBreak)
+    .mul(shade)
   const mat = new T.MeshLambertNodeMaterial()
   const spruce = vec3(0.16, 0.22, 0.253).mul(outcrop.g.mul(1.89)).mul(granite.r.mul(1.52).add(0.14))
   const drift = powder.rb.add(detail.br.mul(1.7)).sub(1.35).mul(0.14)
@@ -213,8 +219,9 @@ export async function mountains(scene) {
     tracks: atlas.tracks,
     grain,
     direction,
+    sunlit,
   })
-  mat.colorNode = blend(rocks, snowpack.loose, cliff)
+  mat.colorNode = blend(rocks, snowpack.loose, snowCover)
     .mul(blend(vec3(1), spruce, forest))
     .mul(ambient)
   // At dawn and dusk, low sun warms exposed faces above the shadow line
@@ -223,29 +230,28 @@ export async function mountains(scene) {
     .mul(lighting.alpenglow)
     .mul(w.y.smoothstep(2140, 2780))
     .mul(shadowEdge.smoothstep(-0.055, 0.21).oneMinus())
-    .mul(normalWorldGeometry.dot(direction).smoothstep(-0.065, 0.49))
+    .mul(face.dot(direction).smoothstep(-0.065, 0.49))
     .mul(exposed.mul(0.92).add(0.43))
-  mat.emissiveNode = vec3(0.416, 0.126, 0.043).mul(glow).mul(cliff.mul(0.72).add(0.28))
-  // Dimples in the wind crust transition to sharp, broken crags in the
-  // distance. Use world coordinates so detail stays fixed across mesh rings.
-  const face = vec2(fault, folds.sub(0.48)).mul(cliff.oneMinus().mul(1.12).add(0.48))
-  const bump = blend(snowpack.softBump, face, distant)
-  mat.normalNode = transformNormalToView(normalWorldGeometry.add(vec3(bump.x, 0, bump.y)).normalize())
+  mat.emissiveNode = vec3(0.416, 0.126, 0.043).mul(glow).mul(snowCover.mul(0.72).add(0.28))
+  // The downhill derivatives share the height field used for snow cover.
+  // Round them off in snow-filled couloirs and preserve hard rock edges.
+  const fissures = spurs.gb.sub(128 / 255).mul(1.25)
+  const crag = vec3(fissures.x, 0, fissures.y)
+    .add(strike.mul(shelves.g.sub(128 / 255)).mul(0.68))
+    .add(dip.mul(shelves.b.sub(128 / 255)).mul(0.87))
+    .mul(broken.mul(1.1).add(0.34))
+    .mul(snowCover.mul(-0.54).add(1.18))
+  const bump = blend(vec3(snowpack.softBump.x, 0, snowpack.softBump.y), crag, distant)
+  mat.normalNode = transformNormalToView(face.add(bump).normalize())
 
   // Ring boundaries share their coarse neighbours' interpolated edge heights.
   const ground = new T.Group()
   scene.add(ground)
   let ox = Infinity,
     oz = Infinity
-  const relief = crags()
-  // Leave measured ridges and the surrounding ski area intact.
   function skylineHeight(x, z) {
     const h = height(x, z)
-    const distant = clamp(Math.max(-14720 - x, x - 4475, -8640 - z, z - 8635) / 1250)
-    const rock =
-      distant * clamp((h - 2210) / 510) * clamp((Math.max(Math.abs(x - ox), Math.abs(z - oz)) - 864) / 1750)
-    if (!rock) return h
-    return h + rock * relief[((z / 24) & 511) * 512 + ((x / 24) & 511)]
+    return h + relief.offset(x, z, h, Math.max(Math.abs(x - ox), Math.abs(z - oz)))
   }
   function patch(step, r, hole, border) {
     const n = (2 * r) / step + 1

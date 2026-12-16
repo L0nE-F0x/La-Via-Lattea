@@ -105,13 +105,24 @@ function impressions(tracks, range) {
   // diffuse so they stay legible in both low sun and full mountain shade.
   const tone = relief
     .min(0)
-    .mul(vec3(1.19, 1.005, 0.71))
-    .add(relief.max(0).mul(0.69))
+    .mul(vec3(1.35, 1.13, 0.73))
+    .add(relief.max(0).mul(0.48))
     .add(1)
   return { tone, tilt, untouched: relief.abs().smoothstep(0.013, 0.17).oneMinus() }
 }
 
-export function snowShader({ snow, ambient, detail, powder, drift, range, tracks, grain, direction }) {
+export function snowShader({
+  snow,
+  ambient,
+  detail,
+  powder,
+  drift,
+  range,
+  tracks,
+  grain,
+  direction,
+  sunlit,
+}) {
   const wear = uniform(0),
     wetness = uniform(0),
     frost = uniform(1)
@@ -124,57 +135,63 @@ export function snowShader({ snow, ambient, detail, powder, drift, range, tracks
   setHour(9)
   const trace = impressions(tracks, range)
   const near = range.smoothstep(39, 153).oneMinus()
+  // Invert the screen-to-ground transform for wind drifts, the piste
+  // direction and intersecting tracks. This keeps lighting fixed to the
+  // terrain as the camera orbits, including on banked turns.
+  const dx = w.xz.dFdx(),
+    dy = w.xz.dFdy()
+  const area = dx.x.mul(dy.y).sub(dx.y.mul(dy.x))
+  function gradient(value) {
+    return vec2(
+      dy.y.mul(value.dFdx()).sub(dx.y.mul(value.dFdy())),
+      dx.x.mul(value.dFdy()).sub(dy.x.mul(value.dFdx())),
+    ).mul(area.sign())
+  }
+  function slope(value) {
+    return gradient(value).div(area.abs().max(0.0000001))
+  }
   const dunes = rolls()
   // Wind scours the exposed faces, depositing loose snow in the lee.
   // Rotate the long bands relative to the existing metre-scale grain.
   // The two scales drift out of phase across the entire mountainside.
   const wind = vec2(w.xz.dot(vec2(0.79, -0.61)), w.xz.dot(vec2(0.61, 0.79)))
   const basin = texture(grain, wind.div(vec2(147, 258))).b
-  const sweep = texture(grain, wind.mul(vec2(0.176, 0.051)).add(detail.bb.mul(0.045)).add(basin.mul(0.203)))
-  const crust = sweep.b.sub(0.55).mul(0.51).add(dunes.sub(0.5).mul(0.37))
+  const rippleUV = wind.yx.div(vec2(28, 9.8)).add(detail.bb.mul(0.092)).add(basin.mul(0.21))
+  const sweep = texture(grain, rippleUV)
+  const crust = sweep.b.sub(0.55).mul(0.52).add(dunes.sub(0.5).mul(0.42))
   const shelter = basin.smoothstep(0.19, 0.93).mul(0.64).add(0.52)
-  const blown = crust.mul(near).mul(shelter)
-  // Broken, low ripples with a steeper downwind edge. Derivatives fade
-  // them before they could alias at speed or on a distant ridge.
-  const ripple = wind.x.mul(13.5).add(detail.b.mul(7.4)).add(sweep.b.mul(3.23))
-  const lip = wind.x
-    .fwidth()
-    .mul(13.5)
-    .smoothstep(0.46, 1.55)
-    .oneMinus()
-    .mul(sweep.b.smoothstep(0.17, 0.68))
-    .mul(near)
-    .mul(trace.untouched)
-  const driftLight = ripple
-    .sin()
-    .mul(0.106)
-    .sub(ripple.mul(2).cos().mul(0.024))
-    .add(sweep.r.sub(0.5).mul(0.16))
-    .mul(lip)
-  const driftSlope = ripple.cos().mul(0.159).mul(lip)
-  // Physical facets fixed in world space, using the existing fine noise.
-  // Glints pick up the sun only at matching view angles, then filter out
-  // in the texture mip chain. They share the snow's actual shadow term.
+  // Uneven drifts form where blowing snow catches on the wind crust.
+  // Broad, soft banks give way to a thinner lip and a scoured hollow.
+  const hollow = sweep.b.smoothstep(0.28, 0.47).sub(sweep.b.smoothstep(0.47, 0.56))
+  const lip = sweep.b.smoothstep(0.46, 0.56).sub(sweep.b.smoothstep(0.56, 0.78))
+  const bankHeight = lip.sub(hollow).mul(detail.b).add(sweep.r.sub(0.5).mul(0.32))
+  const coverage = near.mul(shelter).mul(trace.untouched)
+  const blown = crust.mul(coverage)
+  const relief = crust.mul(0.122).add(bankHeight.mul(0.011))
+  const driftSlope = slope(relief).clamp(-0.32, 0.32).mul(coverage)
+  // Small clusters of ice crystals glint only where the viewer and the
+  // light align with the facet. Filter them before they turn into flicker.
   const halfVector = direction.add(cameraPosition.sub(w).normalize()).normalize()
-  const facet = halfVector.xz.dot(powder.rb.sub(0.5)).mul(0.23).add(sweep.g)
+  const facet = normalWorldGeometry
+    .add(vec3(powder.r.sub(0.5).mul(2.3), 0, detail.b.sub(0.5).mul(2.3)))
+    .normalize()
   const sparkle = facet
-    .smoothstep(0.719, 0.863)
-    .mul(range.smoothstep(2.4, 9.3).oneMinus())
+    .dot(halfVector)
+    .smoothstep(0.95, 0.999)
+    .mul(powder.g.smoothstep(0.576, 0.747))
+    .mul(range.smoothstep(2.3, 9.3).oneMinus())
     .mul(trace.untouched)
-    .mul(normalWorldGeometry.dot(direction).smoothstep(0.025, 0.59))
-    .mul(frost.mul(0.56).add(0.57))
+    .mul(sunlit)
+    .mul(frost.mul(1.52).add(0.55))
   const base = snow.mul(trace.tone)
-  const scoured = basin.sub(0.54).mul(0.16).add(blown.mul(0.69)).add(driftLight)
+  const scoured = basin.sub(0.54).mul(0.21).add(blown.mul(0.81)).add(bankHeight.mul(0.184).mul(coverage))
   const loose = base.mul(
     scoured
       .mul(vec3(0.91, 0.74, 0.57))
       .add(0.987)
       .add(sparkle),
   )
-  const softBump = drift
-    .add(vec2(blown, blown.mul(-0.68)))
-    .add(vec2(-0.79, 0.61).mul(driftSlope))
-    .add(trace.tilt)
+  const softBump = drift.sub(driftSlope).add(trace.tilt)
 
   const surface = new T.MeshLambertNodeMaterial({
     polygonOffset: true,
@@ -210,15 +227,18 @@ export function snowShader({ snow, ambient, detail, powder, drift, range, tracks
     .dot(volume)
     .mul(0.755)
   const chips = grooves.a.sub(0.5).mul(wear).mul(0.74)
-  const worn = tracksToday.add(chips).mul(access)
+  const worn = tracksToday.add(chips).clamp(-0.53, 0.43).mul(access)
   // The teeth of the tiller leave a roughly seven-centimetre pitch.
   // Attenuate before they fall below a pixel to avoid shimmer at speed.
   const lane = stripe.mul(1.51).add(s.mul(0.14).sin().mul(0.072))
   const phase = stripe.mul(88).add(detail.b.mul(1.32)).add(powder.g.mul(0.38)).add(lane.sin().mul(0.82))
-  const ridges = phase.sin().mul(0.107).sub(phase.mul(2).cos().mul(0.025))
+  // A rounded crown above a narrow compacted cut. Fade the second
+  // harmonic first so both the shape and its normal stay band-limited.
+  const pitch = stripe.fwidth().mul(88)
+  const shoulder = pitch.smoothstep(0.59, 1.67).oneMinus()
+  const ridges = phase.sin().mul(0.154).add(phase.mul(2).cos().mul(0.034).mul(shoulder))
   const pressure = sweep.b.mul(0.34).add(detail.b.mul(0.54)).add(lane.cos().mul(0.147)).add(0.456)
-  const intact = phase
-    .fwidth()
+  const intact = pitch
     .smoothstep(1.17, 3.38)
     .oneMinus()
     .mul(roughness.smoothstep(0.097, 0.67).oneMinus())
@@ -230,37 +250,39 @@ export function snowShader({ snow, ambient, detail, powder, drift, range, tracks
   const pass = lane.cos()
   const seam = pass
     .smoothstep(0.978, 0.999)
-    .mul(0.142)
-    .sub(pass.smoothstep(0.913, 0.977).mul(0.056))
+    .mul(0.193)
+    .sub(pass.smoothstep(0.913, 0.977).mul(0.087))
     .add(pass.mul(0.019))
     .mul(lane.fwidth().smoothstep(0.09, 0.36).oneMinus())
     .mul(wear.mul(0.81).oneMinus())
     .mul(access)
   const churn = crust.mul(roughness).mul(access)
   const slush = roughness.mul(wetness).mul(sweep.r).mul(access)
+  const compression = comb.sub(seam).add(worn.min(0).mul(1.24))
+  const deposits = worn.max(0).mul(0.57).add(churn.mul(0.59))
   const packed = base
-    .mul(comb.sub(seam).add(churn.mul(0.56)).add(sparkle.mul(0.54)).add(1))
-    .mul(blend(vec3(0.956, 0.978, 1.004), vec3(1.032, 1.037, 1.046), range.smoothstep(9, 83)))
-    .mul(worn.mul(vec3(1.17, 1.03, 0.83)).add(1))
-    .mul(slush.mul(vec3(-0.21, -0.16, -0.093)).add(1))
-  // The derivative of lateral distance tracks the groomer's direction
-  // through curves without an extra orientation attribute on every vertex.
-  // Invert the local screen-to-ground transform. Projecting straight
-  // onto screen axes would rotate the ridges as the camera orbited.
-  const dx = w.xz.dFdx(),
-    dy = w.xz.dFdy()
-  const side = vec2(
-    dy.y.mul(stripe.dFdx()).sub(dx.y.mul(stripe.dFdy())),
-    dx.x.mul(stripe.dFdy()).sub(dy.x.mul(stripe.dFdx())),
-  )
-    .add(0.00000004)
-    .normalize()
-    .mul(dx.x.mul(dy.y).sub(dx.y.mul(dy.x)).sign())
-  const groove = phase.cos().mul(0.116).mul(intact).mul(frost.mul(0.25).add(0.75))
-  const tumble = worn.mul(0.53).add(churn.mul(0.53))
+    .mul(
+      compression
+        .mul(vec3(1.13, 0.963, 0.7))
+        .add(1)
+        .max(0.18),
+    )
+    .mul(deposits.add(sparkle.mul(0.58)).add(1))
+    .mul(blend(vec3(0.959, 0.981, 1.008), vec3(1.018, 1.027, 1.04), range.smoothstep(9, 83)))
+    .mul(slush.mul(vec3(-0.24, -0.17, -0.084)).add(1))
+  const side = gradient(stripe).add(0.00000004).normalize()
+  const cut = slope(tracksToday).mul(0.024).clamp(-0.32, 0.32).mul(access)
+  const groove = phase
+    .cos()
+    .mul(0.224)
+    .sub(phase.mul(2).sin().mul(0.099).mul(shoulder))
+    .mul(intact)
+    .mul(frost.mul(0.25).add(0.75))
   const hardBump = drift
     .mul(roughness.add(0.48))
-    .add(side.mul(groove.add(tumble)))
+    .sub(side.mul(groove))
+    .sub(cut)
+    .add(vec2(churn, chips.mul(access)).mul(0.5))
     .add(trace.tilt)
   const normal = blend(softBump, hardBump, groomed)
   const terrainNormal = normalWorldGeometry.add(vec3(normal.x, 0, normal.y)).normalize()
@@ -269,10 +291,11 @@ export function snowShader({ snow, ambient, detail, powder, drift, range, tracks
   const sheen = terrainNormal
     .dot(halfVector)
     .clamp()
-    .pow(49)
+    .pow(37)
+    .mul(sunlit)
     .mul(slush)
     .mul(worn.abs().smoothstep(0.022, 0.19).oneMinus())
-    .mul(0.76)
+    .mul(0.89)
   surface.colorNode = blend(loose, packed.mul(sheen.add(1)), groomed)
     .mul(bank.add(1))
     .mul(ambient)
