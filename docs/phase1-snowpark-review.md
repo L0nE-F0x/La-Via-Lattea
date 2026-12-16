@@ -72,7 +72,8 @@ What already clears the bar cleanly:
 |---|---|---|---|---|---|
 | **C1 · Park Entry (`s = 55 m`)** | Covered (`01-gate.jpg`) | **Missing** | **Missing** | **Missing** | **Missing** |
 | **C2 · Grazing SW Camber Join (`s = 175 m`, L `+7 m`, `h + 0.6 m`)** | **Missing** | **Missing** | **Missing** | **Missing** | **Missing** |
-| **C3 · Hero Skyline Air (`s = 175 m`, R `+9 m` `(437.7, 550.0)` -> `s = 190 m`)** | **Missing** | **Missing** | **Missing** | **Missing** | **Missing** |
+| **C3 · Hero Skyline Reference (`s = 175 m`, R `+9 m` `(437.7, 550.0)`, vFOV `40°` -> `s = 190 m`)** | **Missing** | **Missing** | **Missing** | **Missing** | **Missing** |
+| **C3b · Black Kicker Hero Air (`s = 211 m`, R `+9 m` `(410.66, H+1.8, 526.17)`, vFOV `40°`, track torso `s = 222–226 m`, `0.5` charge)** | **Missing** | **Missing** | **Missing** | **Missing** | **Missing** |
 | **C4 · Bypass & Width (`s = 125 m`, `h + 12 m`)** | Covered (`07`, `08`, `09`) | **Missing** | **Missing** | **Missing** | Red run-in (`11`) |
 | **C5 · Runout & Exit (`s = 285 m`)** | Covered (`10-runout.jpg`) | **Missing** | **Missing** | **Missing** | **Missing** |
 | **C6 · Replay + HUD Composite** | *Deferred to Replay + UI integration* | — | — | — | — |
@@ -93,5 +94,5 @@ What already clears the bar cleanly:
 3. *(Recommended before replay orbit integration)* **Fix double-sided mirrored `VIA LATTEA` feather flags (`src/snowpark.js:489`)**.
 4. **Capture the remaining lighting & camera gates** on `atlas.runs[55]`:
    - **`C2`** (grazing skier's-left `+7 m` snow-level check across the Red landing `+3.4°`–`+4.9°` camber at `s = 150–175 m`),
-   - **`C3`** (skier's-right `+9 m` `(437.7, 550.0)` aiming `259.5°` / `280.5° WNW` framing airborne rider against Torre Rossa, Torre Bianca, and Cit Roc),
+   - **`C3`** (kept at `s = 175 m`, skier's-right `+9 m` `(437.7, 550.0)`, vFOV `40°` -> `s = 190 m` as the skyline alignment reference) **+ `C3b`** (real-jump Black kicker companion at `s = 211 m`, skier's-right `+9 m` `(410.66, H + 1.8, 526.17)`, vFOV `40°`, tracking actual torso around `s = 222–226 m` with `0.5` charge — avoiding `s = 207 m` due to the `s = 208 m` route disc),
    - **`14:30 Live`**, **`Golden hour`**, and **`Dusk/Night`** captures (at least `C1` + one kicker view each, proving afternoon wear, backlit contrast, and zero night-glow on props/prints).
