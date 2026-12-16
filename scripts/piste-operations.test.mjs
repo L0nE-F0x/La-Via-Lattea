@@ -12,6 +12,7 @@ import { obstacleIndex } from '../src/slope-traffic.js'
 import { createSnowSurface } from '../src/snow-surface.js'
 import { cat as machine, catBoxes, buildSnowcat, drapeLight, poseSnowcat, stepSpray } from '../src/snowcat.js'
 import {
+  candidatesFor,
   caution,
   createPisteOperations,
   cyclePose,
@@ -56,6 +57,82 @@ function drive(ops, clock, player, seconds, { rate = 12, fps = 30, mode = 'ride'
   drive.time = time
   return time
 }
+
+test('nine bases mean nine separate working sites, each with its own machine in the manager', () => {
+  const { ops } = shared
+  const crews = ops.status().crews
+  assert.equal(crews.length, 9)
+  assert(
+    crews.every((c) => c.planned && c.run && c.visible !== undefined),
+    'every base has a machine',
+  )
+  assert.equal(new Set(crews.map((c) => c.runIndex)).size, 9, 'no two machines on one run')
+  assert.equal(new Set(crews.map((c) => c.run + c.bay.join())).size, 9)
+  for (let i = 0; i < 9; i++)
+    for (let j = i + 1; j < 9; j++) {
+      let gap = Infinity
+      for (const a of plans[i].cycle.p) for (const b of plans[j].cycle.p) gap = Math.min(gap, distance(a, b))
+      assert(gap > 200, `${names[i]} and ${names[j]} work ${gap.toFixed(0)} m apart`)
+    }
+  // Pragelato in particular has its own machine, standing on its own run.
+  const pragelato = crews[names.indexOf('Pragelato')]
+  assert(pragelato.planned && pragelato.position.every(Number.isFinite))
+})
+
+test('a base whose own runs are taken is still given a site of its own, never a shared one', () => {
+  const area = names.indexOf('Pragelato')
+  const near = candidatesFor(atlas, area, height, 0).map((c) => c.id)
+  assert(near.length > 0)
+  // Everything the normal survey would consider is unavailable.
+  const view = { scene: new T.Scene(), terrain: { height } }
+  const ops = createPisteOperations(view, atlas, world, { avoid: near })
+  const crews = ops.status().crews
+  assert.equal(crews.filter((c) => c.planned).length, 9, 'all nine still have a site')
+  assert.equal(new Set(crews.map((c) => c.runIndex)).size, 9, 'still no run shared')
+  assert(!near.includes(crews[area].runIndex), 'it moved to a run outside the normal survey')
+  // Its machine is real: parked by day, working in the evening.
+  const clock = resortClock(19)
+  drive.time = 0
+  drive(ops, clock, ops.watch(area, 'night').p, 60, { rate: 12 })
+  assert.notEqual(ops.crew(area).state, 'parked', 'working at 19:00')
+  assert.equal(ops.crew(area).shift.name, 'evening')
+})
+
+test('a viewing camera in observer mode never makes a machine yield, a person still does', () => {
+  const area = SESTRIERE
+  const shift = shiftsOf(area).find((s) => s.name === 'evening')
+  const run = (mode, hazards) => {
+    const { ops } = make()
+    const clock = resortClock(shift.from + 0.15)
+    drive.time = 0
+    drive(ops, clock, [0, 0], 4, { rate: 0, mode })
+    const c = ops.crew(area)
+    const { plan } = c
+    const into = plan.cycle.s[c.leg] - distance([c.x, c.z], plan.cycle.p[c.leg])
+    const camera = cyclePose(plan.cycle, into + 30).p
+    let yielded = false,
+      slowest = Infinity
+    drive(ops, clock, camera, 60, {
+      rate: 0,
+      mode,
+      hazards,
+      each: () => {
+        yielded ||= c.yielding
+        slowest = Math.min(slowest, c.speed)
+      },
+    })
+    return { yielded, slowest, ops, c, camera }
+  }
+  const seen = run('observer')
+  assert(!seen.yielded, 'the camera is not a person')
+  assert(seen.slowest > 0.3, `the machine kept working (${seen.slowest} m/s)`)
+  assert.equal(seen.ops.status().crews[area].yielding, false)
+  const walker = run('walk')
+  assert(walker.yielded, 'a walker on the lane does hold it')
+  // A real guest on the lane still stops it for the observer.
+  const guest = run('observer', () => [seen.camera])
+  assert(guest.yielded, 'a guest on the hazard list still holds it in observer mode')
+})
 
 test('every base has a surveyed grooming plan on its own piste', () => {
   assert.equal(plans.filter(Boolean).length, 9)

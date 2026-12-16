@@ -214,16 +214,25 @@ function route(points, work) {
   return { p, s, len: s.at(-1), work, turn }
 }
 
-// The full plan for one base. `ctx` supplies the real surfaces.
-export function planArea(atlas, areaIndex, ctx) {
-  const { H, free, snow, zones } = ctx
+// How hard to look for a site. Level 0 is the normal survey: gentle runs near
+// the village. Each further level widens the search a little so that a base
+// whose own runs are taken or blocked still gets its own piste.
+export const levels = [
+  { reach: 1400, length: 260, pool: 18, links: false },
+  { reach: 2600, length: 200, pool: 40, links: false },
+  { reach: 5000, length: 140, pool: 90, links: true },
+]
+
+// Runs a survey at `level` would consider for a base, nearest first.
+export function candidatesFor(atlas, areaIndex, H, level = 0) {
+  const { reach: far, length, links } = levels[level]
   const base = atlas.areas[areaIndex]
   const candidates = []
   atlas.runs.forEach((run, id) => {
-    if (run.diff === 4 || run.len < 260 || run.name === 'Link') return
+    if (run.diff === 4 || run.len < length || (run.name === 'Link' && !links)) return
     const lower = H(...run.p[0]) < H(...run.p.at(-1)) ? run.p[0] : run.p.at(-1)
     const d = distance(base.p, lower)
-    if (d > 1400) return
+    if (d > far) return
     // Prefer nearby, gentle runs of this base. Reds only if nothing easier is close.
     candidates.push({
       id,
@@ -231,7 +240,14 @@ export function planArea(atlas, areaIndex, ctx) {
       score: d + run.diff * 120 + (run.area === areaIndex ? 0 : 300),
     })
   })
-  candidates.sort((a, b) => a.score - b.score)
+  return candidates.sort((a, b) => a.score - b.score)
+}
+
+// The full plan for one base. `ctx` supplies the real surfaces.
+export function planArea(atlas, areaIndex, ctx, level = 0) {
+  const { H, free, snow, zones } = ctx
+  const base = atlas.areas[areaIndex]
+  const candidates = candidatesFor(atlas, areaIndex, H, level)
   const valid = []
   const span = (points, pad = 3.3) => {
     for (let i = 1; i < points.length; i++) {
@@ -244,7 +260,7 @@ export function planArea(atlas, areaIndex, ctx) {
     }
     return true
   }
-  for (const { id, run } of candidates.slice(0, 18)) {
+  for (const { id, run } of candidates.slice(0, levels[level].pool)) {
     if (ctx.taken?.has(id) || valid.length >= 5) continue
     const { rows, flip } = profile(run, H)
     const trimmed = rows.slice(0, 300)
@@ -795,16 +811,22 @@ export function createPisteOperations(view, atlas, world, options = {}) {
 
   // Plan every base once, in order, so no two machines share a piste. The
   // planner is arithmetic on the atlas and takes a few milliseconds a base.
-  const taken = new Set()
+  const taken = new Set(options.avoid ?? [])
   ctx.taken = taken
-  atlas.areas.forEach((_, i) => {
-    const plan = planArea(atlas, i, ctx)
-    if (!plan) return
+  const claim = (i, plan) => {
     taken.add(plan.run)
     plans[i] = plan
     crews[i] = createCrew(plan)
     crews[i].cover = fullCover(plan)
-  })
+  }
+  // The normal survey first, then a wider one for any base left without a
+  // site of its own, so nine bases always mean nine working sites.
+  for (let level = 0; level < levels.length; level++)
+    atlas.areas.forEach((_, i) => {
+      if (plans[i]) return
+      const plan = planArea(atlas, i, ctx, level)
+      if (plan) claim(i, plan)
+    })
   const crewOf = (i) => crews[i] ?? null
   const all = () => crews
 
@@ -860,6 +882,7 @@ export function createPisteOperations(view, atlas, world, options = {}) {
     // A clock that ran backwards (a replay seek) is not simulated.
     dt = jumped ? 0 : clamp(dt, 0, 20)
     const player = [p[0], p[1]]
+    const observer = mode === 'observer'
     nearby.length = 0
     for (let i = 0; i < atlas.areas.length; i++) {
       const crew = crews[i]
@@ -867,15 +890,15 @@ export function createPisteOperations(view, atlas, world, options = {}) {
       const d = distance(player, [crew.x, crew.z])
       if (jumped) resync(crew, hour, day)
       else decide(crew, hour, day, d > 260)
-      const close = d < range.yield + 20 || hazards.length > 0
+      // A viewing camera is not a person on the snow: it neither yields nor holds anything up.
+      const close = (!observer && d < range.yield + 20) || hazards.length > 0
       const gradeOf = (c) => (H(c.x + Math.sin(c.yaw) * 4, c.z + Math.cos(c.yaw) * 4) - H(c.x, c.z)) / 4
       // Sub-steps keep the follower stable at any frame rate.
       let left = dt
       while (left > 1e-6) {
         const h = Math.min(left, 0.2)
-        const scale = close && crew.state !== 'parked'
-          ? caution(crew, mode === 'observer' ? hazards : [player, ...hazards])
-          : 1
+        const scale =
+          close && crew.state !== 'parked' ? caution(crew, observer ? hazards : [player, ...hazards]) : 1
         stepCrew(crew, h, scale, gradeOf)
         left -= h
       }
