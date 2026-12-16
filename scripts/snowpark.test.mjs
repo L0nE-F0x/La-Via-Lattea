@@ -7,7 +7,7 @@ import { chaseView } from '../src/chase.js'
 import { slideBox } from '../src/contacts.js'
 import { liftLines } from '../src/lift-lines.js'
 import { fallLine, launch, motion, tick } from '../src/motion.js'
-import { announce, onHold, parkEvents } from '../src/park-events.js'
+import { announce, parkEvents } from '../src/park-events.js'
 import { lipStep, parkRun, parkShape, parkSite, parkSites } from '../src/park-shape.js'
 import { parkRide } from '../src/park-ride.js'
 import { planSigns } from '../src/piste-signs.js'
@@ -428,9 +428,7 @@ function suite(where, site) {
     delete globalThis.window
     assert.deepEqual(
       sent,
-      ['jump', 'landing', 'trick']
-        .filter((t) => !onHold.includes(t))
-        .map((t) => ['vialattea:' + t, { id: 1 }]),
+      ['jump', 'landing', 'trick'].map((t) => ['vialattea:' + t, { id: 1 }]),
     )
   })
 

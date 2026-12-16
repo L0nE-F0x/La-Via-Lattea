@@ -30,9 +30,10 @@ node scripts/park-site.mjs 25 444                # a piste by its index in the a
 ## Events
 
 `src/park-events.js` lists what the park announces on the window, with every field:
-`vialattea:jump`, `vialattea:landing` and `vialattea:trick`. The last one is on hold until the rider
-statistics stop counting each trick twice. `state().landing.jump` has the numbers of the last jump and
-`state().park` has the place: `name`, `area`, `route`, `startPoint`, `endPoint` and `halfWidth`.
+`vialattea:jump`, `vialattea:landing` and `vialattea:trick`. `state().landing.jump` has the numbers of the
+last jump and `state().park` has the place: `name`, `area`, `route`, `startPoint`, `endPoint` and
+`halfWidth`. The replay and statistics branches agreed to these names. The statistics count tricks from
+`state()` only, so a trick event never adds a second one.
 
 ## How it fits together
 

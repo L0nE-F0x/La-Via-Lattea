@@ -22,11 +22,6 @@
 // numbers while the landing lasts, so count a trick from one of the two.
 export const parkEvents = { jump: 'vialattea:jump', landing: 'vialattea:landing', trick: 'vialattea:trick' }
 
-// The rider statistics still count a trick both from this event and from
-// state(), so it stays on hold until they read only one. Empty the list then.
-export const onHold = ['trick']
-
 export function announce(type, detail) {
-  if (onHold.includes(type)) return
   window.dispatchEvent(new CustomEvent(parkEvents[type], { detail }))
 }
