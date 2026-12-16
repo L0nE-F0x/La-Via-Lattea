@@ -465,12 +465,9 @@ export function shotAt(path, seconds, out = { eye: V(), aim: V(), fov: 50 }) {
 
 // The one camera a viewer holds. It answers on the next frame and pulls in
 // at once, because nobody can know where it will be pointed next.
-export function freeCamera() {
-  let yaw = 0,
-    pitch = 0.25,
-    distance = 5,
-    range
+export function freeCamera({ yaw = 0, pitch = 0.25, distance = 5, range } = {}) {
   return {
+    clone: () => freeCamera({ yaw, pitch, distance, range }),
     // Pick up from the shot on screen, without a jump.
     take(eye, aim) {
       const dx = aim.x - eye.x,

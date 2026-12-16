@@ -222,6 +222,16 @@ export async function createView(prefs, { houses, road }, onStage, kit = normali
       return board.visible && actors.seat.root.visible
     },
     draw,
+    captureFrame() {
+      const canvas = renderer.domElement
+      return new Promise((resolve, reject) => {
+        if (!ready || !canvas.width || !canvas.height) return reject(Error('Camera unavailable'))
+        canvas.toBlob((png) => {
+          if (png?.size) resolve(png)
+          else reject(Error('Unable to encode the photo'))
+        }, 'image/png')
+      })
+    },
     async present(drawFrame) {
       // Resizing clears the canvas. A device switch also replaces it.
       // Submit again if either happened while the GPU was working.

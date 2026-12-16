@@ -279,6 +279,24 @@ export function createReplay({
 
   const replay = {
     effects,
+    rememberCamera() {
+      const original = clip
+      const angle = camera
+      const orbit = free?.clone()
+      return () => {
+        if (!original || clip !== original) return
+        camera = angle
+        free = orbit
+        publish()
+      }
+    },
+    async captureFrame() {
+      if (!clip || playing) throw Error('Pause the replay before taking a photo')
+      // A seek or a change of lens can arrive before the next animation frame.
+      // Render the current selection and copy it before the browser composites.
+      present(0)
+      return view.captureFrame()
+    },
     // True while a replay has the screen. Hold the simulation and the input.
     get active() {
       return !!clip

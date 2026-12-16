@@ -146,6 +146,8 @@ const statsObserver = createStatsObserver({
 })
 const replayUI = createReplayUI({
   root: $('#replay'),
+  captureFrame: () => game.captureFrame(),
+  rememberCamera: () => game.rememberCamera(),
   adapter: replayAdapter,
   icon,
   refresh,

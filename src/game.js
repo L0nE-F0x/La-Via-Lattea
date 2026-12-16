@@ -232,10 +232,13 @@ export async function createGame(a, prefs, ui) {
     branch = null
   let crossSlope = 0,
     chosen = null
+  let attempt = 0
   const pos = () => ({ p, rot: yaw, route: mode === 'ride' && !free ? run : null, s: routeS, pin })
   const onBoard = () => mode === 'ride' || mode === 'skate'
   const snapshot = () => ({
     ...pos(),
+    attempt,
+    runIndex: run && !free ? a.runs.indexOf(run) : -1,
     interior: room?.door.name,
     interiorPosition: room && [...room.p],
     p: [...p],
@@ -313,6 +316,7 @@ export async function createGame(a, prefs, ui) {
     drag = null
   }
   function reset(next, q, r, changingGear = false) {
+    attempt++
     clear(changingGear, changingGear)
     vehicle.userData.gear.rest()
     hop.reset()
@@ -2297,6 +2301,8 @@ export async function createGame(a, prefs, ui) {
     },
     action,
     replay: replay.engine,
+    captureFrame: replay.captureFrame,
+    rememberCamera: replay.rememberCamera,
     clear: () => clear(true),
     position: pos,
     snapshot,
