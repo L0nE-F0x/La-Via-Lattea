@@ -52,7 +52,7 @@ Remaining uncaptured items (`Golden hour` weather preset, `C3` / `C3b` skyline a
 | **C1 · Park Entry (`s = 55 m`)** | **Pass** (`01-gate.jpg`) | **Pass** (`13-afternoon.jpg`) | *Unverified* (`17:25` dusk covered in `14-dusk.jpg`) | **Pass** (`14-dusk.jpg` `17:25`) | *Author-checked (not archived)* |
 | **C2 · Grazing SW Camber Join (`s = 175 m`, L `+7 m`, `h + 0.6 m`)** | **Pass** (`12-camber-join.jpg`) | *Unverified* | *Unverified* | *Unverified* | *Author-checked (not archived)* |
 | **C3 · Hero Skyline Reference (`s = 175 m`, R `+9 m` `(437.7, 550.0)`, vFOV `40°` -> `s = 190 m`)** | *Pending integrated pass* | *Pending* | *Pending* | *Pending* | *Pending* |
-| **C3b · Black Kicker Hero Air (`s = 211 m`, R `+9 m` `(410.66, H+1.8, 526.17)`, vFOV `40°`, track torso `s = 222–226 m`, `0.5` charge)** | *Pending integrated pass* | *Pending* | *Pending* | *Pending* | *Pending* |
+| **C3b · Black Kicker Hero Air (`s = 211 m`, R `+9 m` `(410.66, H+1.8, 526.17)`, vFOV `40°`, rider `s = 222 m`, `0.25 s` hold + recorded approach speed)** | *Reference verified in replay `97416e6` `black-kicker.jpg`; full 4-time matrix pending integrated pass* | *Pending* | *Pending* | *Pending* | *Reference in `97416e6` `black-kicker.jpg`* |
 | **C4 · Bypass & Width (`s = 125 m`, `h + 12 m`)** | **Pass** (`07`, `08`, `09`) | *Unverified* | *Unverified* | **Pass** (`15-night.jpg` `21:00`) | **Pass** (Red run-in `11-webgl-fallback.jpg`) |
 | **C5 · Runout & Exit (`s = 285 m`)** | **Pass** (`10-runout.jpg`) | *Unverified* | *Unverified* | *Unverified* | *Author-checked (not archived)* |
 | **C6 · Replay + HUD Composite** | *Deferred to Replay + UI integration* | — | — | — | — |
@@ -69,6 +69,6 @@ Remaining uncaptured items (`Golden hour` weather preset, `C3` / `C3b` skyline a
 ## Remaining Phase 1 Sign-Off Items (For Integrated Pass)
 
 Snowpark (`6e19ef9`) itself has **zero open visual blockers**. Once `snowpark-kickers-ramps`, `replay-cinematic-camera`, and `rider-stats-replay-ui` integrate on `atlas.runs[55]`, the combined Phase 1 visual sign-off will close out:
-1. **`C3`** (skyline reference at `s = 175 m`, vFOV `40°`) and **`C3b`** (Black kicker hero air from `s = 211 m`, skier's right `+9 m` `(410.66, H + 1.8, 526.17)`, vFOV `40°`, tracking torso `s = 222–226 m` with `0.5` charge),
+1. **`C3`** (unchanged skyline alignment reference at `s = 175 m`, vFOV `40°`) and **`C3b`** (Black kicker hero air from `s = 211 m`, skier's right `+9 m` `(410.66, H + 1.8, 526.17)`, vFOV `40°`, locked still at **rider `s = 222 m`** with **`0.25 s` jump hold** and recorded approach speed for open-sky + both-towers framing per replay `97416e6` `docs/replay/black-kicker.jpg`; clothing/gloves/bindings close-up verified on **`Trackside`**),
 2. **`Golden hour`** weather preset capture (specifically verifying side-backlit powder spray and highlight roll-off across WebGPU High + WebGL 2),
 3. **`C6`** integrated Replay + HUD composite across desktop (`1366×768`) and mobile (`844×390`, `390×844`).
