@@ -4,6 +4,15 @@
 
 Commit each completed checkpoint and push it to [GitHub main](https://github.com/L0nE-F0x/La-Via-Lattea/tree/main). Netlify automatically deploys that branch. Confirm the live deploy matches the commit and verify the production links before handing it over. The owner plays exclusively on Netlify.
 
+## Checkpoint 25 · Through the larches
+
+[Play on Netlify](https://la-via-lattea.netlify.app/) · [Five views above Sauze d’Oulx](https://la-via-lattea.netlify.app/progress/#checkpoint-25)
+
+- In **Piste map → Pistes**, try 16 bis at Golden hour, 29 bis near the start and Gran Pista alta for a longer view. The gallery uses fixed cameras. The two close-ups follow individual trees beside 29 bis.
+- Species vary by altitude, shelter and location throughout the resort. The existing seed still determines each trunk’s size, position and collision radius. Lighter shadows distinguish open larch crowns. Distant spruce and fir shading now accounts for the shade between branches.
+- Two private Meshy jobs used **60 credits total**. Blender fits the trunks, then `scripts/larch_models.py` adds needle and twig cutouts and packs the surface maps. Rebuild both stages together using the commands in the README. The models replace one in three eligible close larches, up to 80 per kind on desktop or 32 on touch.
+- `src/larch-worker.js` paints the procedural trees during renderer and terrain setup. Browsers without a usable worker paint the same textures inline. Each species can lose its GLB independently and still draw. Run `node --test scripts/larches.test.mjs` to check placement, contacts, fallback paths, cutouts, shadows and model dimensions. Touch testing used browser emulation.
+
 ## Checkpoint 24 · The road to Montgenèvre
 
 [Play on Netlify](https://la-via-lattea.netlify.app/) · [Five driving views](https://la-via-lattea.netlify.app/progress/#checkpoint-24)

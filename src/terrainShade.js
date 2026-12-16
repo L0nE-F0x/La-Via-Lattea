@@ -48,7 +48,7 @@ export function terrainShade(small) {
     }
     return new Int32Array(stamp)
   }
-  function tree(x, z, scale) {
+  function tree(x, z, scale, cover = 1) {
     const i = Math.floor(x / step) - left,
       j = Math.floor(z / step) - top
     if (i < 32 || j < 32 || i >= size - 32 || j >= size - 32) return
@@ -56,7 +56,7 @@ export function terrainShade(small) {
     const stamp = stamps[clamp(Math.round(scale * 8) - 1, 0, stamps.length - 1)]
     for (let k = 0; k < stamp.length; k += 2) {
       const p = base + stamp[k]
-      alpha[p] += ((255 - alpha[p]) * stamp[k + 1]) >> 8
+      alpha[p] += ((255 - alpha[p]) * stamp[k + 1] * cover) >> 8
     }
   }
   function house(x, z, w, d, yaw, floors) {

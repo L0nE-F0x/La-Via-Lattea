@@ -2,6 +2,12 @@
 
 [Play on Netlify](https://la-via-lattea.netlify.app/) · These browser captures show builds on this branch, which can be ahead of the live game. Open any picture for the full view.
 
+## 25 · Through the larches
+
+<a href="public/progress/25/sunset.webp"><img width="49%" src="public/progress/25/sunset.webp" alt="16 bis at golden hour" /></a> <a href="public/progress/25/golden.webp"><img width="49%" src="public/progress/25/golden.webp" alt="A golden larch on 29 bis" /></a>
+
+Search **Piste map → Pistes** for **16 bis** in Sauze d’Oulx. [See both larches and the descent towards the valley](https://la-via-lattea.netlify.app/progress/#checkpoint-25).
+
 ## 24 · Through the mountain
 
 <a href="public/progress/24/pass.webp"><img width="49%" src="public/progress/24/pass.webp" alt="The road down to Cesana" /></a> <a href="public/progress/24/tunnel.webp"><img width="49%" src="public/progress/24/tunnel.webp" alt="Headlights in the longer tunnel near Claviere" /></a>

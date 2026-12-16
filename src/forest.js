@@ -1,4 +1,4 @@
-import { clamp, random } from './geometry.js'
+import { clamp, mix, random } from './geometry.js'
 
 // A persistent stand is sampled in world space. Cache only tiles touching
 // the current view, never a history of all the places the player has been.
@@ -9,6 +9,52 @@ const key = (x, z) => x + z * 65536
 const seed = (x, z) => Math.imul(x, 7049383) ^ Math.imul(z, 85115771)
 const around = (land, x, z, r, value) =>
   land(x + r, z) === value || land(x - r, z) === value || land(x, z - r) === value || land(x, z + r) === value
+
+export const kinds = ['spruce', 'snowy', 'golden', 'bare']
+
+// Smooth patches about `size` metres across, between 0 and 1. A hashed
+// lattice keeps the stands irregular when a whole hillside is in view.
+function corner(x, z) {
+  let h = Math.imul(x, 374761393) ^ Math.imul(z, 668265263)
+  h = Math.imul(h ^ (h >>> 13), 1274126177)
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296
+}
+function patches(x, z, size) {
+  const i = Math.floor(x / size),
+    j = Math.floor(z / size)
+  const u = x / size - i,
+    v = z / size - j
+  const a = u * u * (3 - 2 * u),
+    b = v * v * (3 - 2 * v)
+  return mix(mix(corner(i, j), corner(i + 1, j), a), mix(corner(i, j + 1), corner(i + 1, j + 1), a), b)
+}
+const climb = (from, to, h) => {
+  const t = clamp((h - from) / (to - from))
+  return t * t * (3 - 2 * t)
+}
+
+// Scattered larches in the valley gather into groves towards the treeline.
+// Sheltered stands keep their needles. The highest ones are mostly bare.
+export function larchMix(x, z, h) {
+  const high = climb(1450, 2150, h)
+  const grove = 0.7 * patches(x, z, 170) + 0.3 * patches(x + 613, z - 271, 58) - 0.5
+  const shelter = patches(x - 1327, z + 859, 240) - 0.5
+  return {
+    larch: clamp(0.1 + 0.22 * high + grove * (0.6 + 0.9 * high), 0.02, 0.86),
+    golden: clamp(0.9 - 0.72 * climb(1780, 2260, h) + shelter * 0.8, 0.04, 0.97),
+  }
+}
+
+// The species depends only on where the tree stands and its own seed. The
+// first roll of that seed is spent here whatever the answer, so size, lean
+// and collision radius stay the same when the mix is tuned.
+export function species(x, z, h, id) {
+  const roll = random(id)()
+  const { larch, golden } = larchMix(x, z, h)
+  const evergreen = 1 - larch
+  if (roll >= evergreen) return (roll - evergreen) / larch < golden ? 2 : 3
+  return roll / evergreen < clamp(0.48 + (h - 2000) * 0.00047, 0.33, 0.63) ? 1 : 0
+}
 
 // The 5 m survey mask marks buildings, roads and lift lines with 2.
 export function nearStructure(land, x, z) {
@@ -47,7 +93,7 @@ function stand(tx, tz, { land, height, forestClear }) {
         // Dither the horizon in depth. Large crowns survive a little
         // farther, with no abrupt circular boundary on a distant hillside.
         const distance = 0.25 + 0.66 * rng() + 0.09 * clamp(scale - 0.36)
-        trees.push(x, z, h, scale, distance)
+        trees.push(x, z, h, scale, distance, species(x, z, h, seed(x * 100, z * 100)))
       } else if (rng() < (edge ? 0.66 : h > 2200 ? 0.27 : 0.09)) {
         rocks.push(x, z, h, 0.34 + rng() ** 2 * (h > 2240 ? 1.86 : 1.28))
       }
@@ -83,12 +129,12 @@ export function forest(terrain, small) {
           tiles.set(k, tile)
         }
         const { trees, rocks } = tile
-        for (let a = 0; a < trees.length; a += 5) {
+        for (let a = 0; a < trees.length; a += 6) {
           const X = trees[a],
             Z = trees[a + 1],
             dist = (X - x) ** 2 + (Z - z) ** 2
           if (dist > (radius * trees[a + 4]) ** 2 || blocked?.(X, Z)) continue
-          plant(X, Z, trees[a + 2], dist, seed(X * 100, Z * 100), trees[a + 3])
+          plant(X, Z, trees[a + 2], dist, seed(X * 100, Z * 100), trees[a + 3], trees[a + 5])
         }
         if (d2 > (170 + side) ** 2) continue
         for (let a = 0; a < rocks.length; a += 4) {

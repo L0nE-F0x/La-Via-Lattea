@@ -3,6 +3,7 @@ import { pass, screenUV, mix, float, vec3, vec4, luminance } from 'three/tsl'
 import { ao } from 'three/addons/tsl/display/GTAONode.js'
 import { bloom } from 'three/addons/tsl/display/BloomNode.js'
 import { mountains } from './terrain.js'
+import { prepareLarches } from './conifers.js'
 import { woodland } from './woods.js'
 import { loadModel } from './resort-models.js'
 import { preparePlayer, playerActors, removePlayer } from './player.js'
@@ -60,6 +61,7 @@ async function presented(renderer) {
 
 export async function createView(prefs, { houses, road }, onStage, kit = normalizeKit()) {
   const models = Promise.all([preparePlayer(kit), loadModel('car')])
+  const forestArt = prepareLarches()
   let renderer, pipeline, street
   async function setup(forceWebGL) {
     renderer = new T.WebGPURenderer({
@@ -94,10 +96,10 @@ export async function createView(prefs, { houses, road }, onStage, kit = normali
   onStage?.('renderer')
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(58, 1, 0.11, 29500)
-  const terrain = await mountains(scene, road)
+  const [terrain, larches] = await Promise.all([mountains(scene, road), forestArt])
   onStage?.('terrain')
   const trunks = [],
-    trees = woodland(scene, terrain, houses, trunks)
+    trees = woodland(scene, terrain, houses, trunks, larches)
   await models
   let { actors, board } = playerActors(scene, kit)
   onStage?.('actors')

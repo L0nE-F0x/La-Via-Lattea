@@ -5,6 +5,7 @@
 **Date:** 16 December 2026<br>
 **Credits Spent by This Audit:** **0** (read-only audit; no generation calls made)<br>
 **Checkpoint 23 update** — Phase 1 shipped at `a25a288`. The following tables describe the original audit. All 26 archived sources had normal and metallic/roughness maps. None had a separate AO texture. The graded maps now ship on the 26 originals and the first two wave 1 models, `boulder-granite` and `boulder-slab`. These new assets cost 60 credits combined. See [Cresta](../HANDOFF.md#checkpoint-23--phase-2-begins-on-cresta) and the [offline export instructions](../README.md#rebuilding-the-character-lift-and-scenery-models).<br>
+**Checkpoint 25 update** — Wave 1 models 3 and 4 now ship. The golden larch uses 2,480 triangles and the bare larch uses 2,299. Together they add 802 KiB and cost 60 credits, bringing Wave 1 to 120 credits for four models. See [the forest handoff](../HANDOFF.md#checkpoint-25--through-the-larches) and [the Sauze d’Oulx gallery](https://la-via-lattea.netlify.app/progress/#checkpoint-25).<br>
 **Companion Documents:** [Resort-Wide Visual Audit](visual-audit.md) · [Phase 1 Sestriere Integration Visual Checks](phase1-sestriere-visual-checks.md)
 
 ---

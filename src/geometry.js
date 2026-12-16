@@ -2,9 +2,7 @@ import * as T from 'three/webgpu'
 export const V = (x, y, z) => new T.Vector3(x, y, z)
 export const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(x, b))
 export const mix = (a, b, t) => a + (b - a) * t
-export function random(s) {
-  return () => ((s = (Math.imul(s, 1664525) + 1013904223) | 0) >>> 0) / 4294967296
-}
+export { random } from './random.js'
 export function mesh(g, m, owner, x = 0, y = 0, z = 0) {
   const a = new T.Mesh(g, m)
   a.position.set(x, y, z)

@@ -29,6 +29,9 @@ specs = {
     "ski": (860, 768, 0.38),
     "spruce": (2750, 768, 0.86),
     "fir": (2600, 768, 0.86),
+    # Leave room in the close tree for the fine sprays in larch_models.py.
+    "larch-golden": (1780, 768, 0.84),
+    "larch-bare": (1580, 768, 0.88),
     "chalet": (6300, 1024, 0.84),
     "lodge": (7200, 1024, 0.84),
     "hotel": (7400, 1024, 0.82),
@@ -253,6 +256,21 @@ def fit(obj, key):
     lo, hi = bounds(obj)
     size = hi - lo
     center = (hi + lo) * 0.5
+    if key.startswith("larch-"):
+        # The trunk, not the centre of the widest boughs, is the pivot.
+        base = [v.co for v in obj.data.vertices if v.co.z < lo.z + 0.032 * size.z]
+        for axis in (0, 1):
+            center[axis] = (min(v[axis] for v in base) + max(v[axis] for v in base)) / 2
+        s = 12 / size.z
+        crown = max((v.co - center).xy.length for v in obj.data.vertices)
+        width = min(s, 2.75 / crown)
+        for v in obj.data.vertices:
+            x, y, z = v.co - center
+            h = z * s + 6
+            radius = max(0.00001, (x*x+y*y)**0.5)
+            scale = min(width, (0.249 + 3.1 * ramp(0.96, 1.7, h)) / radius)
+            v.co = (x * scale, y * scale, h)
+        return
     if key in ("chalet", "lodge", "hotel", "cabin"):
         # The surveyed collision boundary follows the wall at street
         # level. Keep the snow cornice and balconies outside that box.
@@ -380,5 +398,5 @@ def convert(key):
     )
 
 
-for asset in args[1:] or [key for key in specs if not key.startswith("boulder-")]:
+for asset in args[1:] or [key for key in specs if not key.startswith(("boulder-", "larch-"))]:
     convert(asset)
