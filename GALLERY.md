@@ -2,6 +2,12 @@
 
 [Play on Netlify](https://la-via-lattea.netlify.app/) · These browser captures show builds on this branch, which can be ahead of the live game. Open any picture for the full view.
 
+## 27 · Three jumps and a photograph
+
+<a href="public/progress/27/boardslide.webp"><img width="49%" src="public/progress/27/boardslide.webp" alt="Boardslide on the Baby dx box" /></a> <a href="public/progress/27/orbit.webp"><img width="49%" src="public/progress/27/orbit.webp" alt="Orbit photo over the Black landing with Sestriere below" /></a>
+
+Search **Piste map → Pistes** for **Beginner box** on Baby dx or **Snowpark** on Standard. Link Blue, Red and Black, then press **P** for replay and **S** for a photo. [See the full line, a crash at quarter speed and two saved angles](https://la-via-lattea.netlify.app/progress/#checkpoint-27).
+
 ## 26 · Last light in Sauze
 
 <a href="public/progress/26/dusk.webp"><img width="49%" src="public/progress/26/dusk.webp" alt="Sauze d’Oulx at dusk" /></a> <a href="public/progress/26/piste.webp"><img width="49%" src="public/progress/26/piste.webp" alt="Céline on 29 bassa in a teal puffer and graphite trousers" /></a>

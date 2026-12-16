@@ -9,6 +9,9 @@ The recorder keeps the last 45 seconds of riding. A replay sends those frames ba
 | `src/replay-engine.js`      | `replay.engine`: the same replay in the shape the replay interface wants. |
 | `src/replay-frames.js`      | The fields of one recorded frame, and how two frames blend.               |
 | `src/replay-recorder.js`    | Ring buffer. Finds jumps and crashes, and attaches the trick result.      |
+| `src/replay-guests.js`      | Visible guest samples, identity, pose and fall playback.                   |
+| `src/crash-playback.js`     | Contact snapshots and repeatable debris at any playhead time.             |
+| `src/replay-photo.js`       | Composition, camera restoration and local PNG downloads.                  |
 | `src/replay-clip.js`        | A finished piece of footage. Saves and loads.                             |
 | `src/replay-cameras.js`     | The camera moves.                                                         |
 | `src/replay-director.js`    | Cuts between cameras and slows down the jumps.                            |
@@ -18,7 +21,11 @@ The recorder keeps the last 45 seconds of riding. A replay sends those frames ba
 ## In the game
 
 Press **P** during a run to open the replay. Press **I** to pick a recorded trick from Rider Stats.
-The replay keeps up to 45 seconds in memory. Press **H** to hide the controls for a clean shot.
+The replay keeps up to 45 seconds in memory. Press **H** to hide the controls. Press **S** to compose a photo, **G** for the grid and **S** again to save it. **Esc** returns to the original frame, camera and play state.
+
+The game records only visible guests at 10 Hz plus a sample at impact. Replay interpolates those poses without running the live crowd. Each crash stores the contact, guest and equipment details and a random seed. During playback the debris follows the original recorded frames, including when the playhead jumps into the middle of a fall. Closing the replay restores the live crowd and debris.
+
+A photo copies the renderer’s drawing buffer after the selected camera has presented. The game draws it again before readback so that WebGL can run with its normal buffer settings. The HUD and grid live outside that canvas. A cancelled or failed capture restores the prior view and invalidates any pending download.
 
 `src/game.js` creates the recorder after the snowpark and passes its flags and solid objects to the cameras.
 `createGame()` returns `replay.engine` as `instance.replay`, which `src/main.js` connects to the interface.
@@ -133,7 +140,7 @@ presses. The flip runs from 92 to 108 m. A test rides the whole section with eve
 
 - A replay is silent. The interface has to call `sound.pause()` when it opens one, as its branch does, or the
   last wind and edge sounds keep playing.
-- Lifts stand still and footprints are not redrawn. Board tracks are pressed into the snow again.
+- Lifts stand still. Footprints and board tracks retain their live state during playback.
 - The rider wears the current outfit, not the one from the time of the ride.
 - Driving and interiors are not recorded.
 - Cameras do not step around other guests.

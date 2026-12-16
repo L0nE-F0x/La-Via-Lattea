@@ -1,54 +1,41 @@
 # Via Lattea handoff · 16 December 2026
 
-## Start here · Phase 3 is next
+## Start here · Checkpoint 27
 
-**First action for the new Codex lead is to delegate Phase 3 to two Claude Code sessions and two Antigravity sessions.** The briefs are ready below. No Phase 3 session has been started and no Phase 3 gameplay has shipped. Check the owner's latest playtest notes before dispatching. Keep the four assignments parallel and take shared integration yourself.
+[Play the live game](https://la-via-lattea.netlify.app/) · [Latest gameplay gallery](https://la-via-lattea.netlify.app/progress/#checkpoint-27) · [Phase 3 integration and checks](docs/phase3/README.md)
 
-[Play the live game](https://la-via-lattea.netlify.app/) · [Latest gameplay gallery](https://la-via-lattea.netlify.app/progress/#checkpoint-26) · [Phase 3 launch instructions](docs/phase3/README.md)
+**Phase 3 is complete.** Start from the current `origin/main`. For the fastest playtest, open Piste map → Pistes and search **Beginner box**. Then search **Snowpark** to ride Standard. The Park tab in Controls covers both activities and photo mode.
 
-**Where we are.** Phase 2 is complete through checkpoint 26, [`688b3c2`](https://github.com/L0nE-F0x/La-Via-Lattea/commit/688b3c23f3573cc8914c0cacbf9525c9bc175105). This is the last gameplay change. Start fresh work from the current `origin/main`, which also contains this handoff. All four prior branches are ancestors of main. Their sessions and copies were retired. There is nothing left to merge or rewire from Phases 1 and 2.
+Review the owner’s playtest feedback before starting Phase 4. The first goal is to follow a guest through an Italian base and a French base. Keep online play deferred. Use the named Via Lattea game agents for their specialties. Codex owns shared integration, Meshy spend, testing, release and live verification.
 
-| Phase 2 department | Frozen tip in main | What shipped |
+| Phase 3 department | Frozen tip in main | Responsibility |
 | --- | --- | --- |
-| Claude 1 · `vibeforge/phase2-larch-forest` | `86ea40a` | Golden and bare larches, with fitted models and a follow-up fix for all four tree species in dense groves |
-| Claude 2 · `vibeforge/phase2-car-detail` | `44e5400` | Moving wheels, steering, suspension and lamps, integrated with the graded pass and two tunnels |
-| Antigravity 1 · `vibeforge/phase2-rider-fabrics` | `b42115c` | Rider and guest fabrics, dark clothing detail and fitting-room lighting |
-| Antigravity 2 · `vibeforge/phase2-village-windows` | `187fcc5` | Selective window lighting and foundations, with the town detail hook in `src/scenery.js` |
+| Via Lattea Gameplay Engineer · Claude Code | `611d4d5` | [Baby dx box](docs/phase3/claude-1.md), ramp, contact, pose, exit and bypass |
+| Via Lattea Replay and Rendering Engineer · Claude Code | `339e026` | [Crash replay](docs/phase3/claude-2.md), fall variety, matching gear and repeatable debris |
+| Via Lattea Gameplay Engineer · Claude Code | `91bdc0f` | [Standard line](docs/phase3/agy-1.md), settled scoring, retry and career totals |
+| Via Lattea Game UI and Camera Engineer · Antigravity | `1878aff` | [Photo mode](docs/phase3/agy-2.md), framing controls, local PNG and state restoration |
 
-At checkpoint 26, **406 tests passed with zero skips**. The production build, full playthrough and dedicated snowpark/replay playtest passed on WebGPU and WebGL 2, desktop and emulated touch. Netlify matched all 268 built files. Live checks included saving and restoring Céline's outfit, loading all four window masks, walking, jumping, driving both ways, riding 16 bis and decoding all 170 gallery images. Those counts are a baseline. Physical phone testing, a human listen to the soundtrack and the owner's latest playtest feedback remain open.
+The departments started in independent copies at `45cf750`. All four tips are ancestors of the integrated game at `c487ac6`. See the [branch and file roster](docs/phase3/README.md#departments). The four original briefs are historical records. No new paid assets were needed.
 
 ## Game roadmap
 
-The goal is a browser-playable ski holiday across all nine Via Lattea bases, from the first espresso through the last run and après-ski. The owner prioritised graphics, freestyle and replays together, then resort life and progression. Phases 1 and 2 below record releases. The later milestones and assignments are the recommended breakdown of those priorities. **Keep multiplayer and shared resort features at the end.**
+The goal is a browser-playable ski holiday across all nine Via Lattea bases, from the first espresso through the last run and après-ski. The owner prioritised graphics, freestyle and replays together, then resort life and progression. Phases 1 to 3 below record releases. The later milestones and assignments are the recommended breakdown of those priorities. **Keep multiplayer and shared resort features at the end.**
 
 | Phase | Status | Player outcome and finish line |
 | --- | --- | --- |
 | 1 · First Sestriere run | **Live** · checkpoint 22, `a25a288` | Ride the three Standard kickers on improved mountain terrain and snow. Watch a 45-second replay through nine cameras, see one result per trick and hear the nine-track soundtrack. The mobile replay follow-up shipped in `8b4c51b`. |
-| 2 · Resort visuals and assets | **Live** · checkpoints 23–26, `688b3c2` | Improved surface maps on 26 existing assets, two Cresta rock formations, the drive to France, two larches, rider fabrics and lit villages. The four departments above are complete. |
-| 3 · Freestyle, crashes and photography | **Delegate next** · target checkpoint 27 | Ride one new beginner box, link a short trick line, see a varied crash replay consistently and save a clean still. Prove the whole loop in Sestriere on keyboard and touch before adding more features or parks. |
+| 2 · Resort visuals and assets | **Live** · checkpoints 23–26, `688b3c2` | Improved surface maps on 26 existing assets, two Cresta rock formations, the drive to France, two larches, rider fabrics and lit villages. |
+| 3 · Freestyle, crashes and photography | **Live** · checkpoint 27 | Ride the Baby dx box, link Blue, Red and Black on Standard, review a fall in slow motion and save a clean still. |
 | 4 · A living resort | **Planned** | Give guests continuous journeys between streets, queues, carriers, pistes and cafés. Add believable traffic and resort operations. Give each village its own architecture, landmarks and local details. Prove an Italian and a French base first, then cover all nine. |
 | 5 · A ski holiday that carries over | **Planned** | Connect existing passes, money, rider stats, shops, hotels, food and time of day. Add persistent goals, equipment choices and a reason to return tomorrow. Test a whole day, sleep, reload and continue without losing existing saves. |
 | 6 · Multiplayer | **Deferred** | Once the solo holiday works, explore a small private group riding together. Prove joining, leaving and reconnecting on one run before expanding. |
 | 7 · Shared resort experiences | **Deferred** | Build on proven multiplayer with group outings, shared challenges and social spaces across the resort. Revisit scope with the owner when Phase 6 works. |
 
-### Phase 3 dispatch
-
-Run `vibeforge who` and use the [launch instructions](docs/phase3/README.md). The four links below are standalone messages for fresh copies of the same main commit. Session names change. Never reuse an old CLI name without matching its working directory.
-
-| Session | Branch | Brief |
-| --- | --- | --- |
-| Claude Code 1 | `vibeforge/phase3-freestyle-box` | [One ride-on box, contact, exit and bypass](docs/phase3/claude-1.md) |
-| Claude Code 2 | `vibeforge/phase3-crash-replay` | [Impact variety and repeatable replay](docs/phase3/claude-2.md) |
-| Antigravity 1 | `vibeforge/phase3-line-challenges` | [Linked tricks, scoring and a first challenge](docs/phase3/agy-1.md) |
-| Antigravity 2 | `vibeforge/phase3-photo-mode` | [A clean downloadable still from replay](docs/phase3/agy-2.md) |
-
-**Codex owns** the common gameplay and rendering hooks, input, map, cross-branch interfaces, visual review, paid asset jobs, merge, checkpoint gallery and deployment. Agree on the first playable line and the data passed between branches before independent implementations diverge. Keep the existing lower Standard park intact.
-
 ### Graphics and asset work across phases
 
 The [visual audit](docs/visual-audit.md) and [Meshy inventory](docs/meshy-asset-inventory.md) describe a checkpoint 21 baseline. Their numbered production passes and asset waves are separate from the game roadmap. Verify findings against current code before opening work. The four new rock and tree models used 120 credits. The remaining asset ideas belong to the backlog.
 
-- **Phase 3 candidates** — bindings, ski poles, fitted gloves, backpack, loose gear that matches the guest and better rider close-ups. Reuse current assets for the first playable test.
+- **Freestyle follow-ups** — bindings, fitted gloves, backpacks and rider close-ups. Crashes already use the skier’s own equipment.
 - **Phase 4 candidates** — lift carriers and terminals, street furniture, grooming and snowmaking equipment, vehicles, local buildings, landmarks, portraits and the resort dog.
 - **Phase 5 candidates** — café and shop fixtures, dishes, equipment displays, hut and hotel variety. Continue checking reflections, shadows, snow contact, frame times and loading on both renderers throughout.
 - The owner welcomes Meshy use and can reload credits. Codex coordinates purchases, checks the current balance and generation cost, reviews one result before a batch and records spend. Never assume a historic balance is current. Keep private inputs, receipts, credentials and raw downloads outside Git. See the [offline pipeline](README.md#rebuilding-the-character-lift-and-scenery-models). The existing ElevenLabs music pass is complete.
@@ -59,9 +46,27 @@ Commit each completed checkpoint and push it to [GitHub main](https://github.com
 
 ## Checkpoint history
 
-Everything below is a record of the project at the time of each checkpoint. Earlier “Next” notes, spending limits, filenames and branch tips may have been superseded. Use the roadmap and dispatch table above for current work.
+Everything below is a record of the project at the time of each checkpoint. Earlier “Next” notes, spending limits, filenames and branch tips may have been superseded. Use the roadmap and integration notes above for current work.
+
+## Checkpoint 27 · Three jumps and a photograph
+
+- **Baby dx** has a 12 m deck, 9 m left of centre at 96 m. Cover 65% of it and leave over the end for a 100-point 50-50. Hold a turn for at least 4 m sideways for a 150-point Boardslide. The approach ramp starts at 87 m. The right bypass is over 25 m wide.
+- **Lower Standard** links one clean settled trick from each kicker in order. The total is the sum already paid. Enter or the card button retries the run. R keeps the short reset. A fall at the padded gate offers a retry. The earlier run-in is free.
+- **Replay** saves visible guest poses, original impacts, ski transforms and debris seeds. The live crowd and grooming clock stay paused. Press P and seek back before a crash. The ordinary riding plume and tracks are not reconstructed after a seek. A clip beginning partway through a burst can approximate some earlier snow.
+- **Photo** opens with S in replay. Press G to toggle the grid, S to save, and Esc to return to the previous camera and playhead. The renderer waits for the selected camera to present before copying the scene.
+- **Verification** covered 477 automated tests with no skips, plus the full trip, the park trip and the freestyle trip on WebGPU High and WebGL 2 Balanced. Browser checks cover keyboard and emulated touch. A physical phone and a human listen to the existing soundtrack remain open.
 
 ## Checkpoint 26 · Last light in Sauze
+
+| Phase 2 department | Frozen tip in main | What shipped |
+| --- | --- | --- |
+| Claude 1 · `vibeforge/phase2-larch-forest` | `86ea40a` | Golden and bare larches, with fitted models and a follow-up fix for all four tree species in dense groves |
+| Claude 2 · `vibeforge/phase2-car-detail` | `44e5400` | Moving wheels, steering, suspension and lamps, integrated with the graded pass and two tunnels |
+| Antigravity 1 · `vibeforge/phase2-rider-fabrics` | `b42115c` | Rider and guest fabrics, dark clothing detail and fitting-room lighting |
+| Antigravity 2 · `vibeforge/phase2-village-windows` | `187fcc5` | Selective window lighting and foundations, with the town detail hook in `src/scenery.js` |
+
+At checkpoint 26, **406 tests passed with zero skips**. The production build, full playthrough and dedicated snowpark/replay playtest passed on WebGPU and WebGL 2, desktop and emulated touch. Netlify matched all 268 built files. Live checks included saving and restoring Céline's outfit, loading all four window masks, walking, jumping, driving both ways, riding 16 bis and decoding all 170 gallery images. Those counts are a baseline. Physical phone testing, a human listen to the soundtrack and the owner's latest playtest feedback remain open.
+
 
 [Play on Netlify](https://la-via-lattea.netlify.app/) · [Five views of the village and rider](https://la-via-lattea.netlify.app/progress/#checkpoint-26)
 

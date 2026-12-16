@@ -2,7 +2,7 @@
 
 A work-in-progress Three.js snowboard game in the Cottian Alps. Start in Sestriere, ride a lift or drive the pass to Montgenèvre. Chrome and other current browsers use WebGPU where available, with WebGL 2 as a fallback.
 
-[See the latest captures](GALLERY.md) · [Codex handoff and roadmap](HANDOFF.md) · [Phase 3 team briefs](docs/phase3/README.md)
+[See the latest captures](GALLERY.md) · [Codex handoff and roadmap](HANDOFF.md) · [Phase 3 integration notes](docs/phase3/README.md)
 
 ## Play
 
@@ -14,9 +14,13 @@ Switch off Music in Settings to hear the edge of your board cut through the snow
 
 ### Sestriere snowpark
 
-From the title screen choose **Piste map → Pistes**. Search for **Snowpark** and choose **Standard · Snowpark → Ride piste**. The in-game day pass costs €65. Aim just left of centre for the three kickers or take the right lane to bypass them. Coast into the black jump and try a short press of Jump for a clean landing.
+Choose **Piste map → Pistes** and search for **Beginner box**. Select **Baby dx** and ride the piste. The in-game day pass costs €65. Aim for the yellow box on the left. Coast straight over it for a **50-50** (100 points) or hold a turn once on top for a **Boardslide** (150 points). Stay on until the end and ride away cleanly. The wide lane on the right stays open.
 
-**P** or the clapperboard opens up to 45 seconds of replay. Pick a camera, scrub the timeline, or press **H** to hide the controls. **I** or the trophy opens Rider Stats. Under **Trick history**, Watch returns to a landing while it is still in the replay buffer. Career totals stay in this browser.
+Search **Snowpark** for **Standard · Snowpark**. Aim just left of centre and coast over **Blue → Red → Black**. Land all three cleanly in one run to link the line. The card adds up the points you earned on each jump. Press **Enter** or tap the card’s button to ride again. **R** still resets you a few metres uphill.
+
+**P** or the clapperboard opens up to 45 seconds of replay. To review a fall, drag the timeline back before impact and try **0.25×**. For a photo, pick a camera and press **S** or tap **Photo**. Step to the frame you want, toggle the grid with **G**, then press **S** again or tap **Save PNG**. The image saves locally without the controls or grid. **Esc** or **Back** restores the replay.
+
+**I** or the trophy opens Rider Stats. Under **Trick history**, Watch returns to a trick while it is still in the replay buffer. Career totals stay in this browser.
 
 ### Controls
 
@@ -150,7 +154,7 @@ The four clothing meshes use a shared rest pose. `src/wardrobe.js` fits ten join
 
 ## Testing and checkpoints
 
-After building, `node scripts/park-playtest.mjs` verifies a cold start from the map, pass purchase, replay and trick history on desktop and emulated touch. Set `GAME_URL` to test a deployed build.
+After building, `node scripts/park-playtest.mjs` verifies a cold start from the map, pass purchase, replay and trick history on desktop and emulated touch. Run `node scripts/freestyle-playtest.mjs` to exercise both slides, the bypass, a linked line, saved photos, a crash at two speeds and a reload. Set `GAME_URL` to test a deployed build.
 
 For development, run `npm ci` and `npm run dev`. At each completed checkpoint, commit and push to `origin/main`. Netlify runs `npm run build` and publishes `dist`. Verify the deployed commit and the live game before sharing the Netlify links.
 
