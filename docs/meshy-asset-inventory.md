@@ -4,7 +4,8 @@
 **Baseline Audited:** Commit `f8bbfec` (Checkpoint 21)  
 **Date:** 16 December 2026  
 **Credits Spent by This Audit:** **0** (read-only audit; no generation calls made)  
-**Companion Document:** [Resort-Wide Visual Audit](visual-audit.md)
+**Phase 2 Production Status:** **Parked** until Phase 1 Sestriere integration on lower Standard (`atlas.runs[55]`, `s = 70–280 m`) lands and clears visual checks.  
+**Companion Documents:** [Resort-Wide Visual Audit](visual-audit.md) · [Phase 1 Sestriere Integration Visual Checks](phase1-sestriere-visual-checks.md)
 
 ---
 

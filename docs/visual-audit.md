@@ -4,7 +4,9 @@
 **Baseline Audited:** Commit `f8bbfec` (Checkpoint 21 · *Customize your rider, land flips and ride facing gondola benches*)  
 **Date:** 16 December 2026  
 **Scope:** Full 272 km resort — 9 bases (8 Italian, 1 French), 459 mapped piste segments, 79 lifts across 8 types, 19 mountain huts, 3,066 runtime buildings (3,157 raw), 26 Sestriere surveyed quarter buildings, 2 circular towers, 146 village doors, 3 interior room layouts, 29 shipped GLB models, rendering/lighting/snow/forest/VFX shaders, and front-end UI.  
-**Companion Document:** [Meshy Asset Inventory & Acquisition Priority Plan](meshy-asset-inventory.md)
+**Companion Documents:** [Meshy Asset Inventory & Acquisition Priority Plan](meshy-asset-inventory.md) · [Phase 1 Sestriere Integration Visual Checks (`atlas.runs[55]`)](phase1-sestriere-visual-checks.md)
+
+> **Phase 1 Coordination Note:** Phase 1 integration is scoped to lower Standard in Sestriere (`atlas.runs[55]`, `s = 70–280 m`, from `(512, 624)` to `(353, 487)`, with a clear bypass and `113 m` runout). Phase 2 Meshy production remains parked until that first Sestriere integration lands. See [phase1-sestriere-visual-checks.md](phase1-sestriere-visual-checks.md) for the corridor geometry, 6 locked inspection cameras, and pass/fail visual gates.
 
 ---
 
