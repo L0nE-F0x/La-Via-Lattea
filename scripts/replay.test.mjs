@@ -336,8 +336,10 @@ test('the engine speaks game time, like the trick history', () => {
 
 test('the scenery follows the replay and is back around the rider when it closes', () => {
   const visits = []
+  // scenery.js keeps its markers as boxes: place, half sizes and rotation.
+  const post = [3, 4, 0.104, 0.104, 0.6]
   const flag = [5, 6, 0.75, 3.75]
-  const { replay, log } = session({ surround: (p) => visits.push(p), markers: () => [[3, 4, 0.1], flag] })
+  const { replay, log } = session({ surround: (p) => visits.push(p), markers: () => [post, flag] })
   assert.equal(visits.length, 0)
   replay.open({ last: 6 })
   assert.deepEqual(replay.save().markers, [[3, 4], flag])

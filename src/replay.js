@@ -21,8 +21,8 @@ export function createReplay({
   // Walls the cameras keep out of, and round posts such as lift towers.
   boxes = () => [],
   posts = () => [],
-  // Things a rider brushes past but a camera must not film through: [x, z] for
-  // a piste marker, [x, z, half the width, height] for a flag.
+  // Things a rider brushes past but a camera must not film through: a piste
+  // marker as scenery.js has it, or [x, z, half the width, height] for a flag.
   markers = () => [],
   // Bring the pistes and buildings around a point into the scene, as [x, z].
   // They are built near the rider, and a long replay starts well uphill.

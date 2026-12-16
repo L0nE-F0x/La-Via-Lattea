@@ -124,7 +124,7 @@ presses. The flip runs from 92 to 108 m. A test rides the whole section with eve
 - [cameras.jpg](cameras.jpg) shows the nine cameras at one moment, in the order of `replay.cameras`.
 - [flip.jpg](flip.jpg) has every eighth film frame of the trackside shot.
 - [kickers.jpg](kickers.jpg) follows the three kickers on Standard from takeoff to landing with the trackside camera,
-  in a scratch copy with the snowpark at 16c9c03 and its flags listed in `park.flags`.
+  in a scratch copy with the snowpark at 9c4e457.
 - [standard.jpg](standard.jpg) has the three kickers on Standard from the director, front, trackside and orbit
   cameras, in a scratch copy with the snowpark, the interface and the new snow of bd10fe1.
 - [black-kicker.jpg](black-kicker.jpg) is the black jump on Standard, replayed through the fixed review camera C3b
