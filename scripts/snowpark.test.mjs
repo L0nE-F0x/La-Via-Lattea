@@ -486,3 +486,16 @@ test('Phase 1: the park keeps to its section of Standard, with a clear way past 
     assert(distance(places[0].p, places.at(-1).p) < 5.5)
   }
 })
+
+test('the game builds the piste on the survey and rides on the height with the jumps', () => {
+  const game = readFileSync(new URL('../src/game.js', import.meta.url), 'utf8')
+  const steps = ['= scenery(view', '= snowpark(view', 'H = view.terrain.height', '= terraceAccess(hut, H)']
+  const order = steps.map((step) => {
+    assert.equal(game.split(step).length, 2, `${step} appears once`)
+    return game.indexOf(step)
+  })
+  assert.deepEqual(
+    order,
+    order.toSorted((a, b) => a - b),
+  )
+})

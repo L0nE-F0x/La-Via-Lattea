@@ -45,6 +45,23 @@ last jump and `state().park` has the place: `name`, `area`, `route`, `startPoint
 - `src/game.js` only calls into these.
 - `scripts/park-rider.mjs` rides the park without a browser, for the tests and the site check.
 
+## Hooking it in
+
+`createGame` in `src/game.js` has to keep this order:
+
+```js
+const world = scenery(view, a, snow) // pistes and signs stand on the survey
+const park = snowpark(view, a, world, { now: () => time }) // terrain.height now includes the jumps
+const H = view.terrain.height // so read it here, not before
+const deck = terraceAccess(hut, H) // physics, camera, spray, walkHeight and snowHeight follow
+```
+
+If `H` is read earlier, the jumps are visible but the board rides through them. If the park comes before
+`scenery`, the piste is raised too and every ramp is there twice. A test checks the order.
+
+The snow mesh brings its own normals and gives `terrain.surface` the same `stripe`, `trailS` and `pisteEdge`
+as `ribbon`, in metres. `terrain.js`, `snow-shader.js` and `render.js` need no changes.
+
 ## Evidence
 
 The stills and `ride.mp4` come from one scripted ride with real key presses on a stepped clock: an Indy on
