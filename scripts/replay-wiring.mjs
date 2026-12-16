@@ -53,9 +53,28 @@ const edits = [
   ],
 ]
 
+// These go in as well once the snowpark is in the game.
+const park = [
+  [
+    'keep the cameras out of the park furniture',
+    'boxes: () => [...world.solids, ...world.barriers, ...deck.boxes],',
+    'boxes: () => [...world.solids, ...world.barriers, ...deck.boxes, ...park.boxes(0)],',
+  ],
+  [
+    'tell the tape which kicker it was',
+    '    if (jump) body.landing.jump = jump\n',
+    `    if (jump) {
+      body.landing.jump = jump
+      replay.mark('landing', jump)
+    }
+`,
+  ],
+]
+
 export function wire(source) {
   if (source.includes("from './replay.js'")) return source
-  for (const [what, before, after] of edits) {
+  const list = source.includes("from './snowpark.js'") ? [...edits, ...park] : edits
+  for (const [what, before, after] of list) {
     if (source.split(before).length !== 2) throw Error(`Cannot ${what}: src/game.js has changed there`)
     source = source.replace(before, () => after)
   }

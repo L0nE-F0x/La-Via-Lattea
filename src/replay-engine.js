@@ -21,7 +21,8 @@ export function describe(moment) {
   const flips = Math.abs(moment.flip)
   const flip = flips && (turns[flips] ?? flips + '× ') + (moment.flip > 0 ? 'Frontflip' : 'Backflip')
   const spin = moment.spin && Math.abs(moment.spin) + '°'
-  return [flip, moment.grab, spin].filter(Boolean).join(' · ') || 'Air ' + moment.airtime.toFixed(1) + ' s'
+  const trick = [flip, moment.grab, spin].filter(Boolean).join(' · ')
+  return [moment.feature, trick || 'Air ' + moment.airtime.toFixed(1) + ' s'].filter(Boolean).join(' · ')
 }
 
 // The replay as a timeline in game time, which is the clock that the trick

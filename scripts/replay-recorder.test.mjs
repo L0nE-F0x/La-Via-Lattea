@@ -276,3 +276,42 @@ test('a saved clip survives cloning and a change of channels', () => {
   assert.throws(() => loadClip({ ...saved, format: 99 }))
   assert.throws(() => loadClip(null))
 })
+
+test('a kicker names its jump and lends it the measured numbers', () => {
+  const view = standIn()
+  const recorder = createRecorder()
+  const jump = {
+    name: 'Red kicker',
+    size: 'M',
+    distance: 14.2,
+    time: 1.1,
+    peak: 2.3,
+    speed: 16,
+    zone: 'landing',
+  }
+  const { log } = ride(view, { line: piste('2'), s: 60, seconds: 9, pilot: jumpAt(2, {}) })
+  const drawn = (i) => {
+    const input = { first: false, fov: 50, effects: null }
+    drawInputs.forEach((name, k) => (input[name] = view.calls[i][k]))
+    return { ...input, time: input.clock }
+  }
+  const down = view.calls.findIndex(
+    (call, i) => i && !drawn(i).carve?.clearance && drawn(i - 1).carve?.clearance && log[i].time > 2.4,
+  )
+  for (let i = 0; i < view.calls.length; i++) {
+    // The physics step lands before the frame that shows it. One sent later,
+    // with no jump ending there, changes nothing.
+    if (i === down) recorder.mark('landing', jump)
+    if (i === down + 60) recorder.mark('landing', { ...jump, name: 'Black kicker' })
+    recorder.frame(drawn(i))
+  }
+  const jumps = recorder.moments().filter((m) => m.type === 'jump')
+  const park = jumps.filter((m) => m.feature)
+  assert.equal(park.length, 1)
+  assert.equal(park[0].feature, 'Red kicker')
+  assert.deepEqual(
+    [park[0].size, park[0].zone, park[0].distance, park[0].height],
+    ['M', 'landing', 14.2, 2.3],
+  )
+  assert(recorder.moments().every((m) => m.type !== 'landing'))
+})

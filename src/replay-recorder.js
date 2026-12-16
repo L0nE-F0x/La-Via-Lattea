@@ -33,11 +33,18 @@ function airWatch(emit) {
         grab: Math.abs(jump.grab) >= 0.15 ? (jump.grab > 0 ? 'Indy' : 'Melon') : null,
         landed: clean,
         trick: null,
+        // Filled in by a jump from a kicker.
+        ...{ feature: null, size: null, zone: null },
       })
     }
     jump = null
   }
   return {
+    // The snowpark measures from its own lip. Show the same numbers as the
+    // trick history instead of a second opinion.
+    touch({ name, size, zone, distance, peak }, time) {
+      if (landed?.end === time) Object.assign(landed, { feature: name, size, zone, distance, height: peak })
+    },
     // The game pays for a trick once the board has settled on the snow.
     award(trick, time) {
       if (!landed || time - landed.end > 1.5) return false
@@ -181,12 +188,15 @@ export function createRecorder({ seconds = 45 } = {}) {
       }
       for (const { type, data, cue } of pending) {
         if (cue) cues.push({ type, time: input.time, data })
+        else if (type === 'landing') watch.touch(data, input.time)
         else if (type !== 'trick' || !watch.award(data, input.time))
           emit(type, { ...data, time: input.time, end: input.time })
       }
       pending.length = 0
     },
 
+    // 'trick' and 'landing' describe the jump that has just ended. Any other
+    // type becomes a moment of its own.
     // Marks are stamped with the frame that shows them. The simulation runs
     // just before the draw, so that is always the next one.
     mark(type, data = {}) {

@@ -18,7 +18,7 @@ The recorder keeps the last 45 seconds of riding. A replay sends those frames ba
 ## Connect it
 
 **The game does not use the replay yet.** `src/game.js` belongs to several people at the moment, so its
-five small edits are kept as a patch:
+five small edits are kept as a patch. Two more go in by themselves once the snowpark is in the game:
 
 ```sh
 node scripts/replay-wiring.mjs          # does the patch still fit?
@@ -54,8 +54,44 @@ const saved = replay.save() // plain data for IndexedDB, replay.load(saved) open
 moments, rider`. `speed` is what the viewer chose. `rate` also includes the director's slow motion.
 `open()` returns `null` when there is less than 0.2 s of footage.
 
-A jump in `moments()` has `airtime, height, distance, speed, spin, flip, grab, landed`, and `trick` with the
-points once the landing has paid out.
+### Shapes
+
+Version 1. Fields may be added, but these keep their names and units: metres, seconds, metres per second.
+
+```js
+replay.engine.getState() // all times in game time
+{ active, playing, canReplay, startTime, endTime, currentTime, speed, camera, loop,
+  loopStart, loopEnd, // null without a range
+  telemetry } // null while closed
+telemetry = { time, p: [x, z], height, mode, speed, air, hour, pitch, surface, switch, wipeout }
+replay.engine.getMarkers() // [{ id, time, kind: 'highlight', label }]
+replay.engine.getCameras() // [{ id, label, hint }]
+```
+
+## Events
+
+`replay.moments()` lists what happened on the tape, as `{ id, type, time, end, ... }` in game time.
+
+| Type    | Fields                                                                                   |
+| ------- | ---------------------------------------------------------------------------------------- |
+| `jump`  | `airtime, height, distance, speed, spin, flip, grab, landed, trick, feature, size, zone` |
+| `crash` | `kind, impact`                                                                           |
+| other   | Whatever `replay.mark(type, data)` was given. A `name` in it becomes the label.          |
+
+- `flip` counts turns, negative for a backflip. `spin` is in degrees. `grab` is `'Indy'`, `'Melon'` or `null`.
+- `trick` is `null` until the landing has paid out, then `{ points, degrees, grab, flip, save, switch }`.
+- `feature`, `size` and `zone` are `null` away from the snowpark.
+
+What the game sends in, all from the wiring patch:
+
+| Call                           | When                                  | Payload                                         |
+| ------------------------------ | ------------------------------------- | ----------------------------------------------- |
+| `replay.mark('landing', jump)` | First contact after a kicker          | The snowpark's `landing.jump`, as it is         |
+| `replay.mark('trick', result)` | The board has settled and points paid | `{ degrees, points, grab, flip, save, switch }` |
+
+`landing.jump` is `{ name, size, distance, time, peak, speed, zone }`, with `size` `'S'`, `'M'` or `'L'` and `zone`
+`'deck'`, `'landing'` or `'runout'`. The tape takes its `distance` and `peak`, so that a replay and the trick
+history show the same numbers. Takeoffs and crashes need no event. The recorder finds them in the frames.
 
 ## Cameras
 
@@ -67,8 +103,8 @@ The director never cuts in mid-air, stays on one side of the rider, and changes 
 Jumps with at least 0.55 s of air play at 0.35 speed. With reduced motion there is no slow motion and no orbit.
 
 Cameras read the ground from `view.terrain.snowHeight` when they are planned, so the kickers count as soon as
-the snowpark shapes that height. They keep clear of everything in `boxes` and `posts`. Add the park's rails and
-walls to `boxes` in the wiring.
+the snowpark shapes that height. They keep clear of everything in `boxes` and `posts`, which include the park
+furniture once the snowpark is in.
 
 ## Evidence
 
@@ -91,4 +127,5 @@ Filmed on Kandahar Agnelli, Sestriere, with real key presses. Remake it with
 - The rider wears the current outfit, not the one from the time of the ride.
 - Driving and interiors are not recorded.
 - Cameras do not step around other guests.
+- Cameras frame the rider, not the kicker. In a side view of a big jump the ramp can be out of the picture.
 - A grab snaps into place after a jump along the timeline. It is smooth in playback.

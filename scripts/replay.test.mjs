@@ -357,6 +357,7 @@ test('jumps are named the way the game announces them', () => {
   assert.equal(describe(jump), 'Air 0.8 s')
   assert.equal(describe({ ...jump, flip: -1, grab: 'Indy', spin: -180 }), 'Backflip · Indy · 180°')
   assert.equal(describe({ ...jump, flip: 2 }), 'Double Frontflip')
+  assert.equal(describe({ ...jump, feature: 'Red kicker' }), 'Red kicker · Air 0.8 s')
   assert.equal(describe({ type: 'crash' }), 'Wipeout')
   assert.equal(describe({ type: 'gate', name: 'Kicker 1' }), 'Kicker 1')
 })
