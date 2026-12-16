@@ -298,6 +298,49 @@ test('every larch beside the rider keeps its model in the densest groves', (t) =
   }
 })
 
+test('all four species keep their models in dense off-piste groves', (t) => {
+  const terrain = resort()
+  for (const small of [false, true]) {
+    const { scene, move, sculpt } = plantWoods(t, small, terrain)
+    for (const kind of kinds) sculpt(kind, sculpture(kind))
+    // Peak stands sampled every 8 m on the resort cover map. Count only the
+    // trees eligible for a sculpted model at this device's detail distance.
+    const groves = small
+      ? [
+          [-17128, 9136, 'spruce', 31],
+          [6320, 336, 'snowy', 25],
+          [-4904, 5632, 'golden', 38],
+          [-15248, 6968, 'bare', 42],
+        ]
+      : [
+          [-17280, -3328, 'spruce', 58],
+          [-16848, 10240, 'snowy', 47],
+          [-4904, 5624, 'golden', 81],
+          [-15264, 6976, 'bare', 90],
+        ]
+    for (const [x, z, kind, eligible] of groves) {
+      const model = scene.getObjectByName(kind + '-model')
+      const close = scene.getObjectByName(kind + '-close')
+      // Move far enough to refresh the stand. A tree still inside the near
+      // radius must never trade places with a newly visible neighbour.
+      const before = new Map()
+      const step = small ? 14 : 19
+      for (const offset of [0, step, -step]) {
+        move(x + offset, z)
+        if (!offset) assert.equal(model.count, eligible, kind)
+        for (const mesh of [model, close]) {
+          const m = mesh.instanceMatrix.array
+          for (let i = 0; i < mesh.count * 16; i += 16) {
+            const id = m[i + 12] + ',' + m[i + 14]
+            if (!offset) before.set(id, mesh.name)
+            else if (before.has(id)) assert.equal(mesh.name, before.get(id), id)
+          }
+        }
+      }
+    }
+  }
+})
+
 test('thin twigs keep their density and colour through every mipmap', () => {
   const size = 128,
     threshold = 0.29
@@ -406,8 +449,12 @@ for (const [name, budget] of [
         crown = 0
       const a = V(),
         b = V()
-      for (let i = 0; i < position.count; i++)
-        crown = Math.max(crown, Math.hypot(position.getX(i), position.getZ(i)))
+      for (let i = 0; i < position.count; i++) {
+        const radius = Math.hypot(position.getX(i), position.getZ(i))
+        // The game adds lean per instance. Keep the exported leader upright.
+        if (position.getY(i) === max.y) assert(radius < 0.21, 'tip leans more than one degree')
+        crown = Math.max(crown, radius)
+      }
       for (let i = 0; i < index.length; i++) {
         a.fromBufferAttribute(position, index[i])
         b.fromBufferAttribute(position, index[i % 3 === 2 ? i - 2 : i + 1])

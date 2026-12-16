@@ -212,6 +212,8 @@ def finish(key, source, target):
     doc["textures"] = []
 
     def embed(im, codec, **opts):
+        if max(im.size) > 1024:
+            raise ValueError(f"{key} {codec} texture exceeds 1024 px")
         output = io.BytesIO()
         im.save(output, format=codec, **opts)
         i = len(doc["images"])

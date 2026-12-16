@@ -216,10 +216,10 @@ export function woodland(scene, terrain, houses = [], contacts = [], art = {}) {
     const material = new T.MeshStandardNodeMaterial().copy(mesh.material)
     material.maskNode = visible.or(positionGeometry.xz.length().lessThan(0.42))
     material.maskShadowNode = bool(true)
-    // Room for every eligible larch in the densest grove, so a tree beside the
-    // rider never swaps models because the buffer ran out.
-    const room = kinds.indexOf(kind) > 1 ? (small ? 32 : 80) : small ? 12 : 24
-    const detail = instanced(geometry, material, room, true)
+    // The densest sampled stands need up to 90 models of one species on
+    // desktop or 42 on touch. Leave space between samples so traversal order
+    // doesn't change the appearance of a nearby tree. Only used slots draw.
+    const detail = instanced(geometry, material, small ? 64 : 128, true)
     if (material.map) material.map.anisotropy = 4
     detail.name = kind + '-model'
     detail.setColorAt(0, new T.Color())
