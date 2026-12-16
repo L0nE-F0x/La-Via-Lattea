@@ -267,6 +267,69 @@ async function visit(mobile) {
     assert.equal((await state()).score, frozen.score)
     console.log(device, 'impact, two seeks and recovery', contact.wipeout.kind)
   }
+  async function checkLineLayout() {
+    // Pause on the actual retry card. Hold a long waypoint and trick message
+    // together while resizing, without changing the ride or its score.
+    await tap('#tools [data-act="pause"]')
+    await page.locator('#line button').waitFor()
+    const original = page.viewportSize()
+    const sizes = mobile
+      ? [
+          [320, 568],
+          [390, 844],
+          [568, 320],
+          [667, 375],
+          [844, 390],
+        ]
+      : [
+          [820, 640],
+          [1280, 720],
+        ]
+    for (const [width, height] of sizes) {
+      await page.setViewportSize({ width, height })
+      const overlaps = await page.evaluate(async () => {
+        const objective = document.querySelector('#objective')
+        objective.innerHTML =
+          '<span class="direction"><span>↑</span>Soleil Boeuf - Roccia Rotonda · Upper station · 12345 m<button>×</button></span>'
+        const toast = document.querySelector('#toast')
+        toast.textContent = 'Saved · Indy · 360° · Switch · +280 · Hold Jump longer to flip'
+        toast.classList.add('show')
+        await document.fonts.ready
+        const selectors = [
+          '#line',
+          '#objective',
+          '#toast',
+          '#tools',
+          '#place',
+          '#gauge',
+          '#trick-feed',
+          '#radar',
+          '#shortcuts',
+          '#touch .stick',
+          '#touch [data-key=" "]',
+        ]
+        const boxes = selectors
+          .map((s) => [s, document.querySelector(s)?.getBoundingClientRect()])
+          .filter(([, r]) => r?.width && r.height)
+        const issues = []
+        for (const name of ['#line', '#objective', '#toast']) {
+          const el = document.querySelector(name)
+          if (!el.offsetWidth || el.scrollWidth > el.clientWidth + 1)
+            issues.push(name + ' missing or clipped')
+        }
+        for (const [i, [name, a]] of boxes.entries()) {
+          for (const [other, b] of boxes.slice(i + 1)) {
+            if (a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom)
+              issues.push(name + ' overlaps ' + other)
+          }
+        }
+        return issues
+      })
+      assert.deepEqual(overlaps, [], `${width}×${height} ${overlaps.join(', ')}`)
+    }
+    await page.setViewportSize(original)
+    console.log(device, 'line HUD clear at', sizes.length, 'sizes')
+  }
   async function checkBox() {
     for (const [offset, sideways, points] of [
       [boxSite.offset, false, 100],
@@ -354,6 +417,7 @@ async function visit(mobile) {
   assert.equal((await state()).runIndex, parkSite.run)
   await checkCrash()
   const { lifetime } = await stats()
+  await checkLineLayout()
   await page.reload()
   await tap('[data-act=start]')
   await page.waitForFunction(() => window.viaLattea?.state()?.mode === 'walk')

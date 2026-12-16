@@ -185,20 +185,50 @@
     display: none;
   }
 }
-/* Upright, the card takes the right column. Messages move to the left one,
-   and the feed steps aside because the card and the toast say the same. */
-@media (max-width: 630px) and (orientation: portrait) {
-  #play:has(.line-hud:not([hidden])) #trick-feed {
-    display: none;
-  }
-  #play:has(.line-hud:not([hidden])) :is(#objective:not(:empty), #toast.show) {
-    top: 88px;
-    left: 8px;
-    transform: none;
-    max-width: calc(100vw - 200px);
-  }
-  #play:has(.line-hud:not([hidden])) #objective:not(:empty) ~ #toast.show {
-    top: 152px;
+/* Keep messages below the tools and between the feed and the line card.
+   Both stay in flow so a wrapped waypoint pushes the toast down with it. */
+@media (max-width: 1366px), (max-height: 500px) {
+  #play:has(.line-hud:not([hidden])) {
+    --message-top: 76px;
+    --message-width: min(38vw, 100vw - 500px);
+
+    & :is(#objective:not(:empty), #toast.show) {
+      position: relative;
+      top: var(--message-top);
+      left: auto;
+      margin-inline: var(--message-left, auto) auto;
+      transform: none;
+      max-width: var(--message-width);
+      overflow-wrap: anywhere;
+    }
+    & #objective:not(:empty) ~ #toast.show {
+      margin-top: 5px;
+    }
+    & #trick-feed {
+      max-width: min(320px, 30vw - 32px);
+    }
+    @media (pointer: coarse), (max-width: 800px) {
+      --message-top: 50px;
+      --message-width: min(40vw, 100vw - 380px);
+    }
+    /* On the shortest phones, use the gap from the place name to the card. */
+    @media (max-width: 560px) and (orientation: landscape) {
+      --message-left: 130px;
+      --message-width: calc(100vw - 320px);
+    }
+    /* In portrait, messages share the left column with the place name. */
+    @media (max-width: 630px) and (orientation: portrait) {
+      --message-top: 88px;
+      --message-left: 8px;
+      --message-width: calc(100vw - 200px);
+
+      & #trick-feed {
+        display: none;
+      }
+      & .direction {
+        gap: 4px;
+      }
+    }
   }
 }
 @media (prefers-reduced-motion: reduce) {

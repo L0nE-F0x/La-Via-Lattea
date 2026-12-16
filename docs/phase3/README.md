@@ -47,6 +47,6 @@ do
 done
 ```
 
-The freestyle trip buys a pass from the map, rides both slides and the bypass, links Standard, compares downloaded PNGs against the selected frame, retries, hits a gate support, seeks twice and reloads the career. Set `CAPTURES` to a directory outside the project to retain frames and PNGs. Browser touch emulation covers both orientations. Report any physical phone checks separately.
+The freestyle trip buys a pass from the map, rides both slides and the bypass, links Standard, compares downloaded PNGs against the selected frame, retries, hits a gate support, seeks twice and reloads the career. It pauses on the Retry card to check a long waypoint and trick message together at five touch sizes and two desktop sizes. Set `CAPTURES` to a directory outside the project to retain frames and PNGs. Browser touch emulation covers both orientations. Report any physical phone checks separately.
 
 Before retiring any department, verify that its final commit is an ancestor of `origin/main`, its worktree is clean, the published Netlify deploy matches main, and the live game and gallery work.

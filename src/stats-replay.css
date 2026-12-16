@@ -1625,6 +1625,9 @@ body.replaying :is(#play, #tools) {
     grid-column: 1 / -1;
     justify-self: start;
   }
+}
+
+@media (pointer: coarse), (max-width: 800px) {
   #trick-feed {
     left: 10px;
     top: 90px;

@@ -987,6 +987,16 @@ dialog p small {
     font-size: 12px;
   }
 }
+@media (min-width: 801px) and (max-width: 960px) {
+  #shortcuts span {
+    display: grid;
+    justify-items: center;
+    gap: 3px;
+  }
+  #shortcuts kbd {
+    margin-right: 0;
+  }
+}
 @media (pointer: coarse), (max-width: 800px) {
   #play {
     --stick-width: clamp(96px, 15vmin, 126px);
@@ -1072,6 +1082,12 @@ dialog p small {
     min-width: 34px;
     font-size: 12px;
     padding: 0 5px;
+  }
+}
+@media (max-width: 340px) {
+  /* Leave a gap between the stick and Jump with all five riding buttons. */
+  #touch:has(.stick) button[data-key] {
+    padding-inline: 3px;
   }
 }
 dialog.conversation {
