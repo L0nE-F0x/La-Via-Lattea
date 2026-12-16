@@ -6,7 +6,7 @@
 **Active Zone:** **`s = 70–280 m`**, from `(512.3, 624.0)` to `(353.0, 487.3)` (`210 m` length, `49.5 m` vertical drop)  
 **Bypass & Runout:** Clear unobstructed bypass lane alongside all park features + final **`113.1 m`** (`s = 280–393.1 m`) preserved as clean runout into `runs[48]` (`Link`, `s = 391.2 m`)  
 **Phase 2 Meshy Status:** **Parked** (0 credits spent) until the first Sestriere Phase 1 integration lands and clears these checks.  
-**Related Docs:** [Resort-Wide Visual Audit](visual-audit.md) · [Meshy Asset Inventory & Acquisition Priority Plan](meshy-asset-inventory.md) · [Phase 1 Snowpark Review (`e950e11`)](phase1-snowpark-review.md)
+**Related Docs:** [Resort-Wide Visual Audit](visual-audit.md) · [Meshy Asset Inventory & Acquisition Priority Plan](meshy-asset-inventory.md) · [Phase 1 Snowpark Review (`6e19ef9` — Approved)](phase1-snowpark-review.md)
 
 ---
 
