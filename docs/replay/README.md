@@ -108,7 +108,8 @@ furniture once the snowpark is in.
 
 ## Evidence
 
-Filmed on Kandahar Agnelli, Sestriere, with real key presses. Remake it with
+Filmed on the Phase 1 section, lower Standard in Sestriere (`atlas.runs[55]`, 70 to 280 m), with real key
+presses. The flip runs from 92 to 108 m. A test rides the whole section with every camera. Remake the film with
 `VULKAN=1 FILM=30 node scripts/replay-film.mjs <folder>`.
 
 - [directors-cut.mp4](directors-cut.mp4) is the automatic edit of a backflip with an Indy.
@@ -116,8 +117,9 @@ Filmed on Kandahar Agnelli, Sestriere, with real key presses. Remake it with
 - [flip.jpg](flip.jpg) has every eighth film frame of the trackside shot.
 - [live-and-tape.jpg](live-and-tape.jpg) holds a live frame against the tape. The third picture is the
   difference, four times brighter. A few trees have another level of detail. The rider, snow and shadows match.
-- [interface.jpg](interface.jpg) is the interface branch driving these cameras, in a scratch copy of both branches.
-- [oldest.jpg](oldest.jpg) is the start of a 45 second tape, 746 m uphill of the live rider.
+- [interface.jpg](interface.jpg) is the interface branch driving these cameras, in a scratch copy of both
+  branches, on Kandahar Agnelli.
+- [oldest.jpg](oldest.jpg) is the start of a 45 second tape on Kandahar Agnelli, 746 m uphill of the live rider.
 
 ## Not done
 

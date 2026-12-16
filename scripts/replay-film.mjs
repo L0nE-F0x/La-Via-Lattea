@@ -1,19 +1,20 @@
 import { strict as assert } from 'node:assert'
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { chromium } from 'playwright'
 import { createServer } from 'vite'
+import { nearest } from '../src/routes.js'
 import { wire } from './replay-wiring.mjs'
 
 // Ride a piste in the real game, then replay it through every camera.
 //   node scripts/replay-film.mjs <folder>
-//   RUN=25 JUMP=6 VULKAN=1 to pick the piste, the takeoff and a real GPU
+//   RUN=55 JUMP=8 VULKAN=1 to pick the piste, the takeoff and a real GPU
 //   FILM=30 also saves the director's cut as 30 pictures a second
 // The wiring is applied in memory. Nothing in src is changed.
 const folder = process.argv[2]
 if (!folder) throw Error('Name a folder for the pictures')
 await mkdir(folder, { recursive: true })
-const run = Number(process.env.RUN ?? 25)
-const takeoff = Number(process.env.JUMP ?? 6)
+const run = Number(process.env.RUN ?? 55)
+const takeoff = Number(process.env.JUMP ?? 8)
 const quality = process.env.QUALITY ?? 'High'
 
 const server = await createServer({
@@ -172,6 +173,17 @@ try {
   }, jump.id)
   console.log('Opened in', opened.took.toFixed(1), 'ms', opened.state.shots)
   const at = opened.state.moments.find((m) => m.id === jump.id)
+  const line = JSON.parse(await readFile(new URL('../public/atlas.json', import.meta.url))).runs[run]
+  const spots = await page.evaluate(
+    ({ at, until }) =>
+      [at, until].map((t) => {
+        const { p } = window.replay.clip.sample(t)
+        return [p.x, p.z]
+      }),
+    at,
+  )
+  const section = spots.map((p) => Math.round(nearest(line, p).s))
+  console.log(`Jumped on ${line.name} from ${section[0]} to ${section[1]} m`)
   const apex = (at.at + at.until) / 2
 
   const cameras = await page.evaluate(() => window.replay.cameras.map((c) => c.id))
@@ -304,7 +316,11 @@ try {
   await shot('resumed')
   await writeFile(
     folder + '/report.json',
-    JSON.stringify({ fps, moments, opened, views, match, pace, far, strip, failures }, null, 2),
+    JSON.stringify(
+      { fps, piste: line.name, section, moments, opened, views, match, pace, far, strip, failures },
+      null,
+      2,
+    ),
   )
   assert.deepEqual(failures, [])
 } finally {

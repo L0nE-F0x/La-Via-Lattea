@@ -6,7 +6,8 @@ import { loadClip } from '../src/replay-clip.js'
 import { cameras, freeCamera, guard, snowLift, soften } from '../src/replay-cameras.js'
 import { director, slowMotion } from '../src/replay-director.js'
 import { createReplay } from '../src/replay.js'
-import { jumpAt, piste, ride, snowHeight, standIn } from './replay-ride.mjs'
+import { at, nearest } from '../src/routes.js'
+import { atlas, jumpAt, piste, ride, snowHeight, standIn } from './replay-ride.mjs'
 
 const moving = ['chase', 'front', 'side', 'orbit', 'drone']
 const pistes = ['Kandahar Agnelli', 'Kandahar Nasi bis', '1', '2', 'Standard', '3', '4', 'Baby dx']
@@ -50,25 +51,52 @@ function framing(shot, centre, aspect = 16 / 9) {
   return Math.max(Math.abs(q.x), Math.abs(q.y))
 }
 
-test('every camera keeps the rider in clear view and in frame down eight Sestriere pistes', () => {
-  for (const name of pistes) {
-    const clip = film2(name)
-    const direct = director(clip, { height: snowHeight })
-    for (const camera of [...moving, 'planted', 'auto']) {
-      for (let t = 0; t <= clip.duration; t += 1 / 40) {
-        const shot = direct.view(camera, t)
-        const centre = body(clip.sample(t))
-        const label = `${name} ${camera} ${t.toFixed(2)}`
-        const { trunk, snow } = sight(clip, shot.eye, centre)
-        assert(trunk > 0.1, 'trunk in the way ' + label)
-        assert(snow > 0.2, 'snow in the way ' + label)
-        assert(shot.eye.y - snowHeight(shot.eye.x, shot.eye.z) > 0.5, 'buried ' + label)
-        assert(shot.eye.distanceTo(centre) > 2.5, 'too close ' + label)
-        assert(framing(shot, centre) < 0.5, 'out of frame ' + label)
-        assert(shot.fov > 14 && shot.fov < 56)
-      }
+function assertClear(clip, name) {
+  const direct = director(clip, { height: snowHeight })
+  for (const camera of [...moving, 'planted', 'auto']) {
+    for (let t = 0; t <= clip.duration; t += 1 / 40) {
+      const shot = direct.view(camera, t)
+      const centre = body(clip.sample(t))
+      const label = `${name} ${camera} ${t.toFixed(2)}`
+      const { trunk, snow } = sight(clip, shot.eye, centre)
+      assert(trunk > 0.1, 'trunk in the way ' + label)
+      assert(snow > 0.2, 'snow in the way ' + label)
+      assert(shot.eye.y - snowHeight(shot.eye.x, shot.eye.z) > 0.5, 'buried ' + label)
+      assert(shot.eye.distanceTo(centre) > 2.5, 'too close ' + label)
+      assert(framing(shot, centre) < 0.5, 'out of frame ' + label)
+      assert(shot.fov > 14 && shot.fov < 56)
     }
   }
+}
+
+test('every camera keeps the rider in clear view and in frame down eight Sestriere pistes', () => {
+  for (const name of pistes) assertClear(film2(name), name)
+})
+
+// The first finished section: lower Standard, 70 to 280 m from its start.
+test('every camera covers the whole Phase 1 section of Standard', () => {
+  const line = atlas.runs[55]
+  assert.equal(line.name, 'Standard')
+  for (const [s, x, z] of [
+    [70, 512, 624],
+    [280, 353, 487],
+  ])
+    assert(Math.hypot(at(line, s)[0] - x, at(line, s)[1] - z) < 1)
+  const view = standIn()
+  const replay = createReplay({ view })
+  const pilot = (t, m) => jumpAt(t < 8 ? 4 : 11, { flip: t < 8 ? -1 : 1, grab: 1 })(t, m)
+  ride(view, { line, s: 66, seconds: 18, pilot })
+  replay.open({ last: Infinity })
+  const clip = loadClip(replay.save())
+  const along = (t) => {
+    const { p } = clip.sample(t)
+    return nearest(line, [p.x, p.z]).s
+  }
+  assert(along(0) < 70 && along(clip.duration) > 280, `${along(0)} to ${along(clip.duration)}`)
+  const jumps = clip.moments.filter((m) => m.type === 'jump' && m.flip)
+  assert.equal(jumps.length, 2)
+  for (const { at, until } of jumps) assert(along(at) > 70 && along(until) < 280)
+  assertClear(clip, 'Phase 1')
 })
 
 test('a ride through the trees pulls the moving cameras in but never loses the rider', () => {
