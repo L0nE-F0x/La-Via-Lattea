@@ -24,13 +24,17 @@ export function paintDecks(panel) {
 export async function fittingRoom(host) {
   const renderer = new T.WebGPURenderer({ alpha: true, antialias: true, forceWebGL: true })
   await renderer.init()
+  renderer.toneMapping = T.NeutralToneMapping
+  renderer.toneMappingExposure = 1
   const scene = new T.Scene()
   const camera = new T.PerspectiveCamera(28, 1, 0.1, 16)
-  const fill = new T.HemisphereLight(0xd4e7ff, 0xfff7ed, 1.85)
-  const sun = new T.DirectionalLight(0xffebd4, 2.25)
-  sun.position.set(-3, 4, 3)
-  const rim = new T.DirectionalLight(0xbbe3ff, 2.7)
-  rim.position.set(4, 2, -3)
+  // Match daylight.js alpine sun, cool sky fill and warm snow bounce so
+  // garments, dark trousers and boots match the resort outdoors.
+  const fill = new T.HemisphereLight(0xa4c6ff, 0xfbe5ce, 1.45)
+  const sun = new T.DirectionalLight(0xffe5c8, 3.15)
+  sun.position.set(-2.8, 3.8, 3.2)
+  const rim = new T.DirectionalLight(0xd0e4ff, 0.85)
+  rim.position.set(3.4, 2.2, -3.2)
   scene.add(fill, sun, rim)
   renderer.setClearColor(0, 0)
   renderer.setPixelRatio(Math.min(2, devicePixelRatio))
