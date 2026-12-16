@@ -9,6 +9,28 @@ import { fold } from './guest-fall.js'
 // Solve in this frame so turning through switch never swaps the bindings.
 const rotation = new Euler()
 const palm = new Quaternion()
+const palmsUp = V()
+const rigid = new Set(['tree', 'rock', 'obstacle'])
+const people = new Set(['ski', 'board', 'walk'])
+const bell = (age, centre, width) => Math.exp(-(((age - centre) / width) ** 2))
+
+// What the rider hit, on top of the shared slide. A trunk folds them round
+// it and leaves them shaking their head. Another rider knocks them over for
+// a second bounce. A scrape spins them out with an arm in the air. Every
+// part depends on the age of the fall alone, so it can be drawn at any time.
+function character({ kind, age, force, rise, glance = 0 }, hit) {
+  const square = 1 - glance
+  const power = 0.62 + 0.38 * force
+  const wall = rigid.has(kind) ? square : 0
+  const person = people.has(kind)
+  return {
+    wrap: wall * power * Math.sin(Math.PI * clamp(age / (0.72 * hit))) ** 1.3,
+    daze: wall * smooth(hit + 0.2, hit + 0.55, age) * (1 - smooth(rise - 0.1, rise + 0.3, age)),
+    rebound: person ? square * power * bell(age, hit + 0.27, 0.115) : 0,
+    thrown: person ? square * power * bell(age, 0.72 * hit, 0.14) : 0,
+    flail: glance * smooth(0.04, 0.8 * hit, age) * (1 - smooth(hit + 0.14, hit + 0.5, age)),
+  }
+}
 
 export function poseBoardFall(actor, fall) {
   const { age, side, tilt, force, rise, duration, lead = 1 } = fall
@@ -16,13 +38,14 @@ export function poseBoardFall(actor, fall) {
   const { root, torso, hips, helmet, limbs } = actor
   const toe = side < 0
   const hit = fallImpactTime(force)
+  const { wrap, daze, rebound, thrown, flail } = character(fall, hit)
   const impact = Math.exp(-(((age - hit) / 0.13) ** 2)) * (0.58 + 0.42 * force)
   const slide = smooth(hit, rise, age)
   const recovery = clamp((age - rise) / duration)
   const press = smooth(0, 0.43, recovery)
   const squat = smooth(0.13, 0.54, recovery)
   const weight = smooth(0, 0.77, tilt)
-  const angle = side * tilt * ((toe ? 1.46 : 1.27) + 0.06 * impact)
+  const angle = side * tilt * ((toe ? 1.46 : 1.27) + 0.06 * impact + 0.17 * rebound - 0.02 * flail)
   const sin = Math.sin(angle)
   const cos = Math.cos(angle)
 
@@ -32,7 +55,7 @@ export function poseBoardFall(actor, fall) {
   // The visible rigid hips indicate the bulkier fallback jacket and
   // trouser cuffs. Allow for their thickness until the fitted suit loads.
   const padding = hips.visible ? 0.052 : 0
-  const height = (toe ? 0.925 : 0.756) - 0.071 * impact - (toe ? 0.365 : 0.22) * squat
+  const height = (toe ? 0.925 : 0.756) - 0.071 * impact - (toe ? 0.365 : 0.22) * squat - 0.11 * wrap
   const back = (toe ? 0.026 + 0.75 * padding : 0.238 - padding) + 0.029 * impact + 0.142 * squat
   const centre = V(-lead * (0.031 + 0.036 * press), height, -back)
   torso.position.lerp(centre, weight)
@@ -45,17 +68,19 @@ export function poseBoardFall(actor, fall) {
     : -0.055 - 0.033 * impact + 0.245 * slide + 0.94 * press
   const turn = -lead * (0.31 + 0.093 * slide + 0.09 * press)
   torso.rotation.set(
-    mix(torso.rotation.x, pitch, weight),
-    mix(torso.rotation.y, turn, weight),
-    mix(torso.rotation.z, side * lead * (0.11 + 0.075 * impact), weight),
+    mix(torso.rotation.x, pitch, weight) + 0.62 * wrap + 0.16 * rebound,
+    mix(torso.rotation.y, turn, weight) - lead * (0.38 * thrown - 0.34 * flail),
+    mix(torso.rotation.z, side * lead * (0.11 + 0.075 * impact), weight) + side * lead * 0.2 * thrown,
     'YXZ',
   )
   const neck = helmet.parent
   const tuck = toe ? -0.33 - 0.16 * slide : 0.56 - 0.12 * slide - 0.92 * press
   neck.rotation.set(
-    mix(neck.rotation.x, tuck, weight),
-    mix(neck.rotation.y, -lead * (0.42 + (toe ? 0.49 : 0.21) * slide), weight),
-    mix(neck.rotation.z, -side * lead * 0.11, weight),
+    mix(neck.rotation.x, tuck, weight) - 0.34 * wrap + 0.2 * rebound,
+    mix(neck.rotation.y, -lead * (0.42 + (toe ? 0.49 : 0.21) * slide), weight) +
+      0.21 * daze * Math.sin(7.4 * (age - hit)) +
+      lead * 0.3 * flail,
+    mix(neck.rotation.z, -side * lead * 0.11, weight) + 0.09 * daze * Math.sin(3.7 * (age - hit)),
   )
 
   // Support along the slope normal, measured from the edge, heel cup
@@ -108,16 +133,22 @@ export function poseBoardFall(actor, fall) {
         0.226 + 0.092 * impact - 0.098 * slide - 0.127 * press,
         0.277 + 0.107 * slide + 0.096 * press,
       )
+      // Reach up and out for balance through a scrape.
+      target.lerp(fromSnow(s * 0.43, 0.39 + 0.07 * Math.sin(9 * age), 0.05), 0.85 * flail)
+      target.lerp(fromSnow(s * 0.5, 0.24, -0.16), 0.7 * Math.max(thrown, rebound))
     }
     const wrist = hand.position.clone().sub(upper.position)
     const pole = fore.position.clone().sub(upper.position)
     pole.addScaledVector(wrist, -pole.dot(wrist) / wrist.lengthSq()).normalize()
     wrist.lerp(target, brace)
-    wrist.x += s * 0.221 * reach
+    wrist.x += s * 0.221 * reach * (1 - wrap)
+    // Both forearms come up in front of the face before a trunk.
+    wrist.lerp(palmsUp.set(s * -0.05, 0.1, 0.42), 0.74 * wrap)
     wrist.clampLength(0.235, 0.596)
     hand.position.copy(anchor).add(wrist)
     const lift = toe ? 1.25 : planted ? 0.21 : -0.31
     pole.lerp(fromSnow(s * 0.89, lift, -0.69), brace)
+    pole.lerp(palmsUp.set(s * 0.72, -0.5, -0.2), 0.8 * wrap)
     fold(upper, fore, anchor, hand.position, pole, 0.321, 0.283)
     // Carry the sleeve round the elbow without spinning the forearm
     // independently when a glove reaches out towards the snow.

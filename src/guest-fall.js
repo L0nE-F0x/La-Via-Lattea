@@ -1,5 +1,6 @@
 import { clamp, mix, random, V } from './geometry.js'
 import { poleLength } from './snowgear.js'
+import { shedsMitts } from './crash-playback.js'
 
 const down = V(0, -1, 0)
 const draw = random(713211)
@@ -12,11 +13,40 @@ const falls = [
   { sweep: 1.51, roll: 0.37, curl: 0.13, split: -0.31, kick: 0.28 },
 ]
 let last = -1
-function nextFall() {
+// The hit leaves its relative speed on the fall, up to half a metre of push,
+// and its heading. From behind is positive.
+function push({ dx = 0, dz = 0, yaw = 0 }) {
+  const length = Math.hypot(dx, dz)
+  if (!length) return { force: 0.5, along: 0 }
+  return { force: clamp(length / 0.55), along: (dx * Math.sin(yaw) + dz * Math.cos(yaw)) / length }
+}
+function nextFall(fall) {
   // Draw once per impact. Reusing an actor or skipping frames must
   // never restart a movement or change which leg was thrown loose.
-  last = (last + 1 + Math.floor(draw() * (falls.length - (last < 0 ? 0 : 1)))) % falls.length
-  return { ...falls[last], strength: 0.84 + 0.31 * draw(), delay: draw() * 0.09 }
+  const { glance = 0 } = fall
+  const { force, along } = push(fall)
+  const square = 1 - glance
+  // A scrape slides or spins them out. A square hit throws them on past
+  // their skis from behind, or sits them down from the front.
+  const odds = [
+    0.3 + 1.1 * glance,
+    0.25 + square * (0.5 + 0.9 * Math.max(0, along)),
+    0.25 + square * (0.5 + 0.9 * Math.max(0, -along)),
+    0.45 + 1.3 * glance,
+  ]
+  if (last >= 0) odds[last] = 0
+  let pick = draw() * odds.reduce((a, b) => a + b)
+  last = odds.findIndex((chance) => chance && (pick -= chance) < 0)
+  const { sweep, roll, curl, split, kick } = falls[last]
+  return {
+    sweep: sweep * (1 + 0.35 * glance),
+    roll: roll * (1 - 0.45 * glance),
+    curl: curl + 0.07 * along * square,
+    split: split * (1 + 0.3 * glance),
+    kick: kick * mix(1, 0.6, glance),
+    strength: (0.84 + 0.31 * draw()) * mix(0.88, 1.06, force),
+    delay: draw() * 0.09,
+  }
 }
 function ease(t, a, b) {
   const u = clamp((t - a) / (b - a))
@@ -167,14 +197,18 @@ function tumble(actor, fall, motion) {
 export function recoverGuest(actor, kind, fall, pitch, roll) {
   // A pool slot may change hands on the very next frame. Always set the
   // blade visibility from this guest, including after offscreen recovery.
-  if (kind === 'ski') {
-    for (const { shoe } of actor.limbs)
-      for (const blade of shoe.children) blade.visible = !fall || !!fall.upright
+  // A replay can also show them in the seconds before the hit.
+  const down = !!fall && !fall.upright && fall.age > 0
+  const bare = down && shedsMitts(kind, fall.glance)
+  for (const { shoe, hand } of actor.limbs) {
+    if (kind === 'ski') for (const blade of shoe.children) blade.visible = !down
+    // Only the liner is left once the outer mitt has come off.
+    hand.scale.setScalar(bare ? 1 - 0.16 * fall.tilt : 1)
   }
-  if (!fall || fall.upright) return
-  const { age, side, rise, duration, tilt } = fall
+  if (!down) return
+  const { age, side, rise, duration, tilt, glance = 0 } = fall
   const root = actor.root
-  const motion = kind === 'ski' ? (fall.motion ??= nextFall()) : null
+  const motion = kind === 'ski' ? (fall.motion ??= nextFall(fall)) : null
   braceFall(actor, kind, age, side, rise, duration, motion)
   if (motion) return tumble(actor, fall, motion)
   if (kind === 'walk') root.rotation.set(pitch * tilt, root.rotation.y, roll * tilt, 'YXZ')
@@ -182,8 +216,14 @@ export function recoverGuest(actor, kind, fall, pitch, roll) {
   // Rotate around the pelvis, keeping the centre of the visible body
   // above the moving contact point even on a banked piste.
   const height = actor.frame.scale.y * root.scale.y
+  // A scrape spins them round on the way down. Anyone hit square on is
+  // knocked flat with a harder bounce.
+  const { force } = push(fall)
+  const vary = Math.sin((fall.x ?? 0) * 12.9 + (fall.z ?? 0) * 7.8)
+  const spin = side * (0.14 + 0.86 * glance + 0.16 * vary) * ease(age, 0.08, 0.96)
+  root.rotateY(spin * (1 - ease(age, rise, rise + duration)))
   root.translateX(height * (kind === 'walk' ? 0.82 : 0.72) * Math.sin(angle))
-  const bounce = age < rise ? 0.044 : 0
+  const bounce = age < rise ? 0.044 + 0.062 * force * (1 - glance) : 0
   root.translateY(height * (0.23 * tilt + bounce * Math.sin(Math.PI * tilt)))
   root.rotateZ(angle)
 }

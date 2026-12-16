@@ -1,13 +1,19 @@
 import * as T from 'three/webgpu'
 import { Batch, V, clamp, group, mix, random } from './geometry.js'
-import { bake, gloves, textile } from './snowgear.js'
+import { bake, gloves, outfits, textile, yokes } from './snowgear.js'
+import { attachEquipment, kitPrint } from './equipment.js'
 import { skiPair } from './travelling-gear.js'
+import { crashSeconds as lifetime, crashSnapshot, shedsMitts } from './crash-playback.js'
 import { cloudMap, particles } from './powder.js'
 import { darkness } from './daylight.js'
 import { groomedSnow, pisteThickness } from './snow-surface.js'
 
 const gravity = 9.81
-const lifetime = 2.94
+// Whole fixed steps protect fast tips and keep the bounce independent of
+// the render cadence, including frame rates above 120 Hz.
+const rate = 120
+const tick = 1 / rate
+const steps = Math.ceil(lifetime * rate) + 2
 const up = V(0, 1, 0)
 const planeNormal = V(0, 0, 1)
 
@@ -23,14 +29,37 @@ function cap(parent) {
   return bake(b, parent, textile)
 }
 
+const mittSize = 1.26
 function mitt(parent, side) {
   const b = gloves(side, true, false, false)
+  const cuff = b.p.length / 3
   b.line(0xe9401a, 0, 0.046, 0, 0, 0.001, 0, 0.071, 0.066, 16)
+  const trim = b.p.length / 3
   b.line(0xffc347, 0, 0.009, 0, 0, 0.018, 0, 0.068, 0.069, 16)
   const m = bake(b, parent, textile)
   m.geometry.translate(0, 0.063, -0.009)
-  m.scale.setScalar(1.26)
+  m.scale.setScalar(mittSize)
+  // Dye the cuff and its trim to go with the jacket they came off.
+  const { color } = m.geometry.attributes
+  const dye = new T.Color()
+  let worn = null
+  m.userData.dye = (outfit) => {
+    if (outfit === worn) return
+    worn = outfit
+    dye.set(outfit === null ? 0xe9401a : outfits[outfit])
+    for (let i = cuff; i < trim; i++) color.setXYZ(i, dye.r, dye.g, dye.b)
+    dye.set(outfit === null ? 0xffc347 : yokes[outfit])
+    for (let i = trim; i < color.count; i++) color.setXYZ(i, dye.r, dye.g, dye.b)
+    color.needsUpdate = true
+  }
   return m
+}
+
+// Room for the launch of each flake. The live pool writes over its oldest.
+// A recording keeps them all, so that an earlier moment can be drawn again.
+const fields = 12
+function pool(capacity, keep) {
+  return { capacity, keep, count: 0, data: keep ? [] : new Float64Array(capacity * fields) }
 }
 
 // Both edges of the running surface, the bindings, tail and upturned tip.
@@ -56,9 +85,7 @@ export function wipeoutEffects(scene, terrain, camera, pisteHeight) {
   const root = group(scene)
   root.name = 'Wipeout'
   const small = globalThis.matchMedia?.('(pointer: coarse)').matches
-  const rng = random(38576)
-  const launch = random(38576)
-  const release = random(79013)
+  const seeds = random(38576)
   const mistCap = small ? 32 : 58
   const chipCap = small ? 180 : 370
   const haze = particles(root, new T.PlaneGeometry(1, 1), mistCap, cloudMap())
@@ -70,10 +97,11 @@ export function wipeoutEffects(scene, terrain, camera, pisteHeight) {
   haze.mesh.name = 'PowderCloud'
   ice.mesh.name = 'SnowClumps'
   ice.mesh.material.color.setHex(0xe2eeff)
-  const snow = Array.from({ length: mistCap + chipCap }, (_, i) => ({ dust: i < mistCap, life: 0 }))
+  const taken = new Uint8Array(Math.max(mistCap, chipCap))
   const moonlight = new T.Color(0x526996)
   const facing = new T.Quaternion()
   const dq = new T.Quaternion()
+  const euler = new T.Euler()
   const normal = V(),
     lever = V(),
     offset = V(),
@@ -81,30 +109,56 @@ export function wipeoutEffects(scene, terrain, camera, pisteHeight) {
     tangent = V(),
     axis = V(),
     torque = V()
-  const body = (node, side, ski = false) => ({ node, ski, side, v: V(), spin: V() })
-  const pieces = skiPair(root, 3).map((ski, i) => body(ski, 2 * i - 1, true))
-  for (const s of [-1, 1]) {
-    const hand = mitt(root, s)
-    hand.name = s < 0 ? 'LeftGlove' : 'RightGlove'
-    pieces.push(body(hand, s))
+  const gear = skiPair(root, 3).map((node, i) => ({ node, ski: true, side: 2 * i - 1 }))
+  for (const side of [-1, 1]) {
+    const node = mitt(root, side)
+    node.name = side < 0 ? 'LeftGlove' : 'RightGlove'
+    gear.push({ node, side })
   }
   const hat = cap(root)
   hat.name = 'Beanie'
-  pieces.push(body(hat, 0))
-  let elapsed, steps, mist, chips, loose, wet, pending, landed, startYaw, startSpeed, lastX, lastZ, trail
+  gear.push({ node: hat, side: 0 })
+  const stride = gear.length * 7
 
-  function snowType(surface) {
-    loose = clamp(surface.depth * 2.9 + surface.roughness * 0.37)
-    wet = surface.wetness
+  // One crash, from the impact to the last flake. The gear is stepped once
+  // and each step is kept. Its tumble depends on the recorded impact alone,
+  // and no random number is shared with the crash before or after.
+  function take(keep) {
+    return {
+      crash: null,
+      mist: pool(mistCap, keep),
+      chips: pool(chipCap, keep),
+      path: new Float64Array(stride * steps),
+      pieces: gear.map(({ node, ski, side }) => ({
+        ...{ node, ski, side, loose: false, p: V(), q: new T.Quaternion(), size: V(1, 1, 1) },
+        ...{ v: V(), spin: V(), nextSpray: 0, contact: 0, quiet: 0, asleep: false },
+      })),
+    }
   }
+  const live = take(false)
+
+  const soften = ({ depth, roughness, wetness }) => ({
+    loose: clamp(depth * 2.9 + roughness * 0.37),
+    wet: wetness,
+  })
 
   function groundNormal(x, z) {
     return normal.set(H(x - 0.15, z) - H(x + 0.15, z), 0.3, H(x, z - 0.15) - H(x, z + 0.15)).normalize()
   }
 
-  // The two rings let a long slide keep displacing snow even after the first
-  // fan has filled the buffers. Each release stays in world space.
-  function spray(x, z, yaw, power, forward, clouds, grains, span = 0.15, birth = elapsed) {
+  function put(film, pool, flake) {
+    const at = (pool.keep ? pool.count : pool.count % pool.capacity) * fields
+    pool.count++
+    for (let i = 0; i < fields - 1; i++) pool.data[at + i] = flake[i]
+    pool.data[at + fields - 1] = film.elapsed
+  }
+
+  // The two pools let a long slide keep displacing snow even after the first
+  // fan has filled the buffers. Each release stays in world space. A bias
+  // towards one side turns the fan into the sheet of a glancing blow.
+  function spray(film, { x, z, yaw, power, forward, clouds, grains, span = 0.15, ...rest }) {
+    const { birth = film.elapsed, bias = 0, rng = film.rng, snow = film.snow } = rest
+    const { loose, wet } = snow
     const sin = Math.sin(yaw),
       cos = Math.cos(yaw)
     const n = groundNormal(x, z)
@@ -113,26 +167,56 @@ export function wipeoutEffects(scene, terrain, camera, pisteHeight) {
     grains = Math.round(grains * amount)
     for (let i = 0; i < clouds + grains; i++) {
       const dust = i < clouds
-      const s = snow[dust ? mist++ % mistCap : mistCap + (chips++ % chipCap)]
-      const side = i % 2 ? 1 : -1
+      const side = bias && rng() < Math.abs(bias) ? Math.sign(bias) : i % 2 ? 1 : -1
       const across = side * power * (0.91 + (dust ? 6.7 : 5.4) * rng())
       const along = forward + power * (rng() * 4.2 - (dust ? 1 : 2.3))
       const shift = side * span * (0.045 + 0.28 * rng())
       const drift = (rng() - 0.5) * span
-      s.x = x + cos * shift + sin * drift
-      s.z = z - sin * shift + cos * drift
-      s.y = H(s.x, s.z) + 0.035 + 0.11 * power * rng()
-      s.vx = cos * across + sin * along
-      s.vz = -sin * across + cos * along
-      const slope = -(s.vx * n.x + s.vz * n.z) / n.y
-      s.vy = slope + power * (0.97 + rng() ** 1.35 * (dust ? 2.7 : 4.76)) * (1 - 0.22 * wet)
-      s.birth = birth + (i % 3 ? 0.09 * span * rng() ** 3 : 0)
-      s.life = (0.32 + 0.77 * power * rng()) * (1 - 0.31 * wet)
-      s.phase = 6.283 * rng()
-      s.size = dust
+      const X = x + cos * shift + sin * drift
+      const Z = z - sin * shift + cos * drift
+      const Y = H(X, Z) + 0.035 + 0.11 * power * rng()
+      const vx = cos * across + sin * along
+      const vz = -sin * across + cos * along
+      const slope = -(vx * n.x + vz * n.z) / n.y
+      const vy = slope + power * (0.97 + rng() ** 1.35 * (dust ? 2.7 : 4.76)) * (1 - 0.22 * wet)
+      const start = birth + (i % 3 ? 0.09 * span * rng() ** 3 : 0)
+      const life = (0.32 + 0.77 * power * rng()) * (1 - 0.31 * wet)
+      const phase = 6.283 * rng()
+      const size = dust
         ? (0.65 + 0.62 * rng()) * (0.55 + power * 0.45)
         : (0.005 + 0.022 * rng() ** 3) * (0.47 + power * 0.53) * (1 + 0.27 * wet)
-      s.alpha = dust ? (0.14 + 0.072 * rng()) * (1 - 0.24 * wet) * (1.72 - 0.65 * span) : 0.69 + 0.22 * rng()
+      const alpha = dust
+        ? (0.14 + 0.072 * rng()) * (1 - 0.24 * wet) * (1.72 - 0.65 * span)
+        : 0.69 + 0.22 * rng()
+      put(film, dust ? film.mist : film.chips, [X, Y, Z, vx, vy, vz, start, life, phase, size, alpha])
+    }
+  }
+
+  // A square hit on a trunk shakes the snow off the branches. It lets go a
+  // moment after the blow, then sifts down over the rider in a veil.
+  function shake(film, x, z, power, birth) {
+    const { rng, snow, yaw } = film
+    const amount = (small ? 0.53 : 1) * power * (1 - 0.6 * snow.wet)
+    const X = x + 0.7 * Math.sin(yaw),
+      Z = z + 0.7 * Math.cos(yaw)
+    const clouds = Math.round(15 * amount),
+      grains = Math.round(120 * amount)
+    for (let i = 0; i < clouds + grains; i++) {
+      const dust = i < clouds
+      const angle = 6.283 * rng()
+      const reach = 0.3 + 1.55 * Math.sqrt(rng())
+      const top = 1.9 + 2.5 * rng()
+      const px = X + reach * Math.cos(angle),
+        pz = Z + reach * Math.sin(angle)
+      const start = birth + 0.14 + 0.07 * top + 0.75 * rng() ** 1.6
+      const vy = dust ? -1.1 - 0.8 * rng() : -0.5 * rng()
+      const life = dust ? 1 + 0.6 * rng() : Math.sqrt((2 * top) / gravity) + 0.1
+      const size = dust ? 0.8 + 0.6 * rng() : 0.009 + 0.034 * rng() ** 2
+      const alpha = dust ? 0.13 + 0.08 * rng() : 0.7 + 0.25 * rng()
+      put(film, dust ? film.mist : film.chips, [
+        ...[px, H(px, pz) + top, pz, (rng() - 0.5) * 0.7, vy, (rng() - 0.5) * 0.7],
+        ...[start, life, 6.283 * rng(), size, alpha],
+      ])
     }
   }
 
@@ -153,79 +237,78 @@ export function wipeoutEffects(scene, terrain, camera, pisteHeight) {
     return 1 - (0.72 * mix(a, b, v - j)) / 255
   }
 
-  function drawSnow() {
+  // Find the flakes in the air at one moment, newest first. Each still holds
+  // a place in the pool after it has melted, until a later one claims it.
+  function flakes({ data, count, capacity, keep }, age, draw) {
+    taken.fill(0)
+    let free = capacity
+    for (let n = count - 1; n >= 0 && free; n--) {
+      const slot = n % capacity
+      if (taken[slot]) continue
+      const at = (keep ? n : slot) * fields
+      // Gear throws its snow on the very step that a frame is drawn. Round
+      // in its favour, as live and on the tape the clock differs by a hair.
+      const t = age - data[at + 6] + 1e-6
+      if (t < 0 && data[at + 11] > age + 1e-6) continue
+      taken[slot] = 1
+      free--
+      if (t >= 0 && t < data[at + 7]) draw(data, at, t)
+    }
+  }
+
+  function drawSnow(film, age) {
     ice.mesh.count = haze.mesh.count = 0
     haze.mesh.material.color.setHex(0xd4e6ff).lerp(moonlight, darkness.value)
     const eye = camera?.position
-    for (const s of snow) {
-      if (!s.life) continue
-      const t = elapsed - s.birth
-      if (t < 0) continue
-      if (t >= s.life) {
-        s.life = 0
-        continue
-      }
-      const f = t / s.life
-      const span = s.dust ? (1 - Math.exp(-3.7 * t)) / 3.7 : t
-      const x = s.x + span * s.vx + (s.dust ? 0.68 * (t - span) : 0)
-      const z = s.z + span * s.vz
-      const y = s.y + s.vy * span - (s.dust ? 0.68 * (t - span) : gravity * 0.5 * t * t)
+    const flake = (dust) => (data, at, t) => {
+      const life = data[at + 7],
+        phase = data[at + 8],
+        size = data[at + 9],
+        alpha = data[at + 10]
+      const f = t / life
+      const span = dust ? (1 - Math.exp(-3.7 * t)) / 3.7 : t
+      const x = data[at] + span * data[at + 3] + (dust ? 0.68 * (t - span) : 0)
+      const z = data[at + 2] + span * data[at + 5]
+      const y = data[at + 1] + data[at + 4] * span - (dust ? 0.68 * (t - span) : gravity * 0.5 * t * t)
       let h = terrain.height(x, z)
       if (pisteHeight && y < h + pisteThickness + 0.05) h += pisteHeight(x, z)
       const d2 = eye ? (x - eye.x) ** 2 + (y - eye.y) ** 2 + (z - eye.z) ** 2 : Infinity
-      if (s.dust) {
-        const radius = s.size * (0.32 + 1.13 * Math.sqrt(f))
+      if (dust) {
+        const radius = size * (0.32 + 1.13 * Math.sqrt(f))
         const shade = light(x, z) * (0.64 + 0.31 * clamp((y - h) * 1.32))
         const fade = clamp((d2 - radius * radius * 0.59) / 5.21)
-        haze.draw(
-          x,
-          Math.max(h + 0.035, y),
-          z,
-          radius * 1.21,
-          radius,
-          s.alpha * (1 - f * f) * (1 - 0.45 * f) * fade,
-          shade,
-          camera?.quaternion ?? facing,
-          s.phase + 0.54 * t,
-        )
+        const a = alpha * (1 - f * f) * (1 - 0.45 * f) * fade
+        const at = [x, Math.max(h + 0.035, y), z, radius * 1.21, radius]
+        haze.draw(...at, a, shade, camera?.quaternion ?? facing, phase + 0.54 * t)
       } else if (y > h) {
-        const r = s.size * (1 - 0.57 * f)
+        const r = size * (1 - 0.57 * f)
         const fade = clamp((d2 - 0.25) / 1.9)
-        ice.draw(
-          x,
-          y,
-          z,
-          r,
-          r * 1.34,
-          (1 - f ** 4) * s.alpha * fade,
-          0.87 * light(x, z),
-          null,
-          s.phase + t * 14,
-        )
-      } else s.life = 0
+        ice.draw(x, y, z, r, r * 1.34, (1 - f ** 4) * alpha * fade, 0.87 * light(x, z), null, phase + t * 14)
+      }
     }
+    flakes(film.chips, age, flake(false))
+    flakes(film.mist, age, flake(true))
     ice.finish()
     haze.finish()
   }
 
-  function advancePiece(piece, dt, now) {
-    const { node, v, spin, ski } = piece
-    const p = node.position,
-      q = node.quaternion
+  function advancePiece(film, piece, dt, now) {
+    const { node, p, q, size, v, spin, ski } = piece
+    const { loose, wet } = film.ground
     v.multiplyScalar(Math.exp(-(ski ? 0.18 : 0.54) * dt))
     p.addScaledVector(v, dt)
     p.y -= gravity * dt * dt * 0.5
     v.y -= gravity * dt
     // The ski's pivot is on the base. Tumble about the centre of mass.
-    if (ski) p.add(offset.set(0, 0.036 * node.scale.y, 0).applyQuaternion(q))
+    if (ski) p.add(offset.set(0, 0.036 * size.y, 0).applyQuaternion(q))
     dq.set(spin.x * dt * 0.5, spin.y * dt * 0.5, spin.z * dt * 0.5, 1).normalize()
     q.premultiply(dq).normalize()
-    if (ski) p.sub(offset.set(0, 0.036 * node.scale.y, 0).applyQuaternion(q))
+    if (ski) p.sub(offset.set(0, 0.036 * size.y, 0).applyQuaternion(q))
     if (p.y > H(p.x, p.z) + (ski ? 1.35 : 0.45)) return
     let penetration = 0
     if (ski) {
       for (const point of skiFootprint) {
-        offset.copy(point).multiply(node.scale).applyQuaternion(q)
+        offset.copy(point).multiply(size).applyQuaternion(q)
         const depth = H(p.x + offset.x, p.z + offset.z) - (p.y + offset.y)
         if (depth > penetration) {
           penetration = depth
@@ -236,7 +319,7 @@ export function wipeoutEffects(scene, terrain, camera, pisteHeight) {
       // The cuffs and pompom can be first to touch. Find the lowest vertex
       // against the local plane, then sample the ground under that vertex.
       const n = groundNormal(p.x, p.z)
-      const local = offset.copy(n).applyQuaternion(dq.copy(q).invert()).multiply(node.scale)
+      const local = offset.copy(n).applyQuaternion(dq.copy(q).invert()).multiply(size)
       const vertices = node.geometry.attributes.position
       let lowest = Infinity,
         index = 0
@@ -247,7 +330,7 @@ export function wipeoutEffects(scene, terrain, camera, pisteHeight) {
           index = i
         }
       }
-      touch.fromBufferAttribute(vertices, index).multiply(node.scale).applyQuaternion(q)
+      touch.fromBufferAttribute(vertices, index).multiply(size).applyQuaternion(q)
       penetration = H(p.x + touch.x, p.z + touch.z) - (p.y + touch.y)
     }
     if (penetration <= 0) return
@@ -255,7 +338,7 @@ export function wipeoutEffects(scene, terrain, camera, pisteHeight) {
     const x = p.x + touch.x,
       z = p.z + touch.z
     const n = groundNormal(x, z)
-    if (ski) touch.sub(offset.set(0, 0.036 * node.scale.y, 0).applyQuaternion(q))
+    if (ski) touch.sub(offset.set(0, 0.036 * size.y, 0).applyQuaternion(q))
     lever.crossVectors(touch, n)
     const incoming = -(v.dot(n) + spin.dot(lever))
     if (incoming <= 0) return
@@ -284,7 +367,11 @@ export function wipeoutEffects(scene, terrain, camera, pisteHeight) {
     const damping = 6 + 6 * loose + (ski ? 0 : 4 * brake)
     spin.multiplyScalar(Math.exp(-dt * damping - Math.min(0.52, impulse * 0.16)))
     if (incoming > 2.2 && now > piece.nextSpray) {
-      spray(x, z, Math.atan2(v.x, v.z), clamp(incoming * 0.04, 0.22, 0.45), 0.32, 2, ski ? 14 : 7, 0.15, now)
+      const power = clamp(incoming * 0.04, 0.22, 0.45)
+      spray(film, {
+        ...{ x, z, yaw: Math.atan2(v.x, v.z), power, forward: 0.32, clouds: 2, grains: ski ? 14 : 7 },
+        ...{ birth: now, rng: film.grit, snow: film.ground },
+      })
       piece.nextSpray = now + 0.18
     }
     // Static friction holds a quiet supported prop. Skip it entirely on
@@ -295,11 +382,19 @@ export function wipeoutEffects(scene, terrain, camera, pisteHeight) {
     } else piece.quiet = 0
   }
 
+  function keepStep({ path, pieces, step }) {
+    for (let i = 0; i < pieces.length; i++) {
+      const at = step * stride + i * 7
+      pieces[i].p.toArray(path, at)
+      pieces[i].q.toArray(path, at + 3)
+    }
+  }
+
   // One soft stamp per glove or hat, five down each ski. Project the
   // tip and heel separately so only the end touching snow casts a shadow.
   function shadows() {
     shade.mesh.count = 0
-    for (const { node, ski } of pieces) {
+    for (const { node, ski } of gear) {
       if (!node.visible) continue
       const width = ski ? 0.49 : node === hat ? 0.59 : 0.45
       const span = ski ? 2 : 0
@@ -321,166 +416,287 @@ export function wipeoutEffects(scene, terrain, camera, pisteHeight) {
     shade.finish()
   }
 
-  function clear() {
+  // The guest's own print. Live it comes straight off their boots. A tape
+  // from another visit names the outfit and waits for the same artwork.
+  const prints = new Map()
+  const { geometry: edge, material: base } = gear[0].node.children[0]
+  function printed(outfit, variant) {
+    const sample = new T.Mesh(edge, base)
+    attachEquipment(sample, 'ski', kitPrint(outfit, variant))
+    return sample
+  }
+  const plain = printed(3, 0)
+  function printOf(guest) {
+    if (!guest) return plain
+    const { print, outfit, variant } = guest
+    if (!prints.has(print)) {
+      if (!outfit) return plain
+      prints.set(print, printed(outfit, variant))
+    }
+    return prints.get(print)
+  }
+  function remember(guest, blade) {
+    if (!guest || !blade) return
+    guest.print = guest.outfit ? guest.outfit + ':' + guest.variant : '#' + blade.geometry.id
+    prints.set(guest.print, { geometry: blade.geometry, material: blade.material })
+  }
+
+  function dress({ guest }) {
+    const { geometry, material } = printOf(guest)
+    for (const { node, ski } of gear) {
+      if (ski) Object.assign(node.children[0], { geometry, material })
+      else node.userData.dye?.(guest?.outfit || null)
+    }
+  }
+
+  function blank() {
     root.visible = false
-    mist = chips = steps = elapsed = trail = ice.mesh.count = haze.mesh.count = 0
-    shade.mesh.count = 0
-    pending = landed = false
-    for (const s of snow) s.life = 0
-    for (const { node } of pieces) node.visible = false
+    ice.mesh.count = haze.mesh.count = shade.mesh.count = 0
+    for (const { node } of gear) node.visible = false
   }
 
-  function impact(x, z, caught) {
-    pending = false
-    const power = 0.65 + 0.41 * clamp((startSpeed - 3) / 18)
-    spray(
-      x,
-      z,
-      startYaw,
-      caught ? power * 0.72 : power,
-      clamp(startSpeed * 0.14, 0.65, 3.2),
-      (caught ? 14 : 32) * power,
-      (caught ? 163 : 265) * power,
-      1.08,
-    )
-  }
-
-  function burst([x, z], yaw, speed, kind, surface = groomedSnow, air = 0, other) {
-    clear()
-    root.visible = true
-    startYaw = yaw
-    startSpeed = speed
-    lastX = x
-    lastZ = z
-    snowType(surface)
-    facing.setFromAxisAngle(up, yaw + Math.PI)
+  function begin(film, crash) {
+    const { x, z, yaw, speed, kind, air, glance, guest, seed } = crash
+    film.crash = crash
+    film.elapsed = film.step = film.trail = film.mist.count = film.chips.count = 0
+    film.landed = false
+    film.fallAge = null
+    film.lastX = x
+    film.lastZ = z
+    film.yaw = yaw
+    film.snow = film.ground = soften(crash.surface)
+    // A stream each, so that the spray of a slide cannot turn a ski.
+    film.rng = random(seed)
+    film.grit = random(seed ^ 0x2c1b3c6d)
+    const launch = random(seed ^ 0x297a2d39)
+    const release = random(seed ^ 0x1b56c4e9)
     const power = 0.72 + 0.43 * clamp((speed - 3) / 18)
-    const guest = kind === 'ski' || kind === 'walk' || kind === 'board'
+    const struck = kind === 'ski' || kind === 'walk' || kind === 'board'
+    const matched = !!guest?.outfit
     const s = Math.sin(yaw),
       c = Math.cos(yaw)
     const n = groundNormal(x, z)
+    const aside = guest ? Math.sign((guest.x - x) * c - (guest.z - z) * s) : 0
+    film.bias = -0.85 * aside * glance
     // A loaded edge sends its ski higher. The other runs flatter and
     // travels farther ahead. Sample the impulse once, independently of
     // the spray and the number of frames in the preceding slide.
     const high = kind === 'ski' && release() < 0.5 ? -1 : 1
-    for (const piece of pieces) {
-      if (!guest) break
-      const { node, side, v, spin, ski } = piece
+    for (const piece of film.pieces) {
+      const { node, side, p, q, v, size, spin, ski } = piece
       const cap = node === hat
-      if (ski && kind !== 'ski') continue
-      node.visible = true
+      piece.loose = struck && (ski ? kind === 'ski' : !matched || (!cap && shedsMitts(kind, glance)))
+      if (!piece.loose) continue
       const drift = side * (ski ? 0.17 : 0.34)
-      const lead = other ? 0 : ski ? 0.49 : 0.17
-      const X = (other?.x ?? x) + c * drift + s * lead,
-        Z = (other?.z ?? z) - s * drift + c * lead
-      node.position.set(X, H(X, Z) + (ski ? 0.18 : cap ? 1.56 : 1.035), Z)
-      const blade = ski && other?.skiLegs?.[side < 0 ? 0 : 1].shoe.children[0]
-      if (blade) {
-        // Freeze the last visible boot transform and share its print. The
-        // left blade is already mirrored inside the loose ski's pivot.
-        blade.updateWorldMatrix(true, false)
-        blade.matrixWorld.decompose(node.position, node.quaternion, node.scale)
-        node.scale.x = Math.abs(node.scale.x)
-        node.quaternion.normalize()
-        node.children[0].geometry = blade.geometry
-        node.children[0].material = blade.material
+      const lead = guest ? 0 : ski ? 0.49 : 0.17
+      const X = (guest?.x ?? x) + c * drift + s * lead,
+        Z = (guest?.z ?? z) - s * drift + c * lead
+      const scale = guest?.scale ?? 1
+      p.set(X, H(X, Z) + scale * (ski ? 0.18 : cap ? 1.56 : 1.035), Z)
+      size.setScalar(ski ? 1 : cap ? 1 : mittSize * scale)
+      const boot = ski && guest?.skis?.[side < 0 ? 0 : 1]
+      if (boot) {
+        // Start from the last visible boot transform. The left blade is
+        // already mirrored inside the loose ski's pivot.
+        p.fromArray(boot)
+        q.fromArray(boot, 3)
+        size.fromArray(boot, 7)
       } else if (ski) {
-        node.scale.setScalar(1)
-        node.quaternion.setFromUnitVectors(up, n)
-        node.rotateY((other?.yaw ?? yaw) + side * 0.1)
-      } else node.rotation.set(launch() * 3, yaw + launch() * 3, launch() * 3, 'YXZ')
+        q.setFromUnitVectors(up, n)
+        q.multiply(dq.setFromAxisAngle(up, (guest?.yaw ?? yaw) + side * 0.1))
+      } else {
+        const tilt = launch() * 3
+        q.setFromEuler(euler.set(tilt, yaw + launch() * 3, launch() * 3, 'YXZ'))
+      }
+      // A scrape flicks the skis off low and lets them run on down the
+      // piste, turning flat. A square hit sends them cartwheeling.
+      const flat = ski ? glance : 0
       const lofted = high === side
       const lateral =
         power * (cap ? launch() * 2 - 1 : side * (ski ? 2.28 + release() * 1.79 : 2.54 + launch() * 1.36))
       const forward =
         power * (ski ? (lofted ? 0.13 : 1.77) + 1.87 * release() : cap ? 2.82 : 0.24 + launch() * 1.61)
-      v.set(c * lateral + s * forward, 0, -s * lateral + c * forward)
-      if (other) {
-        v.x += clamp(other.vx * 0.14, -1.6, 1.6)
-        v.z += clamp(other.vz * 0.14, -1.6, 1.6)
+      const X1 = lateral * mix(1, 0.42, flat),
+        Z1 = forward + 2.6 * flat
+      v.set(c * X1 + s * Z1, 0, -s * X1 + c * Z1)
+      if (guest) {
+        const carried = mix(0.14, 0.34, flat)
+        v.x += clamp(guest.vx * carried, -1.6 - 2 * flat, 1.6 + 2 * flat)
+        v.z += clamp(guest.vz * carried, -1.6 - 2 * flat, 1.6 + 2 * flat)
       }
       const lift = ski ? (lofted ? 5.36 : 4.07) + 0.53 * release() : cap ? 3.65 : 3.8 + side * 0.58
-      v.y = power * lift - (v.x * n.x + v.z * n.z) / n.y
+      v.y = power * lift * mix(1, 0.5, flat) - (v.x * n.x + v.z * n.z) / n.y
       if (ski) {
         const pitch = (lofted ? 6.15 : 2.46) + release() * 3.22
-        spin.set(side * high * pitch, side * (1.34 + release() * 5.31), (release() - 0.5) * 12)
+        const twirl = side * (1.34 + release() * 5.31) * (1 + 0.7 * flat)
+        const roll = (release() - 0.5) * 12
+        spin.set(side * high * pitch * mix(1, 0.28, flat), twirl, roll * mix(1, 0.3, flat))
       } else spin.set(5 + launch() * 7, launch() * 9, launch() * 14)
-      spin.applyAxisAngle(up, ski ? (other?.yaw ?? yaw) : yaw)
+      spin.applyAxisAngle(up, ski ? (guest?.yaw ?? yaw) : yaw)
       piece.nextSpray = 0.25
       piece.contact = piece.quiet = 0
       piece.asleep = false
     }
-    pending = air > 0.02
-    if (!pending) impact(x, z, kind === 'edge')
-    drawSnow()
+    keepStep(film)
+    film.pending = air > 0.02
+    if (!film.pending) impact(film, x, z)
   }
 
-  function slide(fall, [x, z], dt) {
-    const { age, rise, tilt, vx, vz, side, force, boardYaw = startYaw } = fall
-    const distance = Math.hypot(x - lastX, z - lastZ)
-    const startX = lastX,
-      startZ = lastZ
-    lastX = x
-    lastZ = z
+  function impact(film, x, z, birth = film.elapsed) {
+    film.pending = false
+    const { kind, speed, glance } = film.crash
+    const caught = kind === 'edge'
+    const rigid = kind === 'tree' || kind === 'rock' || kind === 'obstacle'
+    const square = 1 - glance
+    const power = 0.65 + 0.41 * clamp((speed - 3) / 18)
+    const carry = clamp(speed * 0.14, 0.65, 3.2)
+    spray(film, {
+      ...{ x, z, yaw: film.yaw, birth, span: 1.08, bias: film.bias },
+      power: power * (caught ? 0.72 : mix(0.74, 1, square)),
+      // A trunk stops the snow as well. Past a guest it carries on.
+      forward: rigid ? carry * mix(1, 0.4, square) : carry + 1.9 * glance,
+      clouds: (caught ? 14 : mix(17, 32, square)) * power,
+      grains: (caught ? 163 : mix(185, 265, square)) * power,
+    })
+    if (kind === 'tree' && square > 0.25) shake(film, x, z, power * square, birth)
+  }
+
+  function slide(film, fall, [x, z], dt) {
+    const { age, rise, tilt, vx, vz, side, force, boardYaw = film.yaw } = fall
+    const { lastX: startX, lastZ: startZ } = film
+    const distance = Math.hypot(x - startX, z - startZ)
+    film.lastX = x
+    film.lastZ = z
     if (fall.air > 0.02) return
-    const touchdown = pending
-    if (touchdown) impact(x, z, fall.kind === 'edge')
+    const touchdown = film.pending
+    // A clip can begin after the touchdown. Date its snow from the contact.
+    if (touchdown) impact(film, x, z, film.elapsed - (dt > 0.25 ? Math.min(dt, fall.contact ?? 0) : 0))
     if (age >= rise) return
     const speed = Math.hypot(vx, vz)
-    const yaw = speed > 0.35 ? Math.atan2(vx, vz) : startYaw
+    const yaw = speed > 0.35 ? Math.atan2(vx, vz) : film.yaw
     const nearX = side * Math.cos(boardYaw)
     const nearZ = -side * Math.sin(boardYaw)
     // Shoulder contact follows the rider as the body comes down. The
     // board is still fastened, on the opposite side of the moving centre.
-    if (!landed && tilt >= 0.85) {
-      landed = true
-      spray(
-        x - 0.46 * nearX,
-        z - 0.46 * nearZ,
-        yaw,
-        0.46 + 0.23 * force,
-        speed * 0.17,
-        12,
-        40 + 33 * force,
-        0.62,
-      )
+    if (!film.landed && tilt >= 0.85) {
+      film.landed = true
+      spray(film, {
+        ...{ x: x - 0.46 * nearX, z: z - 0.46 * nearZ, yaw, power: 0.46 + 0.23 * force },
+        ...{ forward: speed * 0.17, clouds: 12, grains: 40 + 33 * force, span: 0.62 },
+      })
     }
     if (touchdown || !distance || speed < 0.35 || distance > speed * dt * 2 + 0.5) return
     // Meter emissions by distance travelled. Interpolate the source and
     // age at release for frames that cover several contacts. Spread the
     // spray along the running edge so it can spill past either binding.
-    const contacts = (distance * (0.8 + 0.4 * loose)) / (small ? 0.27 : 0.17)
+    const contacts = (distance * (0.8 + 0.4 * film.snow.loose)) / (small ? 0.27 : 0.17)
     const kick = 0.28 + 0.36 * clamp(speed / 8)
     const reach = Math.sin(tilt * 1.35)
+    const { rng, trail } = film
     for (let i = 1; i <= trail + contacts; i++) {
       const f = (i - trail) / contacts
-      const shoulder = landed && rng() < 0.4
+      const shoulder = film.landed && rng() < 0.4
       const across = reach * (shoulder ? -0.42 : 0.61)
       const along = (rng() - 0.5) * (shoulder ? 0.44 : 1.26)
-      const X = mix(startX, x, f) + nearX * across - nearZ * along
-      const Z = mix(startZ, z, f) + nearZ * across + nearX * along
-      spray(X, Z, yaw, kick, speed * 0.26, 2, 11, 0.29, elapsed - dt * (1 - f))
+      spray(film, {
+        x: mix(startX, x, f) + nearX * across - nearZ * along,
+        z: mix(startZ, z, f) + nearZ * across + nearX * along,
+        ...{ yaw, power: kick, forward: speed * 0.26, clouds: 2, grains: 11, span: 0.29 },
+        birth: film.elapsed - dt * (1 - f),
+      })
     }
-    trail = (trail + contacts) % 1
+    film.trail = (trail + contacts) % 1
+  }
+
+  // Add one drawn frame to a crash. The gear runs a step ahead, so that slow
+  // motion and fast displays can blend between two steps.
+  function run(film, age, fall, p, surface) {
+    const dt = age - film.elapsed
+    film.elapsed = age
+    if (surface) film.snow = soften(surface)
+    const end = Math.min(steps - 1, Math.floor(age * rate + 1e-5) + 1)
+    while (film.step < end) {
+      film.step++
+      for (const piece of film.pieces)
+        if (piece.loose && !piece.asleep) advancePiece(film, piece, tick, film.step * tick)
+      keepStep(film)
+    }
+    if (fall && p) slide(film, fall, p, dt)
+  }
+
+  function draw(film, age) {
+    if (age >= lifetime) return blank()
+    root.visible = true
+    dress(film.crash)
+    const now = Math.min(age * rate, steps - 2)
+    const step = Math.floor(now + 1e-5)
+    const blend = now - step
+    for (const [i, { node, loose, size }] of film.pieces.entries()) {
+      node.visible = loose
+      if (!loose) continue
+      const at = step * stride + i * 7
+      node.position.fromArray(film.path, at)
+      node.quaternion.fromArray(film.path, at + 3)
+      node.scale.copy(size)
+      if (blend < 1e-4 || step >= film.step) continue
+      offset.fromArray(film.path, at + stride)
+      dq.fromArray(film.path, at + stride + 3)
+      // Gear at rest keeps the very same numbers.
+      if (node.position.equals(offset) && node.quaternion.equals(dq)) continue
+      node.position.lerp(offset, blend)
+      node.quaternion.slerp(dq, blend)
+    }
+    facing.setFromAxisAngle(up, film.yaw + Math.PI)
+    shadows()
+    drawSnow(film, age)
+  }
+
+  function clear() {
+    live.crash = null
+    blank()
+  }
+
+  // Returns the plain snapshot of the crash, ready for the tape.
+  function burst(p, yaw, speed, kind, surface = groomedSnow, air = 0, other, glance) {
+    const seed = Math.floor(seeds() * 2 ** 32)
+    const crash = crashSnapshot(p, yaw, speed, kind, surface, air, other, glance, seed)
+    if (crash.guest?.skis) remember(crash.guest, other.skiLegs[0].shoe.children[0])
+    begin(live, crash)
+    draw(live, 0)
+    return crash
+  }
+
+  // Follow the clock of the fall while there is one. It counts whole ticks of
+  // the game from the impact, and so does the tape. The frame that crashed
+  // was already under way when it happened.
+  function elapsed(dt, fall) {
+    const age = fall?.age
+    if (age === undefined) return dt
+    const last = live.fallAge
+    live.fallAge = age
+    if (last === null) return dt <= 0.12 ? Math.min(dt, age) : dt
+    return Math.abs(age - last - dt) < tick + 1e-6 ? age - last : dt
   }
 
   function update(dt, fall, p, surface) {
-    if (!root.visible) return
-    if (elapsed + dt >= lifetime) return clear()
-    if (surface) snowType(surface)
-    elapsed += dt
-    // Whole fixed steps protect fast tips and keep the bounce independent
-    // of the render cadence, including frame rates above 120 Hz.
-    const end = Math.floor(elapsed * 120 + 1e-8)
-    while (steps < end) {
-      steps++
-      for (const piece of pieces)
-        if (piece.node.visible && !piece.asleep) advancePiece(piece, 1 / 120, steps / 120)
-    }
-    if (fall && p) slide(fall, p, dt)
-    shadows()
-    drawSnow()
+    if (!live.crash) return
+    const age = live.elapsed + elapsed(dt, fall)
+    if (age >= lifetime) return clear()
+    run(live, age, fall, p, surface)
+    draw(live, age)
   }
-  clear()
-  return { burst, update, clear }
+
+  // Build a recorded crash beside the live one. Add its frames in order,
+  // then show any moment up to the last of them.
+  function film(crash) {
+    const reel = take(true)
+    begin(reel, crash)
+    return {
+      add: (age, fall, p, surface) => run(reel, age, fall, p, surface),
+      show: (age) => draw(reel, age),
+    }
+  }
+
+  blank()
+  return { burst, update, clear, film, blank, resume: () => (live.crash ? draw(live, live.elapsed) : blank()) }
 }
