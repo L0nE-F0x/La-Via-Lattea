@@ -74,6 +74,7 @@ export function createReplay({
     // Only the player's own time orders the tape. A conversation redraws the
     // scene with a frozen clock, which overwrites nothing worth keeping.
     input.time = input.clock
+    input.visitors = scene?.visitors
     if (input.kind !== 'none' && Number.isFinite(input.time)) recorder.frame(input, surroundings)
     run = null
     if (input.p) home = [input.p.x, input.p.z]
@@ -119,6 +120,7 @@ export function createReplay({
     scene(
       ...[p, run.yaw, run.mode, frame.time, run.speed, run.edge, run.air, run.slip, run.groomed],
       ...[run.open, run.hour, run.surface, landing, frame.fall],
+      clip.guestsAt(t, p),
     )
     if (!scene.wipeout) return
     if (!runs) scene.wipeout.clear?.()
@@ -351,6 +353,7 @@ export function createReplay({
       // walls around the live rider back before it.
       if (home) visit(home)
       playing = ended = false
+      scene?.restoreGuests?.()
       scene?.wipeout?.clear?.()
       view.camera.fov = lens
       view.camera.updateProjectionMatrix()

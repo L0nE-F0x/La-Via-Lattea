@@ -50,7 +50,7 @@ async function visit(mobile) {
   await page.locator('[data-act=purchase]').waitFor({ timeout: 120000 })
   await tap('[data-act=purchase]')
   await page.waitForFunction(() => window.viaLattea.state().mode === 'ride')
-  async function ride(i, offset, end) {
+  async function ride(i, offset, end, expectCrash = false) {
     const line = atlas.runs[i]
     const stick = mobile ? await page.locator('.stick').boundingBox() : null
     let key = ''
@@ -84,6 +84,7 @@ async function visit(mobile) {
       const s = await state()
       const { s: progress } = nearest(line, s.p)
       if (s.landing?.settled && s.landing.jump) seen.set(s.landing.jump.size, s.landing)
+      if (expectCrash && s.wipeout) break
       if (progress >= end) break
       assert(s.time - start.time < 45 && s.mode === 'ride' && !s.wipeout, JSON.stringify(s))
       const ahead = progress + 10
@@ -97,6 +98,54 @@ async function visit(mobile) {
     if (mobile) await touch('touchEnd')
     return [...seen.values()]
   }
+  const replay = () => page.evaluate(() => window.viaLattea.replay.state())
+  const openReplay = async () => {
+    if (mobile) await tap('#replayBtn')
+    else await page.keyboard.press('p')
+    await page.locator('#replay [data-replay="toggle-play"]').waitFor()
+    const r = await replay()
+    assert(r.active && r.isLiveEngine && r.duration > 1)
+  }
+  async function seek(time) {
+    const r = await replay()
+    const value = Math.round(((time - r.startTime) / r.duration) * 1000)
+    assert(value >= 0 && value <= 1000)
+    await page.locator('.replay-scrubber').fill(String(value))
+    await page.waitForFunction((time) => {
+      const r = window.viaLattea.replay.state()
+      return !r.playing && Math.abs(r.telemetry.time - time) <= r.duration / 1000
+    }, time)
+    return (await replay()).telemetry
+  }
+  async function checkCrash() {
+    // Ride into the padded uphill gate leg on Standard.
+    await ride(parkSite.run, parkSite.offset - 4.3, 77, true)
+    const contact = await state()
+    assert(contact.wipeout, 'missed the gate leg')
+    const start = contact.time - contact.wipeout.age
+    await page.waitForFunction((t) => window.viaLattea.state().time > t + 1.55, start)
+    await openReplay()
+    const frozen = await state()
+    await tap('[data-cam="side"]')
+    const sample = start + 0.65
+    const reference = await seek(sample)
+    assert(reference.wipeout)
+    await shot('impact')
+    for (const rate of [1, 0.25]) {
+      await seek(start - 0.35)
+      await tap('[data-speed="' + rate + '"]')
+      await tap('[data-replay="toggle-play"]')
+      await page.waitForFunction((t) => window.viaLattea.replay.state().currentTime > t, sample + 0.2)
+      assert.equal((await replay()).speed, rate)
+      assert.deepEqual(await seek(sample), reference)
+      assert.deepEqual(await state(), frozen)
+      await shot('impact-' + rate)
+    }
+    await tap('[data-replay="exit"]')
+    await page.waitForFunction(() => !window.viaLattea.state().wipeout)
+    assert.equal((await state()).score, frozen.score)
+    console.log(device, 'impact, two seeks and recovery', contact.wipeout.kind)
+  }
   const results = await ride(parkSite.run, parkSite.offset, 245)
   console.log(
     device,
@@ -109,6 +158,8 @@ async function visit(mobile) {
   )
   assert(results.every((r) => r.points > 0 && !r.save && !r.caught))
   await shot('line')
+  await travel(parkSite.run, 'snowpark')
+  await checkCrash()
   assert.deepEqual(errors, [])
   await page.close()
 }

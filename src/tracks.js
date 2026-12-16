@@ -122,7 +122,7 @@ export function snowTracks(small = false) {
     draw(mark)
     texture.needsUpdate = true
   }
-  function move(p, time) {
+  function move(p, time = hour) {
     const groomed = hour !== undefined && (time < hour || (hour < 22 && time >= 22))
     hour = time
     if (groomed) {

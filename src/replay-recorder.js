@@ -1,3 +1,4 @@
+import { guestRecorder } from './replay-guests.js'
 import { createClip } from './replay-clip.js'
 import { column, stride, stringTable, writeFrame } from './replay-frames.js'
 import { distance, wrap } from './routes.js'
@@ -84,6 +85,7 @@ export function createRecorder({ seconds = 45 } = {}) {
   const capacity = Math.ceil(seconds * rate)
   const data = new Float64Array(capacity * stride)
   const strings = stringTable()
+  const guests = guestRecorder()
   // Index of the oldest frame and how many follow it, modulo capacity.
   let head = 0,
     count = 0,
@@ -126,6 +128,7 @@ export function createRecorder({ seconds = 45 } = {}) {
 
   function clear() {
     head = count = 0
+    guests.clear()
     moments = []
     cues = []
     scenery = []
@@ -170,24 +173,40 @@ export function createRecorder({ seconds = 45 } = {}) {
       // A fast display draws one simulation tick twice. Keep the later one.
       const again = previous && input.time === previous.time
       const cut = again ? previous.cut : teleported(input)
+      // A burst can outlast its impact, but cannot follow a fast travel.
+      if (cut && previous && !again) {
+        for (const cue of cues) if (cue.end > previous.time) cue.end = previous.time
+      }
       if (input.fall && input.fall !== lastFall) falls++
       lastFall = input.fall ?? null
       if (!again) {
-        if (count === capacity) head = (head + 1) % capacity
-        else count++
+        // At 30 or 60 Hz the frame capacity alone would retain several
+        // minutes of guest samples. Expire by simulation time as well.
+        while (count && (count === capacity || time(0) < input.time - seconds - 1e-8)) {
+          head = (head + 1) % capacity
+          count--
+        }
+        count++
       }
       const fall = input.fall && { ...input.fall, id: falls }
       writeFrame(data, row(count - 1), { ...input, fall, cut }, strings)
       previous = { time: input.time, x: input.p.x, z: input.p.z, kind: input.kind, cut }
       if (!again) {
+        guests.record(
+          input.visitors,
+          input.time,
+          cut,
+          pending.some((p) => p.type === 'burst'),
+          time(0),
+        )
         watch.push(input, cut)
         const note = scenery.at(-1)
         if (surroundings && (cut || !note || distance(note.p, [input.p.x, input.p.z]) > 12))
           scenery.push({ time: input.time, p: [input.p.x, input.p.z], ...surroundings(input.p) })
-        if (count === capacity) forget()
+        forget()
       }
-      for (const { type, data, cue } of pending) {
-        if (cue) cues.push({ type, time: input.time, data })
+      for (const { type, data, cue, lifetime } of pending) {
+        if (cue) cues.push({ type, time: input.time, end: input.time + lifetime, data })
         else if (type === 'landing') watch.touch(data, input.time)
         else if (type !== 'trick' || !watch.award(data, input.time))
           emit(type, { ...data, time: input.time, end: input.time })
@@ -202,8 +221,8 @@ export function createRecorder({ seconds = 45 } = {}) {
     mark(type, data = {}) {
       pending.push({ type, data })
     },
-    cue(type, data) {
-      pending.push({ type, data, cue: true })
+    cue(type, data, lifetime = 0) {
+      pending.push({ type, data, lifetime, cue: true })
     },
 
     // Copy a stretch of footage around `anchor`, never across a teleport.
@@ -239,6 +258,7 @@ export function createRecorder({ seconds = 45 } = {}) {
         strings: [...strings.list],
         moments: moments.filter(inside).map((m) => ({ ...m })),
         cues: cues.filter(inside),
+        guests: guests.capture(start, end),
         trees: [...trees.values()],
         boxes: [...boxes],
         markers: [...markers.values()],

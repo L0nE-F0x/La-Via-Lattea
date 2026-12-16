@@ -1,4 +1,5 @@
 import { blend, channels, column, readFrame, stride } from './replay-frames.js'
+import { sampleGuests } from './replay-guests.js'
 import { clamp } from './geometry.js'
 
 const format = 1
@@ -8,7 +9,17 @@ const T = column('time')
 // trees and walls beside it, so a camera can be planned without the live game.
 // Every time in and out is in seconds from the first frame.
 export function createClip(tape) {
-  const { data, strings, moments = [], cues = [], trees = [], boxes = [], markers = [], meta = {} } = tape
+  const {
+    data,
+    strings,
+    moments = [],
+    cues = [],
+    guests = [],
+    trees = [],
+    boxes = [],
+    markers = [],
+    meta = {},
+  } = tape
   const count = data.length / stride
   const from = data[T]
   const duration = data[(count - 1) * stride + T] - from
@@ -59,6 +70,7 @@ export function createClip(tape) {
     meta,
     moments: moments.map(place),
     cues: cues.map(place),
+    guestsAt: (t, p) => sampleGuests(guests, from + t, p),
     frameTime: (i) => time(clamp(i, 0, count - 1)),
     indexAt,
     value,
@@ -77,7 +89,7 @@ export function createClip(tape) {
     },
     // Plain data for structured cloning, which is how IndexedDB stores it.
     save: () => ({
-      ...{ format, channels: [...channels], data, strings, moments, cues },
+      ...{ format, channels: [...channels], data, strings, moments, cues, guests },
       ...{ trees, boxes, markers, meta },
     }),
   }

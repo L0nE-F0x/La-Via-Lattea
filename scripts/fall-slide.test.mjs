@@ -195,3 +195,17 @@ for (const small of [false, true]) {
     },
   )
 }
+
+test('scrubbing across the mountain preserves marks and the live grooming clock', () => {
+  const marks = snowTracks(true)
+  const bytes = marks.texture.image.data
+  marks.move([0, 0], 21)
+  marks.footfall([0, 0], 0.1, -1)
+  const live = bytes.slice()
+  assert(live.some(b => b !== 128))
+  marks.move([80, 20])
+  marks.move([0, 0])
+  assert.deepEqual(bytes, live)
+  marks.move([0, 0], 22)
+  assert(bytes.every(b => b === 128))
+})

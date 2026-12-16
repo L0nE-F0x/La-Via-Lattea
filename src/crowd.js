@@ -288,5 +288,14 @@ export function crowd({ scene, terrain, trunks, camera }, a, prefs, world) {
     render(visitors, locals, t)
     return teacher
   }
-  return { update, locals, bodies }
+  // The actors are pooled. Redraw the live assignments before the first
+  // physics step after replay, including the original ski transforms.
+  return {
+    update,
+    locals,
+    bodies,
+    visitors,
+    playback: (samples, t) => render(samples, [], t),
+    restore: () => render(visitors, [], now),
+  }
 }

@@ -141,6 +141,7 @@ test('the recorder keeps at least its length of time at any frame rate', () => {
     const recorder = createRecorder({ seconds: 2 })
     for (let i = 0; i <= fps * 7; i++) recorder.frame(basic(i / fps))
     assert(recorder.available >= 1.95, fps + ' fps kept ' + recorder.available)
+    assert(recorder.available <= 2 + 1e-8)
     const clip = recorder.capture(5.2, 6.8)
     assert(Math.abs(clip.from - 5.2) <= 1 / fps + 1e-9)
     assert(Math.abs(clip.duration - 1.6) <= 2 / fps + 1e-9)
@@ -315,4 +316,51 @@ test('a kicker names its jump and lends it the measured numbers', () => {
     ['M', 'landing', 14.2, 2.3],
   )
   assert(recorder.moments().every((m) => m.type !== 'landing'))
+})
+
+test('a mid-burst clip retains the original game clock but never carries debris across travel', () => {
+  const recorder = createRecorder({ seconds: 1 })
+  for (let i = 0; i < 180; i++) {
+    if (i === 12) recorder.cue('burst', { seed: 72 }, 3)
+    recorder.frame(basic(i / 120))
+  }
+  const clip = recorder.capture(1, 1.4)
+  assert(clip.from > 0.9)
+  assert.equal(clip.cues.length, 1)
+  assert.equal(clip.cues[0].time, 0.1)
+  assert.equal(clip.cues[0].at, 0)
+  assert.equal(clip.cues[0].data.seed, 72)
+  for (let i = 180; i < 240; i++) recorder.frame(basic(i / 120, 600))
+  assert.deepEqual(recorder.capture(0, 2).cues, [])
+})
+
+test('seeking restores the guest who fell, independent of the live actor and other guests', () => {
+  const recorder = createRecorder({ seconds: 2 })
+  const guest = { kind: 'ski', scale: 0.8, outfit: 5, variant: 2, body: { hit() {} } }
+  const neighbour = { kind: 'board', outfit: 1 }
+  const visitor = (g, x) => ({ g, q: { x, z: 1, yaw: 0, speed: 8, turn: 0, step: 0 } })
+  for (let i = 0; i < 240; i++) {
+    if (i === 150) {
+      guest.fall = { at: i / 60, motion: { sweep: 1.2 } }
+      recorder.cue('burst', {}, 3)
+    }
+    if (guest.fall) guest.fall.age = guest.fall.tilt = (i - 150) / 60
+    const visitors = [visitor(guest, i / 6), visitor(neighbour, -1)]
+    if (i % 4 === 0) visitors.reverse()
+    recorder.frame(basic(i / 60, 0, { visitors }))
+  }
+  const saved = structuredClone(recorder.capture(2.3, 3.9).save())
+  assert(saved.guests.length < 22)
+  const clip = loadClip(saved)
+  const sample = (time) => clip.guestsAt(time - clip.from, [0, 1]).find((v) => v.g.kind === 'ski')
+  const impact = sample(2.55)
+  assert.equal(impact.g.fall.motion.sweep, 1.2)
+  assert.equal(impact.g.body, undefined)
+  assert(Math.abs(impact.q.x - 25.5) < 0.0001)
+  assert(Math.abs(impact.g.fall.age - 0.05) < 0.0001)
+  guest.fall.motion.sweep = 5
+  guest.fall = null
+  sample(3.7).g.full = false
+  assert.equal(sample(2.4).g.fall, undefined)
+  assert.deepEqual(sample(2.55), impact)
 })

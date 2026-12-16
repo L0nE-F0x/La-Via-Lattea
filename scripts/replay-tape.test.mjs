@@ -28,7 +28,7 @@ test('the tape holds every input of the live draw call, in order', () => {
 test('the snow and guest call keeps the order the replay plays back', () => {
   assert.deepEqual(parameters(source('effects.js'), 'function update('), [
     ...['p', 'yaw', 'mode', 't', 'speed', 'edge', 'air', 'slip', 'onPiste', 'open', 'hour', 'surface'],
-    ...['landing', 'fall'],
+    ...['landing', 'fall', 'recordedGuests'],
   ])
 })
 
