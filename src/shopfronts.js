@@ -1,14 +1,20 @@
 import * as T from 'three/webgpu'
 import { cameraPosition, positionWorld, normalWorld, texture, uv, vec3 } from 'three/tsl'
-import { mesh, random } from './geometry.js'
+import { Batch, group, mesh, random, solid } from './geometry.js'
 import { darkness } from './daylight.js'
+import { matchShopfrontBay } from './sestriere-shops.js'
 
-// Twelve bays share one canvas. The upper strip is the lit transom above
-// the doors. The window frames, awning, rails and snow stay in the building.
+const ATLAS_COLS = 4
+const ATLAS_ROWS = 4
+const SIGN_COLS = 2
+const SIGN_ROWS = 2
+
+// Sixteen bays share one canvas (4x4): 12 classic alpine shop bays plus
+// bespoke glazing for Sestriere's Surf Shoppe (12-13) and Preskige (14-15).
 function displays() {
   const c = document.createElement('canvas')
-  c.width = 1536
-  c.height = 1200
+  c.width = 512 * ATLAS_COLS
+  c.height = 300 * ATLAS_ROWS
   const ink = c.getContext('2d')
   const rng = random(3849)
   const palette = ['#c94120', '#183e47', '#ebb744', '#e8e1cf', '#2f6b91', '#273142', '#b53537']
@@ -88,10 +94,33 @@ function displays() {
       }
     }
   }
+  const glassReflection = () => {
+    const sky = ink.createLinearGradient(0, 48, 0, 300)
+    sky.addColorStop(0, '#90b5dc95')
+    sky.addColorStop(0.45, '#cedbf927')
+    sky.addColorStop(0.48, '#63769a55')
+    sky.addColorStop(0.86, '#a3cae723')
+    sky.addColorStop(1, '#252334c4')
+    rect(sky, 0, 0, 512, 300)
+    for (let j = 0; j < 88; j++) {
+      const x = rng() * 512
+      const y = 189 + 8 * Math.sin(x * 0.03)
+      ink.beginPath()
+      ink.moveTo(x - 10, y)
+      ink.lineTo(x, y - 18 - rng() * 68)
+      ink.lineTo(x + 11, y)
+      ink.fillStyle = '#18283326'
+      ink.fill()
+    }
+    ink.save()
+    ink.transform(1, 0, -0.45, 1, 0, 0)
+    for (const x of [112, 120, 461]) rect('#e6f3ff28', x, 0, x === 112 ? 4 : 22, 300)
+    ink.restore()
+  }
   const labels = ['NOLEGGIO SCI', 'SPORT · NEVE', 'SCI & TAVOLE']
   for (let i = 0; i < 12; i++) {
     ink.save()
-    ink.translate((i % 3) * 512, Math.floor(i / 3) * 300)
+    ink.translate((i % ATLAS_COLS) * 512, Math.floor(i / ATLAS_COLS) * 300)
     ink.beginPath()
     ink.rect(0, 0, 512, 300)
     ink.clip()
@@ -159,28 +188,7 @@ function displays() {
         jacket(305, 101, palette[(i + 3) % palette.length])
       }
     }
-    // Reflected snowfields, firs and seams of light on the plate glass.
-    const sky = ink.createLinearGradient(0, 48, 0, 300)
-    sky.addColorStop(0, '#90b5dc95')
-    sky.addColorStop(0.45, '#cedbf927')
-    sky.addColorStop(0.48, '#63769a55')
-    sky.addColorStop(0.86, '#a3cae723')
-    sky.addColorStop(1, '#252334c4')
-    rect(sky, 0, 0, 512, 300)
-    for (let j = 0; j < 88; j++) {
-      const x = rng() * 512
-      const y = 189 + 8 * Math.sin(x * 0.03)
-      ink.beginPath()
-      ink.moveTo(x - 10, y)
-      ink.lineTo(x, y - 18 - rng() * 68)
-      ink.lineTo(x + 11, y)
-      ink.fillStyle = '#18283326'
-      ink.fill()
-    }
-    ink.save()
-    ink.transform(1, 0, -0.45, 1, 0, 0)
-    for (const x of [112, 120, 461]) rect('#e6f3ff28', x, 0, x === 112 ? 4 : 22, 300)
-    ink.restore()
+    glassReflection()
     rect(['#34291e', '#193939', '#59262a'][i % 3], 0, 0, 512, 58)
     if (door) {
       ink.font = '700 39px "Barlow Condensed", sans-serif'
@@ -195,20 +203,278 @@ function displays() {
     }
     ink.restore()
   }
+
+  // Custom tiles 12-13: Surf Shoppe (cedar slats, snowboards, boots, tuning bench).
+  for (const [slot, isDoor] of [
+    [12, false],
+    [13, true],
+  ]) {
+    ink.save()
+    ink.translate((slot % ATLAS_COLS) * 512, Math.floor(slot / ATLAS_COLS) * 300)
+    ink.beginPath()
+    ink.rect(0, 0, 512, 300)
+    ink.clip()
+    rect('#2b1e18', 0, 0, 512, 300)
+    for (let x = 0; x < 512; x += 18) rect((x / 18) % 2 ? '#8f5939' : '#7b492e', x, 0, 16, 300)
+    rect('#122a3066', 0, 0, 512, 300)
+    for (const x of [96, 256, 416]) glow(x, 78, 165)
+    rect('#251b1a', 0, 240, 512, 60)
+    rect('#c68f5c', 0, 238, 512, 7)
+    if (isDoor) {
+      rect('#12262cc4', 132, 58, 248, 242)
+      glow(256, 128, 130)
+      rect('#1e4952', 180, 190, 152, 66, 4)
+      rect('#cf9557', 176, 186, 160, 7)
+      plank(68, 276, 44, 198, '#23827b', -0.08)
+      plank(444, 276, 44, 196, '#ea9a3d', 0.08)
+    } else {
+      // Quiver of directional freeride snowboards & splitboards on the left.
+      const boardCols = ['#1f7a7a', '#e89b3c', '#cf4f2e', '#f2e4c9']
+      for (let j = 0; j < 4; j++) plank(62 + j * 52, 274, 42, 188 + (j % 2) * 14, boardCols[j], -0.05 + j * 0.025)
+      // Heated boot dryer shelf & alpine workshop pegboard on the right.
+      rect('#34231c', 284, 86, 206, 146, 5)
+      rect('#b98356', 292, 154, 190, 7)
+      rect('#b98356', 292, 212, 190, 7)
+      const bootCols = ['#246f76', '#d85531', '#27384d', '#e5a443', '#235c61', '#c73a2d']
+      for (let row = 0; row < 2; row++) {
+        const by = row === 0 ? 154 : 212
+        for (let b = 0; b < 5; b++) {
+          const bx = 304 + b * 35
+          rect(bootCols[(b + row * 2) % bootCols.length], bx, by - 34, 22, 34, 5)
+          rect('#f5e8cf', bx + 4, by - 38, 14, 7, 2)
+          rect('#181c24', bx - 2, by - 8, 28, 8, 2)
+          rect('#e6b662', bx + 2, by - 22, 18, 3)
+        }
+      }
+      // Workshop pegboard tools above boot shelves.
+      for (let t = 0; t < 6; t++) {
+        rect('#d8ba84', 304 + t * 29, 98, 6, 36, 2)
+        rect('#232934', 300 + t * 29, 108 + (t % 2) * 8, 14, 10, 2)
+      }
+    }
+    glassReflection()
+    rect('#123c44', 0, 0, 512, 58)
+    rect('#e2aa53', 0, 54, 512, 4)
+    ink.font = '700 35px "Barlow Condensed", sans-serif'
+    ink.textAlign = 'center'
+    ink.fillStyle = '#fff0cc'
+    ink.fillText(isDoor ? 'SURF SHOPPE · VIA PINEROLO 14/D' : 'SURF SHOPPE · RENTAL & WORKSHOP', 256, 40, 470)
+    ink.restore()
+  }
+
+  // Custom tiles 14-15: Preskige Ski & Snowboard School (piste map, flags, jackets).
+  for (const [slot, isDoor] of [
+    [14, false],
+    [15, true],
+  ]) {
+    ink.save()
+    ink.translate((slot % ATLAS_COLS) * 512, Math.floor(slot / ATLAS_COLS) * 300)
+    ink.beginPath()
+    ink.rect(0, 0, 512, 300)
+    ink.clip()
+    rect('#2f221d', 0, 0, 512, 300)
+    for (let x = 0; x < 512; x += 20) rect((x / 20) % 2 ? '#7b4d34' : '#6b412a', x, 0, 18, 300)
+    rect('#14233b7a', 0, 0, 512, 300)
+    for (const x of [110, 256, 402]) glow(x, 76, 160)
+    rect('#241c1d', 0, 240, 512, 60)
+    rect('#bf8a5a', 0, 238, 512, 7)
+    if (isDoor) {
+      rect('#132238c8', 132, 58, 248, 242)
+      glow(256, 126, 130)
+      rect('#183052', 178, 190, 156, 66, 4)
+      rect('#e0ad58', 174, 186, 164, 7)
+      jacket(74, 114, '#1b3860')
+      jacket(438, 114, '#b82f2a')
+    } else {
+      // Illuminated Sestriere piste map panel in the centre of the school window.
+      rect('#573420', 136, 78, 240, 146, 4)
+      rect('#e0ad58', 142, 84, 228, 134, 2)
+      rect('#dce9f5', 146, 88, 220, 126)
+      ink.fillStyle = '#5c7e9e'
+      ink.beginPath()
+      ink.moveTo(146, 214)
+      ink.lineTo(186, 132)
+      ink.lineTo(232, 162)
+      ink.lineTo(278, 112)
+      ink.lineTo(324, 146)
+      ink.lineTo(366, 124)
+      ink.lineTo(366, 214)
+      ink.closePath()
+      ink.fill()
+      ink.strokeStyle = '#1f70c7'
+      ink.lineWidth = 4
+      ink.beginPath()
+      ink.moveTo(186, 136)
+      ink.quadraticCurveTo(222, 174, 256, 198)
+      ink.stroke()
+      ink.strokeStyle = '#cc3229'
+      ink.beginPath()
+      ink.moveTo(278, 118)
+      ink.quadraticCurveTo(286, 162, 260, 198)
+      ink.stroke()
+      // Highlighted Cit Roc meeting beacon on the map.
+      rect('#e4ab44', 242, 188, 30, 16, 6)
+      rect('#152845', 246, 191, 22, 10, 4)
+      // Slalom gate flags & instructor jacket flanking the map.
+      for (const [fx, col] of [
+        [52, '#c8342c'],
+        [92, '#21569a'],
+      ]) {
+        rect(col, fx, 94, 7, 172, 2)
+        rect(col, fx + 7, 108, 32, 24, 2)
+        rect('#f6e6c4', fx + 7, 118, 32, 5)
+      }
+      jacket(442, 110, '#1a365d')
+    }
+    glassReflection()
+    rect('#142642', 0, 0, 512, 58)
+    rect('#c6382d', 0, 52, 512, 6)
+    ink.font = '700 35px "Barlow Condensed", sans-serif'
+    ink.textAlign = 'center'
+    ink.fillStyle = '#fff0cc'
+    ink.fillText(isDoor ? 'PRESKIGE · PIAZZA FRAITEVE 5/P' : 'PRESKIGE · SKI SCHOOL · CIT ROC', 256, 40, 470)
+    ink.restore()
+  }
+
   const atlas = new T.CanvasTexture(c)
   atlas.colorSpace = T.SRGBColorSpace
   atlas.anisotropy = 4
   return atlas
 }
 
-// One additional draw for all the shop glazing. The Fresnel reflection
-// strengthens at grazing angles and recedes when the lights come on.
+// Single shared 2x2 atlas for all physical exterior partner signboards and
+// street plaques (Surf Shoppe + Preskige), staying bright at night via darkness.
+function partnerSignAtlas() {
+  const c = document.createElement('canvas')
+  c.width = 1024
+  c.height = 512
+  const g = c.getContext('2d')
+  const panel = (col, row, draw) => {
+    g.save()
+    g.translate(col * 512, row * 256)
+    g.beginPath()
+    g.rect(0, 0, 512, 256)
+    g.clip()
+    draw()
+    g.restore()
+  }
+  const crest = (x, y, stroke) => {
+    g.strokeStyle = stroke
+    g.lineWidth = 4
+    g.beginPath()
+    g.moveTo(x - 28, y + 14)
+    g.lineTo(x - 10, y - 14)
+    g.lineTo(x + 6, y + 14)
+    g.moveTo(x - 2, y + 2)
+    g.lineTo(x + 12, y - 20)
+    g.lineTo(x + 30, y + 14)
+    g.stroke()
+  }
+
+  // Tile (0,0): Surf Shoppe fascia signboard
+  panel(0, 0, () => {
+    g.fillStyle = '#123e46'
+    g.fillRect(0, 0, 512, 256)
+    g.strokeStyle = '#e2ae58'
+    g.lineWidth = 8
+    g.strokeRect(14, 14, 484, 228)
+    crest(68, 118, '#e2ae58')
+    crest(444, 118, '#e2ae58')
+    g.textAlign = 'center'
+    g.textBaseline = 'middle'
+    g.fillStyle = '#fff2d0'
+    g.font = '700 84px "Barlow Condensed", sans-serif'
+    g.fillText('SURF SHOPPE', 256, 102, 330)
+    g.fillStyle = '#f2c16b'
+    g.font = '700 34px "Barlow Condensed", sans-serif'
+    g.fillText('RENTAL · WORKSHOP · VIA PINEROLO 14/D', 256, 186, 456)
+  })
+
+  // Tile (1,0): Surf Shoppe street service plaque
+  panel(1, 0, () => {
+    g.fillStyle = '#16353c'
+    g.fillRect(0, 0, 512, 256)
+    g.strokeStyle = '#e0ac58'
+    g.lineWidth = 7
+    g.strokeRect(12, 12, 488, 232)
+    g.fillStyle = '#e0ac58'
+    g.fillRect(28, 72, 456, 4)
+    g.textAlign = 'center'
+    g.textBaseline = 'middle'
+    g.fillStyle = '#fff0cc'
+    g.font = '700 46px "Barlow Condensed", sans-serif'
+    g.fillText('SKI & BOARD RENTAL', 256, 44, 440)
+    g.fillStyle = '#f4d9a6'
+    g.font = '700 38px "Barlow Condensed", sans-serif'
+    g.fillText('SNOWBOARDS · SPLITBOARDS · BOOTS', 256, 126, 452)
+    g.fillStyle = '#e7a44a'
+    g.font = '700 36px "Barlow Condensed", sans-serif'
+    g.fillText('TUNING WORKSHOP · VIA PINEROLO 14/D', 256, 192, 452)
+  })
+
+  // Tile (0,1): Preskige fascia signboard
+  panel(0, 1, () => {
+    g.fillStyle = '#142744'
+    g.fillRect(0, 0, 512, 256)
+    g.strokeStyle = '#e0ac58'
+    g.lineWidth = 8
+    g.strokeRect(14, 14, 484, 228)
+    g.fillStyle = '#c4372c'
+    g.fillRect(22, 144, 468, 7)
+    crest(68, 92, '#e0ac58')
+    crest(444, 92, '#e0ac58')
+    g.textAlign = 'center'
+    g.textBaseline = 'middle'
+    g.fillStyle = '#fff2d0'
+    g.font = '700 86px "Barlow Condensed", sans-serif'
+    g.fillText('PRESKIGE', 256, 90, 320)
+    g.fillStyle = '#f6dfb2'
+    g.font = '700 33px "Barlow Condensed", sans-serif'
+    g.fillText('SKI & SNOWBOARD SCHOOL · PIAZZA FRAITEVE 5/P', 256, 194, 460)
+  })
+
+  // Tile (1,1): Preskige meeting-point vitrine plaque
+  panel(1, 1, () => {
+    g.fillStyle = '#182c4b'
+    g.fillRect(0, 0, 512, 256)
+    g.strokeStyle = '#e0ac58'
+    g.lineWidth = 7
+    g.strokeRect(12, 12, 488, 232)
+    g.fillStyle = '#c4372c'
+    g.fillRect(28, 74, 456, 5)
+    g.textAlign = 'center'
+    g.textBaseline = 'middle'
+    g.fillStyle = '#fff0cc'
+    g.font = '700 46px "Barlow Condensed", sans-serif'
+    g.fillText('SKI & SNOWBOARD LESSONS', 256, 44, 450)
+    g.fillStyle = '#ffcf73'
+    g.font = '700 50px "Barlow Condensed", sans-serif'
+    g.fillText('MEET AT CIT ROC', 256, 134, 440)
+    g.fillStyle = '#e6eef8'
+    g.font = '700 34px "Barlow Condensed", sans-serif'
+    g.fillText('OFFICE · PIAZZA FRAITEVE 5/P', 256, 198, 440)
+  })
+
+  const atlas = new T.CanvasTexture(c)
+  atlas.colorSpace = T.SRGBColorSpace
+  atlas.anisotropy = 4
+  return atlas
+}
+
+// One draw for all shop glazing plus at most two batched static draws for the
+// two Sestriere partner facades (physical timber/brass props + illuminated signs).
 export function shopfronts() {
   const positions = [],
     indices = [],
     coords = []
-  function add(x, y, z, angle, u, w, tile) {
-    const k = positions.length / 3,
+  const signPositions = [],
+    signIndices = [],
+    signCoords = []
+  const props = new Batch()
+  let hasPartnerFixtures = false
+
+  function addSignQuad(x, y, z, angle, u, v, d, w, h, col, row) {
+    const k = signPositions.length / 3,
       a = Math.cos(angle),
       s = Math.sin(angle)
     for (const [i, j] of [
@@ -218,15 +484,117 @@ export function shopfronts() {
       [0, 1],
     ]) {
       const off = u + (i - 0.5) * w
+      signPositions.push(x + off * a + s * d, y + v + (j - 0.5) * h, z - off * s + a * d)
+      signCoords.push(
+        (col + 0.008 + i * 0.984) / SIGN_COLS,
+        1 - (row + 0.014 + (1 - j) * 0.972) / SIGN_ROWS,
+      )
+    }
+    signIndices.push(k, k + 1, k + 2, k, k + 2, k + 3)
+  }
+
+  function addPartnerShowcase(x, y, z, angle, u, w, partner) {
+    hasPartnerFixtures = true
+    const a = Math.cos(angle),
+      s = Math.sin(angle)
+    const box = (color, lu, lv, ld, bw, bh, bd, rx = 0, ry = 0, rz = 0) =>
+      props.box(color, x + (u + lu) * a + s * ld, y + lv, z - (u + lu) * s + a * ld, bw, bh, bd, rx, angle + ry, rz)
+    const walnut = 0x5c341f,
+      oak = 0xb87d4b,
+      brass = 0xe0ac58,
+      iron = 0x282b33,
+      snow = 0xf5f8ff
+
+    // Grounded fascia signboard crowning the showcase transom, safely clear of
+    // the awning hem (>= 2.88 m) and strictly within the facade trim depth.
+    const signW = Math.min(w - 0.14, 2.74)
+    const signRow = partner === 'surf' ? 0 : 1
+    box(walnut, 0, 2.52, 0.255, signW + 0.16, 0.44, 0.11)
+    box(brass, 0, 2.52, 0.312, signW + 0.06, 0.38, 0.025)
+    box(walnut, 0, 2.755, 0.275, signW + 0.22, 0.045, 0.16)
+    box(snow, 0, 2.79, 0.28, signW + 0.2, 0.036, 0.15)
+    addSignQuad(x, y, z, angle, u, 2.52, 0.332, signW, 0.34, 0, signRow)
+
+    if (partner === 'surf') {
+      // Compact sill-seated snowboard display cradle on the outer side of the
+      // showcase bay (d <= 0.48 m, well clear of pedestrians & door portal).
+      const rx = -w * 0.27
+      box(walnut, rx, 0.41, 0.37, 0.92, 0.11, 0.16)
+      box(oak, rx, 0.47, 0.37, 0.94, 0.035, 0.17)
+      box(iron, rx, 1.32, 0.34, 0.86, 0.045, 0.11)
+      box(brass, rx, 1.32, 0.405, 0.88, 0.026, 0.026)
+      for (const [off, col, h, tilt] of [
+        [-0.22, 0x1e7c7b, 1.56, -0.05],
+        [0.22, 0xe8983b, 1.48, 0.04],
+      ]) {
+        box(col, rx + off, 0.48 + h * 0.5, 0.42, 0.28, h, 0.036, -0.04, 0, tilt)
+        box(0xfff1d6, rx + off, 0.48 + h * 0.72, 0.446, 0.27, 0.09, 0.008, -0.04, 0, tilt)
+        box(0x1b2633, rx + off, 0.48 + h * 0.36, 0.464, 0.24, 0.14, 0.048, -0.04, 0, tilt)
+        box(0x1b2633, rx + off, 0.48 + h * 0.58, 0.464, 0.24, 0.14, 0.048, -0.04, 0, tilt)
+      }
+      // Framed rental & workshop street plaque on the door-side pilaster.
+      const px = w * 0.26
+      box(walnut, px, 1.42, 0.285, 0.94, 0.52, 0.07)
+      box(brass, px, 1.42, 0.324, 0.86, 0.45, 0.02)
+      addSignQuad(x, y, z, angle, u + px, 1.42, 0.34, 0.82, 0.41, 1, 0)
+    } else {
+      // Preskige: sill-mounted alpine slalom gate poles & staggered flags on
+      // the outer side + framed "Meet at Cit Roc" notice vitrine toward the door.
+      const fx = -w * 0.3
+      box(walnut, fx, 0.42, 0.36, 0.92, 0.12, 0.16)
+      box(iron, fx, 0.49, 0.36, 0.82, 0.035, 0.12)
+      for (const [off, col, tilt, flagY, flagX, flagD] of [
+        [-0.22, 0xc4372c, -0.06, 1.86, -0.04, 0.41],
+        [0.22, 0x1e569c, 0.06, 1.54, 0.04, 0.43],
+      ]) {
+        box(col, fx + off, 1.32, 0.38, 0.038, 1.66, 0.038, 0, 0, tilt)
+        box(0xf8f1e0, fx + off + tilt * 0.78, 2.13, 0.38, 0.046, 0.09, 0.046, 0, 0, tilt)
+        box(col, fx + flagX, flagY, flagD, 0.38, 0.26, 0.016, 0, 0, tilt * 0.25)
+        box(brass, fx + flagX, flagY, flagD + 0.011, 0.38, 0.048, 0.006, 0, 0, tilt * 0.25)
+      }
+      const px = w * 0.23
+      box(walnut, px, 1.42, 0.285, 1.06, 0.56, 0.075)
+      box(brass, px, 1.42, 0.326, 0.98, 0.49, 0.02)
+      addSignQuad(x, y, z, angle, u + px, 1.42, 0.342, 0.94, 0.45, 1, 1)
+    }
+  }
+
+  function add(x, y, z, angle, u, w, tile) {
+    const k = positions.length / 3,
+      a = Math.cos(angle),
+      s = Math.sin(angle)
+    const bayX = x + u * a,
+      bayZ = z - u * s
+    const partner = matchShopfrontBay(bayX, bayZ, angle)
+    const isDoor = tile < 3
+    const mappedTile = partner
+      ? partner.partner === 'surf'
+        ? isDoor
+          ? 13
+          : 12
+        : isDoor
+          ? 15
+          : 14
+      : tile
+    for (const [i, j] of [
+      [0, 0],
+      [1, 0],
+      [1, 1],
+      [0, 1],
+    ]) {
+      const off = u + (i - 0.5) * w
       positions.push(x + off * a + s * 0.238, y + 0.3 + j * 2.06, z - off * s + a * 0.238)
       coords.push(
-        ((tile % 3) + 0.008 + i * 0.984) / 3,
-        1 - (Math.floor(tile / 3) + 0.012 + (1 - j) * 0.976) / 4,
+        ((mappedTile % ATLAS_COLS) + 0.008 + i * 0.984) / ATLAS_COLS,
+        1 - (Math.floor(mappedTile / ATLAS_COLS) + 0.012 + (1 - j) * 0.976) / ATLAS_ROWS,
       )
     }
     indices.push(k, k + 1, k + 2, k, k + 2, k + 3)
+    if (partner && !isDoor) addPartnerShowcase(x, y, z, angle, u, w, partner.partner)
   }
+
   function finish(scene) {
+    const holder = group(scene)
     const geom = new T.BufferGeometry()
     geom.setAttribute('position', new T.Float32BufferAttribute(positions, 3))
     geom.setAttribute('uv', new T.Float32BufferAttribute(coords, 2))
@@ -246,9 +614,23 @@ export function shopfronts() {
     mat.colorNode = texture(displays(), uv())
       .rgb.mul(darkness.mul(0.1).add(0.78))
       .add(vec3(0.17, 0.24, 0.35).mul(sky))
-    const windows = mesh(geom, mat, scene)
+    const windows = mesh(geom, mat, holder)
     windows.castShadow = windows.receiveShadow = false
-    return windows
+
+    if (hasPartnerFixtures) {
+      const detail = props.bake(holder)
+      detail.castShadow = detail.receiveShadow = true
+      const signGeom = new T.BufferGeometry()
+      signGeom.setAttribute('position', new T.Float32BufferAttribute(signPositions, 3))
+      signGeom.setAttribute('uv', new T.Float32BufferAttribute(signCoords, 2))
+      signGeom.setIndex(signIndices)
+      signGeom.computeVertexNormals()
+      const signMat = new T.MeshBasicNodeMaterial()
+      signMat.colorNode = texture(partnerSignAtlas(), uv()).rgb.mul(darkness.mul(0.14).add(0.84))
+      const signs = mesh(signGeom, signMat, holder)
+      signs.castShadow = signs.receiveShadow = false
+    }
+    return holder
   }
   return { add, finish }
 }

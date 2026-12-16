@@ -8,6 +8,7 @@ import { Batch, clamp, label, mesh, random } from './geometry.js'
 import { Craft, timber, stone, glow } from './craft.js'
 import { slideBox } from './contacts.js'
 import { deflect } from './motion.js'
+import { partnerShopByKey } from './sestriere-shops.js'
 
 const walnut = 0x653922,
   oak = 0xbc8150,
@@ -75,9 +76,123 @@ function painted(w, h, paint) {
 }
 
 // The panorama is painted once for the counter, in the same limited
-// colours as the prints on the rider equipment.
-function panorama(shop) {
-  const rng = random(shop ? 13 : 38)
+// colours as the prints on the rider equipment. Preskige replaces the
+// generic skyline with an alpine Sestriere / Cit Roc piste trail map.
+function panorama(shop, partner = null) {
+  if (partner === 'school') {
+    return painted(1024, 224, (g) => {
+      const sky = g.createLinearGradient(0, 0, 0, 150)
+      sky.addColorStop(0, '#2a537d')
+      sky.addColorStop(0.65, '#8fb8d6')
+      sky.addColorStop(1, '#e8f1f8')
+      g.fillStyle = sky
+      g.fillRect(0, 0, 1024, 224)
+      const poly = (fill, pts) => {
+        g.fillStyle = fill
+        g.beginPath()
+        for (const [x, y] of pts) g.lineTo(x, y)
+        g.closePath()
+        g.fill()
+      }
+      // Sestriere basin peaks: Fraiteve, Banchetta, Sises and Colle slope.
+      poly('#5b7c9c', [
+        [0, 224],
+        [0, 118],
+        [156, 44],
+        [292, 92],
+        [454, 30],
+        [612, 82],
+        [778, 38],
+        [930, 88],
+        [1024, 62],
+        [1024, 224],
+      ])
+      poly('#f4f7fb', [
+        [0, 224],
+        [0, 146],
+        [156, 48],
+        [244, 110],
+        [454, 34],
+        [562, 102],
+        [778, 42],
+        [882, 104],
+        [1024, 88],
+        [1024, 224],
+      ])
+      poly('#d6e5f2', [
+        [0, 224],
+        [0, 178],
+        [240, 134],
+        [512, 162],
+        [784, 132],
+        [1024, 168],
+        [1024, 224],
+      ])
+      const trail = (color, pts, width = 5, dash = []) => {
+        g.save()
+        g.strokeStyle = color
+        g.lineWidth = width
+        g.lineCap = 'round'
+        g.setLineDash(dash)
+        g.beginPath()
+        pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)))
+        g.stroke()
+        g.restore()
+      }
+      // Color-coded pistes (blue, red, black) and chairlift lines.
+      trail('#1d72c8', [
+        [156, 52],
+        [224, 116],
+        [342, 148],
+        [486, 178],
+      ])
+      trail('#c9342b', [
+        [454, 40],
+        [470, 96],
+        [508, 138],
+        [516, 176],
+      ])
+      trail('#c9342b', [
+        [778, 46],
+        [714, 106],
+        [634, 148],
+        [542, 178],
+      ])
+      trail('#1a2838', [
+        [454, 40],
+        [388, 92],
+        [398, 142],
+        [462, 174],
+      ])
+      trail('#1c2a3a', [[518, 182], [652, 92]], 3, [8, 7])
+      trail('#1c2a3a', [[506, 182], [296, 98]], 3, [8, 7])
+      // Highlighted Cit Roc meeting point callout badge.
+      g.fillStyle = '#e0ac58'
+      g.beginPath()
+      g.arc(518, 182, 13, 0, Math.PI * 2)
+      g.fill()
+      g.fillStyle = '#c4342b'
+      g.beginPath()
+      g.arc(518, 182, 7, 0, Math.PI * 2)
+      g.fill()
+      g.fillStyle = '#142744'
+      g.fillRect(366, 188, 304, 30)
+      g.strokeStyle = '#e0ac58'
+      g.lineWidth = 2.5
+      g.strokeRect(366, 188, 304, 30)
+      g.textAlign = 'center'
+      g.textBaseline = 'middle'
+      g.fillStyle = '#fff2d0'
+      g.font = '700 20px "Barlow Condensed", sans-serif'
+      g.fillText('CIT ROC · LESSON MEETING POINT · 2035 M', 518, 203, 290)
+      g.fillStyle = '#152947'
+      g.font = '700 18px "Barlow Condensed", sans-serif'
+      g.fillText('FRAITEVE 2701 M', 164, 24)
+      g.fillText('BANCHETTA', 454, 18)
+      g.fillText('SISES 2658 M', 778, 22)
+    })
+  }
+  const rng = random(partner === 'surf' ? 57 : shop ? 13 : 38)
   return painted(768, 160, (g) => {
     function fill(color, points) {
       g.fillStyle = color
@@ -86,13 +201,13 @@ function panorama(shop) {
       g.fill()
     }
     const sky = g.createLinearGradient(0, 0, 0, 132)
-    sky.addColorStop(0, shop ? '#4b91a1' : '#a83c32')
-    sky.addColorStop(1, shop ? '#e6efda' : '#ffc16a')
+    sky.addColorStop(0, partner === 'surf' ? '#1e6e7d' : shop ? '#4b91a1' : '#a83c32')
+    sky.addColorStop(1, partner === 'surf' ? '#f3d8a8' : shop ? '#e6efda' : '#ffc16a')
     g.fillStyle = sky
     g.fillRect(0, 0, 768, 160)
-    g.fillStyle = '#ffdf8d'
+    g.fillStyle = partner === 'surf' ? '#f7b254' : '#ffdf8d'
     g.beginPath()
-    g.arc(574, 55, 34, 0, 2 * Math.PI)
+    g.arc(partner === 'surf' ? 548 : 574, 52, 36, 0, 2 * Math.PI)
     g.fill()
     const range = [
       [-66, 27],
@@ -105,7 +220,7 @@ function panorama(shop) {
       [814, 53],
     ]
     for (const [x, y] of range) {
-      fill(shop ? '#43718a' : '#864655', [
+      fill(partner === 'surf' ? '#24586a' : shop ? '#43718a' : '#864655', [
         [x - 184, 160],
         [x - 36, y + 28],
         [x - 23, y + 25],
@@ -114,7 +229,7 @@ function panorama(shop) {
         [x + 52, y + 46],
         [x + 199, 160],
       ])
-      fill('#f6e3c4', [
+      fill(partner === 'surf' ? '#f9edd6' : '#f6e3c4', [
         [x - 80, y + 64],
         [x - 36, y + 28],
         [x - 23, y + 25],
@@ -127,8 +242,17 @@ function panorama(shop) {
         [x - 30, y + 37],
       ])
     }
+    if (partner === 'surf') {
+      // Sweeping freeride powder carve line down the sunlit flank.
+      g.strokeStyle = '#d95b34cc'
+      g.lineWidth = 4
+      g.beginPath()
+      g.moveTo(165, 36)
+      g.bezierCurveTo(212, 74, 152, 102, 232, 134)
+      g.stroke()
+    }
     for (const layer of [0, 1]) {
-      const color = layer ? '#182d3b' : shop ? '#215460' : '#563b4d'
+      const color = layer ? '#182d3b' : partner === 'surf' ? '#144c54' : shop ? '#215460' : '#563b4d'
       for (let x = 0; x < 780; x += 3) {
         const h = 100 + 16 * Math.sin(x / 47 + layer) + layer * 33
         const t = h - rng() * (12 + layer * 18)
@@ -144,7 +268,74 @@ function panorama(shop) {
   })
 }
 
-// Three reusable rooms. Each only allocates its scenery on first visit.
+function schoolBoardTexture() {
+  return painted(640, 512, (g) => {
+    g.fillStyle = '#142744'
+    g.fillRect(0, 0, 640, 512)
+    g.strokeStyle = '#e0ac58'
+    g.lineWidth = 10
+    g.strokeRect(14, 14, 612, 484)
+    g.fillStyle = '#c4372c'
+    g.fillRect(28, 92, 584, 7)
+    g.textAlign = 'center'
+    g.textBaseline = 'middle'
+    g.fillStyle = '#fff2d0'
+    g.font = '700 44px "Barlow Condensed", sans-serif'
+    g.fillText('PRESKIGE · LESSON SCHEDULE', 320, 56, 560)
+    const rows = [
+      ['09:00', 'MORNING GROUP · SKI & BOARD', '#3c8cd8'],
+      ['11:00', 'PRIVATE COACHING · ALL LEVELS', '#e0ac58'],
+      ['14:00', 'CARVING & FREESTYLE SESSION', '#d84b3e'],
+    ]
+    rows.forEach(([time, title, pill], idx) => {
+      const y = 148 + idx * 82
+      g.fillStyle = '#1d365c'
+      g.fillRect(36, y - 28, 568, 62)
+      g.fillStyle = pill
+      g.fillRect(46, y - 18, 96, 42)
+      g.fillStyle = '#ffffff'
+      g.font = '700 30px "Barlow Condensed", sans-serif'
+      g.fillText(time, 94, y + 3)
+      g.textAlign = 'left'
+      g.fillStyle = '#f8ecd4'
+      g.font = '700 28px "Barlow Condensed", sans-serif'
+      g.fillText(title, 160, y + 3, 430)
+      g.textAlign = 'center'
+    })
+    g.fillStyle = '#c4372c'
+    g.fillRect(36, 386, 568, 86)
+    g.strokeStyle = '#f2c774'
+    g.lineWidth = 4
+    g.strokeRect(42, 392, 556, 74)
+    g.fillStyle = '#fff5d8'
+    g.font = '700 34px "Barlow Condensed", sans-serif'
+    g.fillText('MEETING POINT · CIT ROC CHAIRLIFT', 320, 418, 530)
+    g.fillStyle = '#f6dfb2'
+    g.font = '700 24px "Barlow Condensed", sans-serif'
+    g.fillText('OFFICE · PIAZZA FRAITEVE 5/P · SESTRIERE', 320, 452, 530)
+  })
+}
+
+function workshopSignTexture() {
+  return painted(512, 160, (g) => {
+    g.fillStyle = '#123e46'
+    g.fillRect(0, 0, 512, 160)
+    g.strokeStyle = '#e0ac58'
+    g.lineWidth = 8
+    g.strokeRect(10, 10, 492, 140)
+    g.textAlign = 'center'
+    g.textBaseline = 'middle'
+    g.fillStyle = '#fff2d0'
+    g.font = '700 50px "Barlow Condensed", sans-serif'
+    g.fillText('OFFICINA · TUNING', 256, 58, 450)
+    g.fillStyle = '#efb860'
+    g.font = '700 28px "Barlow Condensed", sans-serif'
+    g.fillText('WAX · EDGES · BINDINGS · VIA PINEROLO 14/D', 256, 114, 460)
+  })
+}
+
+// Three base rooms plus lazy-cached bespoke interiors for Sestriere's partner
+// venues (Surf Shoppe rental & workshop, Preskige ski & snowboard school).
 export function interiors() {
   const cache = new Map(),
     prints = new Map(),
@@ -158,8 +349,11 @@ export function interiors() {
     return prints.get(file)
   }
   return (door, outside, height) => {
-    if (!cache.has(door.kind)) cache.set(door.kind, furnish(door.kind, art))
-    const room = cache.get(door.kind)
+    const partner =
+      door.kind === 'shop' && (door.partner === 'surf' || door.partner === 'school') ? door.partner : null
+    const variant = partner ? 'shop:' + partner : door.kind
+    if (!cache.has(variant)) cache.set(variant, furnish(door.kind, art, partner))
+    const room = cache.get(variant)
     const sign = room.nameboard.map
     const g = sign.image.getContext('2d')
     g.fillStyle = room.bg
@@ -177,14 +371,30 @@ export function interiors() {
       g.lineTo(x + 30, 62)
       g.stroke()
     }
-    g.fillStyle = '#ffefc4'
-    g.fillText(door.name.toUpperCase(), 256, 46, 338)
+    g.textAlign = 'center'
+    g.textBaseline = 'middle'
+    const meta = partner ? partnerShopByKey(partner) : null
+    if (meta) {
+      g.font = '700 46px "Barlow Condensed",sans-serif'
+      g.fillStyle = '#ffefc4'
+      g.fillText(door.name.toUpperCase(), 256, 35, 336)
+      g.font = '700 20px "Barlow Condensed",sans-serif'
+      g.fillStyle = '#ecc074'
+      const sub = meta.meetingLabel
+        ? meta.streetLabel + ' · ' + meta.meetingLabel
+        : meta.streetLabel + ' · RENTAL & WORKSHOP'
+      g.fillText(sub, 256, 74, 344)
+    } else {
+      g.font = '700 60px "Barlow Condensed",sans-serif'
+      g.fillStyle = '#ffefc4'
+      g.fillText(door.name.toUpperCase(), 256, 46, 338)
+    }
     sign.needsUpdate = true
     if (door.kind !== 'lodge') {
       const shop = door.kind === 'shop'
       const seed = door.building ?? Math.round(Math.abs(outside[0] + outside[1]))
       const team = shop ? [1, 4, 6] : [2, 3, 5, 7]
-      const id = team[(seed + (door.area ?? 0)) % team.length]
+      const id = partner === 'surf' ? 6 : partner === 'school' ? 4 : team[(seed + (door.area ?? 0)) % team.length]
       if (!staff.has(id)) staff.set(id, person('walk', id))
       room.clerk?.root.removeFromParent()
       room.clerk = staff.get(id)
@@ -195,11 +405,13 @@ export function interiors() {
   }
 }
 
-function furnish(kind, art) {
+function furnish(kind, art, partner = null) {
   const shop = kind === 'shop',
-    lodge = kind === 'lodge'
-  const bg = shop ? '#17474d' : lodge ? '#372438' : '#8d2924'
-  const accent = shop ? fir : lodge ? ink : wine
+    lodge = kind === 'lodge',
+    surf = shop && partner === 'surf',
+    school = shop && partner === 'school'
+  const bg = surf ? '#12464f' : school ? '#152947' : shop ? '#17474d' : lodge ? '#372438' : '#8d2924'
+  const accent = surf ? 0x1a6e75 : school ? 0x1b3860 : shop ? fir : lodge ? ink : wine
   const scene = new T.Scene()
   const camera = new T.PerspectiveCamera(66, 1, 0.045, 42)
   const light = new T.HemisphereLight(0xddeaff, 0xd89f86, 1.44)
@@ -322,31 +534,93 @@ function furnish(kind, art) {
   const rug = painted(768, 512, (g) => {
     g.fillStyle = bg
     g.fillRect(0, 0, 768, 512)
-    g.strokeStyle = '#e7cca5'
+    g.strokeStyle = school ? '#e4b768' : '#e7cca5'
     for (const d of [8, 16, 50, 61]) {
       g.lineWidth = d === 50 ? 6 : 3
       g.strokeRect(d, d, 768 - 2 * d, 512 - 2 * d)
     }
-    function diamond(x, y, r) {
-      g.lineWidth = Math.max(2, r / 8)
-      g.beginPath()
-      g.moveTo(x - r, y)
-      g.lineTo(x, y + r)
-      g.lineTo(x + r, y)
-      g.lineTo(x, y - r)
-      g.closePath()
-      g.stroke()
-    }
-    for (let i = 0; i < 22; i++) for (const y of [32, 480]) diamond(48 + 32 * i, y, 10)
-    for (let i = 0; i < 14; i++) for (const x of [32, 736]) diamond(x, 48 + 32 * i, 10)
-    for (let j = 0; j < 3; j++)
-      for (let i = 0; i < 5; i++) {
-        const x = 144 + i * 120,
-          y = 136 + j * 120
-        diamond(x, y, 52)
-        diamond(x, y, 25)
-        diamond(x, y, 13)
+    if (surf) {
+      // Coastal-teal alpine chevron stripes for Surf Shoppe.
+      g.strokeStyle = '#ea9f47'
+      g.lineWidth = 6
+      for (let j = 0; j < 4; j++) {
+        const y = 128 + j * 86
+        g.beginPath()
+        for (let i = 0; i <= 10; i++) {
+          const x = 84 + i * 60
+          const dy = i % 2 ? -24 : 24
+          if (i === 0) g.moveTo(x, y + dy)
+          else g.lineTo(x, y + dy)
+        }
+        g.stroke()
       }
+      g.strokeStyle = '#f2e0bd'
+      g.lineWidth = 3
+      for (let j = 0; j < 3; j++) {
+        const y = 171 + j * 86
+        g.beginPath()
+        for (let i = 0; i <= 10; i++) {
+          const x = 84 + i * 60
+          const dy = i % 2 ? 18 : -18
+          if (i === 0) g.moveTo(x, y + dy)
+          else g.lineTo(x, y + dy)
+        }
+        g.stroke()
+      }
+    } else if (school) {
+      // Deep alpine navy with crimson accent bar & compass crest for Preskige.
+      g.strokeStyle = '#c4372c'
+      g.lineWidth = 10
+      g.strokeRect(32, 32, 704, 448)
+      g.strokeStyle = '#e4b768'
+      g.lineWidth = 4
+      g.beginPath()
+      g.arc(384, 256, 124, 0, Math.PI * 2)
+      g.stroke()
+      g.beginPath()
+      g.arc(384, 256, 86, 0, Math.PI * 2)
+      g.stroke()
+      for (let i = 0; i < 8; i++) {
+        const a = (i * Math.PI) / 4
+        const r0 = i % 2 ? 32 : 18
+        const r1 = i % 2 ? 84 : 122
+        g.beginPath()
+        g.moveTo(384 + Math.cos(a) * r0, 256 + Math.sin(a) * r0)
+        g.lineTo(384 + Math.cos(a) * r1, 256 + Math.sin(a) * r1)
+        g.stroke()
+      }
+      for (const sx of [162, 606]) {
+        g.beginPath()
+        g.moveTo(sx - 56, 296)
+        g.lineTo(sx - 18, 224)
+        g.lineTo(sx + 16, 296)
+        g.moveTo(sx - 6, 270)
+        g.lineTo(sx + 24, 210)
+        g.lineTo(sx + 60, 296)
+        g.stroke()
+      }
+    } else {
+      function diamond(x, y, r) {
+        g.lineWidth = Math.max(2, r / 8)
+        g.beginPath()
+        g.moveTo(x - r, y)
+        g.lineTo(x, y + r)
+        g.lineTo(x + r, y)
+        g.lineTo(x, y - r)
+        g.closePath()
+        g.stroke()
+      }
+      for (let i = 0; i < 22; i++) for (const y of [32, 480]) diamond(48 + 32 * i, y, 10)
+      for (let i = 0; i < 14; i++) for (const x of [32, 736]) diamond(x, 48 + 32 * i, 10)
+      for (let j = 0; j < 3; j++)
+        for (let i = 0; i < 5; i++) {
+          const x = 144 + i * 120,
+            y = 136 + j * 120
+          diamond(x, y, 52)
+          diamond(x, y, 25)
+          diamond(x, y, 13)
+        }
+    }
     const yarn = random(20)
     for (let i = 0; i < 512; i++) {
       g.fillStyle = i % 2 ? '#230e1933' : '#f8e7c51b'
@@ -493,7 +767,7 @@ function furnish(kind, art) {
     }
   } else {
     wood.box(walnut, 0, 1.716, 3.93, 4.68, 1.043, 0.152)
-    plane(new T.MeshLambertMaterial({ map: panorama(shop) }), 0, 1.716, 3.847, 4.55, 0.929, Math.PI)
+    plane(new T.MeshLambertMaterial({ map: panorama(shop, partner) }), 0, 1.716, 3.847, 4.55, 0.929, Math.PI)
     patch(0, 1.675, 3.984, 4.69, 1.054, 0.134, 0.64, 'wall')
     obstacle(0, 2.51, 4.683, 1.039)
     // The serving area is reserved for the attendant.
@@ -527,8 +801,361 @@ function furnish(kind, art) {
       )
     wood.box(walnut, 0, 0.601, 2.013, 2.47, 0.584, 0.099)
     b.box(brass, 0, 0.601, 1.96, 2.316, 0.468, 0.029)
-    plane(label(shop ? 'DAY PASS   €65' : 'ESPRESSO   €2', bg), 0, 0.601, 1.938, 2.245, 0.414, Math.PI)
-    if (shop) {
+    const counterText = surf
+      ? 'RENTAL · WORKSHOP'
+      : school
+        ? 'LESSONS · MEET AT CIT ROC'
+        : shop
+          ? 'DAY PASS   €65'
+          : 'ESPRESSO   €2'
+    plane(label(counterText, bg), 0, 0.601, 1.938, 2.245, 0.414, Math.PI)
+    if (surf) {
+      // Surf Shoppe: freeride & splitboard quiver, 3-tier heated boot dryer
+      // rack, rental skis + poles, and an Officina tuning & waxing workbench.
+      const surfPalette = [0x1c7a7c, 0xea9a3d, 0xd4502e, 0x245474, cream, 0x2b8c7c]
+      const tip = new T.SphereGeometry(1, 16, 6, 0, Math.PI * 2, 0, halfPi)
+      const helmet = (x, y, z, col, lens) => {
+        patch(x, y + 0.003, z, 0.28, 0.3, 0.095, 0.62, 'round')
+        b.line(iron, x, y, z, x, y + 0.095, z, 0.128, 0.12, 16)
+        b.ball(col, x, y + 0.152, z, 0.168, 0.148, 0.18)
+        for (const s of [-1, 1]) {
+          b.ball(iron, x + 0.12 * s, y + 0.068, z + 0.008, 0.042, 0.062, 0.066)
+          b.ball(iron, x + 0.058 * s, y + 0.29, z, 0.011, 0.009, 0.04)
+        }
+        b.line(iron, x, y + 0.104, z, x, y + 0.158, z, 0.172, 0.172, 20)
+        b.ball(iron, x, y + 0.136, z - 0.142, 0.15, 0.074, 0.075)
+        b.ball(lens, x, y + 0.138, z - 0.162, 0.135, 0.056, 0.064)
+        b.ball(cream, x + 0.044, y + 0.166, z - 0.214, 0.04, 0.006, 0.009)
+      }
+      const boot = (x, y, z, dir, col) => {
+        // Player-scale sculpted alpine ski/snowboard boot facing dir along X.
+        b.box(iron, x + dir * 0.03, y + 0.024, z, 0.29, 0.048, 0.112)
+        b.box(col, x + dir * 0.025, y + 0.088, z, 0.275, 0.086, 0.106)
+        b.box(col, x - dir * 0.045, y + 0.21, z, 0.125, 0.18, 0.108, 0, 0, -dir * 0.11)
+        b.box(cream, x - dir * 0.052, y + 0.305, z, 0.118, 0.042, 0.1)
+        for (const by of [0.14, 0.225])
+          b.box(brass, x + dir * 0.02, y + by, z, 0.026, 0.022, 0.116)
+      }
+
+      // Left side (-3.96): Freeride & splitboard quiver rack facing center aisle.
+      obstacle(-3.96, -0.537, 1.01, 3.325)
+      wood.box(walnut, -3.96, 0.218, -0.537, 0.94, 0.436, 3.325)
+      wood.box(oak, -3.96, 0.443, -0.537, 1.01, 0.082, 3.325)
+      wood.box(spruce, -4.34, 1.24, -0.537, 0.12, 1.56, 3.24)
+      wood.box(walnut, -3.96, 1.56, -0.537, 0.56, 0.11, 3.16)
+      b.box(brass, -3.65, 1.56, -0.537, 0.036, 0.036, 3.14)
+      for (const z of [-2.09, 1.016]) wood.box(spruce, -3.96, 1.04, z, 0.145, 1.18, 0.13)
+      for (let j = 0; j < 7; j++) {
+        const z = -1.89 + j * 0.453
+        const X = -3.64
+        const c = surfPalette[j % surfPalette.length]
+        const h = 1.48 + (j % 3) * 0.085
+        patch(X, 0.489, z, 0.08, 0.32, 0.1, 0.62)
+        if (j === 0 || j === 3 || j === 6) {
+          const deck = new Batch().box(c, 0, 0, 0, 0.31, 0.047, 1.66).bake(scene, X, 1.185, z)
+          deck.rotation.set(-halfPi, -halfPi, 0, 'YXZ')
+          attachEquipment(deck, j === 3 ? 'freestyle' : 'snowboard', j === 0 ? null : kitPrint(j + 2))
+        } else {
+          b.box(c, X, 0.411 + h / 2, z, 0.056, h, 0.304)
+          b.add(tip, c, X, 0.411 + h, z, 0.028, 0.165, 0.152)
+          // Splitboard centre seam & touring hooks on alternating boards.
+          if (j % 2 === 1) {
+            b.box(iron, X + 0.032, 0.411 + h / 2, z, 0.008, h * 0.94, 0.014)
+            for (const hy of [0.76, 1.54]) b.box(brass, X + 0.034, hy, z, 0.014, 0.038, 0.082)
+          } else {
+            b.box(cream, X + 0.032, 0.411 + h * 0.72, z, 0.01, 0.11, 0.296)
+            b.box(0xea9a3d, X + 0.034, 0.411 + h * 0.64, z, 0.01, 0.042, 0.296)
+          }
+        }
+        for (const t of [-1, 1]) {
+          const y = 0.411 + h / 2 + t * 0.27
+          b.box(iron, X + 0.036, y, z, 0.06, 0.143, 0.278)
+          b.box(ink, X + 0.106, y, z + t * 0.112, 0.172, 0.142, 0.043)
+          for (const k of [-1, 1]) {
+            b.box(iron, X + 0.08, y + k * 0.056, z, 0.09, 0.03, 0.222)
+            b.box(cream, X + 0.116, y, z + k * 0.055, 0.024, 0.156, 0.045)
+          }
+        }
+      }
+
+      // Right side (+3.96): 3-tier heated alpine boot dryer rack & helmet shelf.
+      obstacle(3.96, -0.537, 1.01, 3.325)
+      wood.box(walnut, 3.96, 0.218, -0.537, 0.94, 0.436, 3.325)
+      wood.box(oak, 3.96, 0.443, -0.537, 1.01, 0.082, 3.325)
+      wood.box(walnut, 4.34, 1.21, -0.537, 0.14, 1.56, 3.28)
+      for (const z of [-2.08, -0.537, 1.01]) {
+        b.box(iron, 3.98, 1.18, z, 0.075, 1.54, 0.075)
+        b.box(brass, 3.68, 1.18, z, 0.04, 1.46, 0.04)
+      }
+      const bootCols = [0x1c7a7c, 0xd4502e, 0x243b55, 0xea9a3d, 0x285f66, 0xb8352c]
+      for (let tier = 0; tier < 3; tier++) {
+        const ty = 0.56 + tier * 0.44
+        wood.box(oak, 3.94, ty, -0.537, 0.66, 0.046, 3.16)
+        b.box(brass, 3.61, ty + 0.01, -0.537, 0.028, 0.028, 3.16)
+        for (let pair = 0; pair < 3; pair++) {
+          const pz = -1.62 + pair * 1.08
+          const col = bootCols[(pair + tier * 2) % bootCols.length]
+          for (const foot of [-1, 1]) {
+            const bz = pz + foot * 0.135
+            patch(3.86, ty + 0.026, bz, 0.3, 0.13, 0.04, 0.45)
+            // Heated air dryer stem rising into each boot cuff.
+            b.line(iron, 4.18, ty + 0.02, bz, 3.95, ty + 0.25, bz, 0.016)
+            boot(3.84, ty + 0.024, bz, -1, col)
+          }
+        }
+      }
+      // Top helmet display shelf on the boot rack (facing aisle).
+      wood.box(oak, 3.94, 1.88, -0.537, 0.68, 0.062, 3.24)
+      b.box(brass, 3.6, 1.89, -0.537, 0.032, 0.036, 3.24)
+      for (let hIdx = 0; hIdx < 5; hIdx++) {
+        const hz = -1.78 + hIdx * 0.62
+        const hx = 3.88
+        patch(hx, 1.914, hz, 0.26, 0.26, 0.08, 0.55, 'round')
+        b.line(iron, hx, 1.91, hz, hx, 1.995, hz, 0.115, 0.108, 14)
+        b.ball(surfPalette[hIdx % surfPalette.length], hx, 2.05, hz, 0.155, 0.142, 0.165)
+        b.ball(iron, hx - 0.13, 2.04, hz, 0.068, 0.068, 0.142)
+        b.ball(hIdx % 2 ? 0x6ec3d8 : 0xeb9b41, hx - 0.15, 2.04, hz, 0.054, 0.052, 0.125)
+      }
+
+      // Back-left (-3.812, 3.311): Rental skis + brass-ringed ski pole caddy.
+      obstacle(-3.812, 3.311, 2.312, 0.701)
+      wood.box(walnut, -3.812, 0.19, 3.311, 2.312, 0.38, 0.701)
+      wood.box(oak, -3.812, 0.38, 3.311, 2.312, 0.095, 0.716)
+      for (const edge of [-1, 1]) {
+        wood.box(spruce, -3.812 + edge * 1.091, 1.061, 3.43, 0.092, 1.395, 0.123)
+        b.box(iron, -3.812 + edge * 1.091, 0.567, 3.43, 0.105, 0.284, 0.137)
+      }
+      wood.box(walnut, -3.812, 1.622, 3.325, 2.226, 0.117, 0.155)
+      for (let j = 0; j < 5; j++) {
+        const u = -4.64 + j * 0.36
+        const c = surfPalette[j % surfPalette.length]
+        const h = 1.56 + (j % 2) * 0.18
+        patch(u, 0.431, 3.315, 0.282, 0.07, 0.098, 0.62)
+        for (const s of [-1, 1]) {
+          const X = u + s * 0.071
+          if (j % 2 === 0) {
+            const blade = new Batch().box(c, 0, 0, 0, 0.116, 0.041, 1.668).bake(scene, X, 1.143, 3.265)
+            blade.rotation.x = -halfPi - 0.075
+            attachEquipment(blade, 'ski', kitPrint(2 + j))
+          } else {
+            b.box(c, X, 0.269 + h / 2, 3.265, 0.125, h, 0.047, -0.09)
+            b.ball(c, X, 0.274 + h, 3.181, 0.062, 0.094, 0.044)
+          }
+          b.box(iron, X, 1.01, 3.222, 0.093, 0.362, 0.089)
+        }
+      }
+      // Ski pole caddy on the right end of the ski rack.
+      b.add(new T.TorusGeometry(0.145, 0.015, 6, 18).rotateX(halfPi), brass, -2.92, 1.05, 3.28)
+      for (let k = 0; k < 6; k++) {
+        const pa = (k / 6) * Math.PI * 2
+        const px = -2.92 + Math.cos(pa) * 0.08,
+          pz = 3.28 + Math.sin(pa) * 0.08
+        b.line(k % 2 ? iron : 0xd4502e, px, 0.43, pz, px + Math.cos(pa) * 0.02, 1.64, pz + Math.sin(pa) * 0.02, 0.011)
+        b.line(0x1f2229, px + Math.cos(pa) * 0.02, 1.54, pz + Math.sin(pa) * 0.02, px + Math.cos(pa) * 0.02, 1.68, pz + Math.sin(pa) * 0.02, 0.019)
+        b.line(brass, px, 0.52, pz, px, 0.54, pz, 0.042)
+      }
+
+      // Back-right (+3.812, 3.311): Open-frame Officina tuning & waxing workbench.
+      obstacle(3.812, 3.311, 2.312, 0.701)
+      wood.box(walnut, 3.812, 0.45, 3.62, 2.26, 0.9, 0.08)
+      for (const lx of [2.74, 4.88])
+        for (const lz of [3.02, 3.58]) wood.box(walnut, lx, 0.45, lz, 0.11, 0.9, 0.11)
+      wood.box(oak, 3.812, 0.935, 3.311, 2.34, 0.085, 0.74)
+      wood.box(oak, 3.812, 0.34, 3.3, 2.16, 0.06, 0.56)
+      // Under-bench wax crates and spare bindings resting openly on lower shelf.
+      for (const [cx, col] of [
+        [3.16, 0x1c7a7c],
+        [3.78, 0xea9a3d],
+        [4.42, 0xd4502e],
+      ]) {
+        patch(cx, 0.372, 3.26, 0.48, 0.44, 0.05, 0.45)
+        wood.box(spruce, cx, 0.53, 3.26, 0.48, 0.32, 0.44)
+        b.box(col, cx, 0.54, 3.034, 0.34, 0.14, 0.016)
+      }
+      // Two cast-iron tuning vises clamping a snowboard horizontally on the bench.
+      for (const vx of [3.22, 4.18]) {
+        patch(vx, 0.98, 3.26, 0.18, 0.24, 0.05, 0.55)
+        b.box(iron, vx, 1.03, 3.26, 0.14, 0.1, 0.22)
+        b.box(brass, vx, 1.04, 3.12, 0.045, 0.045, 0.08)
+      }
+      b.box(0x1f2833, 3.7, 1.095, 3.26, 1.56, 0.036, 0.31)
+      b.box(0xea9a3d, 3.7, 1.116, 3.26, 1.38, 0.008, 0.26)
+      b.box(0xd8e0e8, 3.7, 1.096, 3.105, 1.54, 0.014, 0.012)
+      // Waxing iron, wax bars, edge file & cork block beside the clamped deck.
+      patch(4.62, 0.98, 3.25, 0.32, 0.28, 0.06, 0.52)
+      b.box(iron, 4.62, 1.005, 3.26, 0.15, 0.045, 0.21)
+      b.box(0xd4502e, 4.62, 1.06, 3.28, 0.12, 0.065, 0.16)
+      lamps.box(0xffb54d, 4.62, 1.08, 3.19, 0.036, 0.018, 0.014)
+      for (const [wx, col] of [
+        [2.82, 0xebb14b],
+        [2.94, 0x2f7ec4],
+        [3.06, 0xd44b32],
+      ])
+        b.box(col, wx, 1.005, 3.16, 0.088, 0.042, 0.13)
+      // Cedar tool pegboard + warm task lamp + framed Officina plaque on back wall.
+      wood.box(spruce, 3.812, 1.84, 3.89, 2.24, 0.96, 0.09)
+      wood.box(walnut, 3.812, 2.34, 3.8, 2.28, 0.08, 0.28)
+      lamps.box(0xffe1a8, 3.812, 2.29, 3.74, 1.96, 0.025, 0.07)
+      for (let t = 0; t < 7; t++) {
+        const tx = 2.98 + t * 0.275
+        b.box(iron, tx, 1.84 + (t % 2) * 0.06, 3.82, 0.036, 0.28, 0.036)
+        b.box(t % 2 ? brass : 0xd4502e, tx, 1.98 + (t % 2) * 0.06, 3.81, 0.072, 0.075, 0.042)
+      }
+      wood.box(walnut, 3.812, 2.74, 3.89, 1.76, 0.56, 0.09)
+      plane(new T.MeshBasicMaterial({ map: workshopSignTexture() }), 3.812, 2.74, 3.835, 1.66, 0.48, Math.PI)
+
+      // Countertop: 3 rental helmets, wax/goggle display tray & address card.
+      for (let i = 0; i < 3; i++) helmet(-1.82 + i * 0.48, 1.172, 2.29, surfPalette[i], i % 2 ? 0x70bfd5 : 0xe79441)
+      patch(-0.24, 1.176, 2.3, 0.72, 0.34, 0.07, 0.55)
+      wood.box(walnut, -0.24, 1.19, 2.3, 0.72, 0.038, 0.34)
+      for (let j = 0; j < 3; j++) {
+        b.box(surfPalette[(j + 1) % 6], -0.46 + j * 0.22, 1.232, 2.3, 0.14, 0.055, 0.2)
+        b.box(brass, -0.46 + j * 0.22, 1.262, 2.3, 0.09, 0.012, 0.12)
+      }
+    } else if (school) {
+      // Preskige Ski & Snowboard School: lesson schedule board, alpine slalom
+      // gate flags, waiting bench & trophy cabinet, Cit Roc meeting flags & desk.
+      const navy = 0x1a3860,
+        crimson = 0xc4372c,
+        royal = 0x205da8
+      const flagPole = (x, y0, z, h, col, flagDir, tilt = 0) => {
+        b.line(iron, x, y0, z, x, y0 + 0.08, z, 0.055, 0.045, 12)
+        b.line(col, x, y0 + 0.04, z, x + tilt * h, y0 + h, z, 0.019, 0.017, 10)
+        b.ball(cream, x + tilt * h, y0 + h + 0.02, z, 0.028, 0.038, 0.028)
+        const fy = y0 + h - 0.28
+        const fx = x + tilt * (h - 0.28)
+        b.box(col, fx + flagDir * 0.19, fy, z, 0.36, 0.32, 0.018)
+        b.box(brass, fx + flagDir * 0.19, fy, z, 0.36, 0.055, 0.022)
+        b.box(cream, fx + flagDir * 0.19, fy - 0.072, z, 0.36, 0.028, 0.021)
+      }
+
+      // Left side (-3.96): Lesson Schedule Briefing Board + Slalom Gate Flags.
+      obstacle(-3.96, -0.537, 1.01, 3.325)
+      wood.box(walnut, -3.96, 0.218, -0.537, 0.94, 0.436, 3.325)
+      wood.box(oak, -3.96, 0.443, -0.537, 1.01, 0.082, 3.325)
+      // Tall framed briefing & timetable board facing the centre aisle (+x).
+      for (const bz of [-1.28, 0.38]) wood.box(walnut, -3.96, 1.38, bz, 0.14, 1.88, 0.14)
+      wood.box(walnut, -3.96, 1.48, -0.45, 0.16, 1.48, 1.84)
+      b.box(brass, -3.86, 1.48, -0.45, 0.036, 1.38, 1.74)
+      plane(new T.MeshBasicMaterial({ map: schoolBoardTexture() }), -3.835, 1.48, -0.45, 1.66, 1.3, halfPi)
+      // Flanking red & blue slalom race gate flags seated on the plinth.
+      for (const [fz, col] of [
+        [-1.82, crimson],
+        [0.82, royal],
+      ]) {
+        patch(-3.92, 0.488, fz, 0.24, 0.24, 0.06, 0.55, 'round')
+        b.line(iron, -3.92, 0.484, fz, -3.92, 0.57, fz, 0.065, 0.052, 12)
+        b.line(col, -3.92, 0.52, fz, -3.92, 2.38, fz, 0.02, 0.018, 10)
+        b.ball(cream, -3.92, 2.4, fz, 0.03, 0.04, 0.03)
+        // Flag oriented along Z so it reads cleanly from the entrance and aisle.
+        b.box(col, -3.89, 2.08, fz + (fz < 0 ? 0.22 : -0.22), 0.02, 0.38, 0.42)
+        b.box(brass, -3.885, 2.08, fz + (fz < 0 ? 0.22 : -0.22), 0.024, 0.06, 0.42)
+      }
+
+      // Right side (+3.96): Upholstered Guest Waiting Bench & Trophy Cabinet.
+      obstacle(3.96, -0.537, 1.01, 3.325)
+      wood.box(walnut, 3.96, 0.19, -0.537, 0.94, 0.38, 3.325)
+      wood.box(oak, 3.96, 0.4, -0.537, 1.01, 0.06, 3.325)
+      for (const bz of [-1.42, -0.537, 0.35]) {
+        cushion(navy, 3.84, 0.51, bz, 0.72, 0.16, 0.84)
+        cushion(bz === -0.537 ? crimson : navy, 4.24, 0.82, bz, 0.18, 0.54, 0.82)
+      }
+      // Open-front walnut trophy, numbered bib & certificate shelving above bench.
+      wood.box(walnut, 4.4, 1.78, -0.537, 0.08, 1.06, 3.16)
+      for (const cz of [-2.08, 1.01]) wood.box(walnut, 4.2, 1.78, cz, 0.44, 1.06, 0.08)
+      for (const sy of [1.32, 1.82, 2.28]) wood.box(oak, 4.18, sy, -0.537, 0.44, 0.055, 3.06)
+      // Three brass alpine slalom trophies on the middle shelf.
+      for (let t = 0; t < 3; t++) {
+        const tz = -1.25 + t * 0.72
+        patch(4.12, 1.852, tz, 0.16, 0.16, 0.05, 0.5, 'round')
+        wood.box(walnut, 4.12, 1.89, tz, 0.12, 0.075, 0.12)
+        b.line(brass, 4.12, 1.925, tz, 4.12, 2.04, tz, 0.025, 0.018, 12)
+        b.line(brass, 4.12, 2.03, tz, 4.12, 2.18, tz, 0.038, 0.082, 14)
+      }
+      // Stacked colourful ski school numbered bibs & instructor helmets on lower shelf.
+      const bibCols = [royal, 0xebb14b, crimson, 0x25847d]
+      for (let k = 0; k < 4; k++) {
+        const kz = -1.55 + k * 0.46
+        b.box(bibCols[k], 4.14, 1.44, kz, 0.24, 0.16, 0.32)
+        b.box(cream, 4.015, 1.44, kz, 0.014, 0.09, 0.12)
+      }
+      for (let hIdx = 0; hIdx < 2; hIdx++) {
+        const hz = 0.25 + hIdx * 0.46
+        b.line(iron, 4.14, 1.35, hz, 4.14, 1.43, hz, 0.105, 0.098, 14)
+        b.ball(hIdx ? crimson : navy, 4.14, 1.48, hz, 0.145, 0.132, 0.155)
+      }
+
+      // Back-left (-3.812, 3.311): Tall Cit Roc Meeting-Point Flags + Instructor Skis.
+      obstacle(-3.812, 3.311, 2.312, 0.701)
+      wood.box(walnut, -3.812, 0.19, 3.311, 2.312, 0.38, 0.701)
+      wood.box(oak, -3.812, 0.38, 3.311, 2.312, 0.095, 0.716)
+      flagPole(-4.72, 0.43, 3.28, 2.02, navy, 1, -0.015)
+      flagPole(-4.24, 0.43, 3.28, 1.94, crimson, 1, 0.01)
+      wood.box(walnut, -3.22, 1.58, 3.34, 1.24, 0.1, 0.14)
+      for (let j = 0; j < 3; j++) {
+        const u = -3.62 + j * 0.38
+        const col = j % 2 ? crimson : navy
+        patch(u, 0.431, 3.315, 0.26, 0.07, 0.09, 0.6)
+        for (const s of [-1, 1]) {
+          const X = u + s * 0.068
+          const blade = new Batch().box(col, 0, 0, 0, 0.114, 0.04, 1.66).bake(scene, X, 1.14, 3.265)
+          blade.rotation.x = -halfPi - 0.075
+          attachEquipment(blade, 'ski', kitPrint(j + 1))
+          b.box(iron, X, 1.01, 3.222, 0.09, 0.34, 0.086)
+        }
+      }
+
+      // Back-right (+3.812, 3.311): Instructor Dispatch Credenza, Radios & Binders.
+      obstacle(3.812, 3.311, 2.312, 0.701)
+      wood.box(walnut, 3.812, 0.46, 3.311, 2.26, 0.92, 0.68)
+      wood.box(oak, 3.812, 0.94, 3.311, 2.32, 0.075, 0.72)
+      // Open-front wall bookcase for lesson binders.
+      wood.box(walnut, 3.812, 1.82, 3.92, 2.1, 0.92, 0.09)
+      for (const cx of [2.79, 4.83]) wood.box(walnut, cx, 1.82, 3.76, 0.08, 0.92, 0.3)
+      for (const sy of [1.46, 1.86, 2.26]) {
+        wood.box(oak, 3.812, sy, 3.74, 2.02, 0.055, 0.28)
+        if (sy < 2.2)
+          for (let k = 0; k < 10; k++) {
+            const bx = 2.94 + k * 0.19
+            b.box(k % 3 === 0 ? crimson : k % 3 === 1 ? navy : cream, bx, sy + 0.16, 3.73, 0.11, 0.28, 0.21)
+            b.box(brass, bx, sy + 0.22, 3.62, 0.07, 0.03, 0.015)
+          }
+      }
+      // Four handheld instructor radios in a countertop charging dock.
+      patch(3.38, 0.98, 3.22, 0.64, 0.2, 0.05, 0.52)
+      b.box(iron, 3.38, 1.005, 3.22, 0.62, 0.045, 0.18)
+      for (let r = 0; r < 4; r++) {
+        const rx = 3.16 + r * 0.145
+        b.box(0x20252f, rx, 1.09, 3.22, 0.072, 0.15, 0.052)
+        b.line(iron, rx + 0.02, 1.16, 3.22, rx + 0.02, 1.32, 3.22, 0.008)
+        lamps.ball(0x7be8a2, rx, 1.028, 3.128, 0.012, 0.012, 0.01)
+      }
+      // Framed Cit Roc meeting sign above the dispatch credenza.
+      wood.box(walnut, 3.812, 2.66, 3.89, 1.82, 0.48, 0.09)
+      plane(label('MEETING POINT · CIT ROC', '#152947', '#ffefc4'), 3.812, 2.66, 3.835, 1.72, 0.39, Math.PI)
+
+      // Reception countertop: open Lesson Ledger, brass bell, trail maps & pennant.
+      patch(-1.56, 1.176, 2.32, 0.64, 0.44, 0.08, 0.58)
+      wood.box(walnut, -1.56, 1.21, 2.34, 0.62, 0.07, 0.42, 0.14)
+      b.box(cream, -1.56, 1.255, 2.33, 0.52, 0.022, 0.34, 0.14)
+      b.box(navy, -1.56, 1.268, 2.33, 0.018, 0.01, 0.33, 0.14)
+      b.line(brass, -1.24, 1.21, 2.26, -1.16, 1.23, 2.42, 0.009)
+      // Polished brass reception desk bell.
+      patch(-0.96, 1.176, 2.24, 0.16, 0.16, 0.05, 0.55, 'round')
+      b.line(iron, -0.96, 1.172, 2.24, -0.96, 1.192, 2.24, 0.072, 0.068, 16)
+      b.ball(brass, -0.96, 1.212, 2.24, 0.064, 0.044, 0.064)
+      b.line(brass, -0.96, 1.25, 2.24, -0.96, 1.268, 2.24, 0.015)
+      // Stack of folded Via Lattea trail maps + mini desktop Cit Roc flag.
+      patch(-0.46, 1.176, 2.3, 0.42, 0.32, 0.06, 0.52)
+      for (let m = 0; m < 4; m++) {
+        b.box(m % 2 ? 0xd9e8f5 : cream, -0.46, 1.186 + m * 0.018, 2.3, 0.36, 0.014, 0.25)
+        b.box(crimson, -0.46, 1.195 + m * 0.018, 2.3, 0.26, 0.004, 0.04)
+      }
+      b.line(brass, -0.04, 1.172, 2.36, -0.04, 1.54, 2.36, 0.01)
+      b.line(brass, -0.04, 1.172, 2.36, -0.04, 1.195, 2.36, 0.062, 0.045, 14)
+      b.box(crimson, -0.17, 1.44, 2.36, 0.25, 0.16, 0.012)
+      b.box(brass, -0.17, 1.44, 2.352, 0.25, 0.028, 0.008)
+    } else if (shop) {
       const palette = [0xebb14b, 0xd93229, 0x25847d, 0x245474, cream, 0xfb7743]
       const tip = new T.SphereGeometry(1, 16, 6, 0, Math.PI * 2, 0, halfPi)
       for (const side of [-1, 1]) {
