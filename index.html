@@ -81,6 +81,15 @@
       <button data-act="full" title="Toggle fullscreen"><i data-lucide="maximize"></i></button>
       <button class="ingame" data-act="pause" title="Pause (Esc)"><i data-lucide="pause"></i></button>
     </header>
+    <section id="journey" hidden aria-label="Follow a guest">
+      <div>
+        <strong></strong>
+        <small aria-live="polite"></small>
+        <progress max="6" value="0" aria-label="Journey progress"></progress>
+      </div>
+      <button data-act="guest-rate">1×</button>
+      <button data-act="guest-end" aria-label="Return to the village" title="Return to the village (Esc)"><i data-lucide="x"></i></button>
+    </section>
     <section id="replay" hidden aria-label="Replay controls"></section>
     <dialog id="panel"></dialog>
     <div id="loading" hidden>

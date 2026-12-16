@@ -1,0 +1,228 @@
+dialog.map .village-link {
+  margin-left: auto;
+  font:
+    700 17px 'Barlow Condensed',
+    sans-serif;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  min-height: 38px;
+  color: #ffd43b;
+}
+.village-link svg {
+  width: 19px;
+}
+.village-link:hover {
+  color: #fff;
+}
+#panel.villages {
+  width: min(760px, 94vw);
+  padding: clamp(14px, 3vw, 26px);
+  max-height: 95dvh;
+  background: #0c1d31fa;
+  border: 1px solid var(--line);
+  scrollbar-width: thin;
+}
+.villages .top {
+  margin-bottom: 14px;
+}
+.villages section {
+  display: grid;
+  grid-template-columns: 1.14fr 1fr;
+  grid-template-rows: auto 1fr;
+  gap: 12px 20px;
+}
+.village-picker {
+  display: grid;
+  grid-template-columns: 40px 1fr 40px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #173552;
+}
+.village-picker label {
+  min-width: 0;
+}
+.village-picker select {
+  font:
+    700 22px 'Barlow Condensed',
+    sans-serif;
+  text-align: center;
+  width: 100%;
+  padding: 6px;
+  min-height: 44px;
+  background: #173552;
+  color: white;
+  border: none;
+}
+.village-scene {
+  display: flex;
+  align-items: flex-end;
+  min-height: 184px;
+  border-radius: 7px;
+  overflow: hidden;
+  background: #344f6c center / cover;
+}
+.village-caption {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 30px 14px 12px;
+  width: 100%;
+  background: linear-gradient(transparent, #041328ef);
+  font:
+    700 17px 'Barlow Condensed',
+    sans-serif;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.village-caption span:last-child {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.village-flag {
+  background: linear-gradient(to right, var(--stripe, #009a69) 33%, white 33% 67%, #ed343c 67%);
+  width: 21px;
+  height: 14px;
+}
+.village-flag.france {
+  --stripe: #224396;
+}
+.village-trips {
+  grid-area: 1 / 2 / 3;
+  align-self: start;
+}
+.village-trips button {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  text-align: left;
+  width: 100%;
+  min-height: 68px;
+  border-bottom: 1px solid var(--line);
+  padding: 10px 8px;
+  font-size: 18px;
+  font-weight: 700;
+}
+.village-picker button:hover,
+.village-trips button:hover {
+  background: #ffffff10;
+}
+.village-trips small {
+  font:
+    500 15px Barlow,
+    sans-serif;
+  display: block;
+  color: #bfd2e9;
+  margin-top: 2px;
+}
+.village-trips svg {
+  flex-shrink: 0;
+  color: #ffd43b;
+  width: 21px;
+}
+.village-trips svg:last-child {
+  margin-left: auto;
+  color: #fff;
+  width: 17px;
+}
+@media (max-width: 640px) {
+  .villages section {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .village-scene {
+    min-height: clamp(116px, 23dvh, 205px);
+  }
+  .village-trips {
+    width: 100%;
+  }
+  .village-trips button {
+    padding: 8px 4px;
+    min-height: 58px;
+    font-size: 17px;
+  }
+  .village-trips small {
+    font-size: 14px;
+  }
+  dialog.map .top {
+    gap: 6px;
+  }
+  dialog.map .village-link {
+    font-size: 15px;
+  }
+  .village-link svg {
+    display: none;
+  }
+}
+@media (max-height: 440px) and (min-width: 641px) {
+  #panel.villages {
+    padding: 10px 16px;
+  }
+  .villages .top {
+    margin-bottom: 8px;
+  }
+  .village-scene {
+    min-height: 124px;
+  }
+  .village-trips button {
+    min-height: 54px;
+    padding: 6px;
+    font-size: 16px;
+  }
+  .village-trips small {
+    font-size: 14px;
+  }
+}
+
+body.following :is(#play, #tools) {
+  display: none;
+}
+#journey {
+  position: fixed;
+  display: flex;
+  align-items: center;
+  left: max(14px, env(safe-area-inset-left));
+  bottom: max(14px, env(safe-area-inset-bottom));
+  max-width: calc(100% - 28px);
+  gap: 10px;
+  padding: 11px 14px;
+  z-index: 3;
+  border-radius: 7px;
+  background: #08182be8;
+  box-shadow: 0 4px 18px #091c3433;
+}
+#journey[hidden] {
+  display: none;
+}
+#journey div {
+  min-width: 0;
+}
+#journey strong {
+  font:
+    700 20px 'Barlow Condensed',
+    sans-serif;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+#journey small {
+  display: block;
+  font-size: 15px;
+  color: #d5e7fa;
+}
+#journey progress:not([hidden]) {
+  display: block;
+  margin-top: 6px;
+  height: 4px;
+  width: 100%;
+  accent-color: #ffd43b;
+}
+#journey button {
+  min-width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  font-weight: 700;
+  border: 1px solid #ffffff50;
+}
+#journey button:hover {
+  background: #ffffff24;
+}

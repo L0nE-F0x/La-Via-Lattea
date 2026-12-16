@@ -873,7 +873,9 @@ export function createPisteOperations(view, atlas, world, options = {}) {
       let left = dt
       while (left > 1e-6) {
         const h = Math.min(left, 0.2)
-        const scale = close && crew.state !== 'parked' ? caution(crew, [player, ...hazards]) : 1
+        const scale = close && crew.state !== 'parked'
+          ? caution(crew, mode === 'observer' ? hazards : [player, ...hazards])
+          : 1
         stepCrew(crew, h, scale, gradeOf)
         left -= h
       }

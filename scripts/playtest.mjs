@@ -268,6 +268,8 @@ async function play(mobile) {
     assert.equal(spawn.camYaw, strafe.camYaw)
     await page.mouse.move(630, 360)
     const base = await state()
+    assert.equal(base.lookUp, strafe.lookUp, 'returning from the restart button should leave the horizon level')
+    assert.equal(base.camYaw, strafe.camYaw)
     await page.mouse.move(809, 278, { steps: 8 })
     const orbit = await state()
     assert(orbit.camYaw < base.camYaw - 0.5, 'moving mouse right should turn right without a button')

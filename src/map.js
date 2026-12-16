@@ -762,6 +762,11 @@ export function openMap(panel, a, pos, { icon, refresh, primary }) {
   }
   const hasPos = Boolean(pos && validPoint(pos.p))
   const pin = hasPos ? normalizePin(pos.pin) : null
+  const guide = document.createElement('button')
+  guide.type = 'button'
+  guide.className = 'village-link'
+  guide.innerHTML = icon('home') + 'Village guide'
+  panel.querySelector('.close').before(guide)
 
   panel.querySelector('p').outerHTML = `<section class="atlas">
     <aside class="atlas-side">
@@ -1021,6 +1026,7 @@ export function openMap(panel, a, pos, { icon, refresh, primary }) {
   }
 
   function renderJump(filteredCount) {
+    guide.dataset.act = 'villages'
     probe = null
     if (selected < 0 || !a[tab][selected]) {
       const total = a[tab].length
@@ -1049,6 +1055,7 @@ export function openMap(panel, a, pos, { icon, refresh, primary }) {
       .filter(Boolean)
       .join(' · ')
 
+    if (tab === 'areas') guide.dataset.act = 'villages:' + selected
     const travelBtn = primary(travelLabels[tab], 'travel:' + tab + selected)
     const pinBtn = hasPos
       ? pinnedHere

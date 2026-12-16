@@ -1,4 +1,7 @@
 import { baseArrival } from './base-ground.js'
+import { guestCamera, journeyPanel } from './journey-view.js'
+import { counterOrder, specials } from './resort-guide.js'
+import { resortLife } from './resort-life.js'
 import { doorAt } from './entrances.js'
 import { interiors, moveInside, viewInside } from './interiors.js'
 import { footJump } from './foot-jump.js'
@@ -141,9 +144,13 @@ export async function createGame(a, prefs, ui) {
   const enterRoom = interiors()
   let room = null
   const clock = resortClock()
+  const resort = resortLife(view, a, world, clock)
+  const journey = journeyPanel($('#journey'))
+  let following = null
   view.setResort(world, a.lifts)
   const resetService = () => {
     for (const l of a.lifts) l.ops.reset(clock)
+    world.traffic.restartService?.()
   }
   resetService()
   let queue = null,
@@ -158,17 +165,31 @@ export async function createGame(a, prefs, ui) {
   const snowAtPlayer = () => slide.under ?? snow.sample(p, clock.hour)
   const gradient = (d) => slide.slope(p, d) ?? fallLine(deck.height, p, d)
   const towers = a.towers.map(([x, z, , radius]) => [x, z, radius + playerRadius])
+  let pausedResort = null
   // A 45-second clip can reach back beyond the draw distance of the park.
   // Reposition the scenery without rolling the live resort clock back.
   function surround(q, frameTime = time) {
+    // Seeking changes the visible vehicles and crews. Preserve the live
+    // snapshot before the first seek, until the camera returns to the rider.
+    if (replay.active) pausedResort ??= resort.snapshot(following?.row)
+    else pausedResort = null
     world.update(q, time, ride, mode, clock, queue)
+    const drive = mode === 'drive' ? { dir: driveDir, s: routeS, speed, offset, yaw } : null
+    resort.update(q, frameTime, time, following ? 'observer' : mode, drive, fx.bodies)
     park.update(q, frameTime)
     box.update(q)
   }
   const replay = createReplay({
     view,
     prefs,
-    boxes: () => [...world.solids, ...world.barriers, ...deck.boxes, ...park.boxes(0), ...box.boxes(0)],
+    boxes: () => [
+      ...world.solids,
+      ...world.barriers,
+      ...resort.boxes(),
+      ...deck.boxes,
+      ...park.boxes(0),
+      ...box.boxes(0),
+    ],
     posts: () => towers,
     markers: () => [...world.flexible, ...(park.flags ?? []), ...box.flags],
     surround,
@@ -196,6 +217,7 @@ export async function createGame(a, prefs, ui) {
     landingSpray = null,
     finish = null
   let lookDelay = 0,
+    anchorMouse = true,
     chase = {},
     cameraSlope
   let mode = 'walk',
@@ -251,7 +273,7 @@ export async function createGame(a, prefs, ui) {
   let attempt = 0
   const pos = () => ({ p, rot: yaw, route: mode === 'ride' && !free ? run : null, s: routeS, pin })
   const onBoard = () => mode === 'ride' || mode === 'skate'
-  const snapshot = () => ({
+  const snapshot = (details = false) => ({
     ...pos(),
     attempt,
     runIndex: run && !free ? a.runs.indexOf(run) : -1,
@@ -261,6 +283,12 @@ export async function createGame(a, prefs, ui) {
     pin: pin && { ...pin, p: [...pin.p] },
     mode,
     time,
+    money,
+    resort: details
+      ? pausedResort
+        ? structuredClone(pausedResort)
+        : resort.snapshot(following?.row)
+      : undefined,
     speed,
     surface: snowAtPlayer().kind,
     pitch: pitch(),
@@ -332,6 +360,7 @@ export async function createGame(a, prefs, ui) {
     hop.cancel()
     pendingJump = false
     drag = null
+    if (!keepMovement) anchorMouse = true
   }
   function reset(next, q, r, changingGear = false) {
     attempt++
@@ -951,6 +980,30 @@ export async function createGame(a, prefs, ui) {
     pin = exitLift = null
     if (dest === 'home') return visit(a.areas[0])
     const [, key, n] = dest.match(/(\D+)(\d+)/)
+    if (['square', 'guest', 'shift', 'night', 'road'].includes(key)) {
+      setArea(a.areas[+n])
+      if (key === 'road') {
+        reset('walk', area.p, 0)
+        return drive()
+      }
+      const target = resort.visit(+n, key)
+      reset('walk', target.p, target.yaw)
+      if (key === 'square') {
+        // Frame the shopfront and sign, allowing for the slope of the square.
+        lookUp = clamp(0.225 + target.grade * 0.84, -0.15, 0.5)
+      }
+      if (key === 'night') setTime(19)
+      if (key === 'guest' || key === 'night') {
+        if (key === 'guest' && !clock.open) return timePanel()
+        const row = resort.start(+n, key)
+        if (!row) return toast('Try another village')
+        following = { row, state: {}, lens: view.camera.fov }
+        journey.show(area.name)
+        return
+      }
+      toast(safe(target.name) + '<small>' + safe(target.note) + '</small>')
+      return
+    }
     const item = a[key][n]
     if (key === 'areas') return visit(item)
     setArea(a.areas[item.area])
@@ -968,6 +1021,11 @@ export async function createGame(a, prefs, ui) {
   }
   function action(name, v) {
     switch (name) {
+      case 'guest-end':
+        return stopFollowing()
+      case 'guest-rate':
+        if (following) journey.toggle()
+        break
       case 'pin':
         mark(v)
         break
@@ -1043,6 +1101,15 @@ export async function createGame(a, prefs, ui) {
   function use() {
     if (change || (air && (mode === 'walk' || mode === 'inside'))) return
     switch (interact) {
+      case 'counter': {
+        const square = resort.counter(p)
+        if (!square) return
+        const order = counterOrder(square.area, money, pass)
+        if (order.money !== money) sound.click(940)
+        money = order.money
+        toast(order.message)
+        return
+      }
       case 'enter': {
         const door = entrance()
         if (!door) return
@@ -1155,7 +1222,7 @@ export async function createGame(a, prefs, ui) {
     }
   }
   function press(k) {
-    if (ui.paused()) return
+    if (ui.paused() || following) return
     const fresh = !keys.has(k)
     if (k === ' ' && (mode === 'walk' || mode === 'inside') && fresh) hop.press()
     keys.add(k)
@@ -1260,6 +1327,12 @@ export async function createGame(a, prefs, ui) {
     if (e.pointerType === 'mouse') {
       if (!document.pointerLockElement && e.target.id !== 'game') return
       if (!e.movementX && !e.movementY) return
+      // The first unlocked movement can span the whole distance from
+      // a menu button back to the snow. Start measuring at the canvas.
+      if (anchorMouse) {
+        anchorMouse = false
+        if (!document.pointerLockElement) return
+      }
       // The game faces +Z. Turning right reduces yaw. Screen Y grows
       // down, so subtract it from the vertical look angle as well.
       viewOffset = wrap(viewOffset - e.movementX * 0.0036)
@@ -1309,6 +1382,7 @@ export async function createGame(a, prefs, ui) {
       car,
       ...deck.boxes,
       ...world.lanes,
+      ...resort.boxes(),
       ...park.boxes(air),
       ...box.boxes(air),
       ...slide.walls(p, air),
@@ -1463,6 +1537,10 @@ export async function createGame(a, prefs, ui) {
     nextHUD = 0
   }
   function advance(dt) {
+    if (following) {
+      advanceClock(dt, Number(prefs.clockRate))
+      return
+    }
     const left = clamp(+down('a', 'arrowleft') - down('d', 'arrowright') - stick.x, -1, 1),
       push = down('w', 'arrowup') || stick.y < -0.35,
       brake = down('s', 'arrowdown') || stick.y > 0.32
@@ -1530,6 +1608,7 @@ export async function createGame(a, prefs, ui) {
       routeS = clamp(routeS + speed * dt * driveDir, 0, road.len)
       if ((routeS === road.len && driveDir > 0) || (routeS === 0 && driveDir < 0)) return arrive()
       offset = clamp(offset + turn * dt * 4, -2.9, 2.9)
+      offset = resort.keepRight(offset, dt, { dir: driveDir, s: routeS, speed })
       const r = bearing(at(road, routeS - 3 * driveDir), at(road, routeS + 7 * driveDir))
       yaw += wrap(r - yaw) * dt * 9
       p = point(at(road, routeS), yaw + Math.PI / 2, offset)
@@ -1720,7 +1799,8 @@ export async function createGame(a, prefs, ui) {
     }
     if (france(a, p) !== fr) {
       fr = !fr
-      say(fr ? 'welcome' : 'hello')
+      if (mode === 'drive') toast(fr ? 'Bienvenue en France' : 'Benvenuti in Italia')
+      else say(fr ? 'welcome' : 'hello')
     }
     if (mode === 'walk' || mode === 'meal' || queue || (mode === 'ride' && speed <= 0.8 && !change)) return
     if (!drag && time > lookDelay && !ride) {
@@ -1835,6 +1915,7 @@ export async function createGame(a, prefs, ui) {
         .filter((g) => distance(g.contact, p) < 2.6)
         .sort((a, b) => distance(a.contact, p) - distance(b.contact, p))[0]
       const door = walking && entrance()
+      const square = walking && resort.counter(p)
       const diner = walking && isOnDeck() && closest(deck.diners, p, (g) => g.contact)
       if (nearGate && (walking || speed < 3)) {
         interact = clock.open ? 'join' : 'closed'
@@ -1845,6 +1926,10 @@ export async function createGame(a, prefs, ui) {
             ' · ~' +
             Math.ceil(queueAt(nearGate, clock.now, clock.hour).wait) +
             ' s wait'
+      } else if (square) {
+        const [name, price] = specials[square.area]
+        interact = 'counter'
+        prompt = name + ' · €' + price
       } else if (door) {
         interact = 'enter'
         prompt = 'Enter ' + door.name
@@ -1984,7 +2069,85 @@ export async function createGame(a, prefs, ui) {
         : ''
     ui.drawRadar(a, pos())
   }
+  function stopFollowing() {
+    if (!following) return
+    view.camera.fov = following.lens
+    view.camera.updateProjectionMatrix()
+    following = null
+    journey.hide()
+    clear()
+    viewOffset = lookUp = 0
+    nextHUD = 0
+    document.exitPointerLock?.()
+  }
+  function renderObserver(dt) {
+    const watch = following
+    const focus = watch.row.p
+    view.setHour(clock.hour)
+    surround(focus)
+    view.moveTrees(...focus)
+    const surface = snow.sample(focus, clock.hour)
+    fx(
+      focus,
+      watch.row.yaw,
+      'observer',
+      time,
+      0,
+      0,
+      0,
+      0,
+      surface.groomed >= 0.5,
+      clock.open,
+      clock.hour,
+      surface,
+    )
+    const target = resort.subject(watch.row)
+    if (!target || !target.present) {
+      stopFollowing()
+      toast('Back in ' + safe(area.name))
+      return false
+    }
+    watch.row = target
+    journey.update(target)
+    const shot = guestCamera(
+      watch.state,
+      target,
+      dt,
+      {
+        height: deck.height,
+        aspect: view.camera.aspect,
+        boxes: world.solids,
+        walls: [...world.barriers, ...resort.boxes(target.stage === 'groomer'), ...deck.boxes],
+        trees: view.trunks,
+        towers,
+      },
+      viewOffset,
+      lookUp,
+    )
+    view.camera.fov = shot.fov
+    view.camera.updateProjectionMatrix()
+    view.draw(shot.focus, 'none', shot.aim, shot.eye, target.yaw, time, 0, 0, 0, 0, 0)
+    const skiing = target.stage === 'piste' && target.carried === 'feet'
+    sound.update({
+      mode: skiing ? 'ride' : target.stage,
+      speed: target.speed ?? 0,
+      engine: target.engine,
+      air: 0,
+      board: skiing,
+      edge: 0,
+      slip: 0,
+      surface,
+      altitude: shot.focus.y,
+      storm: prefs.weather === 'Snowfall',
+      cafe: resort.cafeLevel(target.p),
+      p: target.p,
+      yaw: target.yaw,
+      dt,
+    })
+    return true
+  }
   function render(dt) {
+    if (following && renderObserver(dt)) return
     if (room) {
       viewInside(room, view, camYaw + viewOffset, lookUp, air, step, speed, time, clock.hour)
       if (time >= nextHUD) {
@@ -2132,6 +2295,7 @@ export async function createGame(a, prefs, ui) {
         footprint(vehicle, 2.07, 4.4),
         ...deck.boxes.slice(0, 1),
         ...world.barriers,
+        ...resort.boxes(),
         ...box.boxes(0),
       ]
       const shot = chaseView(chase, dt, {
@@ -2315,7 +2479,7 @@ export async function createGame(a, prefs, ui) {
       span: onLine,
       clearing,
       station: clock.open && !!nearGate,
-      cafe: localHut ? smooth(20, 5, distance(p, localHut.p)) : 0,
+      cafe: Math.max(localHut ? smooth(20, 5, distance(p, localHut.p)) : 0, walk ? resort.cafeLevel(p) : 0),
       bodies: !fall && (walk || riding) ? fx.bodies : null,
       p,
       yaw: r,
@@ -2354,7 +2518,7 @@ export async function createGame(a, prefs, ui) {
       portrait = null
     }
     if (ui.paused()) return
-    accumulator += dt
+    accumulator += following ? Math.min(0.12, dt * journey.rate) : dt
     while (accumulator >= tick) {
       time += tick
       advance(tick)
@@ -2368,6 +2532,9 @@ export async function createGame(a, prefs, ui) {
       if (!started) return firstFrame()
     },
     action,
+    get following() {
+      return !!following
+    },
     replay: replay.engine,
     captureFrame: replay.captureFrame,
     rememberCamera: replay.rememberCamera,

@@ -911,7 +911,7 @@ export function guestJourneys(atlas, world, { terrain, free, observed = () => fa
     queue: (s) => 'Waiting for ' + s.record.lift,
     lift: (s) => 'Riding ' + s.record.lift,
     unload: (s) => 'Getting off ' + s.record.lift,
-    piste: (s) => 'Skiing down ' + s.record.runs.join(', '),
+    piste: (s, q) => (q.walk ? 'On foot · ' : 'Skiing down ') + s.record.runs.join(', '),
     street: (s) => 'Walking to ' + s.record.lift,
     gear: (s) => 'Getting ready at ' + s.record.lift,
     cafe: (s) => 'Walking to ' + s.record.place,
@@ -929,7 +929,7 @@ export function guestJourneys(atlas, world, { terrain, free, observed = () => fa
   function note(s, q, leg) {
     const { record } = s
     record.stage = stageOf[leg] ?? leg
-    record.activity = doing[leg](s)
+    record.activity = doing[leg](s, q)
     record.p[0] = q.x
     record.p[1] = q.z
     record.yaw = q.yaw

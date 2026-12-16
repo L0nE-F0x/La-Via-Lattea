@@ -25,9 +25,10 @@ export function resortMix({
   air,
   altitude,
   storm,
-  cafe,
+  cafe = 0,
+  engine = false,
   station,
-  cabin,
+  cabin = false,
   span = 0,
   clearing = 0,
 }) {
@@ -52,7 +53,11 @@ export function resortMix({
     wind: enclosed ? 0.21 : 0.84 + 0.44 * exposed + 0.55 * span + 0.64 * rush,
     rush: enclosed ? 0 : 0.035 * exposed + 0.18 * rush + 0.055 * flying,
     cable,
-    road: car ? 0.31 + 0.43 * unit(speed / 30) : 0,
+    road: car
+      ? 0.31 + 0.43 * unit(speed / 30)
+      : mode === 'groomer' && engine
+        ? 0.23 + 0.12 * unit(speed / 5)
+        : 0,
     cafe: mode === 'meal' ? 1 : cafe * (indoors ? 1.15 : 0.68),
     enclosed,
   }

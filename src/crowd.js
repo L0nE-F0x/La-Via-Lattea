@@ -233,6 +233,13 @@ export function crowd({ scene, terrain, trunks, camera }, a, prefs, world) {
     if (g.teacher && (!g.fall || g.fall.upright)) teacher = Math.min(teacher, d)
     visitors.push({ g, q, d, priority: d * (g.full ? 0.77 : 1) })
   }
+  // A deliberate change of hour cuts to a different crowd. A skier
+  // midway through a morning run must not block the night crew.
+  world.traffic.restartService = () => {
+    incoming.length = after.length = bodies.length = 0
+    roster.clear()
+    center = [Infinity, Infinity]
+  }
   // One guest per village who can be followed all day. The lift draws them
   // in the line and on the chair, this crowd everywhere else.
   const journeys = (world.traffic.journeys = guestJourneys(a, world, { terrain, free, observed }))

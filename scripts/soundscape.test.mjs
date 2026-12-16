@@ -65,6 +65,17 @@ test('wind rises over the ridge, through a jump and outside an open chair', () =
   assert(resort({ mode: 'inside', cafe: 1 }).cafe > resort({ mode: 'walk', cafe: 1 }).cafe)
 })
 
+test('outside the snowcat the engine stops at the depot and the wind stays audible', () => {
+  const watch = (speed, engine) => resortMix({ mode: 'groomer', speed, engine, altitude: 2000 })
+  const parked = watch(0, false)
+  assert.equal(parked.cafe, 0)
+  assert.equal(parked.road, 0)
+  assert(watch(0, true).road > 0)
+  assert(watch(4, true).road > watch(0, true).road)
+  assert(watch(4, true).wind > parked.wind)
+  assert.equal(watch(4, true).enclosed, false)
+})
+
 test('loop wrap continues the head of both channels and tames swells in the original snow recording', () => {
   for (const sampleRate of [44100, 48000]) {
     const length = sampleRate * 2

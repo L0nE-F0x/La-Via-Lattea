@@ -46,6 +46,8 @@ import {
   Scissors,
 } from 'lucide'
 import { openMap, drawRadar } from './map.js'
+import { villageGuide, nearestBase } from './resort-guide.js'
+import './resort-guide.css'
 import { changeRoom, kitMarkup } from './changing-room.js'
 import { normalizeKit, readKit, saveKit, riders, decks } from './rider-kit.js'
 import { guideMarkup, showGuide } from './guide.js'
@@ -172,7 +174,7 @@ function startTelemetryLoop() {
   let lastMode = 'walk'
   const step = (now) => {
     telemetryRaf = requestAnimationFrame(step)
-    if (!game || loading || modal || $('#play').hidden || replayUI.isOpen()) return
+    if (!game || loading || modal || $('#play').hidden || replayUI.isOpen() || game.following) return
     const fast = lastMode === 'ride' || lastMode === 'skate'
     if (!fast && now - lastSlowSample < 100) return
     lastSlowSample = now
@@ -183,7 +185,7 @@ function startTelemetryLoop() {
   telemetryRaf = requestAnimationFrame(step)
 }
 function openReplay(opts = {}) {
-  if (!game || $('#play').hidden) return
+  if (!game || $('#play').hidden || game.following) return
   dismiss()
   sound.pause()
   replayUI.open(opts)
@@ -380,7 +382,9 @@ async function start(dest) {
       const [engine, network] = await Promise.all([import('./game.js'), data()])
       const [, key, n] = dest?.match(/^(\D+)(\d+)$/) || []
       const item = network[key]?.[n]
-      const area = key === 'areas' ? item : network.areas[item?.area ?? 0]
+      const area = ['areas', 'square', 'guest', 'shift', 'night', 'road'].includes(key)
+        ? network.areas[n]
+        : network.areas[item?.area ?? 0]
       $('#loading h2').textContent = area.name
       onStage('engine')
       const instance = await engine.createGame(network, prefs, {
@@ -431,7 +435,7 @@ async function start(dest) {
   document.body.classList.add('playing')
   startTelemetryLoop()
   window.viaLattea = {
-    state: () => ({ ...game.snapshot(), kit: { ...kit } }),
+    state: () => ({ ...game.snapshot(true), kit: { ...kit } }),
     stats: {
       snapshot: () => riderStats.snapshot(),
       recordTrick: (event) => statsObserver.recordExternalTrick(event),
@@ -562,6 +566,19 @@ async function act(value) {
     case 'start':
       await start()
       break
+    case 'villages': {
+      show('villages', 'Village guide', '<section>Opening the guide…</section>')
+      const current = panel.querySelector('section')
+      try {
+        const { areas } = await data()
+        if (!current.isConnected) return
+        const index = b ? Number(b) : nearestBase(areas, game?.position().p)
+        villageGuide(panel, areas, index, game?.snapshot().hour ?? 9, icon, refresh)
+      } catch {
+        if (current.isConnected) current.innerHTML = primary('Retry village guide', 'villages')
+      }
+      break
+    }
     case 'map': {
       show('map', 'Piste map', '<p>Loading terrain…</p>')
       const current = panel.querySelector('p')
@@ -591,6 +608,7 @@ async function act(value) {
             ['stats', 'Rider stats & tricks'],
             ['replay', 'Instant replay'],
             ['map', 'Piste map'],
+            ['villages', 'Village guide'],
             ['controls', 'Controls'],
             ['settings', 'Settings'],
             ['start', 'Return to Sestriere'],
@@ -655,12 +673,25 @@ addEventListener('keydown', (e) => {
   }
   if (e.target.matches('select,input')) return
   const k = e.key.toLowerCase()
+  if (game?.following) {
+    if (k === 'escape' || (k === ' ' && !e.target.closest('button'))) {
+      e.preventDefault()
+      act(k === 'escape' ? 'guest-end' : 'guest-rate')
+    }
+    return
+  }
   if (modal) {
-    if ((k === 'm' && modal === 'map') || (k === 'i' && modal === 'stats')) dismiss()
+    if (
+      (k === 'm' && modal === 'map') ||
+      (k === 'i' && modal === 'stats') ||
+      (k === 'g' && modal === 'villages')
+    )
+      dismiss()
     return
   }
   if ([' ', 'enter'].includes(k) && e.target.closest('button') && e.target.matches(':focus-visible')) return
   if (k === 'm') act('map')
+  else if (k === 'g') act('villages')
   else if (k === 'i') act('stats')
   else if ($('#play').hidden) {
     if (k === 'enter') act('start')
