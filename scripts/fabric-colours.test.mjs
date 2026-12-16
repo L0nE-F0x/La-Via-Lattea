@@ -262,7 +262,9 @@ test('near textured suits preserve normal maps, roughness maps, skinning and sav
     assert.equal(skin.material.roughness, 1)
     assert.equal(skin.material.metalness, 0)
     assert(skin.geometry.attributes.pantsZone, `${asset} missing pantsZone attribute`)
-    assert.equal(skin.skeleton.bones.length, 10)
+    assert.equal(skin.skeleton.bones.length, 22)
+    assert.equal(skin.skeleton.bones[0], rig.torso)
+    assert.equal(skin.skeleton.bones[1], rig.hips)
     const colors = skin.geometry.attributes.color.array
     for (let i = 0; i < colors.length; i++)
       assert(colors[i] >= 0 && colors[i] <= 1, `${asset} color out of [0,1]`)
