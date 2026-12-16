@@ -7,7 +7,7 @@ import { at, prepare, smoothRoad } from './routes.js'
 // These are fitted game portals, not surveyed engineering elevations.
 export const tunnels = [
   [15440, 17300],
-  [17520, 18680],
+  [17520, 18864],
 ]
 export function tunnelDepth(s) {
   const [[a, b], [c, d]] = tunnels
@@ -25,8 +25,13 @@ export function mountainRoad(points, survey) {
   for (const [start, end] of tunnels) {
     const low = survey(...at(road, start)),
       high = survey(...at(road, end))
-    for (let i = Math.ceil(start / step); i * step < end && i <= n; i++)
-      levels[i] = mix(low, high, (i * step - start) / (end - start))
+    for (let i = Math.ceil(start / step); i * step < end && i <= n; i++) {
+      // Keep a roof under the low saddle carrying Plein Soleil and
+      // Montquitaine. Ease the clearance back to zero at the entrances.
+      const s = i * step
+      const cover = Math.min(14, Math.min(s - start, end - s) * 0.11)
+      levels[i] = Math.min(levels[i] - cover, mix(low, high, (s - start) / (end - start)))
+    }
   }
   // Cut through short bumps, fill dips and ease the transitions over
   // several car lengths. Leave a shallow crown for drainage.
@@ -41,9 +46,17 @@ export function mountainRoad(points, survey) {
   const cell = (x) => Math.floor(x / 16)
   const bins = new Map()
   const reach = 16
+  let west = Infinity,
+    east = -Infinity,
+    north = Infinity,
+    south = -Infinity
   for (let i = 0; i < n; i++) {
     const [x, z] = path[i],
       [X, Z] = path[i + 1]
+    west = Math.min(west, x, X)
+    east = Math.max(east, x, X)
+    north = Math.min(north, z, Z)
+    south = Math.max(south, z, Z)
     const u = X - x,
       v = Z - z
     const segment = { i, x, z, u, v, inv: 1 / (u * u + v * v) }
@@ -55,6 +68,8 @@ export function mountainRoad(points, survey) {
       }
   }
   function sample(x, z, above) {
+    // Keep the distant terrain rings and the other resorts off the grid lookup.
+    if (z < north - reach || z > south + reach || x < west - reach || x > east + reach) return survey(x, z)
     const bin = bins.get(cell(x) + cell(z) * 8192)
     if (!bin) return survey(x, z)
     let best = reach ** 2,

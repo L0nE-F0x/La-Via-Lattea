@@ -33,6 +33,22 @@ test('the pass stays graded through hairpins, in both lanes and under both ridge
   }
 })
 
+test('the Claviere exit clears the two ski crossings and the chalet above the road', () => {
+  for (const s of [18707, 18747, 18828]) {
+    for (const d of [-4, 0, 4]) {
+      const p = across(s, d)
+      assert.equal(road.terrain(...p), height(...p))
+      assert(height(...p) - road.asphalt(...p) > 10)
+    }
+  }
+  const [x, z, w, d, yaw] = atlas.houses.find(([x, z]) => x === -10595.1 && z === 2581)
+  for (const u of [-w / 2, w / 2])
+    for (const v of [-d / 2, d / 2]) {
+      const corner = point(point([x, z], yaw, v), yaw + Math.PI / 2, u)
+      assert(road.terrain(x, z) - road.terrain(...corner) < 6.24, 'basement reaches the snow')
+    }
+})
+
 // Use the same row order, world grid alignment and diagonals as terrain.patch.
 // A wall across either triangle would intersect a ray down from the chase eye.
 test('terrain leaves all four portals open and restores its indices after recentering', () => {

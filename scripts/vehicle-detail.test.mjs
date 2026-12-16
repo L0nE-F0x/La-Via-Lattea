@@ -195,7 +195,9 @@ test('all four tyres meet the road on climbs, descents and cambers', () => {
   const contact = V()
   let steepest = 0
   for (const dir of [1, -1])
-    for (const from of [980, 4000, 5200, 7050, 10400, 14300, 15440, 17144, 17300, 17520, 18680, 19400]) {
+    for (const from of [
+      980, 4000, 5200, 7050, 10400, 14300, 15440, 17144, 17300, 17520, 18744, 18864, 19400,
+    ]) {
       const { car, gear, wheels } = assembled()
       const gaps = []
       for (const step of trip(dir, from, 90)) {
