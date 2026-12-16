@@ -10,9 +10,9 @@ jump, and nothing at all from 280 m to the bottom. Guests come past in single fi
 | Red M   | 138 m  | 9.5 m | 3.6 / 4.2 m              | 22 m, 1.2 s   |
 | Black L | 204 m  | 12 m  | 3.8 / 4.4 m              | 26 m, 1.4 s   |
 
-Letting the board run clears every table. Holding Jump up the ramp adds height. A full pop at full speed
-overshoots the black landing and costs half the points, so scrub speed for it. Flips work from a pop on any
-kicker and without one on red and black.
+Letting the board run clears every table. Holding Jump up the ramp adds height. On black, more than about two
+thirds of a full pop reaches the foot of the landing and costs half the points, so scrub speed for it. Flips
+work from a pop on any kicker and without one on red and black.
 
 ## Moving it
 
