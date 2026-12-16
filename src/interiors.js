@@ -1,11 +1,13 @@
 import { person } from './people.js'
 import { attachEquipment, kitPrint } from './equipment.js'
-import { interiorShading } from './interior-shading.js'
+import { interiorShading, finishMaterial } from './interior-shading.js'
+import { windowViews } from './window-view.js'
+import { addRoomProps } from './room-props.js'
 import { loft } from './snowgear.js'
 import * as T from 'three/webgpu'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { Batch, clamp, label, mesh, random } from './geometry.js'
-import { Craft, timber, stone, glow } from './craft.js'
+import { Craft, timber, stone, glow, grain } from './craft.js'
 import { slideBox } from './contacts.js'
 import { deflect } from './motion.js'
 import { partnerShopByKey } from './sestriere-shops.js'
@@ -45,10 +47,13 @@ export function viewInside(room, view, heading, look, air, step, speed, time, ho
   const bob = air ? 0 : Math.sin(2 * step) * 0.018 * clamp(speed / 2)
   camera.position.set(x, 1.59 + air + bob, z)
   camera.rotation.set(look - 0.055, heading + Math.PI, 0, 'YXZ')
-  const sun = clamp(Math.min(hour - 6, 19 - hour) / 2)
+  const sun = view.daylight ?? clamp(Math.min(hour - 6, 19 - hour) / 2)
   room.daylight.opacity = sun
-  room.sun.intensity = 0.28 + sun * 1.42
-  light.intensity = 0.86 + sun * 0.58
+  room.sun.intensity = sun * (view.terrain?.sun.intensity ?? 3.5) * 0.83
+  room.sun.shadow.needsUpdate = sun > 0
+  room.pendant.shadow.needsUpdate = true
+  light.intensity = 0.56 + sun * 0.64
+  for (const source of room.sky) source.intensity = 0.18 + 5.6 * sun
   if (room.clerk) {
     const { root, pose } = room.clerk
     root.rotation.y = Math.PI - clamp(Math.atan2(x - root.position.x, root.position.z - z), -0.85, 0.85)
@@ -73,7 +78,7 @@ function painted(w, h, paint) {
   paint(c.getContext('2d'))
   const map = new T.CanvasTexture(c)
   map.colorSpace = T.SRGBColorSpace
-  map.anisotropy = 4
+  map.anisotropy = 8
   return map
 }
 
@@ -339,6 +344,8 @@ function workshopSignTexture() {
 // Three base rooms plus lazy-cached bespoke interiors for Sestriere's partner
 // venues (Surf Shoppe, Preskige) and alpine market, family home and apartment.
 export function interiors() {
+  const windows = windowViews(grain)
+  const camera = new T.PerspectiveCamera(66, 1, 0.045, 42)
   const cache = new Map(),
     prints = new Map(),
     staff = new Map()
@@ -356,7 +363,7 @@ export function interiors() {
     const serviceMeta = !partner ? alpineRoomByService(door.service) : null
     const service = serviceMeta?.service ?? null
     const variant = partner ? 'shop:' + partner : service ? 'service:' + service : door.kind
-    if (!cache.has(variant)) cache.set(variant, furnish(door.kind, art, partner, service))
+    if (!cache.has(variant)) cache.set(variant, furnish(door.kind, art, partner, service, windows, camera))
     const room = cache.get(variant)
     const sign = room.nameboard.map
     const g = sign.image.getContext('2d')
@@ -424,7 +431,7 @@ export function interiors() {
   }
 }
 
-function furnish(kind, art, partner = null, service = null) {
+function furnish(kind, art, partner, service, windows, camera) {
   const shop = kind === 'shop',
     lodge = kind === 'lodge',
     surf = shop && partner === 'surf',
@@ -453,11 +460,17 @@ function furnish(kind, art, partner = null, service = null) {
             ? ink
             : wine
   const scene = new T.Scene()
-  const camera = new T.PerspectiveCamera(66, 1, 0.045, 42)
   const light = new T.HemisphereLight(0xddeaff, 0xd89f86, 1.44)
   scene.add(light)
   const sun = new T.DirectionalLight(0xfff1da, 1.7)
-  sun.position.set(4, 3, -2.5)
+  // One shadow map for this room, shared with all its reflections.
+  sun.castShadow = true
+  sun.shadow.autoUpdate = false
+  sun.shadow.mapSize.set(1024, 1024)
+  Object.assign(sun.shadow.camera, { left: -7.8, right: 7.8, top: 7.8, bottom: -7.8, near: 1, far: 27 })
+  sun.shadow.normalBias = 0.011
+  sun.shadow.bias = -0.00024
+  sun.shadow.radius = 1.65
   scene.add(sun)
   const wood = new Craft(5),
     rock = new Craft(20),
@@ -510,8 +523,17 @@ function furnish(kind, art, partner = null, service = null) {
   for (const s of [-1, 1]) {
     patch(0, 0.006, s * 3.94, 11, 0.32, 0.39, 0.51)
     patch(s * 5.46, 0.006, 0, 0.34, 8, 0.39, 0.51)
-    rock.box(cream, 0, 2, s * 4.096, 11, 4, 0.2)
-    rock.box(cream, s * 5.596, 2, 0, 0.2, 4, 8.22)
+    // True openings allow raking sunlight through the muntins. These
+    // strips and the bevels below stay inside the existing mesh batches.
+    if (s > 0) rock.box(cream, 0, 2, 4.096, 11, 4, 0.2)
+    else {
+      for (const side of [-1, 1]) rock.box(cream, side * 3.25, 2, -4.096, 4.5, 4, 0.2)
+      rock.box(cream, 0, 3.25, -4.096, 2, 1.5, 0.2)
+    }
+    rock.box(cream, s * 5.596, 0.6, 0, 0.2, 1.2, 8.22)
+    rock.box(cream, s * 5.596, 3.54, 0, 0.2, 0.92, 8.22)
+    rock.box(cream, s * 5.596, 2.14, 0, 0.2, 1.88, 0.78)
+    for (const end of [-1, 1]) rock.box(cream, s * 5.596, 2.14, end * 3.8, 0.2, 1.88, 0.62)
     for (let j = 0; j < 44; j++)
       wood.box(j % 2 ? spruce : 0xa96638, (j - 21.5) * 0.25, 0.54, s * 3.95, 0.246, 1.08, 0.113)
     wood.box(walnut, 0, 1.071, s * 3.908, 11, 0.119, 0.183)
@@ -527,32 +549,56 @@ function furnish(kind, art, partner = null, service = null) {
     }
     wood.box(walnut, s * 2.716, 1.92, 3.875, 0.209, 3.84, 0.259)
   }
-  const windows = new T.MeshBasicMaterial({ color: 0xf5faff })
-  // The left and right panes each frame part of the local street panorama.
-  function glass(x, y, z, w, h, yaw, start, span) {
-    const uv = plane(windows, x, y, z, w, h, yaw).geometry.getAttribute('uv')
-    for (let i = 0; i < uv.count; i++) uv.setXY(i, start + span * uv.getX(i), 1 - uv.getY(i))
-  }
+  // Cool snow bounce at the window jambs. Keep it broad enough to
+  // reach the faces at the counter without bleaching the window frames.
+  const sky = [-1, 1].map((side) => {
+    const light = new T.PointLight(0xbcd9ff, 6, 9, 1)
+    light.position.set(side * 5.94, 2.32, 0)
+    scene.add(light)
+    return light
+  })
   for (const s of [-1, 1]) {
     for (const z of [-1.94, 1.94]) {
-      glass(s * 5.385, 2.14, z, 3.1, 1.88, -s * halfPi, (s < 0 ? 0 : 0.45) + (s * z < 0 ? 0.1 : 0), 0.45)
+      windows.install(plane, s, z)
       for (const t of [-1, 1]) {
         wood.box(walnut, s * 5.333, 2.14, z + 1.539 * t, 0.159, 2.046, 0.118)
         wood.box(walnut, s * 5.333, 2.14 + 0.944 * t, z, 0.159, 0.117, 3.232)
         wood.box(oak, s * 5.325, 2.14, z + 0.49 * t, 0.091, 1.79, 0.069)
+        b.box(iron, s * 5.37, 2.14, z + 0.49 * t, 0.023, 1.79, 0.091)
+        b.box(iron, s * 5.37, 2.14, z + 1.48 * t, 0.023, 1.79, 0.039)
+        b.box(iron, s * 5.37, 2.14 + 0.886 * t, z, 0.023, 0.041, 2.98)
       }
+      b.box(iron, s * 5.37, 2.562, z, 0.023, 0.109, 2.99)
+      b.box(iron, s * 5.269, 1.817, z - 0.49, 0.026, 0.193, 0.052)
+      b.line(brass, s * 5.27, 1.849, z - 0.49, s * 5.195, 1.849, z - 0.49, 0.021)
+      b.line(brass, s * 5.195, 1.849, z - 0.49, s * 5.195, 1.849, z - 0.336, 0.019, 0.013)
       wood.box(oak, s * 5.319, 2.562, z, 0.096, 0.086, 2.99)
       wood.box(spruce, s * 5.252, 1.179, z, 0.397, 0.1, 3.36)
     }
     // Framed ski prints either side of the exit.
     wood.box(walnut, s * 3.21, 2.117, -3.938, 2.78, 1.6, 0.102)
-    plane(new T.MeshBasicMaterial({ map: art(s === 1 ? '02' : '04') }), s * 3.21, 2.117, -3.881, 2.66, 1.486)
+    b.box(cream, s * 3.21, 2.117, -3.882, 2.67, 1.49, 0.012)
+    const print = new T.MeshStandardMaterial({ map: art(s === 1 ? '02' : '04'), roughness: 0.42 })
+    plane(print, s * 3.21, 2.117, -3.874, 2.485, 1.328)
   }
-  wood.box(walnut, 0, 1.316, -3.892, 2.16, 2.685, 0.29)
-  for (let i = -3; i <= 3; i++) wood.box(oak, i * 0.252, 1.138, -3.704, 0.246, 2.283, 0.088)
-  b.box(iron, 0, 1.52, -3.635, 1.421, 1.268, 0.058)
-  glass(0, 1.52, -3.599, 1.33, 1.19, 0, 0.31, 0.38)
+  for (const side of [-1, 1]) {
+    wood.box(walnut, side * 0.876, 1.316, -3.892, 0.408, 2.685, 0.29)
+    wood.box(oak, side * 0.756, 1.138, -3.704, 0.246, 2.283, 0.088)
+    b.box(iron, side * 0.686, 1.52, -3.635, 0.048, 1.268, 0.058)
+    b.box(iron, 0, 1.52 + side * 0.614, -3.635, 1.33, 0.04, 0.058)
+  }
+  wood.box(walnut, 0, 2.389, -3.892, 1.35, 0.54, 0.29)
+  wood.box(walnut, 0, 0.44, -3.892, 1.35, 0.9, 0.29)
+  for (let i = -2; i <= 2; i++) {
+    wood.box(oak, i * 0.252, 0.44, -3.704, 0.246, 0.9, 0.088)
+    wood.box(oak, i * 0.252, 2.21, -3.704, 0.246, 0.14, 0.088)
+  }
+  windows.install(plane, 0)
   wood.box(walnut, 0, 1.52, -3.578, 0.087, 1.24, 0.069)
+  for (const y of [1.01, 1.51]) {
+    b.line(iron, 0.746, y, -3.66, 0.746, y, -3.643, 0.053)
+    b.line(brass, 0.746, y, -3.643, 0.746, y, -3.556, 0.025)
+  }
   b.line(brass, 0.746, 1.01, -3.556, 0.746, 1.51, -3.556, 0.028)
   plane(label('EXIT', '#174438', '#fff7cc'), 0, 2.49, -3.726, 1.258, 0.227)
   const nameboard = label('', bg)
@@ -562,6 +608,17 @@ function furnish(kind, art, partner = null, service = null) {
   b.box(brass, 0, 2.864, 3.447, 4.546, 0.913, 0.076)
   plane(nameboard, 0, 2.864, 3.406, 4.467, 0.842, Math.PI)
 
+  // The central pendant throws a soft cone across the counter and rug.
+  // The two outer pendants retain a diffuse spill on the rafters above.
+  const pendant = new T.SpotLight(0xffc17c, 10.5, 8, 1.3, 0.63, 2)
+  pendant.position.set(0, 2.45, -0.22)
+  pendant.castShadow = true
+  pendant.shadow.autoUpdate = false
+  pendant.shadow.mapSize.set(512, 512)
+  pendant.shadow.radius = 2
+  pendant.shadow.normalBias = 0.017
+  pendant.shadow.bias = -0.0003
+  scene.add(pendant)
   for (const x of [-3.35, 0, 3.35]) {
     const z = x === 0 ? -0.22 : -1.19
     b.line(iron, x, 2.966, z, x, 3.89, z, 0.021)
@@ -569,7 +626,7 @@ function furnish(kind, art, partner = null, service = null) {
     b.line(accent, x, 2.608, z, x, 2.923, z, 0.39, 0.093, 28)
     b.line(brass, x, 2.606, z, x, 2.634, z, 0.394, 0.38, 28)
     lamps.ball(0xffe2ae, x, 2.605, z, 0.367, 0.067, 0.367)
-    lamp(x, 2.45, z, x === 0 ? 11 : 8)
+    if (x) lamp(x, 2.45, z, 5.6)
   }
   const rug = service
     ? alpineRoomRug(service, painted, random)
@@ -1377,10 +1434,12 @@ function furnish(kind, art, partner = null, service = null) {
       }
     }
   }
-  wood.bake(scene, timber, false)
-  rock.bake(scene, stone, false)
+  wood.bake(scene, finishMaterial(timber, grain, 0.54))
+  rock.bake(scene, finishMaterial(stone, grain, 0.89))
   b.bake(scene)
   mesh(lamps.geom(), glow, scene)
   finish()
-  return { scene, camera, windows, light, sun, daylight, fire, hearth, boxes, nameboard, bg }
+  if (typeof document !== 'undefined' && typeof window !== 'undefined')
+    addRoomProps(scene, { shop, service, partner, kind })
+  return { scene, camera, windows, light, sun, sky, pendant, daylight, fire, hearth, boxes, nameboard, bg }
 }
