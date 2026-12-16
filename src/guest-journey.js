@@ -34,6 +34,7 @@ import {
   footing,
   sampleJourney,
   settle,
+  tilt,
   timedPath,
   touchdown,
   walkSpeed,
@@ -216,7 +217,7 @@ export function* footpath(from, to, H, cost) {
       m.from = n
       push(m, g + distance(m.p, to))
     }
-    if (count % 250 === 249) yield
+    if (count % 50 === 49) yield
   }
   if (!end) return null
   const path = []
@@ -671,10 +672,9 @@ export function guestJourneys(atlas, world, { terrain, free, observed = () => fa
     const snow = H(x, z) + footing(!skis(s.r), true, world.snow.groomedAt(x, z))
     const out = { ...q, x, z, yaw, y: mix(snow, st.height(...here), f) }
     if (q.pitch !== undefined) {
-      const sin = 0.72 * Math.sin(yaw),
-        cos = 0.72 * Math.cos(yaw)
-      out.pitch = mix(Math.atan2(H(x - sin, z - cos) - H(x + sin, z + cos), 1.44), q.pitch, f)
-      out.roll = mix(Math.atan2(H(x + cos, z - sin) - H(x - cos, z + sin), 1.44), q.roll ?? 0, f)
+      const ground = tilt(H, x, z, yaw)
+      out.pitch = mix(ground.pitch, q.pitch, f)
+      out.roll = mix(ground.roll, q.roll, f)
     }
     return out
   }
@@ -912,7 +912,8 @@ export function guestJourneys(atlas, world, { terrain, free, observed = () => fa
     record.p[1] = q.z
     record.yaw = q.yaw
     record.speed = q.speed ?? 0
-    record.carried = q.walk || s.seat?.carry ? 'back' : 'feet'
+    // A cabin booked for later says nothing about the skis right now.
+    record.carried = q.walk || (s.riding && s.seat.carry) ? 'back' : 'feet'
     record.departure = s.riding ? s.r.seq : null
   }
 
@@ -986,6 +987,14 @@ export function guestJourneys(atlas, world, { terrain, free, observed = () => fa
     s.clock = clock.now
     s.hour = clock.hour
     if (['queue', 'lift', 'unload'].includes(stage) && !clock.open) return null
+    let carrier = null
+    if (stage === 'lift' || stage === 'unload') {
+      // Sit down on a carrier that has left already. Between two cable
+      // cars there may not be one, so leave the guest where they are.
+      const before = stage === 'lift' ? 2 : Math.max(2, op.trip - op.spacing - 2)
+      carrier = op.departure(op.number(clock.now - before, 1), 1, clock.hour)
+      if (clock.now - carrier.at > op.trip - 1) return null
+    }
     leaveSeat(s)
     s.guest.fall = null
     s.handoff = null
@@ -993,11 +1002,8 @@ export function guestJourneys(atlas, world, { terrain, free, observed = () => fa
     s.pace = 1
     s.held = 0
     const { plan } = s
-    if (stage === 'lift' || stage === 'unload') {
-      // Sit down on a carrier that has left already.
-      const before = stage === 'lift' ? 2 : Math.max(2, op.trip - op.spacing - 2)
-      const r = op.departure(op.number(clock.now - before, 1), 1, clock.hour)
-      if (clock.now - r.at > op.trip - 1 || !reserve(s, r, true)) return null
+    if (carrier) {
+      reserve(s, carrier, true)
       s.join = { at: -Infinity, duration: 0, start: null }
       s.seat.boarded = true
       handOver(s, true)

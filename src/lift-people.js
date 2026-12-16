@@ -96,6 +96,16 @@ function proxy({ outfit, variant = 0 }, standing, skis, tram, carrying) {
   return b.geom()
 }
 
+// Everyone is their own height on the snow. A chair is built for one size,
+// so ease into it while sitting down, with the boots still on the skis.
+const size = new T.Object3D(),
+  seated = new T.Vector3(1, 1, 1)
+function fit(node, outfit, stand) {
+  guestScale(size, outfit)
+  node.scale.copy(size.scale.lerp(seated, 1 - stand))
+  node.translateZ(0.47 * (1 - size.scale.z))
+}
+
 export function passengers(scene, H, traffic = {}) {
   const material = new T.MeshLambertNodeMaterial({ vertexColors: true, transparent: true })
   material.opacityNode = attribute('visibility', 'float').mul(
@@ -164,10 +174,10 @@ export function passengers(scene, H, traffic = {}) {
       const batch = group.far
       if (batch.count >= batch.instanceMatrix.count) return
       temp.position.set(q.x, q.y, q.z)
-      if (r.l.tram || carrying) guestScale(temp, outfit)
-      else temp.scale.setScalar(1)
       temp.rotation.set(q.pitch ?? 0, q.yaw, q.roll ?? 0, 'YXZ')
       if (r.type === 'gondola') cabinPivot(temp, stand > 0.5 ? 1 : 0)
+      if (r.l.tram || carrying) guestScale(temp, outfit)
+      else fit(temp, outfit, stand)
       temp.updateMatrix()
       if (g.journey) actors.set(g.journey, { batch, slot: batch.count })
       batch.geometry.attributes.visibility.setX(batch.count, visibility)
@@ -205,6 +215,7 @@ export function passengers(scene, H, traffic = {}) {
     root.position.set(q.x, q.y, q.z)
     root.rotation.set(carrying ? 0 : (q.pitch ?? 0), q.yaw, carrying ? 0 : (q.roll ?? 0), 'YXZ')
     if (r.type === 'gondola') cabinPivot(root, stand)
+    if (!r.l.tram && !carrying) fit(root, outfit, stand)
     pose(
       0,
       phase,
