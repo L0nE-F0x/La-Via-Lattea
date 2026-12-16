@@ -54,6 +54,8 @@ test('calendar is tentative with an exclusive end, only planned venues, and no i
   assert.match(report, /DTEND;VALUE=DATE:20270102/)
   assert.match(report, /STATUS:TENTATIVE/)
   assert.match(report, /Surf Shoppe/)
+  assert.ok(report.includes('https://vialattea-webshop.axess.shop/it/Products/Tickets/'))
+  assert.ok(!calendar({ ...p, pass: false }, instant).includes('axess.shop'))
   assert.doesNotMatch(report, /Preskige|ATTENDEE|ORGANIZER/)
 })
 test('a rental can be exchanged. A saved trip keeps its original budget and kit on reload', () => {

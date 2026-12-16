@@ -1,4 +1,4 @@
-import { addDays, estimate } from './holiday.js'
+import { addDays, estimate, passShop } from './holiday.js'
 
 // RFC 5545 uses an exclusive all-day end and folds content lines at 75 octets.
 // The export stays local. There are no attendees, invitations or bookings.
@@ -26,6 +26,7 @@ export function calendar(plan, now = new Date()) {
       .filter(([, cost]) => cost)
       .map(([id, cost]) => `${id} EUR ${cost}`),
     'Estimated total EUR ' + estimate(plan).total,
+    plan.pass && 'Vialattea ski passes · ' + passShop,
     plan.rental && 'Surf Shoppe · Via Pinerolo 14/D · https://surfshoppe.com/',
     plan.lesson &&
       'Preskige · Piazza Fraiteve 5/P · Lessons meet at Cit Roc · https://preskige.com/contacts/',

@@ -1,6 +1,7 @@
 // One local rehearsal per browser profile. Provider websites never read or
 // mutate this ledger. Dates are resort-local calendar days, not browser time.
 const key = 'viaHoliday.v1'
+export const passShop = 'https://vialattea-webshop.axess.shop/it/Products/Tickets/'
 export const durations = [3, 7, 14]
 export const flexes = ['soft', 'medium', 'stiff']
 export const boards = ['beginner', 'allmountain', 'freestyle', 'freeride', 'carving', 'powder']

@@ -1,4 +1,14 @@
-import { activities, addDays, boards, durations, estimate, flexes, prices, validDate } from './holiday.js'
+import {
+  activities,
+  addDays,
+  boards,
+  durations,
+  estimate,
+  flexes,
+  passShop,
+  prices,
+  validDate,
+} from './holiday.js'
 import { clockText } from './resort.js'
 import { boardProfiles } from './board-profiles.js'
 import { downloadPlan } from './holiday-calendar.js'
@@ -9,7 +19,7 @@ const web = {
   surf: 'https://surfshoppe.com/',
   school: 'https://preskige.com/contacts/',
   market: 'https://www.vialattea.it/en/marketplace/',
-  pass: 'https://www.vialattea.it/en/skipass/where-to-buy/',
+  pass: passShop,
   snow: 'https://www.vialattea.it/en/slopes-and-facilities/',
   weather: 'https://www.vialattea.it/en/weather-forecast/',
   cams: 'https://www.vialattea.it/en/webcam/',
