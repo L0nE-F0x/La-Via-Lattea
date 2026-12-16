@@ -3,6 +3,7 @@ import { fitCrowd } from './crowd-lod.js'
 import * as T from 'three/webgpu'
 import { attribute, cameraPosition, positionWorld } from 'three/tsl'
 import { Batch, mix } from './geometry.js'
+import { towPose, towTiming } from './lift-tow.js'
 import { guestScale, person } from './people.js'
 import { advanceGait } from './guest-gait.js'
 import { outfits, trousers, yokes } from './snowgear.js'
@@ -104,6 +105,12 @@ function fit(node, outfit, stand) {
   guestScale(size, outfit)
   node.scale.copy(size.scale.lerp(seated, 1 - stand))
   node.translateZ(0.47 * (1 - size.scale.z))
+}
+
+export function guestTow(r, q, t) {
+  if (!r.seats.length) return null
+  guestScale(size, r.seats[0].outfit)
+  return towPose(r, t, false, q.pitch, size.scale.clone())
 }
 
 export function passengers(scene, H, traffic = {}) {
@@ -233,7 +240,11 @@ export function passengers(scene, H, traffic = {}) {
       0,
       0,
       1,
-      !carrying && isChair(r.type) ? { chair: { t, exitAge: t - r.l.ops.trip, lane: g.lane } } : null,
+      !carrying && isChair(r.type)
+        ? { chair: { t, exitAge: t - r.l.ops.trip, lane: g.lane } }
+        : !carrying && r.l.surface && !r.l.carpet
+          ? towTiming(r, t)
+          : null,
     )
     if (r.type === 'gondola' && stand < 1) {
       // Both outside seats look to their left across the aisle. Let

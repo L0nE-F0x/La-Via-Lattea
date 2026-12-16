@@ -23,6 +23,7 @@ import {
   place,
   blendPose,
 } from './lift-system.js'
+import { towPose } from './lift-tow.js'
 import { belowRope, boardingView, lineAngle, openSpan, terminalAngle } from './lift-view.js'
 import { unloadPose, unloadTime, unloadSpeed } from './unload.js'
 import { bindingChange } from './bindings.js'
@@ -1566,10 +1567,16 @@ export async function createGame(a, prefs, ui) {
         board(selectedLift)
         break
       case 'skip':
-        // Even a skipped chair ride shows the last moments on the bench.
+        // Preserve the last moments on the bench or the release of the tow.
         // From there the regular lift clock runs the unloading sequence.
         advanceClock(
-          Math.max(0, ride.at + ride.l.ops.trip - clock.now - (isChair(ride.type) ? 1 : 0)),
+          Math.max(
+            0,
+            ride.at +
+              ride.l.ops.trip -
+              clock.now -
+              (isChair(ride.type) ? 1 : ride.l.surface && !ride.l.carpet ? 1.48 : 0),
+          ),
           +prefs.clockRate ? 1 : 0,
         )
         panorama = false
@@ -2811,6 +2818,7 @@ export async function createGame(a, prefs, ui) {
           : 0
     // Pass above the skier in the next lane on the way to chase view.
     const aboveSkier = reducedMotion.matches ? 0 : 0.95 * Math.sin(Math.PI * swing) ** 2
+    const handoff = surfaceLift && !carpet ? smooth(5.4, 1.61, t) : 0
     // Track straight through the last hoop of a covered belt before
     // following the rider's turn and moving out over their shoulder.
     const beltTurn = unloading && carpet ? smooth(1.45, 2.2, exitAge) : 1
@@ -2821,11 +2829,13 @@ export async function createGame(a, prefs, ui) {
         ? 1.11
         : queue && prefs.camera !== 'First person'
           ? loadingView.angle
-          : lift && !surfaceLift && prefs.camera !== 'First person'
-            ? aerialAngle
-            : unloading && carpet && prefs.camera !== 'First person'
-              ? wrap(ride.end.yaw - camYaw) * (1 - beltTurn)
-              : 0)
+          : handoff && prefs.camera !== 'First person'
+            ? -1.13 * handoff
+            : lift && !surfaceLift && prefs.camera !== 'First person'
+              ? aerialAngle
+              : unloading && carpet && prefs.camera !== 'First person'
+                ? wrap(ride.end.yaw - camYaw) * (1 - beltTurn)
+                : 0)
     const pullback = fall && !reducedMotion.matches ? fall.tilt * (0.46 + 0.42 * fall.force) : 0
     // Give the arrival square a little more headroom on foot. Ease
     // back to the normal walking distance on the way to the lifts.
@@ -2840,7 +2850,7 @@ export async function createGame(a, prefs, ui) {
           : tram
             ? 14
             : surfaceLift
-              ? mix(mix(carpet ? 3.6 : 4.8, 4, clearing), carpet ? 5 : 8, wideLift)
+              ? mix(mix(carpet ? 3.6 : mix(4.8, 3.15, handoff), 4, clearing), carpet ? 5 : 8, wideLift)
               : lift
                 ? mix(chair ? 5.84 - 1.84 * clearing : 7.4, 11, wideLift)
                 : sitting
@@ -2849,6 +2859,17 @@ export async function createGame(a, prefs, ui) {
                     ? 4.1 + 0.87 * square
                     : 3.98 + 0.22 * clamp(speed / 25) + pullback)
     const shoulder = (riding ? 1 : clearing * beltTurn) * Math.min(0.56, view.camera.aspect * 0.415)
+    // The lift pose includes a ski boot clearance. The snowboard runs
+    // directly on the snow and crosses both groomed and ungroomed patches.
+    const tow = towPose(departure, t, true, tilt)
+    if (tow) {
+      tow.drop =
+        (0.106 - snow.pisteHeight(...p)) *
+        smooth(-0.88, -0.27, t) *
+        smooth(0, -0.36, t - departure.l.ops.trip)
+      player.y -= tow.drop
+    }
+    world.traffic.tow = tow
     view.setHour(clock.hour)
     surround(p)
     view.moveTrees(...p)
@@ -2945,7 +2966,7 @@ export async function createGame(a, prefs, ui) {
             : carpet
               ? mix(1.35, 2.13, clearing)
               : lift
-                ? mix(mix(chair ? 1.74 : 1.55, 2.13, clearing), 2.95, wideLift) + aboveSkier
+                ? mix(mix(chair ? 1.74 : 1.55 - 0.26 * handoff, 2.13, clearing), 2.95, wideLift) + aboveSkier
                 : car
                   ? 3.65
                   : 1.5) +
@@ -2973,7 +2994,7 @@ export async function createGame(a, prefs, ui) {
                     ? mix(0.94, 1.71, smooth(2.3, 6.8, range))
                     : 1.05
       aim.set(p[0] - dx, h + target + lookUp * range, p[1] - dz)
-      if (surfaceLift) aim.y -= 0.51 * smooth(3.6, 2.4, range)
+      if (surfaceLift) aim.y -= mix(0.51 * smooth(3.6, 2.4, range), 0.3, handoff)
     }
     if (driver && road.roof) {
       const { centre, soffit } = road.roof
@@ -3032,6 +3053,7 @@ export async function createGame(a, prefs, ui) {
           : mode === 'skate'
             ? { loose: 1, stand: body.plant, stroke: body.stroke, push: body.stroke ? 1 : 0 }
             : null
+    if (tow) skating = { ...skating, ...tow.timing }
     if (chair && lift) skating = { ...skating, chair: { t, exitAge, lane: 0 } }
     if (departure && (gondola || departure.l.tram)) skating = { cabin: { t, type: departure.type } }
     view.draw(

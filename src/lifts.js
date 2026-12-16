@@ -1,5 +1,6 @@
 import { carrierAt, smooth, isChair } from './lift-system.js'
-import { passengers } from './lift-people.js'
+import { closure, barAngle } from './chair-pose.js'
+import { passengers, guestTow } from './lift-people.js'
 import { gate } from './gates.js'
 import * as T from 'three/webgpu'
 import { group, Batch, solid, disposeGroup } from './geometry.js'
@@ -34,7 +35,11 @@ function distant(type) {
       .box(metal, 0, 5.341, 0, 0.87, 0.445, 5.197)
     for (const s of [-1, 1]) b.box(metal, 0, 3.766, s * 0.719, 0.427, 3.218, 0.43, -s * 0.283)
   } else {
-    b.box(metal, 0, 2.185, 0, 0.054, 2.912, 0.069).box(0xffb11e, 0, 0.725, 0, 0.527, 0.094, 0.153)
+    b.line(dark, 0, 3.65, 0, 0.25, 1.79, 0.9, 0.019, 0.019, 4)
+    b.line(metal, 0.25, 1.79, 0.9, 0.496, 0.724, 0.271, 0.032, 0.032, 5)
+    b.box(0xffb11e, 0, 3.46, 0, 0.22, 0.303, 0.37)
+    if (type === 'platter') b.box(0xffb11e, 0.496, 0.724, 0.271, 0.339, 0.059, 0.318, 0.63, -0.37)
+    else b.box(dark, 0.335, 0.724, 0.217, 0.703, 0.104, 0.106, 0, -0.37)
   }
   return b.geom()
 }
@@ -78,10 +83,19 @@ export function liftScene(scene, a, H, ribbon, cable, traffic) {
       actor.visible = true
       actor.position.copy(temp.position)
       actor.rotation.copy(temp.rotation)
-      fitHanger(actor, l, q)
+      if (l.surface) {
+        const rider = traffic.tow
+        const tow =
+          rider && rider.r.l === l && rider.r.seq === r.seq && rider.r.dir === r.dir
+            ? rider
+            : guestTow(r, q, t)
+        // The pull line leads the skier. Follow the actual cable on
+        // inclines, then shorten that lead going into the return wheel.
+        const grip = tow?.tension ? cable(l, q.s + r.dir * 1.43 * tow.tension, r.dir) : q
+        fitHanger(actor, l, q, tow, grip)
+      } else fitHanger(actor, l, q)
       if (isChair(type)) {
-        const closed = smooth(0.77, 3.4, t) * (1 - smooth(-3.45, -0.9, t - l.ops.trip))
-        actor.children[2].rotation.x = -2.45 * (1 - closed)
+        actor.children[2].rotation.x = barAngle(closure(t, t - l.ops.trip))
       } else if (type === 'gondola' || l.tram) {
         const door = smooth(-0.12, 0.59, t - l.ops.trip) * (1 - smooth(3.76, 4.89, t - l.ops.trip))
         const boarding = smooth(-5.45, -4.55, t - l.ops.half) * (1 - smooth(-0.79, -0.04, t - l.ops.half))

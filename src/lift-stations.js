@@ -14,6 +14,48 @@ const steel = 0x8e9fac,
   snow = 0xf8faff
 const yawQ = (yaw) => new T.Quaternion().setFromAxisAngle(V(0, 1, 0), yaw)
 
+// Roll the vinyl around the concrete footing as well as the column. Keep
+// straps, return seam, buckles and marker tape in the station's static batch.
+function pylonPad(b, light, detail) {
+  const radius = light ? 0.329 : 0.554
+  const colour = light ? yellow : red
+  b.line(0x68717b, 0, -1.16, 0, 0, 0.34, 0, radius * 0.91)
+  if (!detail) {
+    b.line(colour, 0, -0.19, 0, 0, 1.82, 0, radius)
+    return
+  }
+  const rows = [
+    [0, -0.21],
+    [radius - 0.02, -0.18],
+    [radius, 0.25],
+    [radius - 0.008, 0.314],
+    [radius, 0.44],
+    [radius - 0.013, 1.12],
+    [radius, 1.35],
+    [radius - 0.005, 1.52],
+    [radius, 1.66],
+    [radius - 0.009, 1.78],
+    [radius - 0.041, 1.808],
+    [radius * 0.6, 1.805],
+  ]
+  b.add(
+    new T.LatheGeometry(
+      rows.map(([x, y]) => new T.Vector2(x, y)),
+      16,
+    ),
+    colour,
+  )
+  b.line(steel, 0, 1.796, 0, 0, 1.825, 0, radius * 0.73)
+  b.box(light ? 0xda7612 : 0x982619, 0, 0.88, radius, 0.041, 1.78, 0.017)
+  for (const h of [0.3, 1.52]) {
+    b.line(dark, 0, h - 0.024, 0, 0, h + 0.024, 0, radius + 0.006, radius + 0.006, 16)
+    b.box(iron, 0, h, radius + 0.018, 0.093, 0.084, 0.029)
+    b.box(silver, 0, h, radius + 0.035, 0.068, 0.053, 0.01)
+    b.box(dark, 0, h, radius + 0.046, 0.024, 0.034, 0.014)
+  }
+  b.line(snow, 0, 1.377, 0, 0, 1.418, 0, radius + 0.002, radius + 0.002, 16)
+}
+
 function support(b, l, node, detail) {
   const y = node.h - node.ground,
     light = l.surface
@@ -57,8 +99,7 @@ function support(b, l, node, detail) {
   const cross = y + (towEnd ? 0.405 : light ? 0.137 : 0.69)
   b.line(steel, 0, -0.45, 0, 0, cross + 0.263, 0, 0.392 * size, 0.253 * size, 10)
   b.box(iron, 0, cross, 0, 2 * half + 0.38, 0.258, 0.42)
-  b.box(0x969590, 0, -0.167, 0, 1.22 * size, 1.89, 1.22 * size)
-  b.line(light ? yellow : red, 0, 0.2, 0, 0, 1.786, 0, 0.519 * size)
+  pylonPad(b, light, detail)
   if (detail) {
     b.line(iron, 0, y - 1.791, 0, 0, y - 1.661, 0, 0.343 * size)
     const top = towEnd ? y - 0.38 : y + 1

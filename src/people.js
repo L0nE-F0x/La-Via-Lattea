@@ -1,7 +1,9 @@
+import { fitMittens, fitPack } from './alpine-gear.js'
 import { Batch, group, V, clamp, mix } from './geometry.js'
 import { dress } from './wardrobe.js'
 import { riders } from './rider-kit.js'
-import { chairPose, dangle, restGlove } from './chair-pose.js'
+import { towGlove, towPassenger } from './lift-tow.js'
+import { chairPose, dangle, railPull, restGlove } from './chair-pose.js'
 import { attachEquipment, kitPrint } from './equipment.js'
 import { portrait, expression, wearsHat, fittedHead } from './portraits.js'
 import {
@@ -224,7 +226,13 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0, kit
     (walking && !packed && id !== 0) || ((riding || setting === 'carry-board') && id === 4),
   )
   if (load) {
-    fittedHead(helmet, id, !local, variant, rider?.helmet)
+    const counter =
+      setting === 'counter' && id === 3
+        ? 'dario'
+        : setting === 'counter' && (id === 4 || id === 5)
+          ? 'lucia'
+          : undefined
+    fittedHead(helmet, id, !local, variant, counter ?? rider?.helmet)
       .then((animate) => {
         if (animate) express = animate
       })
@@ -262,6 +270,10 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0, kit
     }
     shoe.name = s < 0 ? 'LeadBoot' : 'RearBoot'
     hand.name = s < 0 ? 'CarryGlove' : 'PassGlove'
+  }
+  if (load && !sit && !ski && (detail || setting === 'counter' || riding)) {
+    fitMittens(limbs, carrying)
+    if ((detail && (riding || walking)) || (riding && id === 4)) fitPack(torso)
   }
   if (load)
     dress(stance, torso, hips, limbs, outerwear, id, variant, kit).catch((error) =>
@@ -312,6 +324,7 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0, kit
     const chair = timing && rise < 1 ? chairPose(timing, id, rise) : null
     const crouch = rise ? Math.sin(Math.PI * rise) : 0
     const deck = sit && root.children.find((m) => m.userData.liftBoard && m.visible)
+    const tow = sit && towPassenger(skating, !!deck)
     const loose = detail && (riding || deck) ? clamp(skating?.loose ?? 0) : 0
     const buckle = detail && riding ? clamp(skating?.bend ?? 0) : 0
     const frontOnly = loose === 1 && buckle > 0
@@ -480,9 +493,9 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0, kit
       bank = weight
       if (chair) {
         x -= 0.03 * chair.lane * chair.seated
-        h += 0.029 * chair.seated
+        h += 0.029 * chair.seated - 0.013 * chair.settle
         z += 0.032 * chair.seated
-        lean += 0.21 * chair.nod
+        lean += 0.21 * chair.nod + chair.counter
         yaw += 0.115 * chair.glance
         bank -= 0.022 * chair.glance
       }
@@ -540,6 +553,12 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0, kit
       yaw = mix(yaw, side * 0.296, buckle)
       bank = mix(bank, side * -0.077, buckle)
     }
+    if (tow) {
+      h += tow.pulse - 0.025 * Math.sin(Math.PI * tow.turn)
+      lean += 0.144 * tow.watch - 0.096 * tow.load
+      yaw += 0.26 * tow.watch + (deck ? 0.2 : 0.06) * tow.load
+      bank -= 0.045 * tow.watch
+    }
     yaw += 0.161 * tap
     bank -= 0.061 * tap
     hips.position.set(x, h - 0.021, z)
@@ -584,6 +603,10 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0, kit
       -0.67 * bank + (riding ? 0.132 * edge : 0),
       'XYZ',
     )
+    if (tow) {
+      neck.rotation.x += 0.345 * tow.watch
+      neck.rotation.y = mix(neck.rotation.y, 0.87 + 0.56 * tow.incoming - yaw, tow.watch)
+    }
     if (ski) neck.rotation.y -= 0.21 * edge + 0.09 * swing
     if (chair) {
       neck.rotation.x += chair.nod
@@ -919,6 +942,8 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0, kit
         )
         pole.lerp(V(0.47, -1, -0.18), tap)
       }
+      const grasp =
+        chair && s > 0 ? railPull(anchor, wrist, pole, chair) : tow && towGlove(s, tow, anchor, wrist, pole)
       const elbow = bend(anchor, wrist, pole, 0.321, 0.283)
       if (sit && !chair)
         elbow.lerp(V(0.264 * s, 0.727 + 0.077 * grab, 0.105 + 0.104 * grab), clamp(1 - 4 * rise))
@@ -967,6 +992,7 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0, kit
           'YXZ',
         )
       }
+      if (grasp) hand.quaternion.slerp(grasp.rotation, grasp.amount)
       if (carry && s < 0) {
         hand.quaternion.copy(carry.quaternion)
         hand.rotateOnAxis(boardNormal, -Math.PI / 2)
