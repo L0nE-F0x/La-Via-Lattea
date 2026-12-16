@@ -2,6 +2,12 @@
 
 [Play on Netlify](https://la-via-lattea.netlify.app/) · These browser captures show builds on this branch, which can be ahead of the live game. Open any picture for the full view.
 
+## 23 · Where the rock breaks through
+
+<a href="public/progress/23/ridge.webp"><img width="49%" src="public/progress/23/ridge.webp" alt="Snow on the fractured rock face above Cresta"></a> <a href="public/progress/23/slab.webp"><img width="49%" src="public/progress/23/slab.webp" alt="A snow-covered ledge and the rider on the ridge"></a>
+
+Two outcrops near Cresta in the afternoon. [See the ridge and the rider preview](https://la-via-lattea.netlify.app/progress/#checkpoint-23).
+
 ## 22 · Three jumps on Standard
 
 <a href="public/progress/22/jump-1.webp"><img width="49%" src="public/progress/22/jump-1.webp" alt="A snowboarder flies over the red kicker in Sestriere"></a> <a href="public/progress/22/replay.webp"><img width="49%" src="public/progress/22/replay.webp" alt="Trackside replay of a grab on the black jump"></a>

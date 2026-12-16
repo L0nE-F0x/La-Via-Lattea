@@ -4,6 +4,15 @@
 
 Commit each completed checkpoint and push it to [GitHub main](https://github.com/L0nE-F0x/La-Via-Lattea/tree/main). Netlify automatically deploys that branch. Confirm the live deploy matches the commit and verify the production links before handing it over. The owner plays exclusively on Netlify.
 
+## Checkpoint 23 · Phase 2 begins on Cresta
+
+[Play on Netlify](https://la-via-lattea.netlify.app/) · [Gallery](https://la-via-lattea.netlify.app/progress/#checkpoint-23) · [Fixed Phase 1 build](https://6b21f674c34947ff1e4fd69d--la-via-lattea.netlify.app/)
+
+- **Compare the ridge** — Search for Cresta in Pistes. The gallery uses a fixed external camera and a posed rider near the top of run 187. Both rock models follow the snow plane and use the existing collision circles, placement and jump clearance. The procedural mesh remains available while loading.
+- **Lighting** — The 26 original private GLBs each contained a tangent normal map, base colour and a metalness/roughness map. None had a separate ambient occlusion map. The offline material pass preserves every byte of the fitted geometry and colour textures. Check the puffer in Customize rider and the rock shelves at different sun angles.
+- **Budget** — Two new original text-to-3D jobs used 60 Meshy credits in total. The private phase2 folder holds the requests, IDs, source files, SHA-256 hashes, comparisons and cumulative spend log. The rest of the material work used no credits.
+- **Next** — Review the two larch species at treeline against reference 02, including shadow cost and silhouette at the detail transition. Remaining material work includes dark fabrics, windows after sunset and separate vehicle wheels. See the [inventory](docs/meshy-asset-inventory.md).
+
 ## Checkpoint 22 · Phase 1 on lower Standard
 
 [Play on Netlify](https://la-via-lattea.netlify.app/) · [Nine captures](https://la-via-lattea.netlify.app/progress/#checkpoint-22) · [Snowpark](docs/snowpark/README.md) · [Replay](docs/replay/README.md)

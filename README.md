@@ -98,6 +98,7 @@ The project code uses the MIT license. The following data and assets have separa
   - The five equipment models are `softboot`, `hardboot`, `ski`, `snowboard` and `freestyle`.
   - The scenery models are `car`, `spruce`, `fir`, `chalet`, `cabin`, `lodge` and `hotel`.
   - `guests.glb` contains simplified parts from the character and equipment models including Pietro. Its colours are sampled from the original surfaces in Blender.
+- Checkpoint 23 added `boulder-granite.glb` and `boulder-slab.glb` from two private Meshy 7.5 text-to-3D jobs with Meshy 7 textures. These used 60 API credits on 16 December 2026 under the same terms as the other Meshy models. Both are project assets outside the MIT code licence. No reference images were uploaded.
 - Elevation and relief contain modified Copernicus DEM data. Copernicus DEM GLO-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA. All rights reserved. [Data and terms](https://registry.opendata.aws/copernicus-dem/).
 - Menu images are from the project owner's supplied concept art. Audio was generated for this game using ElevenLabs. Both are provided for the game and excluded from the source code license. Barlow, Barlow Condensed and Anton are distributed by Fontsource under their respective open font licenses.
 - Reference maps from [Vialattea](https://www.vialattea.it/piste-e-impianti/) and [Montgenèvre](https://montgenevre.com/hiver/ski/plan-des-pistes). Independent project.
@@ -119,20 +120,24 @@ node scripts/alignment.mjs CACHE_DIR
 
 The first step caches Piemonte GeoTIFFs and building data, French IGN tiles and the Sestriere map extract. The remaining commands run offline. For the church alone run `blender --background --factory-startup -P scripts/church.py`. No asset service account is needed.
 
-## Rebuilding the character and lift models
+## Rebuilding the character, lift and scenery models
 
-The GLBs ship with the game. Development, tests and Netlify use those files directly. Blender 5.3 can regenerate them offline. The Meshy exports need the private inputs on the authoring machine, with each new model in `c10/<name>/source.glb`.
+The GLBs ship with the game. Development, tests and Netlify use those files directly. Blender 5.3 can regenerate them offline. The Meshy exports need the private inputs on the authoring machine, with the original models in `c10/<name>/source.glb` and the rocks in `phase2/<name>/source.glb`. Install Pillow and NumPy for the final offline material pass. Run that pass after Blender has exported the fitted meshes and crowd.
 
 ```sh
 blender --background --factory-startup --python-exit-code 1 -P scripts/cit_roc.py
 blender --background --factory-startup --python-exit-code 1 -P scripts/pietro.py -- "$HOME/.local/share/via-lattea/authoring/pietro-source.glb"
 blender --background --factory-startup --python-exit-code 1 -P scripts/resort_models.py -- "$HOME/.local/share/via-lattea/authoring/c10"
 blender --background --factory-startup --python-exit-code 1 -P scripts/crowd.py
+blender --background --factory-startup --python-exit-code 1 -P scripts/resort_models.py -- "$HOME/.local/share/via-lattea/authoring/phase2" boulder-granite boulder-slab
+python scripts/mesh_materials.py "$HOME/.local/share/via-lattea/authoring/c10"
+python scripts/mesh_materials.py "$HOME/.local/share/via-lattea/authoring/phase2" boulder-granite boulder-slab
 ```
 
 | Game asset | Near / distant triangles | Placement and materials |
 | --- | ---: | --- |
-| Pietro | 12,224 / 1,450 | Eye-line pivot, +Z forward, 0.368 m tall before character scaling. One material and one embedded 1024 px JPEG. The near head has Speak and Blink morph targets. |
+| Pietro | 12,224 / 1,450 | Eye-line pivot, +Z forward, 0.368 m tall before character scaling. One material with a 1024 px base colour, normal detail and roughness. The near head has Speak and Blink morph targets. |
+| Ridge rocks | 1,798 or 1,500 / 298 | One material per formation. Each crest sits just below the 0.98 m contact height before scaling to the slope. |
 | Cit Roc | 2,144 / 360 | Origin at the return wheel on the cable, +Z towards the line. The shell spans 9.52 m and starts 1.04 m above the rope. One vertex-coloured material. |
 
 The character script cleans and reduces the source, preserves the face, refines the eyelids and lip seam and builds the expressions. The canopy script generates the shape and surface colours from scratch. Keep the original download, API responses and credentials outside the repository. The runtime keeps procedural fallbacks for models that cannot load.

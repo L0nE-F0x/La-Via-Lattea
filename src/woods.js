@@ -1,4 +1,5 @@
 import * as T from 'three/webgpu'
+import { loadModel } from './resort-models.js'
 import { playerRadius } from './contacts.js'
 import { forest, nearStructure } from './forest.js'
 import { conifer, trunk } from './conifers.js'
@@ -140,7 +141,10 @@ export function woodland(scene, terrain, houses = [], contacts = []) {
   const crust = texture(terrain.grain, st.div(6.8))
   stoneMat.colorNode = vec3(crust.g.sub(0.5).mul(0.43).add(crust.r.sub(0.5).mul(0.31)).add(0.93))
   const banks = instanced(snowbank(9311, false), stoneMat, 240, true)
-  const rocks = instanced(snowbank(675, true), stoneMat, 480, true)
+  const rockLimit = 480
+  const rocks = instanced(snowbank(675, true), stoneMat, rockLimit, true)
+  const outcrops = []
+  const detailLimit = small ? 20 : 48
   rocks.geometry.computeBoundingBox()
   const rockTop = rocks.geometry.boundingBox.max.y
   const up = V(0, 1, 0),
@@ -176,6 +180,20 @@ export function woodland(scene, terrain, houses = [], contacts = []) {
   // Begin fetching after the first forest frame, keeping the procedural
   // evergreen on screen until its replacement is ready.
   let firstFrame = true
+  async function loadRocks(index, key) {
+    const model = await loadModel(key)
+    const near = model?.getObjectByName('Outcrop')
+    const far = model?.getObjectByName('OutcropDistant')
+    if (!near?.isMesh || !far?.isMesh) return
+    function layer(mesh, limit) {
+      const group = instanced(mesh.geometry, mesh.material, limit, true)
+      group.name = key + '-' + mesh.name
+      group.count = 0
+      return group
+    }
+    outcrops[index] = { near: layer(near, detailLimit), far: layer(far, rockLimit) }
+    px = Infinity
+  }
   async function loadTrees() {
     const files = Object.keys(import.meta.glob('/public/{spruce,fir}.glb'))
     if (!files.length) return
@@ -223,13 +241,21 @@ export function woodland(scene, terrain, houses = [], contacts = []) {
     shade.reset(x, z)
     if (firstFrame && typeof window !== 'undefined') {
       firstFrame = false
-      requestAnimationFrame(() => loadTrees().catch(() => {}))
+      requestAnimationFrame(() => {
+        loadTrees().catch(() => {})
+        loadRocks(0, 'boulder-granite')
+        loadRocks(1, 'boulder-slab')
+      })
     }
     trees.forEach(({ close, far, branches, detail }) => {
       close.count = far.count = branches.count = 0
       if (detail) detail.count = 0
     })
     trunks.count = rocks.count = banks.count = 0
+    let detailedRocks = 0
+    outcrops.forEach(({ near, far }) => {
+      near.count = far.count = 0
+    })
     function placeBank(mesh, X, Z, h, size, angle, thickness) {
       if (mesh.count >= mesh.instanceMatrix.count) return
       normal.set(height(X - 1, Z) - height(X + 1, Z), 2, height(X, Z - 1) - height(X, Z + 1)).normalize()
@@ -246,11 +272,17 @@ export function woodland(scene, terrain, houses = [], contacts = []) {
     const slabs = []
     visit(x, z, plant, (...slab) => slabs.push(slab))
     slabs.sort((a, b) => a[3] - b[3])
+    slabs.length = Math.min(slabs.length, rockLimit)
     for (const [X, Z, h, d2, seed, size] of slabs) {
       const rng = random(seed)
       const angle = rng() * 6.28,
         thickness = 0.45 + rng() * 0.79
-      if (!placeBank(rocks, X, Z, h, size, angle, thickness)) break
+      // Keep the same footprint and clearance through loading, replays
+      // and LOD changes. Only the rendering mesh varies with distance.
+      const layers = outcrops[thickness < 0.82 ? 1 : 0]
+      const close = layers && detailedRocks < detailLimit && d2 < (small ? 34 : 56) ** 2
+      if (close) detailedRocks++
+      placeBank(close ? layers.near : (layers?.far ?? rocks), X, Z, h, size, angle, thickness)
       if (d2 >= 45 ** 2) continue
       // The two exposed lobes share the same rotation as the mesh. Vertical
       // clearance above the tilted snow plane is measured in world metres.
@@ -346,6 +378,10 @@ export function woodland(scene, terrain, houses = [], contacts = []) {
     }
     upload(trunks)
     upload(rocks)
+    outcrops.forEach(({ near, far }) => {
+      upload(near)
+      upload(far)
+    })
     upload(banks)
   }
   return { move, sight }

@@ -6,6 +6,7 @@ The reviewed scans use Blender +Z up, -Y forward. Export Y up, +Z forward.
 """
 
 import sys
+from math import atan2, cos, sin
 from pathlib import Path
 
 import bmesh
@@ -18,6 +19,8 @@ out = Path(__file__).resolve().parents[1] / "public"
 
 # Targets in triangles, texels and roughness. Share one albedo per model.
 specs = {
+    "boulder-granite": (1800, 1024, 0.87),
+    "boulder-slab": (1500, 1024, 0.86),
     "car": (19200, 1536, 0.32),
     "snowboard": (1700, 1024, 0.39),
     "freestyle": (1380, 768, 0.43),
@@ -110,6 +113,11 @@ def face(obj, key):
         bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=0.0012)
         bmesh.ops.dissolve_degenerate(bm, edges=bm.edges[:], dist=0.00004)
         bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+        # Avoid smoothing across the two sides of a deep fissure.
+        bm.normal_update()
+        for edge in bm.edges:
+            if edge.is_manifold and edge.calc_face_angle() > 1.15:
+                edge.smooth = False
         bm.to_mesh(far.data)
         bm.free()
         far.data.validate()
@@ -296,6 +304,38 @@ def fit(obj, key):
     obj.data.update()
 
 
+def outcrop(obj, key, count):
+    # Align the low ledge with the second contact at (+.61, -.41) in
+    # woods.js. Match the original 0.98 m cap, leaving enough below
+    # the local snow plane to seat the exposed face on steep terrain.
+    angle = atan2(0.41, 0.61)
+    for v in obj.data.vertices:
+        x, y, z = v.co
+        if key == "boulder-slab":
+            x, y, z = (0.11 - x) * 1.04, -y, (z + 0.154) * 1.74
+        else:
+            x, y, z = (x + 0.08) * 1.01, y * 1.23, (z + 0.32) * 0.895
+        v.co = (x * cos(angle) - y * sin(angle), x * sin(angle) + y * cos(angle), z)
+    obj.name = obj.data.name = "Outcrop"
+    far = obj.copy()
+    far.name = "OutcropDistant"
+    far.data = obj.data.copy()
+    bpy.context.collection.objects.link(far)
+    for lod, limit in ((obj, count), (far, 298)):
+        simplify(lod, limit)
+        bm = bmesh.new()
+        bm.from_mesh(lod.data)
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+        # Avoid smoothing across the two sides of a deep fissure.
+        bm.normal_update()
+        for edge in bm.edges:
+            if edge.is_manifold and edge.calc_face_angle() > 1.15:
+                edge.smooth = False
+        bm.to_mesh(lod.data)
+        bm.free()
+        lod.data.update()
+
+
 def convert(key):
     count, pixels, roughness = specs[key]
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -315,7 +355,9 @@ def convert(key):
     obj.data.materials.clear()
     obj.data.materials.append(mat)
     trim(obj, [])
-    if key in portraits:
+    if key.startswith("boulder-"):
+        outcrop(obj, key, count)
+    elif key in portraits:
         face(obj, key)
     elif key in suits:
         suit(obj, key)
@@ -338,5 +380,5 @@ def convert(key):
     )
 
 
-for asset in args[1:] or specs:
+for asset in args[1:] or [key for key in specs if not key.startswith("boulder-")]:
     convert(asset)

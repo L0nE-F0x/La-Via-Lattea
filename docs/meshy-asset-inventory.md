@@ -4,7 +4,7 @@
 **Baseline Audited:** Commit `f8bbfec` (Checkpoint 21)<br>
 **Date:** 16 December 2026<br>
 **Credits Spent by This Audit:** **0** (read-only audit; no generation calls made)<br>
-**Phase 2 Production Status:** **Parked** until Phase 1 Sestriere integration on lower Standard (`atlas.runs[55]`, `s = 70–280 m`) lands and clears visual checks.<br>
+**Checkpoint 23 update** — Phase 1 shipped at `a25a288`. The following tables describe the original audit. All 26 archived sources had normal and metallic/roughness maps. None had a separate AO texture. The graded maps now ship on the 26 originals and the first two wave 1 models, `boulder-granite` and `boulder-slab`. These new assets cost 60 credits combined. See [Cresta](../HANDOFF.md#checkpoint-23--phase-2-begins-on-cresta) and the [offline export instructions](../README.md#rebuilding-the-character-lift-and-scenery-models).<br>
 **Companion Documents:** [Resort-Wide Visual Audit](visual-audit.md) · [Phase 1 Sestriere Integration Visual Checks](phase1-sestriere-visual-checks.md)
 
 ---

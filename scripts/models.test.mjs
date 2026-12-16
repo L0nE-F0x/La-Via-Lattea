@@ -183,19 +183,24 @@ test('Piazza tower cornices stay inside the established roof envelope', () => {
   }
 })
 
-function glb(name) {
+function modelData(name) {
   const bytes = readFileSync('public/' + name + '.glb')
   assert.equal(bytes.toString('ascii', 0, 4), 'glTF')
   assert.equal(bytes.readUInt32LE(8), bytes.length)
   const data = JSON.parse(bytes.toString('utf8', 20, 20 + bytes.readUInt32LE(12)))
   assert.equal(data.materials.length, 1)
   assert([...data.buffers, ...(data.images || [])].every((b) => !b.uri))
+  return { data, bytes, start: 28 + bytes.readUInt32LE(12) }
+}
+
+function glb(name) {
+  const { data, bytes, start: base } = modelData(name)
   return (name) => {
     const part = data.meshes[data.nodes.find((n) => n.name === name).mesh]
     const [p] = part.primitives
     const pos = data.accessors[p.attributes.POSITION]
     const buf = data.bufferViews[pos.bufferView]
-    const start = 28 + bytes.readUInt32LE(12) + (buf.byteOffset ?? 0) + (pos.byteOffset ?? 0)
+    const start = base + (buf.byteOffset ?? 0) + (pos.byteOffset ?? 0)
     assert.equal(pos.componentType, 5126)
     assert.equal(buf.byteStride ?? 12, 12)
     return {
@@ -207,6 +212,89 @@ function glb(name) {
     }
   }
 }
+
+test('the graded assets keep one embedded colour, tangent normal and roughness atlas across LODs', () => {
+  const models = [
+    'pietro',
+    'nico',
+    'alessio',
+    'lou',
+    'matteo',
+    'celine',
+    'kenji',
+    'mara',
+    'gioia',
+    'noemie',
+    'rider',
+    'puffer',
+    'shell',
+    'anorak',
+    'ski',
+    'snowboard',
+    'freestyle',
+    'softboot',
+    'hardboot',
+    'spruce',
+    'fir',
+    'chalet',
+    'cabin',
+    'lodge',
+    'hotel',
+    'car',
+    'boulder-granite',
+    'boulder-slab',
+  ]
+  let added = 0
+  for (const key of models) {
+    const { data, bytes, start } = modelData(key)
+    const { normalTexture, pbrMetallicRoughness: pbr } = data.materials[0]
+    assert.equal(data.images.length, 3, key)
+    assert.equal(data.textures.length, 3, key)
+    assert(normalTexture.scale > 0 && normalTexture.scale <= 0.55, key)
+    assert.equal(pbr.metallicFactor, key === 'car' ? 1 : 0, key)
+    assert.equal(pbr.roughnessFactor, 1)
+    const refs = [pbr.baseColorTexture, normalTexture, pbr.metallicRoughnessTexture]
+    assert.deepEqual(
+      refs.map((ref) => data.textures[ref.index].source),
+      [0, 1, 2],
+      key,
+    )
+    data.images.forEach((im, i) => {
+      const { byteOffset, byteLength } = data.bufferViews[im.bufferView]
+      const offset = start + byteOffset
+      assert.equal(byteOffset % 4, 0)
+      assert(offset + byteLength <= bytes.length && byteLength > 64)
+      assert.equal(im.mimeType, i === 2 ? 'image/png' : 'image/jpeg')
+      assert.equal(bytes.readUInt16BE(offset), i === 2 ? 0x8950 : 0xffd8)
+      if (i > 0) added += byteLength
+    })
+    for (const m of data.meshes)
+      for (const p of m.primitives) {
+        assert.equal(p.material, 0, key)
+        assert(Number.isInteger(p.attributes.NORMAL) && Number.isInteger(p.attributes.TEXCOORD_0), key)
+      }
+  }
+  assert(added < 3 * 1024 * 1024, 'extra material maps exceed 3 MiB')
+})
+
+test('both rock LODs sit below the snow plane and fit the two collision circles', () => {
+  for (const key of ['boulder-granite', 'boulder-slab']) {
+    const rock = glb(key)
+    for (const label of ['Outcrop', 'OutcropDistant']) {
+      const m = rock(label)
+      assert(m.triangles <= (label === 'OutcropDistant' ? 300 : 1800))
+      assert(m.min[1] < -0.35 && m.max[1] > 0.95 && m.max[1] <= 0.98)
+      for (let i = 0; i < m.positions.length; i += 3) {
+        const x = m.positions[i],
+          y = m.positions[i + 1],
+          z = m.positions[i + 2]
+        if (y <= 0) continue
+        assert(Math.hypot(x, z) <= 0.93 || (y <= 0.46 && Math.hypot(x - 0.61, z + 0.41) <= 0.52), key)
+      }
+    }
+  }
+})
+
 test('the two self-contained Blender exports share scale and origin between detail levels', () => {
   for (const [asset, name] of [
     ['pietro', 'Pietro'],
