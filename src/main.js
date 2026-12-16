@@ -255,7 +255,11 @@ function setAudio() {
   refresh()
 }
 setAudio()
-document.addEventListener('visibilitychange', sound.visibility)
+document.addEventListener('visibilitychange', () => {
+  sound.visibility()
+  if (document.hidden) riderStats.flush(true)
+})
+addEventListener('pagehide', () => riderStats.flush(true))
 for (const event of ['keydown', 'pointerup', 'touchend', 'pageshow'])
   addEventListener(event, sound.resume, { passive: true })
 function dismiss() {

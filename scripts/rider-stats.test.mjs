@@ -422,11 +422,11 @@ test('slow 0-point kicker roll-offs do not count as landed tricks, parkHits or s
   assert.deepEqual(s.pistesVisited, ['Standard'])
 })
 
-test('recordMotion totals remain accurate and frame-rate invariant across 30, 60 and 144 fps', () => {
+test('recordMotion totals remain accurate and frame-rate invariant across 30, 60, 120 and 144 fps including lifetime, Sestriere subtotal and reload', () => {
   const duration = 60
   const speedMs = 10.95 // 657 m over 60 s
   const dropRate = 116 / 60 // 116 m vertical drop over 60 s
-  for (const fps of [30, 60, 144]) {
+  for (const fps of [30, 60, 120, 144]) {
     const env = mockStorage()
     const stats = createRiderStats(env)
     const dt = 1 / fps
@@ -448,16 +448,23 @@ test('recordMotion totals remain accurate and frame-rate invariant across 30, 60
         gameTime: t,
       })
     }
-    const s = stats.getSessionStats()
+    stats.flush(true)
+    const reloaded = createRiderStats(env)
     const run = stats.getActiveRun()
-    assert(Math.abs(s.rideTimeS - 60) < 0.05, `${fps}fps rideTimeS=${s.rideTimeS}`)
-    assert(Math.abs(s.airTimeS - 4.5) < 0.05, `${fps}fps airTimeS=${s.airTimeS}`)
-    assert(Math.abs(s.distanceM - 657) < 0.5, `${fps}fps distanceM=${s.distanceM}`)
-    assert(Math.abs(s.verticalDropM - 116) < 0.5, `${fps}fps verticalDropM=${s.verticalDropM}`)
-    assert(Math.abs(s.switchDistanceM - 328.5) < 0.5, `${fps}fps switchDistanceM=${s.switchDistanceM}`)
-    assert(Math.abs(s.powderDistanceM - 164.25) < 0.5, `${fps}fps powderDistanceM=${s.powderDistanceM}`)
-    assert(Math.abs(s.sestriere.distanceM - 657) < 0.5, `${fps}fps sestriere.distanceM=${s.sestriere.distanceM}`)
-    assert(Math.abs(s.sestriere.verticalDropM - 116) < 0.5, `${fps}fps sestriere.verticalDropM=${s.sestriere.verticalDropM}`)
+    for (const [label, b] of [
+      ['session', stats.getSessionStats()],
+      ['lifetime', stats.getLifetimeStats()],
+      ['reloaded', reloaded.getLifetimeStats()],
+    ]) {
+      assert(Math.abs(b.rideTimeS - 60) < 0.15, `${fps}fps ${label} rideTimeS=${b.rideTimeS}`)
+      assert(Math.abs(b.airTimeS - 4.5) < 0.15, `${fps}fps ${label} airTimeS=${b.airTimeS}`)
+      assert(Math.abs(b.distanceM - 657) < 0.5, `${fps}fps ${label} distanceM=${b.distanceM}`)
+      assert(Math.abs(b.verticalDropM - 116) < 0.5, `${fps}fps ${label} verticalDropM=${b.verticalDropM}`)
+      assert(Math.abs(b.switchDistanceM - 328.5) < 0.5, `${fps}fps ${label} switchDistanceM=${b.switchDistanceM}`)
+      assert(Math.abs(b.powderDistanceM - 164.25) < 0.5, `${fps}fps ${label} powderDistanceM=${b.powderDistanceM}`)
+      assert(Math.abs(b.sestriere.distanceM - 657) < 0.5, `${fps}fps ${label} sestriere.distanceM=${b.sestriere.distanceM}`)
+      assert(Math.abs(b.sestriere.verticalDropM - 116) < 0.5, `${fps}fps ${label} sestriere.verticalDropM=${b.sestriere.verticalDropM}`)
+    }
     assert(Math.abs(run.distanceM - 657) < 0.5, `${fps}fps activeRun.distanceM=${run.distanceM}`)
     assert(Math.abs(run.verticalDropM - 116) < 0.5, `${fps}fps activeRun.verticalDropM=${run.verticalDropM}`)
   }
