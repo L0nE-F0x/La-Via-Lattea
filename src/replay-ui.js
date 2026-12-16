@@ -313,9 +313,8 @@ export function createReplayUI({
     const tel = state.telemetry
     const ctxEl = root.querySelector('[data-r="context"]')
     if (ctxEl) {
-      const activeMoment = findActiveMoment(state)
-      const route = tel?.route || activeMoment?.route || ''
-      const area = tel?.area || activeMoment?.area || ''
+      const route = tel?.route || ''
+      const area = tel?.area || ''
       const parts = [route, area, getRiderName()].filter(Boolean)
       ctxEl.textContent = parts.join(' · ') || 'Via Lattea'
     }
