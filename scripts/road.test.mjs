@@ -10,6 +10,18 @@ const atlas = JSON.parse(readFileSync('public/atlas.json'))
 const road = mountainRoad(atlas.road, height)
 const across = (s, d) => point(at(road, s), bearing(at(road, s - 7), at(road, s + 7)) + Math.PI / 2, d)
 
+test('headlight edges behind each tunnel wall stay on the road grade below the ridge', () => {
+  for (const [start, end] of tunnels) {
+    for (let s = start + 55; s < end - 55; s += 5) {
+      const centre = road.asphalt(...at(road, s))
+      for (const offset of [-26, -14, -9, 9, 14, 26]) {
+        const p = across(s, offset)
+        assert(Math.abs(road.asphalt(...p) - centre) < 0.6, 'headlight at ' + s + ' m')
+      }
+    }
+  }
+})
+
 test('the pass stays graded through hairpins, in both lanes and under both ridges', () => {
   assert(Math.abs(road.len - 20949.69) < 0.02)
   for (let s = 1; s < road.len - 1; s++) {

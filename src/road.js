@@ -46,6 +46,9 @@ export function mountainRoad(points, survey) {
   const cell = (x) => Math.floor(x / 16)
   const bins = new Map()
   const reach = 16
+  // A dipped beam fans out to both sides of the lane. On a bend its
+  // outer vertices can reach well past the tunnel wall.
+  const tunnelReach = 40
   let west = Infinity,
     east = -Infinity,
     north = Infinity,
@@ -60,8 +63,9 @@ export function mountainRoad(points, survey) {
     const u = X - x,
       v = Z - z
     const segment = { i, x, z, u, v, inv: 1 / (u * u + v * v) }
-    for (let a = cell(Math.min(x, X) - reach); a <= cell(Math.max(x, X) + reach); a++)
-      for (let b = cell(Math.min(z, Z) - reach); b <= cell(Math.max(z, Z) + reach); b++) {
+    const pad = tunnelDepth(i * step) >= -step ? tunnelReach : reach
+    for (let a = cell(Math.min(x, X) - pad); a <= cell(Math.max(x, X) + pad); a++)
+      for (let b = cell(Math.min(z, Z) - pad); b <= cell(Math.max(z, Z) + pad); b++) {
         const key = a + b * 8192
         if (!bins.has(key)) bins.set(key, [])
         bins.get(key).push(segment)
@@ -72,7 +76,7 @@ export function mountainRoad(points, survey) {
     if (z < north - reach || z > south + reach || x < west - reach || x > east + reach) return survey(x, z)
     const bin = bins.get(cell(x) + cell(z) * 8192)
     if (!bin) return survey(x, z)
-    let best = reach ** 2,
+    let best = (above ? reach : tunnelReach) ** 2,
       k = -1,
       f = 0
     for (const q of bin) {
@@ -90,6 +94,9 @@ export function mountainRoad(points, survey) {
     const d = Math.sqrt(best)
     const base = mix(profile[k], profile[k + 1], f) - 0.012 * d
     const depth = tunnelDepth(step * (k + f))
+    // Keep the light mesh on the pavement plane behind the lining.
+    // Blending up to the mountainside here stretches it across the bore.
+    if (!above && depth > 0) return base
     if (above && depth > 10) {
       const h = survey(x, z)
       return Math.max(h, mix(base + 10, h, smooth(7, reach, d)))
