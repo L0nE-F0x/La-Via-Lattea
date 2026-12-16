@@ -1,4 +1,5 @@
 import { clamp, mix } from './geometry.js'
+import { skierMotion } from './guest-fall.js'
 import { wrap } from './routes.js'
 
 // The live crowd advances lessons, starts new journeys and assigns collision
@@ -56,6 +57,18 @@ export function guestRecorder() {
   }
 }
 
+// Older clips can start a skier's fall before the first articulated pose.
+// Look up the same impact by identity, even when the crowd changes order.
+function recordedMotion(frames, index, id, fall) {
+  for (let k = index + 1; k < frames.length; k++) {
+    const frame = frames[k]
+    const next = frame.falls.get(frame.guests.indexOf(id))
+    if (!next || next.at !== fall.at) break
+    if (next.motion) return next.motion
+  }
+  return skierMotion(fall, true)
+}
+
 export function sampleGuests(frames, time, p) {
   const index = frames.findLastIndex((f) => f.time <= time)
   const a = frames[index]
@@ -91,6 +104,10 @@ export function sampleGuests(frames, time, p) {
       if (later && later.at === fall.at) {
         g.fall.age = mix(fall.age, later.age, u)
         g.fall.tilt = mix(fall.tilt, later.tilt, u)
+      }
+      if (g.kind === 'ski' && !q.walk && !fall.upright) {
+        const motion = fall.motion ?? recordedMotion(frames, index, id, fall)
+        g.fall.motion = { ...motion }
       }
     }
     const d = Math.hypot(q.x - p[0], q.z - p[1])

@@ -48,6 +48,7 @@ Everything below is a record of the project at the time of each checkpoint. Earl
 - The road between Sestriere and Montgenèvre has traffic in both directions. Steering assistance helps with oncoming vehicles. Instant replay shows the recorded traffic and keeps the live state paused.
 - Each base has a grooming crew. Advancing to the evening shift clears the earlier crowd. Changing to an earlier hour starts a new day.
 - The build at `4b2ad1d` passed 555 tests without skips. Browser checks cover WebGPU High, WebGL 2 Balanced, keyboard and emulated touch. Physical phone testing and a human listening pass remain open.
+- The [crash replay follow-up](docs/phase3/README.md) records the skier’s fall style at the instant of impact. Its two regression tests bring the total to 557.
 
 ## Checkpoint 27 · Three jumps and a photograph
 

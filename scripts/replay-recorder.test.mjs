@@ -3,6 +3,8 @@ import test from 'node:test'
 import { Object3D } from 'three/webgpu'
 import { groundFall } from '../src/board-fall.js'
 import { V } from '../src/geometry.js'
+import { delayJourney, publishBody } from '../src/guest-contacts.js'
+import { recoverGuest } from '../src/guest-fall.js'
 import { person } from '../src/people.js'
 import { loadClip } from '../src/replay-clip.js'
 import { blend, channels, drawArguments, drawInputs, recorded } from '../src/replay-frames.js'
@@ -342,6 +344,58 @@ test('a mid-burst clip retains the original game clock but never carries debris 
   assert.equal(clip.cues[0].data.seed, 72)
   for (let i = 180; i < 240; i++) recorder.frame(basic(i / 120, 600))
   assert.deepEqual(recorder.capture(0, 2).cues, [])
+})
+
+test('a skier hit at age zero stays upright but records the motion used on the next frame', () => {
+  const recorder = createRecorder()
+  const actor = person('ski', 3)
+  const guest = { kind: 'ski', outfit: 3, started: 0 }
+  const q = { x: 0, z: 0, yaw: 0, speed: 8, turn: 0, step: 0 }
+  publishBody(guest, q, 10).hit(-9, 13, 0.33)
+  for (const t of [10, 10.1, 10.2, 10.3]) {
+    delayJourney(guest, t)
+    actor.pose(0, 0.2, 0.67, 0, 0, 0, t)
+    recoverGuest(actor, 'ski', guest.fall, 0, 0)
+    assert.equal(actor.limbs[0].shoe.children[0].visible, t === 10)
+    recorder.frame(basic(t, 0, { visitors: [{ g: guest, q }] }))
+  }
+  const expected = { ...guest.fall.motion }
+  assert.equal(Object.keys(expected).length, 7)
+  guest.fall.motion.sweep = 99
+  const clip = loadClip(structuredClone(recorder.capture(10, 10.3).save()))
+  for (const t of [0.15, 0, 0.05]) {
+    const { fall } = clip.guestsAt(t, [0, 0])[0].g
+    assert.deepEqual(fall.motion, expected)
+    assert(Math.abs(fall.age - t) < 1e-8)
+    fall.motion.sweep = 77
+  }
+})
+
+test('a saved clip missing the first pose finds the same skier and never borrows a later fall', () => {
+  const recorder = createRecorder()
+  const guest = { kind: 'ski', outfit: 3 }
+  const other = { kind: 'ski', outfit: 3 }
+  const q = { x: 0, z: 0, yaw: 0, speed: 8, turn: 0, step: 0 }
+  for (let i = 0; i <= 6; i++) {
+    const at = i < 3 ? 0 : i < 5 ? 0.3 : 0.5
+    const motion = i === 2 ? { sweep: 0.6 } : i >= 5 ? { sweep: 0.9 } : undefined
+    guest.fall = { at, age: i / 10 - at, tilt: 0.5, motion }
+    other.fall = { at, age: 0.2, tilt: 0.2, motion: { sweep: 1.1 } }
+    const visitors = [
+      { g: guest, q },
+      { g: other, q: { ...q, x: 5 } },
+    ]
+    if (i === 2) visitors.reverse()
+    recorder.frame(basic(i / 10, 0, { visitors }))
+  }
+  const clip = loadClip(structuredClone(recorder.capture(0, 0.6).save()))
+  const sample = (t) => clip.guestsAt(t, [0, 0]).find((v) => v.q.x === 0).g.fall
+  assert.equal(sample(0.05).motion.sweep, 0.6)
+  assert.equal(sample(0.25).age, 0.2)
+  const missing = sample(0.35).motion
+  assert.equal(Object.keys(missing).length, 7)
+  assert.equal(sample(0.55).motion.sweep, 0.9)
+  assert.deepEqual(sample(0.45).motion, missing)
 })
 
 test('seeking restores the guest who fell, independent of the live actor and other guests', () => {

@@ -22,6 +22,7 @@ Codex owns the shared gameplay and rendering hooks, recording, guest contacts, c
 - **Standard** uses the lower of two runs with that name, `atlas.runs[55]`. The gate is at 70 m. Blue, Red and Black have lips at 86, 137.5 and 204 m. The last landing ends at 239 m. Retain the 5.5 m right bypass and leave 280 m onward clear. See the [park geometry](../snowpark/README.md).
 - **Line scoring** uses the same settled landings as Rider Stats. Link one positive clean result per kicker in order within one attempt. A save, miss or fall breaks the line. The result card totals the three individual awards. It pays no bonus. Ride again starts at the top. R retains the short reset.
 - **Replays** use game time, including the 45-second limit. The recorder stores guest samples and impact cues independently of live journeys. Replaying, scrubbing and [saving a photo](../replay/README.md) leave scores, challenge state and the live rider untouched. Keep earlier `viaRider`, `viaSettings` and `viaStats` saves readable.
+- **Skier impacts** record the fall style at age zero while the skier is still standing. For an older clip missing the first pose, playback uses the first available motion from the same guest and impact. If none was saved, a repeatable approximation preserves the live sequence of falls.
 
 ## Repeat the checks
 

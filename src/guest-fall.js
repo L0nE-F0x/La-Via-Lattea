@@ -3,7 +3,7 @@ import { poleLength } from './snowgear.js'
 import { shedsMitts } from './crash-playback.js'
 
 const down = V(0, -1, 0)
-const draw = random(713211)
+const liveDraw = random(713211)
 const falls = [
   // Slide on the hip, turn onto the forearm, sit back, or spin across
   // the piste. Sweep is a change of heading, roll turns the chest.
@@ -20,9 +20,12 @@ function push({ dx = 0, dz = 0, yaw = 0 }) {
   if (!length) return { force: 0.5, along: 0 }
   return { force: clamp(length / 0.55), along: (dx * Math.sin(yaw) + dz * Math.cos(yaw)) / length }
 }
-function nextFall(fall) {
+export function skierMotion(fall, replay = false) {
   // Draw once per impact. Reusing an actor or skipping frames must
   // never restart a movement or change which leg was thrown loose.
+  // Old clips may end before the first posed frame. Such a seek must
+  // leave both the live sequence and its last choice untouched.
+  const draw = replay ? random(Math.round(fall.at * 1000) ^ 713211) : liveDraw
   const { glance = 0 } = fall
   const { force, along } = push(fall)
   const square = 1 - glance
@@ -34,10 +37,11 @@ function nextFall(fall) {
     0.25 + square * (0.5 + 0.9 * Math.max(0, -along)),
     0.45 + 1.3 * glance,
   ]
-  if (last >= 0) odds[last] = 0
+  if (!replay && last >= 0) odds[last] = 0
   let pick = draw() * odds.reduce((a, b) => a + b)
-  last = odds.findIndex((chance) => chance && (pick -= chance) < 0)
-  const { sweep, roll, curl, split, kick } = falls[last]
+  const choice = odds.findIndex((chance) => chance && (pick -= chance) < 0)
+  if (!replay) last = choice
+  const { sweep, roll, curl, split, kick } = falls[choice]
   return {
     sweep: sweep * (1 + 0.35 * glance),
     roll: roll * (1 - 0.45 * glance),
@@ -205,10 +209,13 @@ export function recoverGuest(actor, kind, fall, pitch, roll) {
     // Only the liner is left once the outer mitt has come off.
     hand.scale.setScalar(bare ? 1 - 0.16 * fall.tilt : 1)
   }
+  // The recorder can sample the exact impact, before the first slide.
+  // Choose the motion now while keeping the standing pose at age zero.
+  if (kind === 'ski' && fall && !fall.upright && fall.age >= 0) fall.motion ??= skierMotion(fall)
   if (!down) return
   const { age, side, rise, duration, tilt, glance = 0 } = fall
   const root = actor.root
-  const motion = kind === 'ski' ? (fall.motion ??= nextFall(fall)) : null
+  const motion = kind === 'ski' ? fall.motion : null
   braceFall(actor, kind, age, side, rise, duration, motion)
   if (motion) return tumble(actor, fall, motion)
   if (kind === 'walk') root.rotation.set(pitch * tilt, root.rotation.y, roll * tilt, 'YXZ')
