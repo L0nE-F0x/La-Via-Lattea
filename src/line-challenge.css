@@ -1,0 +1,212 @@
+/* The line down the snowpark. It sits under the top bar, clear of the rider
+   and the snow ahead. #play is hidden in replays, and this goes with it. */
+.line-hud {
+  position: absolute;
+  top: 76px;
+  right: 25px;
+  width: 216px;
+  padding: 11px 14px 12px;
+  border-radius: 9px;
+  border-right: 4px solid var(--accent);
+  background: var(--glass);
+  box-shadow: 0 3px 15px #07183128;
+  animation: line-enter 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.line-hud[data-status='complete'] {
+  border-right-color: #ffd43b;
+}
+.line-hud[data-status='ended'] {
+  border-right-color: #ff6b74;
+}
+.line-head {
+  display: flex;
+  justify-content: space-between;
+  font: 700 14px 'Barlow Condensed';
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #c3d7ed;
+}
+.line-count {
+  color: #fff;
+  font-variant-numeric: tabular-nums;
+}
+.line-hud ol {
+  display: flex;
+  list-style: none;
+  margin: 9px 0 7px;
+  padding: 0;
+}
+.line-hud li {
+  --kicker: #2f92e6;
+  flex: 1;
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #c3d7ed;
+}
+.line-hud li[data-size='M'] {
+  --kicker: #e8432a;
+}
+.line-hud li[data-size='L'] {
+  --kicker: #111c2a;
+}
+/* The bar to the next kicker fills once both ends are linked. */
+.line-hud li + li::before {
+  content: '';
+  position: absolute;
+  top: 12px;
+  right: calc(50% + 15px);
+  width: calc(100% - 30px);
+  height: 3px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, #4ed797 50%, #ffffff3d 50%) 100% / 200%;
+  transition: background-position 0.3s;
+}
+.line-hud li + li[data-step='clean']::before {
+  background-position: 0;
+}
+.line-hud i {
+  display: grid;
+  place-items: center;
+  width: 27px;
+  height: 27px;
+  border-radius: 50%;
+  border: 2px solid #ffffff80;
+  background: var(--kicker);
+  color: #fff;
+}
+.line-hud i svg {
+  width: 17px;
+  height: 17px;
+  stroke-width: 3.4;
+}
+.line-hud [data-step='pending'] i {
+  opacity: 0.6;
+}
+.line-hud [data-step='next'] {
+  color: #fff;
+}
+.line-hud [data-step='next'] i {
+  border-color: #fff;
+  box-shadow: 0 0 0 3px #ffffff4a;
+}
+.line-hud [data-step='clean'] i {
+  border-color: #4ed797;
+  animation: line-pop 0.36s cubic-bezier(0.2, 1.5, 0.4, 1);
+}
+.line-hud [data-step='failed'] i {
+  border-color: #ff6b74;
+}
+.line-hud[data-status='complete'] [data-step='clean'] i {
+  border-color: #ffd43b;
+}
+.line-hud p {
+  margin: 0;
+  text-align: center;
+  font-size: 14px;
+  font-weight: 700;
+}
+#play .line-hud button {
+  width: 100%;
+  min-height: 38px;
+  margin-top: 9px;
+  border-radius: 7px;
+  background: var(--accent);
+  font-size: 15px;
+  font-weight: 700;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+#play .line-hud button:hover {
+  background: #ff7138;
+}
+.line-hud kbd {
+  min-width: 1.8em;
+}
+@keyframes line-enter {
+  from {
+    opacity: 0;
+    transform: translateX(12px);
+  }
+}
+@keyframes line-pop {
+  from {
+    transform: scale(0.6);
+  }
+}
+@media (pointer: coarse), (max-width: 800px) {
+  .line-hud {
+    top: 50px;
+    right: 10px;
+    width: 172px;
+    padding: 7px 10px 8px;
+  }
+  .line-hud ol {
+    margin: 6px 0 4px;
+  }
+  .line-hud li {
+    font-size: 11px;
+    gap: 1px;
+  }
+  .line-hud li + li::before {
+    top: 10px;
+    right: calc(50% + 13px);
+    width: calc(100% - 26px);
+  }
+  .line-hud i {
+    width: 23px;
+    height: 23px;
+  }
+  .line-hud i svg {
+    width: 14px;
+    height: 14px;
+  }
+  .line-hud p {
+    font-size: 12px;
+  }
+  #play .line-hud button {
+    min-height: 44px;
+    margin-top: 6px;
+  }
+  .line-hud kbd {
+    display: none;
+  }
+}
+/* On the shortest phones the button would reach the radar. The marks
+   already show the count. */
+@media (max-height: 360px) {
+  .line-hud {
+    top: 44px;
+  }
+  .line-hud:is([data-status='ended'], [data-status='complete']) .line-head {
+    display: none;
+  }
+}
+/* Upright, the card takes the right column. Messages move to the left one,
+   and the feed steps aside because the card and the toast say the same. */
+@media (max-width: 630px) and (orientation: portrait) {
+  #play:has(.line-hud:not([hidden])) #trick-feed {
+    display: none;
+  }
+  #play:has(.line-hud:not([hidden])) :is(#objective:not(:empty), #toast.show) {
+    top: 88px;
+    left: 8px;
+    transform: none;
+    max-width: calc(100vw - 200px);
+  }
+  #play:has(.line-hud:not([hidden])) #objective:not(:empty) ~ #toast.show {
+    top: 152px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .line-hud,
+  .line-hud [data-step='clean'] i {
+    animation: none;
+  }
+  .line-hud li + li::before {
+    transition: none;
+  }
+}

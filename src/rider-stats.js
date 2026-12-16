@@ -124,6 +124,7 @@ export function createEmptySestriereStats() {
     topSpeedKmh: 0,
     parkHits: 0,
     longestJumpM: 0,
+    linesLinked: 0,
     pistes: [],
     lifts: [],
   }
@@ -177,6 +178,7 @@ function normalizeSestriere(raw) {
     topSpeedKmh: round1(raw.topSpeedKmh),
     parkHits: nonNegInt(raw.parkHits),
     longestJumpM: round1(raw.longestJumpM),
+    linesLinked: nonNegInt(raw.linesLinked),
     pistes: cleanList(raw.pistes, MAX_VISITED_PISTES),
     lifts: cleanList(raw.lifts, MAX_VISITED_LIFTS),
   }
@@ -235,6 +237,7 @@ export function formatTrickLabel({
   switchLanding = false,
   save = false,
   feature = '',
+  trick = '',
   label = '',
 } = {}) {
   const custom = cleanText(label, 96)
@@ -242,10 +245,12 @@ export function formatTrickLabel({
   const turn = flip > 0 ? 'Frontflip' : flip < 0 ? 'Backflip' : ''
   const hold = grabLabel(grab)
   const feat = cleanText(feature, 40)
-  const base = !turn && !hold && !feat ? (degrees ? 'Spin' : 'Ollie') : ''
+  const named = cleanText(trick, 40)
+  const base = !turn && !hold && !feat && !named ? (degrees ? 'Spin' : 'Ollie') : ''
   const parts = [
     save && 'Saved',
     feat,
+    named,
     turn,
     hold,
     base,
@@ -284,6 +289,7 @@ function normalizeHistoryEntry(raw, fallbackSeq = 1) {
   const jumpSize = ['S', 'M', 'L'].includes(raw.jumpSize) ? raw.jumpSize : ''
   const jumpDistanceM = round1(raw.jumpDistanceM)
   const jumpZone = ['deck', 'landing', 'runout'].includes(raw.jumpZone) ? raw.jumpZone : ''
+  const slideDistanceM = round1(raw.slideDistanceM)
   const switchLanding = Boolean(raw.switchLanding)
   const wipeoutKind = cleanText(raw.wipeoutKind, 32)
   const label =
@@ -310,6 +316,7 @@ function normalizeHistoryEntry(raw, fallbackSeq = 1) {
     jumpSize,
     jumpDistanceM,
     jumpZone,
+    slideDistanceM,
     switchLanding,
     airTimeS: round1(raw.airTimeS),
     airHeightM: round1(raw.airHeightM),
@@ -549,6 +556,8 @@ export function createRiderStats(env = globalThis) {
     jumpSize = '',
     jumpDistanceM = 0,
     jumpZone = '',
+    trick = '',
+    slideDistanceM = 0,
     label = '',
     airTimeS = 0,
     airHeightM = 0,
@@ -569,6 +578,8 @@ export function createRiderStats(env = globalThis) {
     const sizeRaw = String(parkJump?.size || jumpSize || '').toUpperCase()
     const cleanSize = ['S', 'M', 'L'].includes(sizeRaw) ? sizeRaw : ''
     const cleanDist = round1(parkJump?.distance ?? jumpDistanceM)
+    // Metres along a box or a rail. Keep them out of the longest jump.
+    const cleanSlide = round1(slideDistanceM)
     const zoneRaw = String(parkJump?.zone || jumpZone || '').toLowerCase()
     const cleanZone = ['deck', 'landing', 'runout'].includes(zoneRaw) ? zoneRaw : ''
     const finalAirTime = round1(parkJump?.time ?? parkJump?.airtime ?? airTimeS)
@@ -577,7 +588,7 @@ export function createRiderStats(env = globalThis) {
       parkJump && Number.isFinite(Number(parkJump.speed))
         ? nonNegInt(Math.round(Number(parkJump.speed) * 3.6))
         : nonNegInt(speedKmh)
-    const isParkHit = Boolean(parkJump || featText || cleanSize || cleanDist > 0)
+    const isParkHit = Boolean(parkJump || featText || cleanSize || cleanDist > 0 || cleanSlide > 0)
     const cleanArea = cleanText(area, 48) || 'Sestriere'
     const cleanRoute = cleanText(route, 64) || 'On piste'
     const pisteName = cleanText(piste || (/snowpark/i.test(cleanRoute) ? '' : cleanRoute), 64)
@@ -588,6 +599,7 @@ export function createRiderStats(env = globalThis) {
       switchLanding: Boolean(switchLanding),
       save: Boolean(save),
       feature: featText,
+      trick,
       label,
     })
     const inSestriere = isSestriereLocation(cleanArea, pisteName || cleanRoute, '')
@@ -612,6 +624,7 @@ export function createRiderStats(env = globalThis) {
       jumpSize: cleanSize,
       jumpDistanceM: cleanDist,
       jumpZone: cleanZone,
+      slideDistanceM: cleanSlide,
       switchLanding: Boolean(switchLanding),
       airTimeS: finalAirTime,
       airHeightM: finalAirHeight,
@@ -725,6 +738,7 @@ export function createRiderStats(env = globalThis) {
         jumpSize: cleanSize,
         jumpDistanceM: cleanDist,
         jumpZone: cleanZone,
+        slideDistanceM: 0,
         switchLanding: false,
         airTimeS: finalAirTime,
         airHeightM: finalAirHeight,
@@ -752,6 +766,14 @@ export function createRiderStats(env = globalThis) {
     if (activeRun) activeRun.points += pts
     flush(true)
     emit({ type: 'run-complete', route: cleanRoute, area: cleanArea, points: pts })
+  }
+
+  // The snowpark line on Standard. Its tricks are already counted and paid,
+  // so this only keeps the tally.
+  function recordLine() {
+    applyBoth((b) => (b.sestriere.linesLinked += 1))
+    flush(true)
+    emit({ type: 'line' })
   }
 
   function recordLiftRide({ lift = '', area = 'Sestriere' } = {}) {
@@ -830,6 +852,7 @@ export function createRiderStats(env = globalThis) {
     recordTrick,
     recordWipeout,
     recordRunComplete,
+    recordLine,
     recordLiftRide,
     getSessionStats: () => cloneBucket(session),
     getLifetimeStats: () => cloneBucket(lifetime),
