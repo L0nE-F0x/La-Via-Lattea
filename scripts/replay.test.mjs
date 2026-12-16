@@ -336,10 +336,11 @@ test('the engine speaks game time, like the trick history', () => {
 
 test('the scenery follows the replay and is back around the rider when it closes', () => {
   const visits = []
-  const { replay, log } = session({ surround: (p) => visits.push(p), markers: () => [[3, 4, 0.1]] })
+  const flag = [5, 6, 0.75, 3.75]
+  const { replay, log } = session({ surround: (p) => visits.push(p), markers: () => [[3, 4, 0.1], flag] })
   assert.equal(visits.length, 0)
   replay.open({ last: 6 })
-  assert.deepEqual(replay.save().markers, [[3, 4]])
+  assert.deepEqual(replay.save().markers, [[3, 4], flag])
   replay.pause()
   replay.seek(0)
   replay.frame(1 / 60)

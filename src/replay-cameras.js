@@ -85,7 +85,8 @@ export function trackRider(clip) {
     y = row(),
     z = row(),
     feet = row(),
-    air = row()
+    air = row(),
+    spin = row()
   for (let i = 0; i < n; i++) {
     const t = Math.min(clip.duration, i * step)
     const level = clip.value('p.y', t)
@@ -94,6 +95,7 @@ export function trackRider(clip) {
     y[i] = level + 0.98 - 0.5 * (clip.value('fall.tilt', t) || 0)
     z[i] = clip.value('p.z', t)
     feet[i] = level - air[i]
+    spin[i] = clip.value('spin', t) || 0
   }
   const bx = soften(x, 0.4),
     bz = soften(z, 0.4),
@@ -130,6 +132,7 @@ export function trackRider(clip) {
     trees: clip.trees,
     boxes: clip.boxes,
     markers: clip.markers ?? [],
+    spin,
     x,
     y,
     z,
@@ -322,6 +325,19 @@ const veiled = (x, z, ex, ez, trees) =>
     return Math.hypot(x + dx * u - tree[0], z + dz * u - tree[1]) < 0.85 * boughs(tree)
   })
 
+// A piste marker or a flag in front of the rider. `posts` holds x, z, half the
+// width and the top of each, and `y` and `ey` are the two ends of the sight line.
+const crossed = (x, y, z, ex, ey, ez, posts) =>
+  posts.some(([px, pz, half, top]) => {
+    const dx = x - ex,
+      dz = z - ez,
+      range = Math.hypot(dx, dz)
+    const u = ((px - ex) * dx + (pz - ez) * dz) / range ** 2
+    if (u <= 0 || u > 1 - 0.5 / range) return false
+    const off = Math.abs((px - ex) * dz - (pz - ez) * dx) / range
+    return off < half + 0.5 * u && ey + (y - 0.6 - ey) * u < top
+  })
+
 // One tripod in the snow beside the line. Try a grid of places around the
 // action, as far as the landing of a big kicker, which its table hides from
 // above. Keep the one that sees all of it without whipping round.
@@ -332,16 +348,26 @@ function plantedShot(track, from, to, side, height, { anchor = (from + to) / 2, 
     c = Math.cos(track.heading[k])
   const near = track.trees.filter((t) => Math.hypot(t[0] - track.x[k], t[1] - track.z[k]) < 70)
   const markers = track.markers.filter((m) => Math.hypot(m[0] - track.x[k], m[1] - track.z[k]) < 25)
+  const posts = markers.map(([x, z, half = 0.15, tall = 2.2]) => [x, z, half, height(x, z) + tall])
   let best = null
   for (const way of [side, -side])
     for (const along of [-3, 2, 7, 12, 19, 27])
-      for (const lateral of [4.5, 7, 10])
+      for (const lateral of [4.5, 7, 10, 13])
         for (const up of [0.7, 1.9, 3.4]) {
           const ex = track.bx[k] + s * along - c * lateral * way,
             ez = track.bz[k] + c * along + s * lateral * way
-          const ey = height(ex, ez) + up
+          // Raise the head of the tripod just enough to see over a lip.
+          const stand = height(ex, ez) + up
+          const lift = []
+          for (let i = 0; i < path.n; i += 2) {
+            const q = path.start + i
+            lift.push(snowLift(height, track.x[q], track.y[q], track.z[q], ex, stand, ez, 0.55))
+          }
+          const raise = Math.min(2, Math.max(...lift))
+          const ey = stand + raise
           let blocked = 0,
             hidden = 0,
+            turned = 0,
             spread = 0,
             closest = Infinity,
             whip = 0,
@@ -365,9 +391,15 @@ function plantedShot(track, from, to, side, height, { anchor = (from + to) / 2, 
                 height,
                 false,
               ) >=
-                range - 0.02 && snowLift(height, track.x[q], track.y[q], track.z[q], ex, ey, ez, 0.45) < 0.02
+                range - 0.02 && lift[i / 2] < raise + 0.02
             if (!seen) blocked++
-            else if (veiled(track.x[q], track.z[q], ex, ez, near)) hidden++
+            else if (
+              veiled(track.x[q], track.z[q], ex, ez, near) ||
+              crossed(track.x[q], track.y[q], track.z[q], ex, ey, ez, posts)
+            )
+              hidden++
+            // The chest faces the left of the piste, or the right when riding switch.
+            if (way * Math.cos(track.spin[q]) > 0) turned++
             closest = Math.min(closest, range)
             spread += Math.abs(range - 8) / 8
             if (before !== undefined)
@@ -378,6 +410,7 @@ function plantedShot(track, from, to, side, height, { anchor = (from + to) / 2, 
           const cost =
             (25 * blocked) / count +
             (8 * hidden) / count +
+            (0.6 * turned) / count +
             1.2 * clutter(ex, ez, near, markers) +
             (0.35 * spread) / count +
             2 * Math.max(0, 3 - closest) +

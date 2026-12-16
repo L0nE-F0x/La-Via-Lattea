@@ -136,7 +136,7 @@ test('the cameras pass the Phase 1 checks on lower Standard and its runout', () 
 
 // Two tabletops in a row on an even slope, down +z. Each has a ramp to a lip,
 // a deck and a landing that drops away behind it, like the big park kickers.
-function tabletops() {
+function tabletops({ spin = 0, size = 1 } = {}) {
   const lips = [60, 118]
   const table = (u) => {
     if (u < -8 || u > 40) return 0
@@ -145,7 +145,7 @@ function tabletops() {
   }
   const ground = (x, z) => {
     const side = clamp(1 - (Math.abs(x) - 4.5) / 4)
-    return 2000 - 0.24 * z + side * lips.reduce((sum, lip) => sum + table(z - lip), 0)
+    return 2000 - 0.24 * z + size * side * lips.reduce((sum, lip) => sum + table(z - lip), 0)
   }
   const recorder = createRecorder()
   let z = 0,
@@ -173,6 +173,7 @@ function tabletops() {
       cam: V(0, y + 2, z - 5),
       kind: 'board',
       rot: 0,
+      spin,
       carve: { clearance: y - ground(0, z), flip: 0 },
     })
   }
@@ -200,6 +201,53 @@ test('each of two kickers in a row gets its own shot, and the table never hides 
         assert(q.y - ground(q.x, q.z) > 0.42, `${id} at ${t.toFixed(2)} loses the rider`)
       }
     }
+})
+
+test('trackside films the front of the rider, with no flag in the way', () => {
+  // The ride goes towards +z, so the left of the piste is +x.
+  const spots = (spin, markers = []) => {
+    const { ground, clip } = tabletops({ spin })
+    const direct = director(loadClip({ ...clip.save(), markers }), { height: ground })
+    const jumps = clip.moments.filter((m) => m.type === 'jump')
+    return { ground, clip, direct, jumps, eyes: jumps.map((m) => direct.view('planted', m.at).eye.clone()) }
+  }
+  const free = spots(0)
+  assert(free.eyes.every((eye) => eye.x > 3))
+  assert(
+    spots(Math.PI).eyes.every((eye) => eye.x < -3),
+    'riding switch turns the chest to the other side',
+  )
+  // Plant a flag near each takeoff, in front of the rider but far from the lens.
+  const flags = free.jumps.map((m, i) => {
+    const centre = body(free.clip.sample(m.at + 0.15 * (m.until - m.at)))
+    const q = centre.clone().lerp(free.eyes[i], 0.25)
+    assert(q.distanceTo(free.eyes[i]) > 6)
+    return [q.x, q.z, 0.75, q.y + 1 - free.ground(q.x, q.z)]
+  })
+  const { ground, clip, direct, jumps } = spots(0, flags)
+  for (const m of jumps)
+    for (let t = m.at; t <= m.until; t += 1 / 60) {
+      const centre = body(clip.sample(t)),
+        { eye } = direct.view('planted', t)
+      for (const [x, z, half, tall] of flags)
+        for (let i = 1; i < 100; i++) {
+          const q = centre.clone().lerp(eye, i / 100)
+          if (q.y - ground(x, z) < tall) assert(Math.hypot(q.x - x, q.z - z) > half, 'a flag hides the rider')
+        }
+    }
+})
+
+test('trackside rises to see over the lip of a bigger kicker', () => {
+  const { ground, clip } = tabletops({ size: 1.1 })
+  const direct = director(clip, { height: ground })
+  for (let t = 0; t <= clip.duration; t += 1 / 60) {
+    const { eye } = direct.view('planted', t)
+    const centre = body(clip.sample(t))
+    for (let i = 1; i <= 40; i++) {
+      const q = centre.clone().lerp(eye, i / 40)
+      assert(q.y - ground(q.x, q.z) > 0.42, `the lip hides the rider at ${t.toFixed(2)}`)
+    }
+  }
 })
 
 // draw() centres the sun's shadow box and the lamps on this position.

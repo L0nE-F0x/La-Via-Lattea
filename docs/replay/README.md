@@ -18,7 +18,7 @@ The recorder keeps the last 45 seconds of riding. A replay sends those frames ba
 ## Connect it
 
 **The game does not use the replay yet.** `src/game.js` belongs to several people at the moment, so its
-five small edits are kept as a patch. A sixth goes in by itself once the snowpark is in the game:
+five small edits are kept as a patch. Two more go in by themselves once the snowpark is in the game:
 
 ```sh
 node scripts/replay-wiring.mjs          # does the patch still fit?
@@ -123,8 +123,8 @@ presses. The flip runs from 92 to 108 m. A test rides the whole section with eve
 - [directors-cut.mp4](directors-cut.mp4) is the automatic edit of a backflip with an Indy.
 - [cameras.jpg](cameras.jpg) shows the nine cameras at one moment, in the order of `replay.cameras`.
 - [flip.jpg](flip.jpg) has every eighth film frame of the trackside shot.
-- [kickers.jpg](kickers.jpg) has the takeoff, flight and landing of the three park kickers from the trackside camera.
-  It is a scratch copy with the snowpark at 95debe1, on Baby dx.
+- [kickers.jpg](kickers.jpg) follows the three kickers on Standard from takeoff to landing with the trackside camera,
+  in a scratch copy with the snowpark at 16c9c03 and its flags listed in `park.flags`.
 - [standard.jpg](standard.jpg) has the three kickers on Standard from the director, front, trackside and orbit
   cameras, in a scratch copy with the snowpark, the interface and the new snow of bd10fe1.
 - [black-kicker.jpg](black-kicker.jpg) is the black jump on Standard, replayed through the fixed review camera C3b
@@ -146,4 +146,7 @@ presses. The flip runs from 92 to 108 m. A test rides the whole section with eve
 - Each moving camera takes the side of the rider with fewer piste markers. Near the edge of a narrow piste one can
   still flicker past it for a few frames, mostly in the runout. The director picks another camera there.
 - Cameras frame the rider, not the kicker. Trackside shows the ramp at takeoff. The closer cameras can miss it.
+- Trackside raises its tripod to see over a lip, prefers the rider's front and keeps piste markers and flags from
+  crossing a jump. The flags come from `park.flags`, a list of `[x, z, half the width, height]`. Without that list
+  it cannot see them.
 - A grab snaps into place after a jump along the timeline. It is smooth in playback.

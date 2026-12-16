@@ -60,6 +60,11 @@ const park = [
     'boxes: () => [...world.solids, ...world.barriers, ...deck.boxes],',
     'boxes: () => [...world.solids, ...world.barriers, ...deck.boxes, ...park.boxes(0)],',
   ],
+  [
+    'keep the flags out of the shot',
+    'markers: () => world.flexible,',
+    'markers: () => [...world.flexible, ...(park.flags ?? [])],',
+  ],
 ]
 
 export function wire(source) {

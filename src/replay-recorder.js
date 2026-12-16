@@ -228,7 +228,9 @@ export function createRecorder({ seconds = 45 } = {}) {
       for (const note of scenery.slice(Math.max(0, first))) {
         if (note.time > end) break
         for (const tree of note.trees ?? []) trees.set(tree[0] + ' ' + tree[1] + ' ' + tree[2], tree)
-        for (const post of note.markers ?? []) markers.set(post[0] + ' ' + post[1], [post[0], post[1]])
+        // Thin poles need only a place. A flag also has half its width and its height.
+        for (const post of note.markers ?? [])
+          markers.set(post[0] + ' ' + post[1], post.slice(0, post.length > 3 ? 4 : 2))
         for (const box of note.boxes ?? []) boxes.add(box)
       }
       return createClip({
