@@ -8,7 +8,7 @@ function smooth(x) {
 
 function contact(guest) {
   const body = {
-    hit(vx = 0, vz = 0) {
+    hit(vx = 0, vz = 0, glance = 0) {
       if (guest.fall && !guest.fall.upright) return false
       const { kind, x, z, yaw } = body
       const dx = vx - body.vx,
@@ -23,6 +23,7 @@ function contact(guest) {
         speedFraction: guest.fall?.pace ?? 1,
         side,
         kind,
+        glance,
         x,
         z,
         yaw,
@@ -60,6 +61,9 @@ export function publishBody(guest, q, t, previous) {
   body.z = q.z
   body.yaw = q.yaw
   body.kind = kind
+  body.outfit = guest.outfit
+  body.variant = guest.variant
+  body.scale = guest.scale ?? 1
   body.time = t
   body.carry = q.carry
   const scale = guest.scale ?? 1

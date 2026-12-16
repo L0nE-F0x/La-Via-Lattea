@@ -278,6 +278,16 @@ test('a saved clip survives cloning and a change of channels', () => {
   assert.throws(() => loadClip(null))
 })
 
+test('popping off the end of a slide keeps the flight on tape without adding a jump marker', () => {
+  const recorder = createRecorder()
+  for (let i = 0; i <= 60; i++) {
+    const clearance = i > 0 && i < 30 ? Math.sin((Math.PI * i) / 30) * 0.4 : 0
+    recorder.frame(basic(i / 60, 0, { carve: { clearance, boxExit: clearance > 0 } }))
+  }
+  assert.deepEqual(recorder.moments(), [])
+  assert.equal(recorder.capture(0, 1).sample(0.25).carve.clearance, 0.4)
+})
+
 test('a kicker names its jump and lends it the measured numbers', () => {
   const view = standIn()
   const recorder = createRecorder()

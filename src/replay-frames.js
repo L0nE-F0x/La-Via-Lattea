@@ -48,6 +48,7 @@ const groups = {
   fall: {
     id: 'step',
     kind: 'name',
+    glance: 'step',
     flipError: 'step',
     flipSkid: 'step',
     age: 'lin',

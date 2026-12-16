@@ -1,4 +1,5 @@
 import { V, clamp } from './geometry.js'
+import { crashPlayback, crashSeconds } from './crash-playback.js'
 import { loadClip } from './replay-clip.js'
 import { cameras, freeCamera } from './replay-cameras.js'
 import { director } from './replay-director.js'
@@ -46,6 +47,7 @@ export function createReplay({
     scene = null
 
   let clip = null,
+    debris = null,
     direct = null,
     free = null,
     camera = 'auto',
@@ -100,8 +102,9 @@ export function createReplay({
         ...fx.wipeout,
         burst(...args) {
           const [p, yaw, pace, kind, surface, air] = args
-          recorder.cue('burst', [[...p], yaw, pace, kind, { ...surface }, air])
-          return fx.wipeout.burst(...args)
+          const burst = fx.wipeout.burst(...args)
+          recorder.cue('burst', burst ?? [[...p], yaw, pace, kind, { ...surface }, air], crashSeconds)
+          return burst
         },
       }
     return tapped
@@ -122,10 +125,7 @@ export function createReplay({
       ...[run.open, run.hour, run.surface, landing, frame.fall],
       clip.guestsAt(t, p),
     )
-    if (!scene.wipeout) return
-    if (!runs) scene.wipeout.clear?.()
-    for (const cue of passed) if (cue.type === 'burst') scene.wipeout.burst(...cue.data)
-    scene.wipeout.update(runs ? dt : 0, frame.fall, p, run.surface)
+    debris?.show(t)
   }
 
   function look(dt) {
@@ -249,7 +249,9 @@ export function createReplay({
   function start(next) {
     if (!next) return null
     if (!clip) lens = view.camera.fov
+    debris?.close()
     clip = next
+    debris = scene?.wipeout ? crashPlayback(scene.wipeout, clip) : null
     direct = director(clip, { height, calm: calm() })
     free = null
     if (camera === 'free') camera = 'auto'
@@ -294,10 +296,17 @@ export function createReplay({
     },
     async captureFrame() {
       if (!clip || playing) throw Error('Pause the replay before taking a photo')
-      // A seek or a change of lens can arrive before the next animation frame.
-      // Render the current selection and copy it before the browser composites.
-      present(0)
-      return view.captureFrame()
+      const original = clip
+      const selected = camera
+      const time = t
+      // The viewer can cancel or close the replay during GPU readback.
+      const redraw = () => {
+        if (clip !== original || camera !== selected || time !== t || playing)
+          throw Error('The selected frame changed')
+        present(0)
+      }
+      redraw()
+      return view.captureFrame(redraw)
     },
     // True while a replay has the screen. Hold the simulation and the input.
     get active() {
@@ -354,7 +363,8 @@ export function createReplay({
       if (home) visit(home)
       playing = ended = false
       scene?.restoreGuests?.()
-      scene?.wipeout?.clear?.()
+      debris?.close()
+      debris = null
       view.camera.fov = lens
       view.camera.updateProjectionMatrix()
       publish()

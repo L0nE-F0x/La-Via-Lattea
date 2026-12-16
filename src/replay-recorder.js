@@ -60,7 +60,9 @@ function airWatch(emit) {
       const moved = last ? distance([p.x, p.z], [last.x, last.z]) / (time - last.time) : 0
       const speed = effects?.speed ?? moved
       const here = { time, x: p.x, z: p.z, speed, spin, flip: carve?.flip ?? 0 }
-      const air = kind === 'board' && !fall ? (carve?.clearance ?? 0) : 0
+      // A pop off the end is still part of the slide. Preserve its real
+      // pose on tape but leave the marker to the settled box result.
+      const air = kind === 'board' && !fall && !carve?.boxExit ? (carve?.clearance ?? 0) : 0
       if (air > 0) jump ??= { from: last ?? here, spin: 0, flip: 0, grab: 0, height: 0 }
       if (jump && last) {
         const flip = carve?.flip ?? last.flip

@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { PerspectiveCamera, Scene, Vector3 } from 'three/webgpu'
 import { crowd } from '../src/crowd.js'
+import { motion } from '../src/motion.js'
 import { sweepContact } from '../src/contacts.js'
 import { impactSpeed, wipeout } from '../src/riding.js'
 import { advanceCourse, applyImpact, delayJourney, publishBody } from '../src/guest-contacts.js'
@@ -65,6 +66,20 @@ test('contacts follow the last visible position, motion and equipment on both si
   assert.equal(body.dt, 0)
   assert.equal(body.vz, 9)
   assert.equal(body.prevZ, 81)
+})
+
+test('the rider and guest agree on square and glancing hits before either velocity changes', () => {
+  for (const nx of [0, 0.8, 0.95]) {
+    const guest = { kind: 'board', outfit: 3, variant: 1, scale: 0.85 }
+    const body = publishBody(guest, { x: 0, z: 0, yaw: 0, speed: 3 }, 4)
+    const hit = { body, nx, nz: -Math.sqrt(1 - nx ** 2) }
+    const rider = motion(0, 19)
+    const fall = wipeout(rider, hit, impactSpeed(rider, hit))
+    assert.equal(guest.fall.glance, fall.glance)
+    if (nx === 0.8) assert(fall.glance > 0 && fall.glance < 1)
+    else assert.equal(fall.glance, nx ? 1 : 0)
+    for (const key of ['outfit', 'variant', 'scale']) assert.equal(body[key], guest[key])
+  }
 })
 
 test('a skier arriving from a lift slides to rest, sheds their skis and rejoins without affecting a matching outfit', () => {

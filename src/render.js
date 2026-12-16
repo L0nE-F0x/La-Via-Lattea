@@ -222,10 +222,18 @@ export async function createView(prefs, { houses, road }, onStage, kit = normali
       return board.visible && actors.seat.root.visible
     },
     draw,
-    captureFrame() {
+    async captureFrame(redraw) {
+      if (!ready) throw Error('Camera unavailable')
       const canvas = renderer.domElement
+      const drawing = revision
+      // WebGPU can still expose the last presented camera right after a
+      // cut. Wait for the new image, then draw in the readback frame too
+      // so WebGL's non-preserved drawing buffer is populated.
+      await presented(renderer)
+      if (!ready || drawing !== revision || !canvas.width || !canvas.height)
+        throw Error('Camera unavailable')
+      redraw()
       return new Promise((resolve, reject) => {
-        if (!ready || !canvas.width || !canvas.height) return reject(Error('Camera unavailable'))
         canvas.toBlob((png) => {
           if (png?.size) resolve(png)
           else reject(Error('Unable to encode the photo'))

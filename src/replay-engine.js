@@ -44,6 +44,8 @@ export function replayEngine(replay) {
     const p = [now.p.x, now.p.z]
     return {
       time: now.time,
+      route: replay.clip.meta.route,
+      area: replay.clip.meta.area,
       p,
       height: now.p.y,
       mode: run?.mode ?? now.kind,

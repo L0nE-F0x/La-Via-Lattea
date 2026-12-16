@@ -2,6 +2,7 @@ import { clamp, mix } from './geometry.js'
 import { ease, resetFlip, spinSpeed } from './motion.js'
 import { smooth } from './lift-system.js'
 import { groomedSnow } from './snow-surface.js'
+import { glancing } from './crash-playback.js'
 import { sweepContact } from './contacts.js'
 
 const spinTolerance = (34 * Math.PI) / 180
@@ -189,6 +190,7 @@ export function wipeout(m, hit, impact) {
   const vz = caught ? m.vz * 0.55 : (m.vz - nz * into) * carry + nz * recoil
   const fall = {
     kind: hit.body?.kind ?? hit.kind,
+    glance: caught ? 0 : glancing(m, hit),
     flipError: m.landing ? landingPitch(m.landing) : pitchError(m.flip),
     flipSkid: m.skidAngle,
     age: 0,
@@ -210,7 +212,7 @@ export function wipeout(m, hit, impact) {
     duration: caught ? 0.87 : 1.08,
     tilt: 0,
   }
-  hit.body?.hit(m.vx, m.vz)
+  hit.body?.hit(m.vx, m.vz, fall.glance)
   m.slip = (m.slip || 0) + m.skidAngle
   m.skidAngle = 0
   m.vx = m.vz = m.speed = m.groundSpeed = m.vertical = m.lift = 0
@@ -308,7 +310,8 @@ export function slideToContact(f, p, slope, dt, trees, bodies, startTime) {
   const next = [p[0] + f.vx * dt, p[1] + f.vz * dt]
   const hit = sweepContact(p, next, trees, bodies, f.air, dt, startTime)
   if (!hit) return next
-  if (hit.body && !hit.body.down && impactSpeed(f, hit) >= 4.2) hit.body.hit(f.vx, f.vz)
+  if (hit.body && !hit.body.down && impactSpeed(f, hit) >= 4.2)
+    hit.body.hit(f.vx, f.vz, glancing(f, hit))
   const x = p[0] + f.vx * dt * hit.t
   const z = p[1] + f.vz * dt * hit.t
   checkSlide(f, hit.nx, hit.nz, slope)
