@@ -2,7 +2,7 @@
 
 A work-in-progress Three.js snowboard game in the Cottian Alps. Start in Sestriere, ride a lift or drive the pass to Montgenèvre. Chrome and other current browsers use WebGPU where available, with WebGL 2 as a fallback.
 
-[See the latest captures](GALLERY.md) · [Codex handoff and roadmap](HANDOFF.md) · [Phase 5 pilot notes](docs/phase5/README.md)
+[See the latest captures](GALLERY.md) · [Codex handoff and roadmap](HANDOFF.md) · [Phase 7 walkthrough](docs/phase7/README.md)
 
 ## Play
 
@@ -14,7 +14,11 @@ Switch off Music in Settings to hear the edge of your board cut through the snow
 
 ### Plan a trip
 
-Choose **Plan a trip** for a 3, 7 or 14-day holiday, or **Free ride** for unlimited lifts. Start with rental equipment to arrive at Surf Shoppe. Enter with **E** or the on-screen prompt, walk forward and interact at the desk. Press **H** or tap the day under the village name for the itinerary. Try a lesson at Preskige, meet by Cit Roc and link three turns. Save a replay photo, visit the Alpette terrace, drive Via Fraiteve and check in at the hotel. The next morning, reload and select **Plan a trip → Resume**.
+Choose **Plan a trip** for a day visit or a 3, 7 or 14-day holiday. Stay with family, rent an apartment or check into a hotel. **Free ride** gives unlimited lifts. Try the mountain approach via Pragelato or Cesana. Select **Drive into town** at arrival to explore western Sestriere. Steer with **A/D** or the stick and hold back to brake and reverse. Stop in a marked space and use **E** to get out.
+
+Visit **Alimentari** for bread, salami, toma and tea. Prepare lunch at the counter or in your kitchen. When stopped off the piste, open **Backpack** with **B** or from **My day** to have a picnic. You can also ask the guide to find a clearing. [Try the route and see the map coverage](docs/phase7/README.md).
+
+For a lesson, use the default holiday with rental equipment to arrive at Surf Shoppe. Enter with **E** or the on-screen prompt, walk forward and interact at the desk. Press **H** or tap the day under the village name for the itinerary. Try a lesson at Preskige, meet by Cit Roc and link three turns. Save a replay photo, visit the Alpette terrace, drive Via Fraiteve and check in at the hotel. The next morning, reload and select **Plan a trip → Resume**.
 
 The independent demo uses approximate entrances and simulated prices. Calendar exports are tentative. Official links open externally. The street guide covers all nine bases. Availability of an actual driving route varies by town. See the [pilot walkthrough, data sources and limitations](docs/phase5/README.md).
 

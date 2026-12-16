@@ -62,6 +62,7 @@ import { createTrickFeed, openStatsDialog } from './stats-ui.js'
 import { createReplayUI } from './replay-ui.js'
 import './replay-photo.css'
 import './holiday.css'
+import './resort-life.css'
 import { createHoliday } from './holiday.js'
 import { createTripPanel, savePhoto } from './holiday-view.js'
 const icons = {
@@ -407,6 +408,7 @@ async function start(dest) {
         dismiss,
         drawRadar,
         kit,
+        getKit: () => kit,
         onStage,
         holiday,
         openTrip,

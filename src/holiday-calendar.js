@@ -1,4 +1,4 @@
-import { addDays, estimate, passShop } from './holiday.js'
+import { addDays, estimate, passShop, stayOf, stays, gateways } from './holiday.js'
 
 // RFC 5545 uses an exclusive all-day end and folds content lines at 75 octets.
 // The export stays local. There are no attendees, invitations or bookings.
@@ -22,9 +22,10 @@ export function calendar(plan, now = new Date()) {
   const iso = (s) => s.replaceAll('-', '')
   const text = [
     'Draft itinerary. All prices are game estimates for one rider. Nothing has been booked.',
+    (plan.base ?? 'Sestriere') + ' · ' + stays[stayOf(plan)] + ' · ' + gateways[plan.arrival ?? 'direct'],
     ...Object.entries(estimate(plan).lines)
       .filter(([, cost]) => cost)
-      .map(([id, cost]) => `${id} EUR ${cost}`),
+      .map(([id, cost]) => `${id === 'hotel' ? stays[stayOf(plan)] : id} EUR ${cost}`),
     'Estimated total EUR ' + estimate(plan).total,
     plan.pass && 'Vialattea ski passes · ' + passShop,
     plan.rental && 'Surf Shoppe · Via Pinerolo 14/D · https://surfshoppe.com/',
@@ -44,7 +45,7 @@ export function calendar(plan, now = new Date()) {
     'DTSTAMP:' + now.toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z',
     'DTSTART;VALUE=DATE:' + iso(date),
     'DTEND;VALUE=DATE:' + iso(addDays(date, days)),
-    'SUMMARY:Sestriere · Draft ski trip',
+    'SUMMARY:' + (plan.base ?? 'Sestriere') + ' · Draft ski trip',
     'STATUS:TENTATIVE',
     'TRANSP:TRANSPARENT',
     'DESCRIPTION:' + text,
@@ -59,7 +60,7 @@ export function downloadPlan(plan) {
   const url = URL.createObjectURL(new Blob([calendar(plan)], { type: 'text/calendar;charset=utf-8' }))
   const a = document.createElement('a')
   a.href = url
-  a.download = 'Sestriere-' + plan.date + '.ics'
+  a.download = (plan.base ?? 'Sestriere') + '-' + plan.date + '.ics'
   a.click()
   setTimeout(() => URL.revokeObjectURL(url), 60000)
 }

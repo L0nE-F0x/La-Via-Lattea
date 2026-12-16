@@ -2,6 +2,12 @@
 
 [Play on Netlify](https://la-via-lattea.netlify.app/) · These browser captures show builds on this branch, which can be ahead of the live game. Open any picture for the full view.
 
+## 30 · A picnic above the village
+
+<a href="public/progress/30/view.webp"><img width="100%" src="public/progress/30/view.webp" alt="A snowboarder resting beside a flask and watching the mountains above Sestriere" /></a>
+
+Choose **Plan a trip** for the mountain drive, then explore western Sestriere, park and walk down to Cit Roc. Make lunch at home and take it into the trees. [See both approaches, the market, kitchens and picnic](https://la-via-lattea.netlify.app/progress/#checkpoint-30).
+
 ## 29 · Try a weekend in Sestriere
 
 <a href="public/progress/29/rent-room.webp"><img width="49%" src="public/progress/29/rent-room.webp" alt="Surf Shoppe rental desk and tuning bench" /></a> <a href="public/progress/29/drive.webp"><img width="49%" src="public/progress/29/drive.webp" alt="Driving Via Fraiteve in Sestriere" /></a>

@@ -27,7 +27,7 @@ import { belowRope, boardingView, lineAngle, openSpan, terminalAngle } from './l
 import { unloadPose, unloadTime, unloadSpeed } from './unload.js'
 import { bindingChange } from './bindings.js'
 import { chaseView, followSlope, slopeAhead } from './chase.js'
-import { avoid, playerRadius, slideTree, sweepContact } from './contacts.js'
+import { clearRange, avoid, playerRadius, slideTree, sweepContact } from './contacts.js'
 import {
   boardRotation,
   boardStep,
@@ -47,6 +47,13 @@ import { loadCitRoc } from './lift-hall.js'
 import { createView } from './render.js'
 import { effects } from './effects.js'
 import { createReplay } from './replay.js'
+import { createMountainArrival } from './mountain-arrival.js'
+import { createCitRocSquare } from './cit-roc-square.js'
+import { townRadar } from './town-radar.js'
+import { createTownMotor } from './town-motor.js'
+import { createSnowPicnic, picnicSite } from './snow-picnic.js'
+import { stayOf, village } from './holiday.js'
+import { kitchen, foodName } from './provisions.js'
 import { createTownDrive } from './sestriere-drive.js'
 import { boardProfiles } from './board-profiles.js'
 import { tunnelDepth } from './road.js'
@@ -144,12 +151,25 @@ export async function createGame(a, prefs, ui) {
   const H = view.terrain.height
   const { holiday } = ui
   const town = createTownDrive(view, a, world)
-  let road = world.road
-  const asphalt = (x, z) => road.asphalt(x, z)
+  const valley = createMountainArrival(view, a, world)
+  const motor = createTownMotor(view, a, world, town)
+  const picnic = createSnowPicnic(view, { kit: ui.getKit })
+  const pantry = kitchen(holiday)
+  let road = world.road,
+    driver = null,
+    parked = null,
+    gateway = null,
+    outing = null
+  const asphalt = (x, z) => (driver ? motor.ground(x, z) : road.asphalt(x, z))
   const enterRoom = interiors()
   let room = null
   const clock = resortClock()
   const resort = resortLife(view, a, world, clock)
+  const plaza = createCitRocSquare(view, a, world)
+  world.laneBoxes.push(...plaza.guestBoxes)
+  const clearForest = view.terrain.forestClear
+  view.terrain.forestClear = (x, z) => plaza.clear(x, z) || !!clearForest?.(x, z)
+  motor.obstacles.push(() => resort.boxes())
   const journey = journeyPanel($('#journey'))
   let following = null
   view.setResort(world, a.lifts)
@@ -168,10 +188,13 @@ export async function createGame(a, prefs, ui) {
   // of the deck may use its plane. A side approach meets the wall.
   // Only the walkable surface crosses the town pavement. The surveyed
   // piste remains the input to terrace placement, jumps and crest detection.
-  const walkingFloor = (x, z) => Math.max(deck.height(x, z), town.walk(x, z))
-  const floorAtPlayer = () => slide.floor(p, mode === 'walk' ? walkingFloor(...p) : deck.height(...p))
+  const walkingFloor = (x, z) =>
+    Math.max(deck.height(x, z), town.walk(x, z), motor.walk(x, z), valley.walk(x, z), plaza.walk(x, z))
+  // At Ciclabile bassa the piste and SP23 share the same ledge.
+  const boardFloor = (x, z) => Math.max(deck.height(x, z), valley.walk(x, z))
+  const floorAtPlayer = () => slide.floor(p, mode === 'walk' ? walkingFloor(...p) : boardFloor(...p))
   const snowAtPlayer = () => slide.under ?? snow.sample(p, clock.hour)
-  const gradient = (d) => slide.slope(p, d) ?? fallLine(deck.height, p, d)
+  const gradient = (d) => slide.slope(p, d) ?? fallLine(boardFloor, p, d)
   const towers = a.towers.map(([x, z, , radius]) => [x, z, radius + playerRadius])
   let pausedResort = null
   // A 45-second clip can reach back beyond the draw distance of the park.
@@ -183,8 +206,14 @@ export async function createGame(a, prefs, ui) {
     else pausedResort = null
     world.update(q, time, ride, mode, clock, queue)
     town.update(q)
-    const drive =
-      mode === 'drive' && road === world.road ? { dir: driveDir, s: routeS, speed, offset, yaw } : null
+    valley.update(q)
+    motor.update(q)
+    plaza.update(q, frameTime, clock)
+    const drive = driver
+      ? motor.pass(driver)
+      : mode === 'drive' && road === world.road
+        ? { dir: driveDir, s: routeS, speed, offset, yaw }
+        : null
     resort.update(q, frameTime, time, following ? 'observer' : mode, drive, fx.bodies)
     park.update(q, frameTime)
     box.update(q)
@@ -195,6 +224,8 @@ export async function createGame(a, prefs, ui) {
     boxes: () => [
       ...world.solids,
       ...world.barriers,
+      ...plaza.cameraBoxes,
+      ...motor.boxes,
       ...resort.boxes(),
       ...deck.boxes,
       ...park.boxes(0),
@@ -286,7 +317,29 @@ export async function createGame(a, prefs, ui) {
   const snapshot = (details = false) => ({
     ...pos(),
     trip: details ? holiday.status() : undefined,
-    street: mode === 'drive' && road === town.road ? town.name : undefined,
+    backend: view.backend,
+    street:
+      driver?.street ??
+      (mode === 'drive'
+        ? road === town.road
+          ? town.name
+          : road === valley.road
+            ? valley.name
+            : undefined
+        : undefined),
+    driving: driver
+      ? {
+          street: driver.street,
+          parked: driver.parked,
+          surface: driver.surface,
+          blocked: driver.blocked,
+          hint: driver.hint,
+          wheel: driver.wheel,
+          speed: driver.speed,
+        }
+      : null,
+    gateway: gateway?.key,
+    picnic: outing ? { food: outing.food, age: time - outing.at } : null,
     attempt,
     runIndex: run && !free ? a.runs.indexOf(run) : -1,
     interior: room?.door.name,
@@ -381,6 +434,8 @@ export async function createGame(a, prefs, ui) {
     hop.reset()
     park.ride.clear()
     slide.clear(changingGear)
+    if (outing) picnic.hide()
+    outing = driver = gateway = null
     mode = next
     if (next !== 'drive') road = world.road
     room = null
@@ -459,12 +514,25 @@ export async function createGame(a, prefs, ui) {
         ['V', 'Panorama'],
         ['W', 'Fast forward'],
       ],
-      drive: [
-        ['W', 'Accelerate'],
-        ['A D', 'Steer'],
-        ['S', 'Brake'],
-        ['E', 'Skip drive'],
+      picnic: [
+        ['Mouse', 'Look'],
+        ['E', 'Backpack'],
+        ['F', 'Stand up'],
       ],
+      drive: driver
+        ? [
+            ['W', 'Accelerate'],
+            ['A D', 'Steer'],
+            ['S', 'Brake / reverse'],
+            ['E', 'Get out'],
+            ['R', 'Reset'],
+          ]
+        : [
+            ['W', 'Accelerate'],
+            ['A D', 'Steer'],
+            ['S', 'Brake'],
+            ['E', 'Skip drive'],
+          ],
       meal: [
         ['E', 'Eat'],
         ['F', 'Leave table'],
@@ -476,7 +544,8 @@ export async function createGame(a, prefs, ui) {
       walk: [' ', 'l', 'c', 'f'],
       ride: [' ', 'q', 'e', 'f', 'r'],
       skate: [' ', 'f'],
-      drive: [],
+      drive: driver ? ['r'] : [],
+      picnic: ['f'],
       queue: ['w', 'f'],
       lift: ['w', 'v'],
       meal: ['f'],
@@ -486,7 +555,13 @@ export async function createGame(a, prefs, ui) {
       v: 'View',
       l: 'Lifts',
       c: 'Car',
-      f: mode === 'queue' || mode === 'inside' ? 'Exit' : mode === 'walk' ? 'Ride' : 'Walk',
+      f: outing
+        ? 'Stand'
+        : mode === 'queue' || mode === 'inside'
+          ? 'Exit'
+          : mode === 'walk'
+            ? 'Ride'
+            : 'Walk',
       ' ': loose ? 'Strap in' : 'Jump',
       r: 'Reset',
       q: 'Indy',
@@ -951,6 +1026,198 @@ export async function createGame(a, prefs, ui) {
       toast('Baby dx · Beginner box<small>Ride on to the left · Hold a turn to boardslide</small>')
     else toast(safe(routeName(run)) + ' · ' + grades[run.diff])
   }
+  function ownKitchen() {
+    return (
+      holiday.active &&
+      room?.door.area === village(currentTrip.plan) &&
+      ['home', 'apartment'].includes(room.door.service) &&
+      room.door.service === stayOf(currentTrip.plan)
+    )
+  }
+  function foodStation() {
+    if (outing) return 'picnic'
+    if (!room || room.p[1] <= 0 || Math.abs(room.p[0]) >= 2.7) return null
+    return room.door.service === 'market' ? 'market' : ownKitchen() ? 'kitchen' : null
+  }
+  // The same clearance rules apply whether the rider stopped here or used the guide.
+  function checkClearing(q, r) {
+    const site = picnicSite(H, q, r)
+    if (!site.ok) return { error: 'Look for more even snow' }
+    if (nearRoutes(a.runs, q, 65).some((n) => n.d < widthAt(n.line, n.s) / 2 + 2))
+      return { error: 'Move clear of the piste first' }
+    if (
+      nearest(world.road, q).d < 10 ||
+      nearest(valley.road, q).d < 8 ||
+      nearest(town.road, q).d < 6 ||
+      plaza.raised(...q) ||
+      motor.street(...q)
+    )
+      return { error: 'Find snow away from the road' }
+    if (
+      avoid(
+        [...q],
+        world.solids,
+        view.trunks,
+        [
+          ...world.lanes,
+          ...plaza.boxes,
+          ...deck.boxes,
+          ...resort.boxes(),
+          ...park.boxes(0),
+          ...box.boxes(0),
+          footprint(vehicle, 2.07, 4.4),
+        ],
+        0,
+        1,
+      ) ||
+      fx.bodies.some((b) => Math.hypot(b.x - q[0], b.z - q[1]) < 2) ||
+      a.towers.some(([x, z, , radius]) => Math.hypot(x - q[0], z - q[1]) < radius + 1.5)
+    )
+      return { error: 'Leave more room around your blanket' }
+    return site
+  }
+  function findGlade() {
+    // Sample beside the run after streaming the local trees. Prefer a gap
+    // with trees nearby and an uninterrupted downhill view.
+    let fallback
+    const stop = ({ target, yaw }) => {
+      reset('walk', target, yaw)
+      toast('Snowy clearing<small>Open My day → Backpack to sit down</small>')
+    }
+    for (const i of [0, 19, 8]) {
+      const line = a.runs[i]
+      for (const f of [0.68, 0.82, 0.5, 0.37]) {
+        const s = line.len * f,
+          q = at(line, s),
+          r = bearing(q, at(line, s + 5))
+        view.moveTrees(...q)
+        for (const side of [1, -1]) {
+          for (const d of [34, 27, 44, 18, 10]) {
+            const target = point(q, r + (side * Math.PI) / 2, widthAt(line, s) / 2 + d)
+            const site = checkClearing(target, r)
+            if (
+              site.error ||
+              site.grade > 0.3 ||
+              view.trunks.some(([x, z]) => Math.hypot(x - target[0], z - target[1]) < 3.6)
+            )
+              continue
+            const spot = { target, yaw: site.yaw }
+            fallback ??= spot
+            if (view.trunks.filter(([x, z]) => Math.hypot(x - target[0], z - target[1]) < 20).length >= 5)
+              return stop(spot)
+          }
+        }
+      }
+    }
+    if (fallback) return stop(fallback)
+    visit(a.areas[0])
+    toast('Try a quiet patch of snow beside a run')
+  }
+  async function picnicAction(key) {
+    if (!holiday.active) return
+    if (key === 'pic-start') {
+      if (outing) return
+      if (!['walk', 'ride', 'skate'].includes(mode) || air || fall || change || Math.abs(speed) > 0.7) {
+        dismiss()
+        return toast('Stop on a quiet patch of snow first')
+      }
+      const site = checkClearing(p, yaw)
+      if (site.error) {
+        dismiss()
+        return toast(site.error)
+      }
+      const start = attempt
+      try {
+        await picnic.prepare()
+      } catch {
+        dismiss()
+        return toast('Picnic unavailable · your food is still packed')
+      }
+      if (start !== attempt || !holiday.active || outing) return
+      dismiss()
+      reset('picnic', p, site.yaw)
+      outing = { at: time, food: null, bite: -Infinity }
+      hudKeys()
+      return
+    }
+    if (!outing) return
+    const lunch = outing
+    if (key === 'pic-photo') {
+      try {
+        const blob = await view.captureFrame(() => {
+          if (outing === lunch) render(0)
+        })
+        if (outing !== lunch) return
+        window.dispatchEvent(new CustomEvent('via-photo', { detail: blob }))
+        dismiss()
+        toast('Photo · Trip journal')
+      } catch {
+        if (outing === lunch) {
+          dismiss()
+          toast('Could not take photo')
+        }
+      }
+      return
+    }
+    dismiss()
+    if (key === 'pic-end') return reset('walk', p, yaw)
+    const id = key.slice(6)
+    if (key.startsWith('taste-') && pantry.consume(id)) {
+      outing.food = id
+      outing.bite = time
+      sound.click(620)
+      nextHUD = 0
+    }
+  }
+  function driveTown(saved) {
+    if (saved !== parked || !saved) setArea(a.areas[0])
+    const state = motor.state(saved)
+    road = motor
+    reset('drive', state.p, state.yaw)
+    driver = state
+    parked = null
+    hudKeys()
+    toast('Sestriere · Town drive<small>Hold back to reverse · Stop to get out</small>')
+  }
+  function parkHere() {
+    const spot = motor.exit(driver, fx.bodies)
+    if (!spot)
+      return toast(
+        Math.abs(speed) > 0.6
+          ? 'Stop before getting out'
+          : 'Move off the main road and leave space for the doors',
+      )
+    parked = { p: [...p], yaw, speed: 0 }
+    const bay = driver.parked
+    if (bay) holiday.stamp('park')
+    reset('walk', spot.p, spot.yaw)
+    toast(bay ? safe(bay.name) + ' · Parked' : 'Back on foot')
+  }
+  function nearParked() {
+    return (
+      parked &&
+      distance(parked.p, [vehicle.position.x, vehicle.position.z]) < 0.2 &&
+      distance(parked.p, p) < 4
+    )
+  }
+  function startMountainDrive(key) {
+    const east = key === 'east'
+    setArea(a.areas[east ? 2 : 6])
+    road = east ? valley.road : world.road
+    driveDir = east ? 1 : -1
+    routeS = east ? valley.start.car.s : nearest(road, a.areas[6].p).s
+    const q = at(road, routeS)
+    reset('drive', q, bearing(q, at(road, routeS + driveDir * 8)))
+    speed = 7
+    offset = east ? (valley.lane ?? -1.75) : -1.75
+    gateway = { key, start: routeS, distance: east ? valley.end.car.s - routeS : routeS }
+    toast(
+      (east ? 'Pragelato · via Borgata' : 'Cesana · via the pass') +
+        '<small>' +
+        (gateway.distance / 1000).toFixed(1) +
+        ' km to Sestriere</small>',
+    )
+  }
   function townDrive() {
     road = town.road
     const car = town.start.car
@@ -976,6 +1243,13 @@ export async function createGame(a, prefs, ui) {
     )
   }
   function arrive(completed = false) {
+    if (driver) return parkHere()
+    if (gateway) {
+      if (completed) holiday.stamp('arrival')
+      visit(a.areas[0])
+      ui.openTrip('arrived')
+      return
+    }
     if (road === town.road) {
       if (completed) holiday.stamp('drive')
       reset('walk', town.end.p, town.end.yaw)
@@ -1038,10 +1312,30 @@ export async function createGame(a, prefs, ui) {
     dismiss()
     pin = exitLift = null
     if (currentMode !== holiday.mode || currentTrip !== holiday.trip) syncHoliday(true)
+    if (dest === 'motor') return driveTown()
+    if (dest === 'upper') return driveTown(motor.starts.fraiteve)
+    if (dest === 'garage') {
+      const bay = motor.bays.filter((b) => b.kind === 'covered').at(-2)
+      return driveTown({ p: point(bay.p, bay.yaw, 6), yaw: bay.yaw + Math.PI })
+    }
+    if (dest === 'east' || dest === 'west') return startMountainDrive(dest)
     if (dest === 'home') return visit(a.areas[0])
     if (dest.startsWith('pilot')) {
-      setArea(a.areas[0])
-      const site = dest.slice(5)
+      let site = dest.slice(5)
+      const base = site === 'stay' && holiday.active ? village(currentTrip.plan) : 0
+      if (site === 'stay') site = holiday.active ? stayOf(currentTrip.plan) : 'hotel'
+      setArea(a.areas[base])
+      if (site === 'glade') return findGlade()
+      if (site === 'square' || site === 'coffee') {
+        const spot = site === 'coffee' ? plaza.spots.coffee : plaza.spots.parking
+        reset('walk', spot.p, spot.yaw)
+        toast(
+          site === 'square'
+            ? 'Cit Roc · Forecourt<small>Walk down the steps to the ski schools</small>'
+            : 'Cit Roc · Coffee kiosk',
+        )
+        return
+      }
       if (site === 'drive') return townDrive()
       if (site === 'meeting') {
         const st = a.lifts.find((l) => l.name === 'Cit Roc').stations[0]
@@ -1053,7 +1347,9 @@ export async function createGame(a, prefs, ui) {
         return
       }
       const door = a.doors.find(
-        (d) => d.area === 0 && (site === 'hotel' ? d.kind === 'lodge' : d.partner === site),
+        (d) =>
+          d.area === base &&
+          (site === 'hotel' ? d.kind === 'lodge' && !d.service : d.partner === site || d.service === site),
       )
       if (!door) return visit(a.areas[0])
       reset('walk', door.p, door.yaw + Math.PI)
@@ -1184,6 +1480,13 @@ export async function createGame(a, prefs, ui) {
   function use() {
     if (change || (air && (mode === 'walk' || mode === 'inside'))) return
     switch (interact) {
+      case 'meet':
+        return go('pilotmeeting')
+      case 'today':
+      case 'market':
+      case 'prep':
+      case 'bag':
+        return ui.openTrip(holiday.active ? interact : 'home')
       case 'counter': {
         const square = resort.counter(p)
         if (!square) return
@@ -1272,6 +1575,7 @@ export async function createGame(a, prefs, ui) {
         leaveTable()
         break
       case 'car':
+        if (nearParked()) return driveTown(parked)
         drive()
         break
       case 'runs':
@@ -1318,6 +1622,9 @@ export async function createGame(a, prefs, ui) {
     if (k === ' ' && (mode === 'walk' || mode === 'inside') && fresh) hop.press()
     keys.add(k)
     if (k === 'alt' && document.pointerLockElement) document.exitPointerLock()
+    if (k === 'b' && holiday.active) return ui.openTrip('bag')
+    if (k === 'r' && driver) return driveTown()
+    if (k === 'f' && outing) return picnicAction('pic-end')
     if (k === 't') return timePanel()
     if (k === 'v' && mode === 'lift') {
       panorama = !panorama
@@ -1345,7 +1652,7 @@ export async function createGame(a, prefs, ui) {
     }
     if (k === 'e' && !air) use()
     if (k === 'l' && mode === 'walk' && !air) liftList()
-    if (k === 'c' && mode === 'walk' && !air) drive()
+    if (k === 'c' && mode === 'walk' && !air) return nearParked() ? driveTown(parked) : drive()
     if (k === 'f' && !air) {
       if (room) return leaveRoom()
       if (queue) {
@@ -1356,6 +1663,8 @@ export async function createGame(a, prefs, ui) {
         return changeGear('walk')
       } else if (mode === 'meal') leaveTable()
       else if (mode === 'walk') {
+        if (plaza.raised(...p) || walkingFloor(...p) > deck.height(...p) + 0.15)
+          return toast('Walk back onto the snow to put on your board')
         const slope = fallLine(deck.height, p)
         const heading = camYaw + viewOffset
         reset('skate', p, slope.grade > 0.025 ? slope.yaw : yaw, true)
@@ -1474,6 +1783,11 @@ export async function createGame(a, prefs, ui) {
       ...deck.boxes,
       ...world.lanes,
       ...town.posts,
+      ...valley.posts,
+      ...motor.posts,
+      ...motor.boxes,
+      ...plaza.boxes,
+      ...(mode === 'walk' ? [] : plaza.rideBoxes),
       ...resort.boxes(),
       ...park.boxes(air),
       ...box.boxes(air),
@@ -1582,7 +1896,7 @@ export async function createGame(a, prefs, ui) {
   function stepHop(dt, ground) {
     const height = hop.step(dt, ground)
     if (air > 0 && !height) {
-      const deck = mode === 'inside' || isOnDeck()
+      const deck = mode === 'inside' || isOnDeck() || plaza.raised(...p)
       sound.step(deck ? 'wood' : snow.sample(p, clock.hour).kind, speed, 'land')
       if (!deck) {
         fx.footfall(p, yaw, -1)
@@ -1645,6 +1959,7 @@ export async function createGame(a, prefs, ui) {
     }
     const scale = Number(prefs.clockRate)
     advanceClock(dt * rate, scale ? (rate - 1 + scale) / rate : 0)
+    if (outing) return
     if (fall) return recover(dt, brake)
     turn = mix(turn, left, ease(9, dt))
     if (room) {
@@ -1688,37 +2003,49 @@ export async function createGame(a, prefs, ui) {
       const phase = step
       if (!air) step += (Math.PI * 2 * Math.min(d, dt * speed)) / stride
       if (Math.floor(phase / Math.PI) !== Math.floor(step / Math.PI)) {
-        const wood = isOnDeck()
+        const wood = isOnDeck() || plaza.raised(...p)
         sound.step(wood ? 'wood' : snow.sample(p, clock.hour).kind, speed)
         if (!wood) fx.footfall(p, yaw, Math.floor(step / Math.PI) % 2 ? -1 : 1)
       }
     } else if (mode === 'drive') {
       const entry = speed
-      const townTrip = road === town.road
-      speed = clamp(speed + (push ? 12 : brake ? -24 : 0) * dt, 0, townTrip ? town.cruise : 42)
-      const bend = wrap(bearing(at(road, routeS + driveDir * 7), at(road, routeS + driveDir * 25)) - yaw)
-      speed = mix(speed, Math.min(speed, Math.max(8, 42 - 31 * Math.abs(bend))), dt * 4)
-      routeS = clamp(routeS + speed * dt * driveDir, 0, road.len)
-      if (
-        (townTrip && routeS >= town.end.car.s) ||
-        (routeS === road.len && driveDir > 0) ||
-        (routeS === 0 && driveDir < 0)
-      )
-        return arrive(true)
-      offset = clamp(offset + turn * dt * 4, -2.9, 2.9)
-      offset = townTrip
-        ? clamp(offset, -town.limit(routeS), town.limit(routeS))
-        : resort.keepRight(offset, dt, { dir: driveDir, s: routeS, speed })
-      const r = bearing(at(road, routeS - 3 * driveDir), at(road, routeS + 7 * driveDir))
-      yaw += wrap(r - yaw) * dt * 9
-      p = point(at(road, routeS), yaw + Math.PI / 2, offset)
+      const townTrip = road !== world.road
+      if (driver) {
+        motor.step(driver, dt, { steer: left, push, brake }, fx.bodies)
+        p = [...driver.p]
+        yaw = driver.yaw
+        speed = driver.speed
+      } else {
+        const local = road === valley.road ? valley : town
+        speed = clamp(
+          speed + (push ? 12 : brake ? -24 : 0) * dt,
+          0,
+          townTrip ? (local.speedLimit?.(routeS) ?? local.cruise) : 42,
+        )
+        const bend = wrap(bearing(at(road, routeS + driveDir * 7), at(road, routeS + driveDir * 25)) - yaw)
+        speed = mix(speed, Math.min(speed, Math.max(8, 42 - 31 * Math.abs(bend))), dt * 4)
+        routeS = clamp(routeS + speed * dt * driveDir, 0, road.len)
+        if (
+          (townTrip && routeS >= local.end.car.s) ||
+          (routeS === road.len && driveDir > 0) ||
+          (routeS === 0 && driveDir < 0)
+        )
+          return arrive(true)
+        offset = clamp(offset + turn * dt * 4, -2.9, 2.9)
+        offset = townTrip
+          ? clamp(offset, -local.limit(routeS), local.limit(routeS))
+          : resort.keepRight(offset, dt, { dir: driveDir, s: routeS, speed })
+        const r = bearing(at(road, routeS - 3 * driveDir), at(road, routeS + 7 * driveDir))
+        yaw += wrap(r - yaw) * dt * 9
+        p = point(at(road, routeS), yaw + Math.PI / 2, offset)
+      }
       vehicle.position.set(p[0], asphalt(...p) + 0.019, p[1])
-      const facing = yaw + turn * 0.06
+      const facing = driver ? yaw : yaw + turn * 0.06
       const slope = (angle) => Math.atan2(asphalt(...point(p, angle, 1)) - asphalt(...point(p, angle, -1)), 2)
       vehicle.rotation.set(-slope(facing), facing, slope(facing + Math.PI / 2), 'YXZ')
       // Slowing for a bend shows the brake lights as well as the pedal.
       vehicle.userData.gear.drive(dt, {
-        turn,
+        turn: driver ? driver.wheel / 0.6 : turn,
         brake: brake || entry - speed > 3 * dt,
         ground: asphalt,
         tunnel: townTrip ? 0 : smooth(-18, 4, tunnelDepth(routeS)),
@@ -1763,7 +2090,7 @@ export async function createGame(a, prefs, ui) {
         free = true
         chosen = branch = null
       }
-      const slope = slide.slope(p) ?? park.shape.slope(deck.height, p)
+      const slope = slide.slope(p) ?? park.shape.slope(boardFloor, p)
       const oldHeight = floorAtPlayer()
       body.setup = holiday.active ? currentTrip.setup : null
       if (!air) {
@@ -1933,33 +2260,41 @@ export async function createGame(a, prefs, ui) {
     if (walking && area !== near && distance(near.p, p) < 55) setArea(near)
     const nearTown = distance(p, near.p) < 105
     $('#resortTime').textContent = clockText(clock.hour)
-    const title = room
-      ? room.door.name
-      : queue
-        ? queue.st.l.name
-        : mode === 'drive'
-          ? road === town.road
-            ? town.name
-            : driveDir === 1
-              ? 'To Montgenèvre'
-              : 'To Sestriere'
-          : mode === 'meal'
-            ? localHut.name
-            : ride
-              ? ride.l.name
-              : skating
-                ? (exitLift?.name ?? (liftDistance < 18 ? station.name : near.name))
-                : riding
-                  ? surface.kind === 'powder'
-                    ? 'Off piste'
-                    : free
-                      ? 'On piste'
-                      : routeName(run)
-                  : d < 11
-                    ? cafe.name
-                    : atSummit
-                      ? exitLift.name
-                      : near.name
+    const title = driver
+      ? driver.street || 'Sestriere'
+      : gateway
+        ? gateway.key === 'east'
+          ? valley.name
+          : 'Cesana → Sestriere'
+        : outing
+          ? 'Picnic break'
+          : room
+            ? room.door.name
+            : queue
+              ? queue.st.l.name
+              : mode === 'drive'
+                ? road === town.road
+                  ? town.name
+                  : driveDir === 1
+                    ? 'To Montgenèvre'
+                    : 'To Sestriere'
+                : mode === 'meal'
+                  ? localHut.name
+                  : ride
+                    ? ride.l.name
+                    : skating
+                      ? (exitLift?.name ?? (liftDistance < 18 ? station.name : near.name))
+                      : riding
+                        ? surface.kind === 'powder'
+                          ? 'Off piste'
+                          : free
+                            ? 'On piste'
+                            : routeName(run)
+                        : d < 11
+                          ? cafe.name
+                          : atSummit
+                            ? exitLift.name
+                            : near.name
     const h = Math.round(ride ? ride.pose.y : mode === 'drive' ? asphalt(...p) : floorAtPlayer() + air)
     $('#place').innerHTML =
       `<div class="mini">${fr ? 'France' : 'Italy'} · ${h.toLocaleString('en-US')} m</div><h3>${safe(title)}</h3><div class="balance">${holiday.mode === 'free' ? 'Free ride' : pass ? (holiday.active && currentTrip.until > currentTrip.day ? 'Lift pass' : 'Day pass') : 'No pass'} · €${money} · ${score} pts</div>`
@@ -1982,13 +2317,27 @@ export async function createGame(a, prefs, ui) {
     let prompt = '',
       sub = ''
     interact = ''
-    if (room) {
+    if (outing) {
+      interact = 'bag'
+      prompt = 'Open backpack'
+      sub = outing.food
+        ? safe(foodName(outing.food)) + ' · ' + Math.ceil(currentTrip.energy) + '% energy'
+        : 'Look around'
+    } else if (room) {
       const [x, z] = room.p
       if (Math.hypot(x, z + 4) < 2) {
         interact = 'outside'
         prompt = 'Go outside'
       } else if (z > 0 && Math.abs(x) < 2.7) {
-        if (room.door.kind === 'cafe') {
+        if (room.door.service === 'market') {
+          interact = 'market'
+          prompt = holiday.active ? 'Shop for groceries' : 'Plan a holiday to buy groceries'
+        } else if (room.door.service) {
+          if (ownKitchen()) {
+            interact = 'prep'
+            prompt = 'Kitchen & overnight'
+          } else sub = 'Private residence · ' + safe(room.door.name)
+        } else if (room.door.kind === 'cafe') {
           interact = 'coffee'
           prompt = 'Order espresso · €2'
         } else if (room.door.partner) {
@@ -1998,8 +2347,12 @@ export async function createGame(a, prefs, ui) {
           interact = 'lift'
           prompt = pass ? 'Browse nearby lifts' : 'Buy day pass'
         } else {
-          interact = holiday.active ? 'hotel' : 'rest'
-          prompt = holiday.active ? 'Stay overnight' : 'Rest by the fire'
+          const booked =
+            holiday.active &&
+            stayOf(currentTrip.plan) === 'hotel' &&
+            room.door.area === village(currentTrip.plan)
+          interact = booked ? 'hotel' : holiday.active ? 'today' : 'rest'
+          prompt = booked ? 'Stay overnight' : holiday.active ? 'See your trip' : 'Rest by the fire'
         }
       } else sub = 'F · Leave ' + safe(room.door.name)
     } else if (fall) {
@@ -2038,6 +2391,7 @@ export async function createGame(a, prefs, ui) {
         .sort((a, b) => distance(a.contact, p) - distance(b.contact, p))[0]
       const door = walking && entrance()
       const square = walking && resort.counter(p)
+      const plazaService = walking && plaza.interaction(p)
       const diner = walking && isOnDeck() && closest(deck.diners, p, (g) => g.contact)
       if (nearGate && (walking || speed < 3)) {
         interact = clock.open ? 'join' : 'closed'
@@ -2048,6 +2402,9 @@ export async function createGame(a, prefs, ui) {
             ' · ~' +
             Math.ceil(queueAt(nearGate, clock.now, clock.hour).wait) +
             ' s wait'
+      } else if (plazaService) {
+        interact = plazaService === 'lesson' ? 'meet' : 'coffee'
+        prompt = interact === 'meet' ? 'Meet your instructor at Cit Roc' : 'Kiosk · Espresso €2'
       } else if (square) {
         const [name, price] = specials[square.area]
         interact = 'counter'
@@ -2075,7 +2432,7 @@ export async function createGame(a, prefs, ui) {
         prompt = 'Station & nearby pistes'
       } else if (walking && carDist < 3.6) {
         interact = 'car'
-        prompt = 'Get in car'
+        prompt = nearParked() ? 'Continue town drive' : 'Get in car'
       } else if (walking && boothDist < 10 && !pass) {
         interact = 'pass'
         prompt = 'Talk to ticket seller'
@@ -2143,15 +2500,30 @@ export async function createGame(a, prefs, ui) {
         ' · ' +
         Math.ceil(wait) +
         ' s'
+    } else if (driver) {
+      interact = 'drive'
+      prompt = driver.parked ? 'Park here · ' + driver.parked.name : Math.abs(speed) < 0.55 ? 'Get out' : ''
+      sub = safe(
+        driver.hint ||
+          (driver.parked
+            ? 'Bay ' + driver.parked.bay
+            : driver.blocked
+              ? 'Reverse to back out'
+              : driver.surface === 'snow'
+                ? 'Snow · Low grip'
+                : 'Sestriere · Free steering'),
+      )
     } else if (mode === 'lift' || mode === 'drive') {
       const lift = mode === 'lift',
-        fraction = lift
-          ? ride.dir > 0
-            ? ride.s / ride.l.len
-            : 1 - ride.s / ride.l.len
-          : driveDir === 1
-            ? routeS / road.len
-            : 1 - routeS / road.len
+        fraction = gateway
+          ? Math.abs(routeS - gateway.start) / gateway.distance
+          : lift
+            ? ride.dir > 0
+              ? ride.s / ride.l.len
+              : 1 - ride.s / ride.l.len
+            : driveDir === 1
+              ? routeS / road.len
+              : 1 - routeS / road.len
       sub = `<progress value="${fraction}" max="1"></progress> ${Math.round(fraction * 100)}%`
       interact = lift ? 'skip' : 'drive'
       prompt = lift ? (ride.dir > 0 ? 'Skip to summit' : 'Skip to valley') : 'Skip to arrival'
@@ -2181,15 +2553,17 @@ export async function createGame(a, prefs, ui) {
     const callout = $('#callout'),
       html = prompt ? `<button data-act="interact"><kbd>E</kbd>${safe(prompt)}</button>` : ''
     if (callout.dataset.content !== html) {
-      callout.classList.toggle('skip', interact === 'skip')
+      callout.classList.toggle('skip', interact === 'skip' || !!outing)
       callout.innerHTML = html
       callout.dataset.content = html
     }
     $('#gauge').innerHTML =
       mode === 'drive' || riding || skating
-        ? `<strong>${Math.round(speed * 3.6)}</strong> km/h${skating ? '<small>One foot</small>' : riding ? `<small>${pitch()}° · ${surface.kind}${body.switch ? ' · Switch' : ''}</small>` : ''}${charge ? '<progress value="' + charge + '" max=".75"></progress>' : ''}`
+        ? `<strong>${speed < -0.05 ? 'R ' : ''}${Math.round(Math.abs(speed) * 3.6)}</strong> km/h${skating ? '<small>One foot</small>' : riding ? `<small>${pitch()}° · ${surface.kind}${body.switch ? ' · Switch' : ''}</small>` : ''}${charge ? '<progress value="' + charge + '" max=".75"></progress>' : ''}`
         : ''
-    ui.drawRadar(a, pos())
+    if (driver || gateway)
+      townRadar($('#radar canvas'), driver ?? { p, yaw }, motor, town, gateway ? road : null)
+    else ui.drawRadar(a, pos())
   }
   function stopFollowing() {
     if (!following) return
@@ -2241,7 +2615,13 @@ export async function createGame(a, prefs, ui) {
         height: deck.height,
         aspect: view.camera.aspect,
         boxes: world.solids,
-        walls: [...world.barriers, ...resort.boxes(target.stage === 'groomer'), ...deck.boxes],
+        walls: [
+          ...world.barriers,
+          ...plaza.cameraBoxes,
+          ...motor.boxes,
+          ...resort.boxes(target.stage === 'groomer'),
+          ...deck.boxes,
+        ],
         trees: view.trunks,
         towers,
       },
@@ -2272,6 +2652,54 @@ export async function createGame(a, prefs, ui) {
   }
   function render(dt) {
     if (following && renderObserver(dt)) return
+    if (outing) {
+      view.setHour(clock.hour)
+      surround(p)
+      view.moveTrees(...p)
+      const surface = snow.sample(p, clock.hour)
+      fx(p, yaw, 'observer', time, 0, 0, 0, 0, surface.groomed >= 0.5, clock.open, clock.hour, surface)
+      const food = ['veggie', 'panino'].includes(outing.food) ? 'sandwich' : outing.food
+      const shot = picnic.show({
+        p,
+        yaw,
+        ground: H,
+        time,
+        age: time - outing.at,
+        food,
+        actionAge: time - outing.bite,
+        look: viewOffset + 0.28,
+        lookUp: lookUp - 0.21,
+        aspect: view.camera.aspect,
+      })
+      const [x, z] = [shot.aim.x, shot.aim.z]
+      const reach = Math.hypot(shot.eye.x - x, shot.eye.z - z)
+      const gap = clearRange(
+        [x, z],
+        shot.angle + Math.PI,
+        reach,
+        world.solids,
+        view.trunks,
+        0,
+        shot.aim.y,
+        shot.eye.y,
+        H,
+      )
+      if (gap < reach) {
+        const ratio = Math.max(0.34, gap / reach)
+        shot.eye.x = x + (shot.eye.x - x) * ratio
+        shot.eye.z = z + (shot.eye.z - z) * ratio
+        shot.eye.y = Math.max(shot.eye.y, H(shot.eye.x, shot.eye.z) + 0.35)
+      }
+      view.camera.fov = shot.fov + 7
+      view.camera.updateProjectionMatrix()
+      view.draw(shot.focus, 'none', shot.aim, shot.eye, yaw, time, 0, 0, 0, 0, 0)
+      if (time >= nextHUD) {
+        hud(surface)
+        nextHUD = time + 0.14
+      }
+      sound.update({ mode, speed: 0, air: 0, altitude: H(...p), surface, p, yaw, dt })
+      return
+    }
     if (room) {
       viewInside(room, view, camYaw + viewOffset, lookUp, air, step, speed, time, clock.hour)
       if (time >= nextHUD) {
@@ -2329,7 +2757,7 @@ export async function createGame(a, prefs, ui) {
         : gliding || surfaceLift
           ? 1
           : 0
-    const slope = slide.plane(p, 0.83) ?? park.ride.plane(deck.height, p, 0.83)
+    const slope = slide.plane(p, 0.83) ?? park.ride.plane(boardFloor, p, 0.83)
     const plane = boardSlope(slope, rot)
     // Keep both ends tangent as the nose swings across the slope. Only
     // ease away from the snow once the deck has clearance in the air.
@@ -2419,6 +2847,8 @@ export async function createGame(a, prefs, ui) {
         footprint(vehicle, 2.07, 4.4),
         ...deck.boxes.slice(0, 1),
         ...world.barriers,
+        ...plaza.cameraBoxes,
+        ...motor.boxes,
         ...resort.boxes(),
         ...box.boxes(0),
       ]
@@ -2428,7 +2858,7 @@ export async function createGame(a, prefs, ui) {
         desired,
         shoulder,
         speed,
-        height: deck.height,
+        height: walk ? walkingFloor : boardFloor,
         ...framed,
         slope: cameraSlope,
         fall,
@@ -2456,10 +2886,14 @@ export async function createGame(a, prefs, ui) {
       }
       // The orbit eye must stay on the same side of the lining as the
       // vehicle, including a Wide camera looking across the road.
-      if (car && road !== town.road && tunnelDepth(routeS) > -14) {
+      if (car && road === world.road && tunnelDepth(routeS) > -14) {
         const across = Math.sin(r - yaw)
         const clearance = (4.75 + Math.sign(across) * offset) / Math.max(0.01, Math.abs(across))
         range = mix(range, Math.min(range, clearance), smooth(-14, -2, tunnelDepth(routeS)))
+      }
+      if (driver) {
+        const clearance = clearRange(p, r, range, [...world.solids, ...motor.boxes], view.trunks)
+        range = Math.max(1.8, clearance)
       }
       if (unloading) chase.range = range
       const [cx, cz] = point(p, r, -range)
@@ -2501,6 +2935,11 @@ export async function createGame(a, prefs, ui) {
                     : 1.05
       aim.set(p[0] - dx, h + target + lookUp * range, p[1] - dz)
       if (surfaceLift) aim.y -= 0.51 * smooth(3.6, 2.4, range)
+    }
+    if (driver) {
+      const { centre, soffit } = motor.roof
+      const gap = Math.min(distance(p, centre), distance([cam.x, cam.z], centre))
+      cam.y = mix(cam.y, Math.min(cam.y, soffit - 0.25), smooth(14, 9, gap))
     }
     const lens =
       56 + widen + (riding ? clamp(speed / 28) * 7.5 + pullback * 7 : walk ? clamp(speed - 3) * 2.5 : 0)
@@ -2666,6 +3105,8 @@ export async function createGame(a, prefs, ui) {
   }
   return {
     syncHoliday,
+    foodStation,
+    picnicAction,
     go(dest) {
       go(dest)
       if (!started) return firstFrame()

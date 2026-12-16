@@ -293,6 +293,57 @@ export function createTownMotor(view, atlas, world, drive) {
   detail.box(0x543323, gx, soffit + 0.14, gz, size[0] + 1, 0.28, size[1] + 0.9, 0, along)
   detail.box(white, gx, soffit + 0.43, gz, size[0] + 0.9, 0.32, size[1] + 0.8, 0, along)
 
+  // Use the garage survey for the fascia, slats and bay numbers so they
+  // stay aligned with the parking check, even on a sloping site.
+  const trim = (u, v, y, w, d, h, tint) => {
+    const [x, z] = spot(centre, along, u, v)
+    detail.box(tint, x, y, z, w, h, d, 0, along)
+  }
+  const front = -size[0] / 2,
+    back = size[0] / 2
+  trim(front - 0.73, 0, soffit + 0.11, 0.09, size[1] + 1, 0.31, 0x213747)
+  trim(front - 0.78, 0, soffit - 0.015, 0.03, size[1] + 1, 0.04, 0xffb85e)
+  for (let i = 0; i < 64; i++) {
+    const v = (i - 31.5) * 0.2
+    trim(
+      back - 0.112,
+      v,
+      (lowest + 0.9 + soffit) / 2,
+      0.047,
+      0.181,
+      soffit - lowest - 0.9,
+      [0x916441, 0xa2744e, 0x80543b, 0x996947][i % 4],
+    )
+  }
+  for (let i = 0; i < 5; i++) {
+    const v = (i - 2) * 3.2
+    trim(0, v, soffit - 0.06, size[0] + 1, 0.21, 0.12, 0x432d29)
+    trim(front - 0.04, v, soffit - 0.1, 0.36, 0.35, 0.19, 0x735039)
+    if (i > 0 && i < 4) {
+      trim(front, v, lowest + 0.15, 0.29, 0.29, 1, 0x334355)
+      for (const dy of [0.74, 0.92, 1.1]) trim(front, v, lowest + dy, 0.267, 0.267, 0.08, 0xefab38)
+    }
+  }
+  for (const [i, bay] of bays.filter((b) => b.kind === 'covered').entries()) {
+    const v = (i - 1.5) * 3.2
+    trim(0, v, soffit - 0.04, 1.8, 0.24, 0.08, 0x223346)
+    trim(0, v, soffit - 0.09, 1.7, 0.15, 0.035, 0xffedba)
+    trim(back - 0.17, v, lowest + 0.54, 0.08, 3, 0.22, 0x213747)
+    trim(back - 0.17, v, lowest + 0.54, 0.1, 1.6, 0.11, 0xf2b743)
+    if (typeof document === 'undefined') continue
+    const face = label('P   /   ' + bay.number + '    POSSETTO', '#1d476a', '#fff6d9')
+    for (const [u, y, w] of [
+      [back - 0.16, soffit - 0.6, 1.95],
+      [front - 0.79, soffit + 0.135, 1.15],
+    ]) {
+      const plate = mesh(new T.PlaneGeometry(w, w * 0.19), face, root)
+      const [x, z] = spot(centre, along, u, v)
+      plate.position.set(x, y, z)
+      plate.rotation.y = along - Math.PI / 2
+      plate.castShadow = false
+    }
+  }
+
   // Name boards stand behind the bank, facing both ways along the street.
   const boards = []
   const board = (text, p, yaw, height = 1.86, color = '#1d3157') =>

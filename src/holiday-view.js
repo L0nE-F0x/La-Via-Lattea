@@ -1,5 +1,10 @@
 import {
   activities,
+  stays,
+  stayOf,
+  gateways,
+  bases,
+  village,
   addDays,
   boards,
   durations,
@@ -9,6 +14,9 @@ import {
   prices,
   validDate,
 } from './holiday.js'
+import { createFoodPanel } from './trip-kitchen.js'
+import { quantity } from './provisions.js'
+import './resort-life.css'
 import { clockText } from './resort.js'
 import { boardProfiles } from './board-profiles.js'
 import { downloadPlan } from './holiday-calendar.js'
@@ -73,30 +81,59 @@ const priceLabel = {
 }
 const esc = (s) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
 
+const select = (key, label, values, v) =>
+  `<label class="trip-date">${label}<select name="${key}">${Object.entries(values)
+    .map(([id, text]) => `<option value="${id}" ${v === id ? 'selected' : ''}>${text}</option>`)
+    .join('')}</select></label>`
+function driveGuide(active, icon) {
+  const choices = [
+    ['motor', 'Drive through town', 'Sestriere · free steering & parking', 'car'],
+    ['upper', 'From the top of Via Fraiteve', 'Free steering · through the shops to the SP23', 'car'],
+    ['garage', 'Park at Possetto', 'Free steering · pull into a covered bay', 'car'],
+    ['east', 'From the Pragelato side', 'Via Borgata · Pinerolo approach', 'mountain'],
+    ['west', 'From the Cesana side', 'Via the pass · Oulx approach', 'mountain'],
+    ['pilotdrive', 'Via Fraiteve', 'Guided descent · 238 m', 'car'],
+    ['road0', 'Across the border', 'Sestriere to Montgenèvre', 'car'],
+  ]
+  return `<div class="trip-grid"><div><div class="trip-kicker">Choose a drive</div>${choices.map(([dest, name, desc, i]) => `<button class="trip-route" data-act="travel:${dest}">${icon(i)}<span>${name}<small>${desc}</small></span>${icon('chevron-right')}</button>`).join('')}</div>
+    <div class="trip-ticket driving-guide"><div class="trip-kicker">In town</div><h3>Take the wheel</h3>
+    <p>Steer with A and D or the stick. Push forward to accelerate. Hold back to brake, then reverse. Stop and use the prompt to park and step out. The radar marks open bays in turquoise and covered bays in purple.</p>
+    <small>The valley approaches begin on the final mountain roads. These drives follow the road, with steering within the lane. The town drive gives you control at junctions.</small>
+    ${btn('towns', 'Street maps', 'trip-alt')}
+    ${active ? btn('today', 'My day', 'trip-alt') : ''}</div></div>`
+}
+
 function planner(h) {
   const p = h.plan,
     t = h.trip
   const totals = estimate(p)
   return `<div class="trip-grid"><div>
-    <div class="trip-kicker">Try a weekend</div>
+    <div class="trip-kicker">Piemonte · Italy</div>
     <h3>From town to the slopes</h3>
-    ${surf}${school}
-    <small>Times in Italy. Check dates directly with each venue. Game entrances are approximate.</small>
+    <button class="trip-motor-card" data-act="trip:drives"><span>Explore by car</span><small>Town streets and valley approaches →</small></button>
+    <details class="local-guide"><summary>Surf Shoppe & Preskige</summary>${surf}${school}
+    <small>Times in Italy. Check dates directly with each venue. Game entrances are approximate.</small></details>
+    <div class="trip-kicker pantry-heading">Out on the snow</div>
+    <small>Walk to the school, ride the lifts and try a piste. Stop for lunch at a refuge or make a sandwich at the grocer and take it to the trees.</small>
     <div class="trip-links">${link('market', 'Vialattea Marketplace')}${link('pass', 'Real ski passes')}</div>
     ${btn('calendar', 'Save draft to calendar · .ics', 'trip-alt')}
     </div>
     <div class="trip-ticket">
     <div class="trip-kicker">Game estimate · 1 rider</div>
     <label class="trip-date">Arrival<input name="arrival" type="date" min="2000-01-01" max="2099-12-31" value="${p.date}" required></label>
-    <div class="trip-length">${durations.map((n) => `<label><input name="duration" type="radio" value="${n}" ${n === p.days ? 'checked' : ''}><span>${n} days</span></label>`).join('')}</div>
+    ${select('arrivalRoute', 'Arrive', gateways, p.arrival ?? 'direct')}
+    ${select('stay', 'Stay', stays, stayOf(p))}
+    ${select('base', 'Base', Object.fromEntries(bases.map((v) => [v, v])), p.base ?? 'Sestriere')}
+    <div class="trip-length">${durations.map((n) => `<label><input name="duration" type="radio" value="${n}" ${n === (p.days === 1 ? 3 : p.days) ? 'checked' : ''}><span>${n} days</span></label>`).join('')}</div>
     ${Object.keys(priceLabel)
-      .map(
-        (k) =>
-          `<label class="trip-item"><input type="checkbox" name="${k}" ${p[k] ? 'checked' : ''}><span>${priceLabel[k]}</span><b data-line="${k}">€${totals.lines[k]}</b></label>`,
+      .map((k) =>
+        k === 'hotel'
+          ? '<div class="trip-item" data-lodging><span></span><b data-line="hotel"></b></div>'
+          : `<label class="trip-item"><input type="checkbox" name="${k}" ${p[k] ? 'checked' : ''}><span>${priceLabel[k]}</span><b data-line="${k}">€${totals.lines[k]}</b></label>`,
       )
       .join('')}
     <div class="trip-total" aria-live="polite"><span data-range></span><strong data-total>€${totals.total}</strong></div>
-    <small>Budget only. Pay as you play. Hotel covers the nights between ski days.</small>
+    <small data-terms></small>
     ${t && !t.finished ? cta('resume', `${h.active ? 'Back to' : 'Resume'} day ${t.day} of ${t.plan.days}`) : ''}
     ${t ? btn('confirm', 'Start a new holiday', 'trip-alt') : cta('begin', 'Start holiday')}
     ${btn('free', 'Free ride · unlimited lifts', 'trip-alt')}
@@ -113,7 +150,9 @@ function wallet(t) {
 function today(t, icon) {
   const days = t.plan.days - t.day + 1
   const daysLeft = t.until - t.day + 1
+  const stay = stayOf(t.plan)
   const stops = [
+    ['market', 'utensils', 'Alimentari', 'Buy groceries · prepare a picnic'],
     ['surf', 'shirt', 'Surf Shoppe', t.setup ? 'Exchange your rental' : 'Choose a board · €32'],
     [
       'school',
@@ -131,10 +170,21 @@ function today(t, icon) {
         : 'Meet at Cit Roc to start the lesson',
     ],
     ['food', 'utensils', 'Alpette terrace', 'Polenta concia · €13'],
-    ['drive', 'car', 'Via Fraiteve', 'Drive through Sestriere'],
-    ['sleep', 'home', 'Hotel', days > 1 ? 'Stay overnight · €95' : 'Finish your holiday'],
+    ['square', 'map-pin', 'Shop forecourt', 'Walk down the steps to Cit Roc'],
+    ['coffee', 'utensils', 'Coffee kiosk', 'Espresso · €2'],
+    ['drive', 'car', 'Via Fraiteve', 'Guided town drive'],
+    [
+      'sleep',
+      'home',
+      stays[stay],
+      stay === 'day'
+        ? 'Finish your visit'
+        : (t.plan.base ?? 'Sestriere') +
+          ' · ' +
+          (days === 1 ? 'Last day' : stay === 'hotel' ? 'Overnight €95' : 'Kitchen & overnight'),
+    ],
   ]
-  return `<div class="trip-grid"><div><div class="trip-kicker">Visit a stop · Walk up to the desk inside</div>
+  return `<div class="day-tools">${btn('drives', icon('car') + ' Drive', 'trip-alt')}${btn('bag', icon('utensils') + ' Backpack · ' + quantity(t.food.pack), 'trip-alt')}${btn('go-sleep', icon('home') + stays[stay], 'trip-alt')}</div><div class="trip-grid"><div><div class="trip-kicker">Visit a stop · Walk up to the desk inside</div>
   ${stops.map(([id, i, name, sub]) => btn('go-' + id, `${icon(t.stamps.includes(id) ? 'check' : i)}<span>${name}<small>${sub}</small></span>${icon('chevron-right')}`, 'trip-route')).join('')}
   </div><div class="trip-ticket">${wallet(t)}
   ${daysLeft > 0 ? `<strong>Lift pass · ${daysLeft} day${daysLeft === 1 ? '' : 's'} left</strong>` : cta('buy-day', 'Day pass · €65') + (days > 1 ? btn('buy-multi', `${days} days · €${days * prices.multi}`, 'trip-alt') : '')}
@@ -156,8 +206,8 @@ function journal(t, icon) {
         `<div class="trip-memory ${t.stamps.includes(id) ? 'done' : ''}">${icon(t.stamps.includes(id) ? 'check' : 'minus')} ${text}</div>`,
     )
     .join('')}
-  <div class="trip-photos">${t.photos.map((p) => `<img src="${p.src}" alt="Replay photo from day ${p.day}">`).join('')}</div>
-  <small>Download a photo from instant replay to save a thumbnail here. The latest six stay in this browser.</small></div>
+  <div class="trip-photos">${t.photos.map((p) => `<img src="${p.src}" alt="Trip photo from day ${p.day}">`).join('')}</div>
+  <small>Save a photo from your picnic or instant replay. The latest six thumbnails stay in this browser.</small></div>
   <div class="trip-ticket">${wallet(t)}
   <div class="trip-kicker">Spent €${t.plan.days * 250 + 100 - t.money} · Planned €${estimate(t.plan).total}</div>
   <div class="trip-log" tabindex="0">${t.log.map((e) => `<div><small>Day ${e.day}</small> ${esc(e.label)} <b>${e.cost ? '€' + e.cost : ''}</b></div>`).join('')}</div>
@@ -167,7 +217,7 @@ function journal(t, icon) {
 function counter(key, t) {
   if (key === 'hotel') {
     const last = t.day === t.plan.days
-    return `<div class="trip-grid"><div><div class="trip-kicker">Sestriere · Hotel · In game</div><h3>${last ? 'One last look' : 'Settle in for the night'}</h3>
+    return `<div class="trip-grid"><div><div class="trip-kicker">${t.plan.base ?? 'Sestriere'} · Hotel · In game</div><h3>${last ? 'One last look' : 'Settle in for the night'}</h3>
     <p>${last ? 'Finish your trip and keep the journal. You can keep riding with unlimited lifts.' : 'Wake up at 08:00 with full energy. Day rentals return overnight. Your points and unexpired passes carry over.'}</p>
     ${cta('stay', last ? 'Finish holiday' : 'Check in · €95')}
     <div class="trip-links">${link('market', 'Find real accommodation')}</div></div><div class="trip-ticket">${wallet(t)}</div></div>`
@@ -213,16 +263,34 @@ export function createTripPanel({ holiday: h, panel, show, icon, data, start, ga
     drive: 'pilotdrive',
     food: 'huts0',
     turns: 'runs0',
-    sleep: 'pilothotel',
+    glade: 'pilotglade',
+    market: 'pilotmarket',
+    square: 'pilotsquare',
+    coffee: 'pilotcoffee',
   }
+  const foodPanel = createFoodPanel(h, game)
   const find = (name) => panel.querySelector('[name="' + name + '"]')
   function updatePlan() {
     const p = {
       ...h.plan,
       date: find('arrival').value,
-      days: Number(panel.querySelector('[name="duration"]:checked').value),
+      stay: find('stay').value,
+      base: find('base').value,
+      arrival: find('arrivalRoute').value,
+      days: find('stay').value === 'day' ? 1 : Number(panel.querySelector('[name="duration"]:checked').value),
     }
-    for (const k of Object.keys(priceLabel)) p[k] = find(k).checked
+    for (const k of Object.keys(priceLabel)) p[k] = k === 'hotel' ? p.stay === 'hotel' : find(k).checked
+    const day = p.stay === 'day'
+    panel.querySelector('.trip-length').hidden = day
+    find('base').parentElement.hidden = day
+    if (day) p.base = 'Sestriere'
+    panel.querySelector('[data-lodging] span').textContent = day
+      ? 'Day visit'
+      : stays[p.stay] + ' · ' + (p.days - 1) + ' nights'
+    panel.querySelector('[data-terms]').textContent =
+      p.stay === 'apartment'
+        ? 'Game rates. Your apartment is paid in full when you start.'
+        : 'Game rates. Pay as you play.'
     const valid = validDate(p.date)
     for (const b of panel.querySelectorAll(
       '[data-act="trip:begin"],[data-act="trip:confirm"],[data-act="trip:calendar"]',
@@ -238,7 +306,7 @@ export function createTripPanel({ holiday: h, panel, show, icon, data, start, ga
       panel.querySelector('[data-line="' + k + '"]').textContent = '€' + totals.lines[k]
     panel.querySelector('[data-total]').textContent = '€' + totals.total
     panel.querySelector('[data-range]').textContent =
-      dateText(p.date) + ' – ' + dateText(addDays(p.date, p.days - 1))
+      dateText(p.date) + (day ? '' : ' – ' + dateText(addDays(p.date, p.days - 1)))
   }
   panel.addEventListener('change', () => {
     if (panel.classList.contains('holiday') && find('arrival')) updatePlan()
@@ -251,9 +319,15 @@ export function createTripPanel({ holiday: h, panel, show, icon, data, start, ga
       if (key === 'resume' && h.active) return render('today')
       if (!h.enter(key === 'free' ? 'free' : key === 'resume' ? 'holiday' : 'new')) return render('plan')
       if (key === 'free') return start('home')
-      return start(key === 'begin' && h.plan.rental ? 'pilotsurf' : 'home')
+      const plan = h.trip.plan
+      if (key === 'begin' && ['east', 'west'].includes(plan.arrival)) return start(plan.arrival)
+      if (['home', 'apartment'].includes(stayOf(plan))) return start('pilotstay')
+      if (village(plan) === 2) return start('areas2')
+      return start(key === 'begin' && plan.rental ? 'pilotsurf' : 'home')
     }
+    if (key === 'go-sleep' && h.active) return stayOf(t.plan) === 'day' ? render('night') : start('pilotstay')
     if (key.startsWith('go-') && h.active) return start(dest[key.slice(3)])
+    if (h.active && (key.startsWith('pic-') || key.startsWith('taste-'))) return game()?.picnicAction(key)
     if (key.startsWith('buy-') && h.active) {
       const type = key.slice(4)
       const setup =
@@ -281,7 +355,13 @@ export function createTripPanel({ holiday: h, panel, show, icon, data, start, ga
         start('home')
         return render('journal', 'Holiday complete · Free ride is open.')
       }
-      return start('home')
+      return start(
+        ['home', 'apartment'].includes(stayOf(t.plan))
+          ? 'pilotstay'
+          : village(t.plan) === 2
+            ? 'areas2'
+            : 'home',
+      )
     }
     const desk = ['rent', 'lesson', 'hotel'].includes(key)
     const tabs = [
@@ -292,14 +372,21 @@ export function createTripPanel({ holiday: h, panel, show, icon, data, start, ga
       ['journal', 'Journal'],
     ]
     let content
-    if (key === 'plan') content = planner(h)
+    const food = foodPanel(key)
+    if (food) {
+      content = food[1]
+      notice = food[2] ?? notice
+    } else if (key === 'arrived')
+      content = `<h3>Welcome to Sestriere</h3><p>Choose the town drive to find parking, or continue on foot.</p><button class="trip-go" data-act="travel:motor">Drive into town →</button>${h.active && stayOf(t.plan) !== 'day' ? btn('go-sleep', 'Visit your accommodation') : ''}${h.active ? btn('go-market', 'Buy groceries') : ''}<button data-act="travel:pilotsquare">Walk to Cit Roc</button>`
+    else if (key === 'drives') content = driveGuide(h.active, icon)
+    else if (key === 'plan') content = planner(h)
     else if (key === 'confirm')
       content =
         '<h3>Replace this holiday?</h3><p>Your current journal, saved photos and progress for this trip will be replaced. Your rider stats and appearance stay.</p>' +
         cta('begin', 'Replace & start') +
         btn('plan', 'Keep my holiday', 'trip-alt')
     else if (key === 'night')
-      content = `<h3>${t.day === t.plan.days ? 'Finish this holiday?' : 'Start tomorrow?'}</h3><p>${t.day === t.plan.days ? 'Your journal will stay available. Keep riding in free ride.' : 'Day rentals return overnight. Wake up with 75% energy at a friend’s, or book the hotel for a full rest.'}</p>${cta('next', t.day === t.plan.days ? 'Finish holiday' : 'Next day')}${btn('today', 'Stay here', 'trip-alt')}`
+      content = `<h3>${t.day === t.plan.days ? 'Finish this holiday?' : 'Start tomorrow?'}</h3><p>${t.day === t.plan.days ? 'Your journal will stay available. Keep riding in free ride.' : 'Day rentals return overnight. Your groceries and packed lunch keep until tomorrow.'}</p>${cta('next', t.day === t.plan.days ? 'Finish holiday' : 'Next day')}${btn('today', 'Stay here', 'trip-alt')}`
     else if (key === 'journal') content = journal(t, icon)
     else if (key === 'forecast') content = conditions()
     else if (key === 'towns') content = '<div data-streets>Loading street maps…</div>'
@@ -312,15 +399,20 @@ export function createTripPanel({ holiday: h, panel, show, icon, data, start, ga
     else if (h.active) content = today(t, icon)
     else return render('plan')
     const title =
+      food?.[0] ||
       {
+        drives: 'Mountain roads',
         rent: 'Surf Shoppe',
         lesson: 'Preskige',
         hotel: 'Overnight',
         towns: 'Village streets',
         journal: 'Trip journal',
         forecast: 'Conditions',
-      }[key] || 'Sestriere'
+      }[key] ||
+      'Sestriere'
     const nav = tabs.map(([id, name]) => btn(id, name, key === id ? 'current' : '')).join('')
+    const previousScroll = panel.scrollTop
+    const focus = panel.contains(document.activeElement) ? document.activeElement?.dataset.act : null
     show(
       'holiday',
       title,
@@ -329,7 +421,13 @@ export function createTripPanel({ holiday: h, panel, show, icon, data, start, ga
       ${h.warning ? `<div class="trip-message" role="alert">${h.warning}</div>` : ''}
       ${content}${demo}</section>`,
     )
-    panel.scrollTop = 0
+    if (food && /^(add|remove|make|pack|unpack)-/.test(key)) {
+      panel.scrollTop = previousScroll
+      if (focus)
+        Array.from(panel.querySelectorAll('button'))
+          .find((b) => b.dataset.act === focus)
+          ?.focus({ preventScroll: true })
+    } else panel.scrollTop = 0
     if (key === 'plan') updatePlan()
     if (key === 'forecast') populate(panel.querySelector('[data-days]'))
     if (key === 'towns') streetGuide(panel.querySelector('[data-streets]'), game()?.position().p, data)

@@ -1,0 +1,226 @@
+.holiday [hidden] {
+  display: none !important;
+}
+.trip-motor-card {
+  display: flex;
+  align-items: flex-start;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: 17px;
+  margin: 15px 0;
+  border-radius: 7px;
+  height: 148px;
+  gap: 1px;
+  width: 100%;
+  text-align: left;
+  color: #fff;
+  background:
+    linear-gradient(20deg, #061a31 1%, #10223e4d 76%),
+    url('/progress/30/east.webp') center 52% / 124% auto;
+  box-shadow: inset 0 0 0 1px #ffffff15;
+}
+.trip-motor-card span {
+  font:
+    400 24px/1.1 Anton,
+    sans-serif;
+  text-transform: uppercase;
+}
+.trip-motor-card small {
+  color: #eff8ff;
+}
+.trip-page:has([name='arrivalRoute']) .trip-date {
+  margin: 0 0 7px;
+}
+.trip-page select[name='arrivalRoute'],
+.trip-page select[name='base'],
+.trip-page select[name='stay'] {
+  text-transform: none;
+}
+.trip-page:has([name='arrivalRoute']) .trip-item {
+  padding: 4px 0;
+}
+.trip-page:has([name='arrivalRoute']) .trip-length {
+  margin: 11px 0;
+}
+.trip-page:has([name='arrivalRoute']) .trip-total {
+  margin-top: 3px;
+  padding-top: 6px;
+}
+.trip-page:has([name='arrivalRoute']) .trip-ticket {
+  padding-top: 12px;
+}
+.trip-page [data-lodging] {
+  color: #c7deed;
+}
+.trip-page [data-terms] {
+  font-size: 13px;
+}
+.holiday:has([name='arrivalRoute']) .top {
+  min-height: 82px;
+  padding-block: 16px 12px;
+}
+.holiday:has([name='arrivalRoute']) .trip-page {
+  padding-block: 16px;
+}
+.local-guide {
+  border-block: 1px solid var(--line);
+  padding: 12px 0;
+  color: #d7e7f2;
+}
+.local-guide summary {
+  cursor: pointer;
+  font-size: 17px;
+  font-weight: 700;
+}
+.day-tools {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.day-tools button {
+  margin: 0;
+  font-size: 15px;
+  padding: 10px 4px;
+  gap: 7px;
+}
+.day-tools svg {
+  height: 17px;
+  width: 17px;
+}
+.trip-page .pantry-heading {
+  margin: 17px 0 8px;
+}
+.store-row,
+.recipe {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  border-top: 1px solid var(--line);
+  padding: 8px 0;
+  text-align: left;
+  line-height: 1.24;
+}
+.store-row span,
+.recipe span {
+  flex: 1;
+  font-weight: 700;
+}
+.store-row button {
+  width: 34px;
+  height: 34px;
+  color: #fff;
+  background: #23425f;
+  border-radius: 6px;
+  font-size: 21px;
+}
+.store-row button:not(:disabled):hover,
+.recipe:not(:disabled):hover {
+  background: #29506a;
+}
+.store-row output {
+  min-width: 18px;
+  text-align: center;
+}
+.store-row b {
+  margin-right: 6px;
+  color: var(--gold);
+}
+.store-row small,
+.recipe small {
+  margin-top: 1px;
+}
+.recipe {
+  padding: 12px 4px;
+}
+.recipe b {
+  font:
+    700 16px/1 'Barlow Condensed',
+    sans-serif;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--gold);
+}
+.recipe:not(:disabled) {
+  background: #174153;
+}
+.recipe:disabled {
+  opacity: 0.77;
+}
+.recipe em {
+  font-size: 13px;
+  color: #ffb199;
+  font-style: normal;
+}
+.recipe em.in-stock {
+  color: #84e2c9;
+}
+.provision {
+  width: 33px;
+  height: 33px;
+  flex: none;
+}
+.provision-shelf {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+  margin: 8px 0;
+}
+.provision-shelf span {
+  background: #0a1a2aa6;
+  padding: 5px 8px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  border-radius: 4px;
+  font-size: 13px;
+}
+.provision-shelf .provision {
+  width: 21px;
+  height: 21px;
+}
+.unpack {
+  font-size: 13px;
+  color: #b6dce8;
+  padding: 8px 8px 8px 0;
+  text-decoration: underline;
+}
+.holiday:has([data-act='trip:checkout']) .top,
+.holiday:has([data-act='trip:make-tea']) .top {
+  background-image:
+    linear-gradient(90deg, #07182dfa, #07182d24), linear-gradient(0deg, #0e2237, transparent 62%),
+    url('/progress/30/market.webp');
+}
+@media (max-width: 630px) {
+  .store-row,
+  .recipe {
+    gap: 5px;
+  }
+  .store-row .provision {
+    width: 26px;
+  }
+  .store-row small,
+  .recipe small {
+    font-size: 12px;
+  }
+  .day-tools {
+    gap: 5px;
+  }
+  .day-tools button {
+    font-size: 14px;
+    line-height: 1;
+    flex-direction: column;
+  }
+  .trip-page:has([name='arrivalRoute']) .trip-ticket {
+    padding-inline: 12px;
+  }
+  .trip-page:has([name='arrivalRoute']) .trip-date {
+    font-size: 14px;
+  }
+  .trip-page select[name='arrivalRoute'] {
+    padding-inline: 4px;
+  }
+  .holiday:has([name='arrivalRoute']) .top {
+    min-height: 60px;
+  }
+}

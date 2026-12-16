@@ -1,11 +1,26 @@
 // One local rehearsal per browser profile. Provider websites never read or
 // mutate this ledger. Dates are resort-local calendar days, not browser time.
+import { newFood, validFood } from './provisions.js'
 const key = 'viaHoliday.v1'
+export const stays = {
+  hotel: 'Hotel',
+  home: 'Family home',
+  apartment: 'Holiday apartment',
+  day: 'Day visitor',
+}
+export const gateways = {
+  direct: 'Start in town',
+  east: 'Pinerolo · via Pragelato',
+  west: 'Oulx · via Cesana',
+}
+export const bases = ['Sestriere', 'Pragelato']
+export const stayOf = (p) => p.stay ?? (p.hotel ? 'hotel' : 'home')
+export const village = (p) => (p.base === 'Pragelato' ? 2 : 0)
 export const passShop = 'https://vialattea-webshop.axess.shop/it/Products/Tickets/'
 export const durations = [3, 7, 14]
 export const flexes = ['soft', 'medium', 'stiff']
 export const boards = ['beginner', 'allmountain', 'freestyle', 'freeride', 'carving', 'powder']
-export const prices = { day: 65, multi: 59, rental: 32, lesson: 55, hotel: 95, lunch: 13 }
+export const prices = { day: 65, multi: 59, rental: 32, lesson: 55, hotel: 95, apartment: 72, lunch: 13 }
 export const activities = {
   surf: 'Rent a board at Surf Shoppe',
   school: 'Join a Preskige lesson',
@@ -13,8 +28,13 @@ export const activities = {
   turns: 'Link three turns on the snow',
   food: 'Stop for a bite',
   drive: 'Drive through Sestriere',
-  sleep: 'Spend a night at the hotel',
-  photo: 'Save a replay photo',
+  sleep: 'Stay overnight',
+  photo: 'Keep a photograph',
+  market: 'Shop for the mountain',
+  cook: 'Prepare a meal or flask',
+  picnic: 'Enjoy a picnic in the snow',
+  park: 'Park the car in town',
+  arrival: 'Drive in from the valley',
 }
 export function localDate(now = new Date()) {
   const parts = new Intl.DateTimeFormat('en-CA', {
@@ -43,6 +63,8 @@ export function defaultPlan(today = localDate()) {
   const day = new Date(today + 'T12:00:00Z').getUTCDay()
   return {
     date: addDays(today, (5 - day + 7) % 7),
+    arrival: 'direct',
+    base: 'Sestriere',
     days: 3,
     pass: true,
     rental: true,
@@ -55,14 +77,25 @@ export function estimate(plan) {
   const lines = {}
   for (const k of ['pass', 'rental', 'lesson', 'lunch', 'hotel']) {
     const units = k === 'hotel' ? plan.days - 1 : k === 'lesson' ? 1 : plan.days
-    lines[k] = plan[k] ? units * (k === 'pass' ? prices.multi : prices[k]) : 0
+    if (k === 'hotel')
+      lines[k] =
+        units *
+        (stayOf(plan) === 'apartment' ? prices.apartment : stayOf(plan) === 'hotel' ? prices.hotel : 0)
+    else
+      lines[k] = plan[k]
+        ? units * (k === 'pass' ? (plan.days === 1 ? prices.day : prices.multi) : prices[k])
+        : 0
   }
   return { lines, total: Object.values(lines).reduce((sum, v) => sum + v, 0) }
 }
 export function validPlan(plan) {
   return (
     validDate(plan?.date) &&
-    durations.includes(plan.days) &&
+    (plan.stay === 'day' ? plan.days === 1 : durations.includes(plan.days)) &&
+    (plan.stay === undefined || (typeof plan.stay === 'string' && Object.hasOwn(stays, plan.stay))) &&
+    (plan.arrival === undefined ||
+      (typeof plan.arrival === 'string' && Object.hasOwn(gateways, plan.arrival))) &&
+    (plan.base === undefined || bases.includes(plan.base)) &&
     ['pass', 'rental', 'lesson', 'lunch', 'hotel'].every((k) => typeof plan[k] === 'boolean')
   )
 }
@@ -78,6 +111,7 @@ const snapshotOK = (p) =>
 function validTrip(t) {
   return (
     validPlan(t?.plan) &&
+    (t.food === undefined || validFood(t.food)) &&
     dayOK(t.day, t.plan) &&
     Number.isFinite(t.hour) &&
     t.hour >= 0 &&
@@ -123,6 +157,7 @@ export function createHoliday(env = globalThis) {
         throw Error('read')
       plan = data.plan
       trip = data.trip
+      if (trip) trip.food ??= newFood()
     }
   } catch {
     writable = false
@@ -165,9 +200,15 @@ export function createHoliday(env = globalThis) {
         stamps: [],
         log: [],
         photos: [],
+        food: newFood(),
         finished: false,
       }
-      log('Arrived in Sestriere')
+      log('Trip · ' + (plan.base ?? 'Sestriere'))
+      if (stayOf(plan) === 'apartment') {
+        const total = prices.apartment * (plan.days - 1)
+        trip.money -= total
+        log('Apartment · ' + (plan.days - 1) + ' nights', total)
+      }
       save()
       next = 'holiday'
     }
@@ -221,7 +262,10 @@ export function createHoliday(env = globalThis) {
       mode = 'free'
     } else {
       if (stay) {
-        if (!charge('Hotel · overnight stay', prices.hotel)) return false
+        const booked = stayOf(trip.plan)
+        if (booked === 'hotel') {
+          if (!charge('Hotel · overnight stay', prices.hotel)) return false
+        } else log(stays[booked] + ' · overnight stay')
         stamp('sleep')
       }
       trip.day++
@@ -230,7 +274,7 @@ export function createHoliday(env = globalThis) {
       trip.hunger = stay ? 0 : 25
       trip.hour = 8
       lastEdge = distance = 0
-      log('Morning in Sestriere')
+      log('Morning in ' + (trip.plan.base ?? 'Sestriere'))
     }
     save()
     return true
@@ -297,6 +341,10 @@ export function createHoliday(env = globalThis) {
         mode,
         day,
         days: plan.days,
+        stay: stayOf(plan),
+        base: plan.base ?? 'Sestriere',
+        arrival: plan.arrival ?? 'direct',
+        food: { shelf: { ...trip.food.shelf }, pack: { ...trip.food.pack } },
         energy,
         hunger,
         turns,

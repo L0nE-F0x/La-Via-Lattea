@@ -1,10 +1,10 @@
 # Via Lattea handoff · 16 December 2026
 
-## Start here · Checkpoint 29
+## Start here · Checkpoint 30
 
-[Play Via Lattea](https://la-via-lattea.netlify.app/) · [Latest gameplay gallery](https://la-via-lattea.netlify.app/progress/#checkpoint-29) · [Phase 5 pilot notes](docs/phase5/README.md)
+[Play Via Lattea](https://la-via-lattea.netlify.app/) · [Latest gameplay gallery](https://la-via-lattea.netlify.app/progress/#checkpoint-30) · [Phase 7 walkthrough](docs/phase7/README.md)
 
-**Phase 5 is in progress.** The Sestriere pilot lets a player plan a weekend and then try it on the mountain. Choose **Plan a trip → Start holiday** to begin at Surf Shoppe. Open **My day** with **H** or the day button. The journal, wallet, multi-day pass and equipment choices persist in the browser. Day rentals return overnight.
+**Phase 7 · Digital resort** begins with a drive, a stay and a picnic. Open **Plan a trip** and choose the approach via Pragelato or Cesana. In Sestriere, steer the car freely in the western streets, try parking at Possetto, or walk down from the shop row to the Cit Roc ski schools. Use **H** for the itinerary, **B** for the backpack. The market and kitchens are walk-in interiors. Groceries stay in the current local holiday save.
 
 The owner wants to pitch a playable trip planner to Vialattea. The game is independent and transactions are simulated. Keep real provider links and current weather separate from game data. Priorities include verified street and piste geometry, venue-approved information and official booking and operations integrations. Keep online play deferred. Codex coordinates integration, credits, testing and publication. Preserve the department worktrees.
 
@@ -20,7 +20,11 @@ The goal is a browser-playable ski holiday across all nine Via Lattea bases, fro
 | 4 · A living resort | **Live** · checkpoint 28 | Follow a guest on foot, in line, on the lift and down to a café at each of nine bases. Visit each village’s landmark, pass cars and shuttles on the road and follow an evening grooming shift. |
 | 5 · A ski holiday that carries over | **Pilot live** · checkpoint 29 | Sestriere trip planner, real provider links, model forecast, nine street maps, guided town drive, playable rentals and lesson, hotel, energy, wallet and journal. Remaining work is in the [pilot notes](docs/phase5/README.md). |
 | 6 · Multiplayer | **Deferred** | Once the solo holiday works, explore a small private group riding together. Prove joining, leaving and reconnecting on one run before expanding. |
-| 7 · Shared resort experiences | **Deferred** | Build on proven multiplayer with group outings, shared challenges and social spaces across the resort. Revisit scope with the owner when Phase 6 works. |
+| 7 · Digital resort | **First playable area** · checkpoint 30 | Mountain arrivals, free driving in western Sestriere, a walk to Cit Roc, homes and apartments in Sestriere and Pragelato, groceries and picnics. Extend the playable streets and ground surveys town by town. |
+
+### Geographic detail and commercial integrations
+
+The nine-town street guide is the starting point. Add connected, drivable streets at the next level. For detailed neighbourhoods, verify doorways, parking, room layouts and walks to lifts with local knowledge. Treat every town as a candidate for this level of detail. Keep simulated venues and prices separate from independently verified partner data. Live resort feeds and any future booking or listing service need separate agreements. Shared resort experiences remain deferred with multiplayer.
 
 ### Graphics and asset work across phases
 
@@ -38,6 +42,13 @@ Commit each completed checkpoint and push it to [GitHub main](https://github.com
 ## Checkpoint history
 
 Everything below is a record of the project at the time of each checkpoint. Earlier “Next” notes, spending limits, filenames and branch tips may have been superseded. Use the roadmap and integration notes above for current work.
+
+## Checkpoint 30 · A weekend in the Via Lattea
+
+- Five VibeForge branches integrated from 5bdee6d. The motor team supplied 96f0ab0, mountain approach 1356ab5, square 040a891, picnic 2723c02 and interiors 902dafd. See the [walkthrough, coverage and verification notes](docs/phase7/README.md). Original code and procedural artwork, zero Meshy credits.
+- Use the SP23 road surface for feet and boards at Ciclabile bassa. Drive mode distinguishes the through road, two guided routes and the free-steering town motor. The lift queue also has an approach function. Keep the drive entry point named startMountainDrive.
+- The planner still reads version 1 holiday saves. An absent food field starts with empty storage. The day visitor option lasts one day. Apartments are prepaid and hotel nights are charged at check-in.
+- Priorities for field review include the locations of shop and school entrances, the steps to Cit Roc, the real garage arrangement and the lower Pattemouche hairpins. Verify touch controls on physical phones.
 
 ## Checkpoint 29 · Try a weekend in Sestriere
 

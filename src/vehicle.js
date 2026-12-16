@@ -404,7 +404,8 @@ function runningGear(car, scene) {
         const rolled = (x - last.x) * Math.sin(yaw) + (z - last.z) * Math.cos(yaw)
         spin = (spin + rolled / 0.379) % (2 * Math.PI)
         // Hold the last bend at a standstill, where the angle is undefined.
-        if (rolled > 0.002) bend = Math.atan(((frontAxle - rearAxle) * wrap(yaw - last.yaw)) / rolled)
+        if (Math.abs(rolled) > 0.002)
+          bend = Math.atan(((frontAxle - rearAxle) * wrap(yaw - last.yaw)) / rolled)
       }
       Object.assign(last, { x, z, yaw, moving: true })
       steer = mix(steer, clamp(bend + turn * 0.19, -0.46, 0.46), 1 - Math.exp(-9 * dt))
