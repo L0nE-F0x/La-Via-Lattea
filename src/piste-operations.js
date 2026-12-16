@@ -830,10 +830,26 @@ export function createPisteOperations(view, atlas, world, options = {}) {
   const crewOf = (i) => crews[i] ?? null
   const all = () => crews
 
+  // A stopped machine can still block a skier. Before leaving the bay,
+  // check the local guest's whole return route, even beyond draw range.
+  // The paths are fixed. Test each pair once, including the access track.
+  const crossings = new WeakMap()
+  function waitingForGuest(crew) {
+    const points = world.traffic?.journeys?.activeRun(crew.area)
+    if (!points) return false
+    if (!crossings.has(points)) {
+      const track = prepare({ p: [crew.plan.bay.p, ...crew.plan.cycle.p] })
+      // Allow for the swinging blade and the spacing of the guest samples.
+      const near = (p) => nearest(track, p).d < 8
+      crossings.set(points, points.piste.some(near) || points.cafe.some(near))
+    }
+    return crossings.get(points)
+  }
+
   // Settle one machine for the hour after the clock jumped or time passed.
   function resync(crew, hour, day) {
     const shift = shiftFor(crew.area, hour)
-    if (!shift) {
+    if (!shift || waitingForGuest(crew)) {
       crew.cover = fullCover(crew.plan)
       return park(crew, crew.done)
     }
@@ -850,7 +866,8 @@ export function createPisteOperations(view, atlas, world, options = {}) {
   function decide(crew, hour, day, far) {
     const shift = shiftFor(crew.area, hour)
     if (crew.state === 'parked') {
-      if (shift && crew.done !== token(day, shift)) startShift(crew, shift, token(day, shift))
+      if (shift && crew.done !== token(day, shift) && !waitingForGuest(crew))
+        startShift(crew, shift, token(day, shift))
       return
     }
     // Finished by the clock: go home in time to park before the window ends.

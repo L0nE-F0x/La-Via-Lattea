@@ -717,6 +717,9 @@ export function guestJourneys(atlas, world, { terrain, free, observed = () => fa
     return exitPose(r, carrierAt(r, trip, cable), lane, t - trip, H).q
   }
 
+  // A guest on the last chair still needs the descent and the walk home.
+  const onRun = (s) => s.riding || s.leg === 'piste' || s.leg === 'cafe'
+
   function atCafe(s) {
     leaveSeat(s)
     s.leg = 'rest'
@@ -756,7 +759,7 @@ export function guestJourneys(atlas, world, { terrain, free, observed = () => fa
         // different hour. The old departures are gone.
         const jumped = clock.now < s.clock || (clock.hour - s.hour + 24) % 24 > 0.1
         s.epoch = op.epoch
-        if (s.riding) atCafe(s)
+        if (s.riding || (jumped && !clock.open && onRun(s))) atCafe(s)
         else leaveSeat(s)
         if (jumped && clock.open && !s.record.present) {
           s.record.present = true
@@ -1063,6 +1066,10 @@ export function guestJourneys(atlas, world, { terrain, free, observed = () => fa
   return {
     records: travellers.map((s) => s.record),
     get: (key) => find(key)?.record ?? null,
+    activeRun(key) {
+      const s = find(key)
+      return s?.record.present && onRun(s) ? s.plan.points : null
+    },
     route: (key) => {
       const s = find(key)
       if (s && s.plan === undefined) prepareRound(s)

@@ -7,15 +7,17 @@ import { height } from './height.mjs'
 import { fitDoor, villageSurface } from '../src/base-ground.js'
 import { crowd } from '../src/crowd.js'
 import { approachMask, entrances } from '../src/entrances.js'
-import { circuits, stages } from '../src/guest-journey.js'
+import { circuits, guestJourneys, stages } from '../src/guest-journey.js'
 import { liftLines } from '../src/lift-lines.js'
 import { exitTime, passengers } from '../src/lift-people.js'
 import { carrierAt, release } from '../src/lift-system.js'
+import { createPisteOperations } from '../src/piste-operations.js'
 import { guestRecorder, sampleGuests } from '../src/replay-guests.js'
 import { resortClock } from '../src/resort.js'
 import { distance, nearest, point, prepare, wrap } from '../src/routes.js'
 import { obstacleIndex, sampleJourney } from '../src/slope-traffic.js'
 import { createSnowSurface } from '../src/snow-surface.js'
+import { resolveVillagePlaces } from '../src/village-landmark-sites.js'
 
 // The real atlas, stations, doors and planted trees, as the game sets them up.
 const atlas = JSON.parse(readFileSync('public/atlas.json'))
@@ -410,6 +412,48 @@ test('those already through the reader at closing still ride up and ski home', (
   assert.equal(record.lap, 1)
 })
 
+test('a groomer waits for the last shared descent and café walk, even off camera', () => {
+  const places = resolveVillagePlaces(atlas, height, snow)
+  const laneBoxes = [...lines.lanes, ...places.flatMap((p) => p.boxes)]
+  const world = { ...scenery, places, laneBoxes, traffic: {} }
+  const ops = createPisteOperations({ scene: new Scene(), terrain }, atlas, world)
+  const far = [1e5, 1e5]
+  const pragelato = 2,
+    sauze = 3,
+    jouvenceaux = 4
+  for (const [area, stage, hour, rate] of [
+    [pragelato, 'piste', 16.48, 12],
+    [sauze, 'lift', 16.48, 30],
+    [jouvenceaux, 'lift', 16.38, 12],
+    [montgenevre, 'piste', 16.48, 30],
+  ]) {
+    const clock = resortClock(hour)
+    for (const l of atlas.lifts) l.ops.reset(clock)
+    ops.reset()
+    const journeys = guestJourneys(atlas, world, { terrain, free: obstacleIndex(world, atlas) })
+    world.traffic.journeys = journeys
+    const guest = journeys.start(area, stage)
+    const other = journeys.start(sestriere, 'lift')
+    const crew = ops.crew(area)
+    let independent = false
+    for (let t = 0; t < 1100; t += 0.2) {
+      const open = clock.open
+      clock.advance(0.2, rate)
+      if (open && !clock.open) for (const l of atlas.lifts) l.ops.close(clock.now)
+      journeys.ride()
+      ops.update(far, t, clock, 'observer')
+      journeys.walk(t, far, false, () => {})
+      if (['lift', 'piste'].includes(other.stage) && ops.crew(sestriere).engine) independent = true
+      if (crew.engine) break
+      assert.equal(crew.state, 'parked')
+    }
+    assert(independent, 'the separate Sestriere routes can be used at once')
+    assert(crew.engine, 'the crew went to work after the guest returned')
+    assert.match(guest.activity, /^On a break/, guest.areaName + ' at ' + clock.hour)
+  }
+  ops.dispose()
+})
+
 test('a new hour or day cancels the old departure and leaves exactly one guest', () => {
   const r = resort()
   const record = r.journeys.start(sestriere, 'queue')
@@ -433,6 +477,10 @@ test('a new hour or day cancels the old departure and leaves exactly one guest',
   r.frame(1 / 30, p)
   assert.equal(record.stage, 'piste')
   assert(distance(p, record.p) < 0.5)
+  // Jumping straight to the night shift skips the rest of the daytime trip.
+  r.setTime(19)
+  r.frame(1 / 30, p)
+  assert.match(record.activity, /^On a break/)
 })
 
 test('travelling away changes neither the timetable nor where a guest is', () => {

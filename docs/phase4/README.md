@@ -30,6 +30,7 @@ The lead owns scene integration, the village guide, counter transactions, the ob
 - The guest uses the lift’s departure and lane. The observer moves the visible scene to follow the guest without moving the player. The same camera can follow a snowcat. The observer never records itself as a rider in the replay.
 - Road traffic follows the graded road in both directions. The player can steer while approaching a bend. The game guides the car back toward its own lane when another vehicle approaches.
 - Choose **See the groomer** to visit the current shift or advance to **19:00**. Changing to an earlier hour starts the following day. Keep the machine’s tracks and blade clear. The night camera watches the work without placing the player in its path.
+- When the clock runs through closing time, the crews at Pragelato, Sauze d’Oulx, Jouvenceaux and Montgenèvre wait for the last named guest on a shared route to reach the café. The return walk crosses the tracks at Montgenèvre. Other crews can start on schedule. At 30× a late trip can outlast the entire evening shift. The machine then stays in its bay. Jumping straight to the night shift takes guests still on a run back to the café.
 - The external `window.viaLattea.state()` snapshot includes the active guest, vehicles and crews under `resort`. Rider stats use a smaller snapshot to avoid copying traffic history every frame.
 
 ## Verification
