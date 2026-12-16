@@ -463,6 +463,9 @@ test('Phase 1: the park keeps to its section of Standard, with a clear way past 
   const line = parkRun(atlas.runs, site.run)
   const park = parkShape(line, height, site)
   assert.equal(parkSite, site)
+  // Two pistes are called Standard. This is the lower one, wherever the
+  // atlas lists it.
+  assert(distance(at(line, 0), [566.9, 667.8]) < 1, 'the site is lower Standard')
   assert.equal(site.gate, 70)
   assert(park.features.at(-1).lip + park.features.at(-1).exit < 280)
   const { boxes } = furnish(park, park.height)
