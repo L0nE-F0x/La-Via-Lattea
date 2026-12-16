@@ -172,9 +172,9 @@ test('trees leave the street and only the street', () => {
   const before = planted(forestClear),
     after = planted(terrain.forestClear)
   assert(before.some((p) => nearest(road, p).d < 3))
-  assert(after.every((p) => nearest(road, p).d > 4))
+  assert(after.every((p) => nearest(road, p).d > 6.4))
   const kept = new Set(after.map(String))
-  for (const p of before) if (nearest(road, p).d > 7 && p[1] < 380) assert(kept.has(String(p)))
+  for (const p of before) if (nearest(road, p).d > 7.5 && p[1] < 380) assert(kept.has(String(p)))
 })
 
 test('both stops are open snow with a parked car on the pavement', () => {

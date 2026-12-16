@@ -351,10 +351,10 @@ export function createTownDrive(view, atlas, world) {
   }
   posts.push([sx, sz, 1.5, 0.12, signYaw])
 
-  // Two small garden trees would otherwise stand in the carriageway.
+  // Keep trunks off the street and their branches out of the chase camera.
   const clear = (x, z) => {
     const q = project(x, z)
-    return q.d < half(q.s) + 2.6
+    return q.d < half(q.s) + 4.5
   }
   const wooded = terrain.forestClear
   terrain.forestClear = (x, z) => clear(x, z) || !!wooded?.(x, z)
