@@ -38,6 +38,13 @@ function heroes(clip) {
     w.from = clamp(w.from, 0, clip.duration)
     w.to = clamp(w.to, 0, clip.duration)
     const last = merged.at(-1)
+    // Kickers follow each other closely. Cut on the snow between two jumps
+    // if both shots stay long enough, so that each one gets its own camera.
+    if (last && w.from < last.to && w.jumps.length && last.jumps.length && !last.crash) {
+      const [down, up] = [last.jumps.at(-1).until, w.jumps[0].at]
+      const cut = mix(down, up, 0.5)
+      if (up - down >= 0.6 && cut - last.from >= shortest && w.to - cut >= shortest) last.to = w.from = cut
+    }
     if (last && w.from < last.to) {
       last.to = Math.max(last.to, w.to)
       last.jumps.push(...w.jumps)

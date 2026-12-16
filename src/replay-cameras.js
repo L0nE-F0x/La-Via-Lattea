@@ -147,14 +147,16 @@ export function trackRider(clip) {
 }
 
 // How far to raise the lens so snow never cuts the sight line to the rider.
-export function snowLift(height, cx, cy, cz, ex, ey, ez) {
+// `least` is the closest it may come to the snow on the way.
+export function snowLift(height, cx, cy, cz, ex, ey, ez, least = 0) {
   const length = Math.hypot(ex - cx, ez - cz)
-  const n = Math.max(1, Math.ceil(length / 0.6))
+  // Close enough together to catch the edge of a lip.
+  const n = Math.max(1, Math.ceil(length / 0.3))
   let need = -Infinity
   for (let i = 1; i <= n; i++) {
     const s = i / n
     if (s * length < 0.7 && i < n) continue
-    const snow = height(cx + (ex - cx) * s, cz + (ez - cz) * s) + 0.2 + 0.42 * s
+    const snow = height(cx + (ex - cx) * s, cz + (ez - cz) * s) + Math.max(least, 0.2 + 0.42 * s)
     need = Math.max(need, cy + (snow - cy) / s)
   }
   return Math.max(0, need - ey)
@@ -220,7 +222,7 @@ function settle(track, path, height, { ahead = 0, window = 0.28 } = {}) {
     const c = [track.ax[k], track.ay[k], track.az[k]]
     for (let j = 0; j < 3; j++) eye[3 * i + j] = c[j] + (eye[3 * i + j] - c[j]) * f
     if (f < 1) eye[3 * i + 1] += overHelmet(Math.hypot(eye[3 * i] - c[0], eye[3 * i + 2] - c[2]))
-    lift[i] = snowLift(height, ...c, eye[3 * i], eye[3 * i + 1], eye[3 * i + 2])
+    lift[i] = snowLift(height, ...c, eye[3 * i], eye[3 * i + 1], eye[3 * i + 2], 0.45)
   }
   const raise = guard(lift, window, Math.max)
   let given = 0,
@@ -321,7 +323,8 @@ const veiled = (x, z, ex, ez, trees) =>
   })
 
 // One tripod in the snow beside the line. Try a grid of places around the
-// action and keep the one that sees all of it without whipping round.
+// action, as far as the landing of a big kicker, which its table hides from
+// above. Keep the one that sees all of it without whipping round.
 function plantedShot(track, from, to, side, height, { anchor = (from + to) / 2, pace = () => 1 } = {}) {
   const path = blank(track, from, to, 'planted')
   const k = clamp(Math.round(anchor / step), 0, track.n - 1)
@@ -331,9 +334,9 @@ function plantedShot(track, from, to, side, height, { anchor = (from + to) / 2, 
   const markers = track.markers.filter((m) => Math.hypot(m[0] - track.x[k], m[1] - track.z[k]) < 25)
   let best = null
   for (const way of [side, -side])
-    for (const along of [-3, 2, 7, 12])
+    for (const along of [-3, 2, 7, 12, 19, 27])
       for (const lateral of [4.5, 7, 10])
-        for (const up of [0.7, 1.9]) {
+        for (const up of [0.7, 1.9, 3.4]) {
           const ex = track.bx[k] + s * along - c * lateral * way,
             ez = track.bz[k] + c * along + s * lateral * way
           const ey = height(ex, ez) + up
@@ -362,7 +365,7 @@ function plantedShot(track, from, to, side, height, { anchor = (from + to) / 2, 
                 height,
                 false,
               ) >=
-                range - 0.02 && snowLift(height, track.x[q], track.y[q], track.z[q], ex, ey, ez) < 0.02
+                range - 0.02 && snowLift(height, track.x[q], track.y[q], track.z[q], ex, ey, ez, 0.45) < 0.02
             if (!seen) blocked++
             else if (veiled(track.x[q], track.z[q], ex, ez, near)) hidden++
             closest = Math.min(closest, range)

@@ -5,6 +5,7 @@ import { V, clamp } from '../src/geometry.js'
 import { loadClip } from '../src/replay-clip.js'
 import { cameras, freeCamera, guard, snowLift, soften } from '../src/replay-cameras.js'
 import { director, slowMotion } from '../src/replay-director.js'
+import { createRecorder } from '../src/replay-recorder.js'
 import { createReplay } from '../src/replay.js'
 import { at, nearest } from '../src/routes.js'
 import { atlas, beside, jumpAt, markers, piste, ride, snowHeight, standIn } from './replay-ride.mjs'
@@ -131,6 +132,74 @@ test('the cameras pass the Phase 1 checks on lower Standard and its runout', () 
           assert(nearestPost(shot, posts) > 2.3, 'a marker flickers, ' + label)
       }
   }
+})
+
+// Two tabletops in a row on an even slope, down +z. Each has a ramp to a lip,
+// a deck and a landing that drops away behind it, like the big park kickers.
+function tabletops() {
+  const lips = [60, 118]
+  const table = (u) => {
+    if (u < -8 || u > 40) return 0
+    if (u <= 0) return 2.4 * ((u + 8) / 8) ** 1.6
+    return u < 14 ? 2.2 + 0.12 * u : 3.88 * (1 - (u - 14) / 26)
+  }
+  const ground = (x, z) => {
+    const side = clamp(1 - (Math.abs(x) - 4.5) / 4)
+    return 2000 - 0.24 * z + side * lips.reduce((sum, lip) => sum + table(z - lip), 0)
+  }
+  const recorder = createRecorder()
+  let z = 0,
+    y = ground(0, 0),
+    rise = 0,
+    flying = false
+  for (let time = 0; time < 12; time += 1 / 120) {
+    const pace = 17
+    const before = y
+    z += pace / 120
+    if (!flying && lips.some((lip) => z >= lip && z < lip + 0.5)) flying = true
+    if (flying) {
+      rise -= 9.81 / 120
+      y += rise / 120
+      if (y <= ground(0, z)) flying = false
+    }
+    if (!flying) {
+      y = ground(0, z)
+      rise = Math.max(1.5, (y - before) * 120)
+    }
+    recorder.frame({
+      time,
+      p: V(0, y, z),
+      aim: V(0, y + 1, z + 5),
+      cam: V(0, y + 2, z - 5),
+      kind: 'board',
+      rot: 0,
+      carve: { clearance: y - ground(0, z), flip: 0 },
+    })
+  }
+  return { ground, clip: recorder.capture(0, 12) }
+}
+
+test('each of two kickers in a row gets its own shot, and the table never hides the landing', () => {
+  const { ground, clip } = tabletops()
+  const jumps = clip.moments.filter((m) => m.type === 'jump')
+  assert.equal(jumps.length, 2)
+  assert(jumps.every((m) => m.airtime > 1.2))
+  assert(jumps[1].at - jumps[0].until < 1.8, 'close enough to run into each other')
+  const direct = director(clip, { height: ground })
+  for (const camera of ['planted', 'auto']) {
+    const shots = direct.plan(camera)
+    const holds = jumps.map((m) => shots.findIndex((s) => s.from <= m.at && s.to >= m.until))
+    assert(holds[0] >= 0 && holds[1] > holds[0], camera + ' shares one shot')
+  }
+  for (const { id } of cameras.filter((c) => !['ridden', 'free'].includes(c.id)))
+    for (let t = 0; t <= clip.duration; t += 1 / 60) {
+      const { eye } = direct.view(id, t)
+      const centre = body(clip.sample(t))
+      for (let i = 1; i <= 40; i++) {
+        const q = centre.clone().lerp(eye, i / 40)
+        assert(q.y - ground(q.x, q.z) > 0.42, `${id} at ${t.toFixed(2)} loses the rider`)
+      }
+    }
 })
 
 // draw() centres the sun's shadow box and the lamps on this position.

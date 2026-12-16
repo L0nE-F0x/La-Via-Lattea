@@ -100,6 +100,7 @@ tape does not listen to them, so nothing is counted twice. Takeoffs and crashes 
 and `free`. Every path is planned from the whole clip, so it has no lag, and a view depends only on the clip
 time. Scrubbing shows exactly what playback shows.
 
+Jumps that follow each other closely each get a shot of their own, with the cut on the snow between them.
 The director never cuts in mid-air, stays on one side of the rider, and changes the view clearly at each cut.
 Jumps with at least 0.55 s of air play at 0.35 speed. With reduced motion there is no slow motion and no orbit.
 
@@ -122,6 +123,8 @@ presses. The flip runs from 92 to 108 m. A test rides the whole section with eve
 - [directors-cut.mp4](directors-cut.mp4) is the automatic edit of a backflip with an Indy.
 - [cameras.jpg](cameras.jpg) shows the nine cameras at one moment, in the order of `replay.cameras`.
 - [flip.jpg](flip.jpg) has every eighth film frame of the trackside shot.
+- [kickers.jpg](kickers.jpg) has the takeoff, flight and landing of the three park kickers from the trackside camera.
+  It is a scratch copy with the snowpark at 95debe1, on Baby dx.
 - [live-and-tape.jpg](live-and-tape.jpg) holds a live frame against the tape. The third picture is the
   difference, four times brighter. A few trees have another level of detail. The rider, snow and shadows match.
 - [interface.jpg](interface.jpg) is the interface branch driving these cameras, in a scratch copy of both
@@ -138,5 +141,5 @@ presses. The flip runs from 92 to 108 m. A test rides the whole section with eve
 - Cameras do not step around other guests.
 - Each moving camera takes the side of the rider with fewer piste markers. Near the edge of a narrow piste one can
   still flicker past it for a few frames, mostly in the runout. The director picks another camera there.
-- Cameras frame the rider, not the kicker. In a side view of a big jump the ramp can be out of the picture.
+- Cameras frame the rider, not the kicker. Trackside shows the ramp at takeoff. The closer cameras can miss it.
 - A grab snaps into place after a jump along the timeline. It is smooth in playback.
