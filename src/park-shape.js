@@ -1,6 +1,6 @@
 import { clamp, mix } from './geometry.js'
-import { fallLine } from './motion.js'
-import { at, bearing, point } from './routes.js'
+import { fallLine, motion, rideStep, tick } from './motion.js'
+import { at, bearing, nearest, point, widthAt, wrap } from './routes.js'
 
 const radians = Math.PI / 180
 const smooth = (a, b, x) => {
@@ -8,56 +8,66 @@ const smooth = (a, b, x) => {
   return t * t * (3 - 2 * t)
 }
 
-// Three tabletops on the left of Baby dx, where the piste is straight and
-// nearly 40 m wide. Distances are metres along the run. Angles are from the
-// horizontal. A rider who drops in and lets the board run reaches each lip
-// at about 15, 17 and 19 m/s, and comes down on the landing ramp.
-export const sestrierePark = {
+// Where the park stands. This is the only thing to change to move it. `run`
+// is the name of a piste, or its index where two share a name. `gate` is in
+// metres from the top. `offset` is the middle of the jumps, positive to the
+// rider's left. Leave it out to use as much of the width as guests can spare.
+export const parkSite = {
+  park: 'Snowpark Sestriere',
+  area: 'Sestriere',
   run: 'Baby dx',
-  offset: 9.6,
   gate: 74,
-  features: [
-    {
-      name: 'Blue kicker',
-      size: 'S',
-      color: 0x177dcc,
-      lip: 90,
-      ramp: 4.8,
-      up: 2,
-      width: 5,
-      deck: 6.5,
-      deckGrade: 6.5,
-      land: 21.5,
-      landWidth: 7.6,
-    },
-    {
-      name: 'Red kicker',
-      size: 'M',
-      color: 0xdb3014,
-      lip: 142,
-      ramp: 6.6,
-      up: 2.5,
-      width: 5.4,
-      deck: 9.5,
-      deckGrade: 8,
-      land: 23,
-      landWidth: 8.4,
-    },
-    {
-      name: 'Black kicker',
-      size: 'L',
-      color: 0x112638,
-      lip: 201,
-      ramp: 8,
-      up: 4.5,
-      width: 5.8,
-      deck: 13,
-      deckGrade: 6,
-      land: 23.5,
-      landWidth: 9,
-    },
-  ],
+  offset: 9.6,
 }
+
+// Three tabletops, without a hill. `runIn` is the clear piste before each
+// ramp. Angles are in degrees from the hill under them: the lip points
+// `kick` above it, the deck falls `ease` less and the landing `drop` more.
+// Tables are drawn for a rider who reaches the lip at `pace` in m/s.
+export const jumpLine = [
+  {
+    name: 'Blue kicker',
+    size: 'S',
+    color: 0x177dcc,
+    runIn: 11.2,
+    ramp: 4.8,
+    kick: 16.6,
+    width: 5,
+    deck: 6.5,
+    ease: 8.1,
+    drop: 6.9,
+    landWidth: 7.6,
+    pace: 15.5,
+  },
+  {
+    name: 'Red kicker',
+    size: 'M',
+    color: 0xdb3014,
+    runIn: 20.9,
+    ramp: 6.6,
+    kick: 18.7,
+    width: 5.4,
+    deck: 9.5,
+    ease: 8.2,
+    drop: 6.8,
+    landWidth: 8.4,
+    pace: 17.1,
+  },
+  {
+    name: 'Black kicker',
+    size: 'L',
+    color: 0x112638,
+    runIn: 16.5,
+    ramp: 8,
+    kick: 19,
+    width: 5.8,
+    deck: 13,
+    ease: 8.5,
+    drop: 9,
+    landWidth: 9,
+    pace: 18.4,
+  },
+]
 
 // Height of the cut behind the lip, and the last straight metre of ramp
 // that sets the takeoff angle. Batter is the slope of the shaped sides.
@@ -186,10 +196,90 @@ function build(spec, line, offset, ground) {
   }
 }
 
+// Speed of a rider who lets the board run from the top, by distance.
+function coast(line, ground, end) {
+  const start = Math.min(20, line.len / 4)
+  let p = at(line, start)
+  const m = motion(bearing(p, at(line, start + 8)), 3.25)
+  const speeds = [[start, m.speed]]
+  for (let i = 0; i < 240 / tick; i++) {
+    const { s } = nearest(line, p)
+    if (s >= end) break
+    if (s > speeds.at(-1)[0] + 1) speeds.push([s, m.groundSpeed])
+    const turn = 2 * wrap(bearing(p, at(line, s + 14)) - m.yaw)
+    rideStep(m, tick, fallLine(ground, p), clamp(turn, -1, 1), false, false)
+    p = [p[0] + m.vx * tick, p[1] + m.vz * tick]
+  }
+  return (s) => speeds.findLast((v) => v[0] <= s)?.[1] ?? speeds[0][1]
+}
+
+const half = (x) => Math.round(x * 2) / 2
+
+// Set the jumps out on a real slope. Each one takes its angles from the
+// hill around it and its table from the speed a rider brings, and starts
+// where the one before has run out. Jumps that no longer fit are left out.
+function setOut(line, ground, site, jumps) {
+  const width = (a, b) => {
+    let w = Infinity
+    for (let s = a; s <= b; s += 5) w = Math.min(w, widthAt(line, s))
+    return w
+  }
+  const room = Math.max(...jumps.map((j) => j.landWidth)) / 2 + 4.6
+  const offset =
+    site.offset ?? Math.min(9.6, width(site.gate, Math.min(site.gate + 170, line.len)) / 2 - room)
+  const speed = coast(line, ground, line.len - 5)
+  const features = []
+  let s = site.gate
+  for (const jump of jumps) {
+    const lip = s + jump.runIn + jump.ramp
+    const reach = lip + jump.deck + 20
+    if (reach > line.len) break
+    const high = point(
+      at(line, lip - 12),
+      bearing(at(line, lip - 24), at(line, lip + 24)) + Math.PI / 2,
+      offset,
+    )
+    const low = point(at(line, reach), bearing(at(line, lip - 24), at(line, lip + 24)) + Math.PI / 2, offset)
+    const hill = Math.atan((ground(...high) - ground(...low)) / (reach - lip + 12)) / radians
+    // Flights grow with the square of the speed. A slow approach gets a
+    // shorter table. A fast one gets a longer table and gentler angles, so
+    // the time in the air and the weight of the landing stay the same.
+    const fast = Math.max(1, speed(lip) / jump.pace)
+    const slow = Math.min(1, speed(lip) / jump.pace)
+    const deck = half(jump.deck * Math.max(0.4, fast * slow ** 2))
+    const f = build(
+      {
+        ...jump,
+        lip,
+        deck,
+        up: jump.kick / fast - hill,
+        deckGrade: hill - jump.ease,
+        land: hill + jump.drop / fast,
+      },
+      line,
+      offset,
+      ground,
+    )
+    if (lip + f.exit + 15 > line.len) break
+    features.push(f)
+    s = lip + f.exit
+  }
+  if (!features.length) throw Error(`No room for a snowpark on ${line.name} at ${site.gate} m`)
+  return { ...site, offset, side: Math.sign(offset) || 1, features }
+}
+
+// A piste by index, or by a name that only one piste has.
+export function parkRun(runs, run) {
+  const found = typeof run === 'number' ? runs.slice(run, run + 1) : runs.filter((r) => r.name === run)
+  if (found.length !== 1) throw Error(`${found.length} pistes match the snowpark site ${run}`)
+  return found[0]
+}
+
 // The shaped snow is only ever added on top of the surveyed hill. Every
 // consumer of the height sees the same jumps: board, camera, spray, falls.
-export function parkShape(line, ground, spec = sestrierePark) {
-  const features = spec.features.map((f) => build(f, line, spec.offset, ground))
+export function parkShape(line, ground, site = parkSite, jumps = jumpLine) {
+  const spec = setOut(line, ground, site, jumps)
+  const { features } = spec
   const bounds = features.reduce(
     (b, f) => {
       for (const u of f.reach)
@@ -243,6 +333,8 @@ export function parkShape(line, ground, spec = sestrierePark) {
   // Positions across the whole park, in the same metres as the run.
   const axis = features[0].axis
   const lane = (s, v) => point(at(line, s), axis + Math.PI / 2, v)
+  // The same from the middle of the jumps, positive towards the trees.
+  const aside = (s, d) => lane(s, spec.offset + spec.side * d)
   function strip(a, b, thickness) {
     const yaw = bearing(a, b)
     const length = Math.hypot(b[0] - a[0], b[1] - a[1])
@@ -252,8 +344,38 @@ export function parkShape(line, ground, spec = sestrierePark) {
   // them across before the gate, the second holds them clear of the snow.
   const last = features.at(-1)
   const keepOut = [
-    strip(lane(spec.gate - 36, 18.5), lane(spec.gate - 7, 1), 0.5),
-    strip(lane(spec.gate - 8, 12.6), lane(last.lip + last.exit + 5, 12.6), 23.2),
+    strip(aside(spec.gate - 36, 8.9), aside(spec.gate - 7, -8.6), 0.5),
+    strip(aside(spec.gate - 8, 3), aside(last.lip + last.exit + 5, 3), 23.2),
   ]
-  return { line, spec, features, height, lift, find, ramp, slope, lip, bounds, axis, lane, strip, keepOut }
+  // Where the park is, for maps, statistics and cameras.
+  const foot = last.lip + last.exit
+  const placed = {
+    name: spec.park,
+    area: spec.area,
+    route: line.name,
+    startPoint: aside(spec.gate, 0),
+    endPoint: aside(foot, 0),
+    halfWidth: last.half + 2,
+  }
+  // For the banner, rounded as the resort signs are.
+  const altitude = Math.round(ground(...aside(spec.gate, 0)) / 10) * 10
+  return {
+    line,
+    spec,
+    features,
+    height,
+    lift,
+    find,
+    ramp,
+    slope,
+    lip,
+    bounds,
+    axis,
+    lane,
+    aside,
+    strip,
+    keepOut,
+    site: placed,
+    altitude,
+  }
 }

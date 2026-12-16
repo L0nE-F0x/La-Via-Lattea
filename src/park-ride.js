@@ -48,12 +48,17 @@ export function kick(m, { dx, dz }, charge = 0, held = 0) {
 
 // One rider on the jump line: the last contact with the lip, the flight
 // and the first contact beyond it. Keep the numbers from each jump on the
-// landing so that trick history and replays can read them.
-export function parkRide(shape) {
-  let flight = null
+// landing so that trick history and replays can read them. `now` is the game
+// clock and `tell` hears about each jump, as listed in park-events.js.
+export function parkRide(shape, { now = () => 0, tell = () => {} } = {}) {
+  let flight = null,
+    jumps = 0
+  const park = shape.site.name
   function launch(m, p, feature, charge = 0, held = 0) {
     kick(m, feature.takeoff, charge, held)
+    const { name, size } = feature
     flight = {
+      id: ++jumps,
       feature,
       from: [...p],
       height: shape.height(...p),
@@ -61,6 +66,7 @@ export function parkRide(shape) {
       time: 0,
       peak: 0,
     }
+    tell('jump', { id: jumps, at: now(), park, name, size, speed: m.groundSpeed, p: [...p] })
   }
   // Letting go of Jump part of the way up the ramp springs from the lip.
   function waits(p, m) {
@@ -80,13 +86,20 @@ export function parkRide(shape) {
   // Call with the measured impact, before judging the landing.
   function touch(m, p) {
     if (!flight) return null
-    const { feature, from, height, speed, time, peak } = flight
+    const { id, feature, from, height, speed, time, peak } = flight
     flight = null
     const [u] = feature.local(...p)
     const zone = u < feature.deck - 1 ? 'deck' : u < feature.exit ? 'landing' : 'runout'
     if (zone === 'landing') m.impact *= tilled
     const distance = Math.hypot(p[0] - from[0], p[1] - from[1], shape.height(...p) - height)
-    return { name: feature.name, size: feature.size, distance, time, peak, speed, zone }
+    return { id, park, name: feature.name, size: feature.size, distance, time, peak, speed, zone }
+  }
+  // Call once the landing has been judged, and again when it pays out.
+  function landed({ jump, caught }) {
+    if (jump) tell('landing', { ...jump, at: now(), caught })
+  }
+  function paid({ jump, degrees, grab, flip, save, points }, backwards) {
+    if (jump) tell('trick', { ...jump, at: now(), degrees, grab, flip, save, switch: backwards, points })
   }
   // Carry the angle of the ramp into the air, then let the board come
   // round to meet the landing instead of copying the deck below it.
@@ -112,6 +125,8 @@ export function parkRide(shape) {
     waits,
     air,
     touch,
+    landed,
+    paid,
     plane,
     framing,
     clear() {

@@ -3,7 +3,8 @@ import { attribute, mix as blend, positionLocal, positionWorld, texture, uniform
 import { Batch, clamp, group, mesh, mix, random, solid } from './geometry.js'
 import { at, distance, widthAt } from './routes.js'
 import { pisteThickness } from './snow-surface.js'
-import { parkShape, sestrierePark } from './park-shape.js'
+import { parkRun, parkShape, parkSite } from './park-shape.js'
+import { announce } from './park-events.js'
 import { parkRide } from './park-ride.js'
 
 const navy = 0x112638,
@@ -196,7 +197,7 @@ const tiles = {
   flag: [568, 310, 148, 560],
 }
 const hex = (c) => '#' + c.toString(16).padStart(6, '0')
-function paintAtlas(ctx, spec) {
+function paintAtlas(ctx, { spec, site, altitude }) {
   const face = (weight, size, family = 'Barlow Condensed') =>
     (ctx.font = `${weight} ${size}px "${family}",sans-serif`)
   const tile = (name, fill) => {
@@ -217,10 +218,10 @@ function paintAtlas(ctx, spec) {
   ctx.fillText('SNOWPARK', 40, h / 2 + 3, 430)
   ctx.textAlign = 'right'
   face(700, 60)
-  ctx.fillText('SESTRIERE', w - 40, h / 2 - 19, 330)
+  ctx.fillText(site.area.toUpperCase(), w - 40, h / 2 - 19, 330)
   face(700, 33)
   ctx.fillStyle = '#ffc83d'
-  ctx.fillText('VIA LATTEA · 2100 M', w - 40, h / 2 + 33, 330)
+  ctx.fillText(`VIA LATTEA · ${altitude} M`, w - 40, h / 2 + 33, 330)
   ;[w, h] = tile('board', '#f4f8fc')
   ctx.fillStyle = '#112638'
   ctx.fillRect(0, 0, w, 84)
@@ -230,7 +231,7 @@ function paintAtlas(ctx, spec) {
   ctx.fillText('SNOWPARK', 24, 45, 300)
   ctx.textAlign = 'right'
   face(700, 28)
-  ctx.fillText('BABY DX', w - 24, 45, 180)
+  ctx.fillText(site.route.toUpperCase(), w - 24, 45, 180)
   spec.features.forEach((f, i) => {
     const y = 128 + i * 64
     ctx.fillStyle = hex(f.color)
@@ -255,7 +256,8 @@ function paintAtlas(ctx, spec) {
   ctx.textAlign = 'center'
   face(700, 33)
   ctx.fillText('Look before you drop', w / 2, 336, w - 40)
-  ctx.fillText('Clear the landing · Scrub speed for L', w / 2, 374, w - 40)
+  const { size } = spec.features.at(-1)
+  ctx.fillText(`Clear the landing · Scrub speed for ${size}`, w / 2, 374, w - 40)
   for (const f of spec.features) {
     ;[w, h] = tile(f.size, hex(f.color))
     ctx.strokeStyle = ctx.fillStyle = '#fafaff'
@@ -280,7 +282,7 @@ function paintAtlas(ctx, spec) {
   face(400, 84, 'Anton')
   ctx.fillText('VIA LATTEA', 0, 0, 350)
 }
-function printedAtlas(spec) {
+function printedAtlas(shape) {
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = atlasSize
   const ctx = canvas.getContext('2d')
@@ -288,7 +290,7 @@ function printedAtlas(spec) {
   map.colorSpace = T.SRGBColorSpace
   map.anisotropy = 4
   const draw = () => {
-    paintAtlas(ctx, spec)
+    paintAtlas(ctx, shape)
     map.needsUpdate = true
   }
   draw()
@@ -368,7 +370,8 @@ export function furnish(shape, height) {
   const b = new Batch(),
     prints = new Prints(),
     boxes = []
-  const { spec, axis, lane, strip, features } = shape
+  const { spec, axis, aside, strip, features } = shape
+  const { side: trees } = spec
   const rng = random(70211)
   const along = [Math.sin(axis), 0, Math.cos(axis)]
   const right = [Math.cos(axis), 0, -Math.sin(axis)]
@@ -387,7 +390,7 @@ export function furnish(shape, height) {
 
   // The gate. Padded legs in the same colours as the piste signs, a steel
   // truss and a printed banner high enough to ride under standing up.
-  const legs = [-4.3, 4.3].map((v) => lane(spec.gate, spec.offset + v))
+  const legs = [-4.3, 4.3].map((d) => aside(spec.gate, d))
   const top = Math.max(...legs.map((p) => height(...p))) + 4.75
   for (const [x, z] of legs) {
     const y = height(x, z)
@@ -426,16 +429,16 @@ export function furnish(shape, height) {
     const [[x, z], [X, Z]] = legs
     b.line(steel, x, top + h, z, X, top + h, Z, 0.05)
   }
-  const middle = lane(spec.gate, spec.offset)
+  const middle = aside(spec.gate, 0)
   board('banner', middle, top - 0.58, 7.6, 1.11)
 
   // Rope and bamboo wings funnel the run into the gate.
   for (const [from, to] of [
-    [spec.offset - 4.75, 1.9],
-    [spec.offset + 4.75, 17.8],
+    [-4.75, -7.7],
+    [4.75, 8.2],
   ]) {
-    const a = lane(spec.gate, from),
-      z = lane(spec.gate - 7.5, to)
+    const a = aside(spec.gate, from),
+      z = aside(spec.gate - 7.5, to)
     const n = Math.round(distance(a, z) / 1.7)
     let prior
     for (let i = 0; i <= n; i++) {
@@ -461,7 +464,7 @@ export function furnish(shape, height) {
   // The information board stands just outside the rope, beside the gate.
   // It is tall enough to read over the rope from the run-in.
   {
-    const p = lane(spec.gate - 1.5, 1.5)
+    const p = aside(spec.gate - 1.5, -8.1)
     const y = height(...p)
     for (const k of [-1, 1]) {
       const x = p[0] + right[0] * k + along[0] * 0.09,
@@ -483,8 +486,8 @@ export function furnish(shape, height) {
     const center = [base[0] + facing[0] * w, y + 2.4, base[2] + facing[2] * w]
     prints.quad('flag', center, scale(facing, w), [0, 1.3, 0], 1 + flags++ * 1.7)
   }
-  flag(lane(spec.gate + 0.5, spec.offset - 5.4))
-  flag(lane(spec.gate + 0.5, spec.offset + 5.4))
+  flag(aside(spec.gate + 0.5, -5.4))
+  flag(aside(spec.gate + 0.5, 5.4))
 
   for (const f of features) {
     const put = (u, v) => {
@@ -524,13 +527,13 @@ export function furnish(shape, height) {
     }
     // Size board at the foot of the ramp, clear of the line through it.
     const far = f.half - 2.4
-    const [x, y, z] = put(-f.ramp - 1.5, -far)
+    const [x, y, z] = put(-f.ramp - 1.5, -trees * far)
     b.line(steel, x, y - 0.4, z, x, y + 1.95, z, 0.042)
     b.line(orange, x, y - 0.1, z, x, y + 0.72, z, 0.12, 0.12, 14)
     b.line(white, x, y + 0.4, z, x, y + 0.5, z, 0.124, 0.124, 14)
     board(f.size, [x - along[0] * 0.07, z - along[2] * 0.07], y + 1.64, 0.72, 0.72)
     solidBox([x, z, 0.3, 0.3, axis], 2)
-    flag(f.place(f.deck + 1, f.half - 0.9))
+    flag(f.place(f.deck + 1, trees * (f.half - 0.9)))
     // Lumps that rolled off while the sides were cut. Scatter the larger
     // blocks near the toe and half bury them.
     for (let k = 0; k < 46; k++) {
@@ -557,7 +560,7 @@ export function furnish(shape, height) {
   {
     const f = features.at(-1)
     for (const [k, v] of [1.6, 2.5].entries()) {
-      const p = f.place(v, foot(f, v, 1) + 0.35)
+      const p = f.place(v, trees * (foot(f, v, trees) + 0.35))
       const y = height(...p)
       const tip = [p[0] + right[0] * 0.16 * (k ? 1 : -1), y + 1.36, p[1] + right[2] * 0.16]
       b.line(0x9b6b3d, p[0], y - 0.12, p[1], ...tip, 0.019, 0.019, 8)
@@ -585,21 +588,22 @@ export function furnish(shape, height) {
   return { batch: b, prints, boxes }
 }
 
-// Build the Sestriere park on top of the finished piste. Height lookups made
+// Build the park on top of the finished piste. Height lookups made
 // after this point include the jumps. The scenery below keeps the survey.
-export function snowpark(view, atlas, world, spec = sestrierePark) {
+export function snowpark(view, atlas, world, { site = parkSite, now, tell = announce } = {}) {
   const { terrain, scene } = view
   const ground = terrain.height
-  const line = atlas.runs.find((r) => r.name === spec.run)
-  const shape = parkShape(line, ground, spec)
-  const ride = parkRide(shape)
+  const line = parkRun(atlas.runs, site.run)
+  const shape = parkShape(line, ground, site)
+  const { gate } = shape.spec
+  const ride = parkRide(shape, { now, tell })
   const root = group(scene)
   root.name = 'Snowpark'
   mesh(snowMesh(shape, ground, line), parkSnow(terrain.surface, terrain.grain), root).name = 'ParkSnow'
   const { batch, prints, boxes } = furnish(shape, shape.height)
   const props = mesh(batch.geom(), solid, root)
   props.name = 'ParkProps'
-  const cloth = new T.MeshLambertNodeMaterial({ map: printedAtlas(spec), side: T.DoubleSide })
+  const cloth = new T.MeshLambertNodeMaterial({ map: printedAtlas(shape), side: T.DoubleSide })
   const clock = uniform(0)
   const wave = attribute('wave', 'vec2')
   const flutter = wave.y
@@ -621,7 +625,7 @@ export function snowpark(view, atlas, world, spec = sestrierePark) {
     foot.y -= shape.lift(p.x, p.z)
     focus(foot, ...rest)
   }
-  const center = at(line, (spec.gate + shape.features.at(-1).lip) / 2)
+  const center = at(line, (gate + shape.features.at(-1).lip) / 2)
   return {
     shape,
     ride,

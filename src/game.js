@@ -130,7 +130,7 @@ export async function createGame(a, prefs, ui) {
   const world = scenery(view, a, snow)
   // The kickers sit on top of the finished piste. From here on the board,
   // camera, spray and guests all share the shaped height.
-  const park = snowpark(view, a, world)
+  const park = snowpark(view, a, world, { now: () => time })
   const H = view.terrain.height
   const enterRoom = interiors()
   let room = null
@@ -238,6 +238,7 @@ export async function createGame(a, prefs, ui) {
     spin: body.spin,
     flip: body.flip,
     landing: body.landing && { ...body.landing },
+    park: park.shape.site,
     score,
     boardRotation: boardRotation(body),
     wipeout: fall && { kind: fall.kind, age: fall.age, impact: fall.impact },
@@ -1380,6 +1381,7 @@ export async function createGame(a, prefs, ui) {
     const jump = park.ride.touch(body, p)
     const { skid, caught, missedFlip } = touchdown(body)
     if (jump) body.landing.jump = jump
+    park.ride.landed(body.landing)
     if (caught) {
       crash({ kind: 'edge' }, Math.hypot(body.impact, body.groundSpeed * Math.sin(skid)))
       if (missedFlip) toast('Under-rotated · Start the flip sooner')
@@ -1558,7 +1560,10 @@ export async function createGame(a, prefs, ui) {
         } else park.ride.air(dt, body)
       } else {
         const result = settleLanding(body, dt)
-        if (result) award(result)
+        if (result) {
+          award(result)
+          park.ride.paid(result, body.switch)
+        }
       }
       speed = body.groundSpeed
       air = body.lift

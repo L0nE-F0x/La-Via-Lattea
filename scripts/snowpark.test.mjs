@@ -2,15 +2,16 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { height } from './height.mjs'
+import { rideLine } from './park-rider.mjs'
 import { chaseView } from '../src/chase.js'
 import { slideBox } from '../src/contacts.js'
 import { liftLines } from '../src/lift-lines.js'
-import { crest, fallLine, fly, launch, motion, rideStep, tick } from '../src/motion.js'
-import { lipStep, parkShape } from '../src/park-shape.js'
+import { fallLine, launch, motion, tick } from '../src/motion.js'
+import { announce, onHold, parkEvents } from '../src/park-events.js'
+import { lipStep, parkRun, parkShape, parkSite } from '../src/park-shape.js'
 import { parkRide } from '../src/park-ride.js'
 import { planSigns } from '../src/piste-signs.js'
-import { settleLanding, touchdown } from '../src/riding.js'
-import { at, distance, nearest, prepare, widthAt, wrap } from '../src/routes.js'
+import { at, distance, nearest, prepare, widthAt } from '../src/routes.js'
 import { course, obstacleIndex } from '../src/slope-traffic.js'
 import { createSnowSurface, pisteThickness } from '../src/snow-surface.js'
 import { furnish, snowMesh } from '../src/snowpark.js'
@@ -22,54 +23,7 @@ const line = atlas.runs.find((r) => r.name === 'Baby dx')
 const park = parkShape(line, height)
 const lifts = liftLines(atlas, height)
 
-// The same order of events as the game loop, without the browser.
-function ride({
-  from = 20,
-  lane = park.spec.offset,
-  speed = 3.25,
-  charge = 0,
-  hour = 9,
-  limit = Infinity,
-  tuck = false,
-  steer = () => 0,
-  flip = () => 0,
-  grab = 0,
-  stance = false,
-  frame = () => {},
-} = {}) {
-  let p = park.lane(from, lane)
-  const m = motion(park.axis, speed)
-  m.switch = stance
-  const jumps = [],
-    log = parkRide(park)
-  for (let i = 0; i < 120 / tick; i++) {
-    if (nearest(line, p).s > 285) break
-    const slope = park.slope(park.height, p)
-    const before = park.height(...p)
-    if (!m.lift) {
-      const drift = park.features[0].local(...p)[1] + park.spec.offset - lane
-      const turn = 2 * wrap(park.axis - m.yaw) - 0.05 * drift
-      const surface = snow.sample(p, hour)
-      rideStep(m, tick, slope, Math.max(-1, Math.min(1, turn)), tuck, m.groundSpeed > limit, surface, charge)
-      const kicker = park.lip(p, m, tick)
-      if (kicker) log.launch(m, p, kicker, charge)
-      else if (m.speed >= 8) crest(m, park.height, p, before, tick)
-    }
-    p = [p[0] + m.vx * tick, p[1] + m.vz * tick]
-    if (m.lift) {
-      const after = park.height(...p)
-      const t = m.flightTime
-      if (fly(m, tick, before, after, fallLine(park.height, p), steer(t), grab, flip(t))) {
-        const jump = log.touch(m, p)
-        const impact = m.impact
-        const landing = touchdown(m)
-        if (jump) jumps.push({ ...jump, ...landing, impact, landing, stance: m.switch })
-      } else log.air(tick, m)
-    } else settleLanding(m, tick)
-    frame(m, p, log)
-  }
-  return { jumps, m, p }
-}
+const ride = (options) => rideLine(park, snow, options)
 
 test('the jumps only add snow, inside the piste and clear of neighbouring runs, lifts and signs', () => {
   const { bounds } = park
@@ -183,8 +137,8 @@ test('a full pop adds height, and arriving too fast overshoots the black landing
 
 test('slow riders land on the deck or roll over it without falling or scoring', () => {
   for (const limit of [4, 6, 9, 11.5]) {
-    const { jumps, p } = ride({ limit })
-    assert(nearest(line, p).s > 280, 'the line never traps a slow rider')
+    const { jumps, finished } = ride({ limit })
+    assert(finished, 'the line never traps a slow rider')
     for (const j of jumps) {
       assert(!j.caught && j.impact < 4.5)
       if (limit < 6) assert.equal(j.points, 0)
@@ -385,4 +339,107 @@ test('the park is easy to find from the top of Baby dx', () => {
   const gate = park.lane(park.spec.gate, park.spec.offset)
   assert(distance(gate, at(line, 20)) < 60)
   assert(park.spec.gate + 10 < park.features[0].lip - park.features[0].ramp + 4)
+})
+
+test('the same jumps adapt to other pistes and to either side of the run', () => {
+  const sites = [
+    { run: 'Baby dx', gate: 74, offset: -9.6 },
+    { run: 'Baby dx', gate: 60 },
+    { run: 25, gate: 444 },
+    { run: 3, gate: 544 },
+    { run: 78, gate: 674 },
+    { run: 87, gate: 520 },
+    { run: 11, gate: 60 },
+  ]
+  for (const site of sites) {
+    const line = parkRun(atlas.runs, site.run)
+    const other = parkShape(line, height, { park: 'Elsewhere', area: 'Nowhere', ...site })
+    const label = `${site.run} at ${site.gate}`
+    const { jumps, finished } = rideLine(other, snow)
+    assert(finished, label)
+    assert.deepEqual(
+      jumps.map((j) => j.size + j.zone + j.caught + j.save),
+      ['S', 'M', 'L'].map((size) => size + 'landingfalsefalse'),
+      label,
+    )
+    // Big enough for a trick, and no harder to land than at home.
+    for (const j of jumps) assert(j.time > 0.7 && j.time < 1.8 && j.impact < 5.5, label + j.size)
+    for (const f of other.features)
+      for (let u = f.reach[0]; u < f.exit; u += 1)
+        for (const v of [-f.half, -5, 0, 5, f.half]) {
+          const p = f.place(u, v)
+          if (other.lift(...p) < 0.05) continue
+          const { s, d } = nearest(line, p)
+          assert(d < widthAt(line, s) / 2, `${label} ${f.size} stays on the piste`)
+        }
+    // The gate, signs and flags follow the jumps across, clear of the line.
+    const { boxes } = furnish(other, other.height)
+    for (const { box } of boxes)
+      for (let s = site.gate - 20; s < other.features.at(-1).lip; s += 0.5)
+        assert.equal(slideBox(other.aside(s, 0), box, 1), 0, label)
+    assert.equal(other.site.name, 'Elsewhere')
+    assert.equal(other.site.route, line.name)
+  }
+  assert.throws(() => parkRun(atlas.runs, 'Standard'), /2 pistes/)
+  assert.throws(() => parkShape(line, height, { ...parkSite, gate: line.len - 30 }), /No room/)
+})
+
+test('each jump is announced once, in order, with the numbers the landing keeps', () => {
+  const heard = []
+  const { jumps } = ride({ charge: 0.3, grab: -1, tell: (type, detail) => heard.push({ type, ...detail }) })
+  assert.deepEqual(
+    heard.map((e) => e.type + e.id + e.size),
+    ['jump1S', 'landing1S', 'trick1S', 'jump2M', 'landing2M', 'trick2M', 'jump3L', 'landing3L', 'trick3L'],
+  )
+  for (const [i, jump] of jumps.entries()) {
+    const [left, landing, trick] = heard.slice(i * 3)
+    const { time, peak, distance, zone, name, speed } = jump.landing.jump
+    assert.equal(left.p.length, 2)
+    for (const event of [left, landing, trick]) {
+      assert.equal(event.park, 'Snowpark Sestriere')
+      assert.equal(event.name, name)
+      assert.equal(event.speed, speed)
+    }
+    for (const event of [landing, trick])
+      assert.deepEqual([event.time, event.peak, event.distance, event.zone], [time, peak, distance, zone])
+    // `time` is the time in the air. `at` is the game clock.
+    assert(Math.abs(landing.at - left.at - time) < 2.5 * tick)
+    assert(trick.at > landing.at && trick.at < landing.at + 0.5)
+    assert.equal(landing.caught, false)
+    assert.equal(trick.grab, -1)
+    assert.equal(trick.points, jump.points)
+  }
+  assert.deepEqual(Object.keys(parkEvents), ['jump', 'landing', 'trick'])
+  // The window hears the names agreed with the other branches.
+  const sent = []
+  globalThis.window = { dispatchEvent: (e) => sent.push([e.type, e.detail]) }
+  for (const type of Object.keys(parkEvents)) announce(type, { id: 1 })
+  delete globalThis.window
+  assert.deepEqual(
+    sent,
+    ['jump', 'landing', 'trick'].filter((t) => !onHold.includes(t)).map((t) => ['vialattea:' + t, { id: 1 }]),
+  )
+})
+
+test('a fall in the air or on the landing never announces a trick', () => {
+  const heard = []
+  const log = parkRide(park, { tell: (type) => heard.push(type) })
+  const [f] = park.features
+  const m = motion(f.axis, 14)
+  log.launch(m, f.place(0, 0), f)
+  log.clear()
+  assert.equal(log.touch(m, f.place(12, 0)), null)
+  log.landed({ caught: true })
+  assert.deepEqual(heard, ['jump'])
+  // Half a flip.
+  const falls = []
+  ride({
+    charge: 0.3,
+    limit: 12,
+    flip: (t) => (t > 0.45 && t < 0.5 ? 1 : 0),
+    tell: (type, e) => falls.push([type, e.caught]),
+  })
+  const caught = falls.filter(([, caught]) => caught).length
+  const paid = falls.filter(([type]) => type === 'trick').length
+  assert.equal(paid + caught, falls.filter(([type]) => type === 'landing').length)
 })
