@@ -125,6 +125,8 @@ presses. The flip runs from 92 to 108 m. A test rides the whole section with eve
 - [flip.jpg](flip.jpg) has every eighth film frame of the trackside shot.
 - [kickers.jpg](kickers.jpg) has the takeoff, flight and landing of the three park kickers from the trackside camera.
   It is a scratch copy with the snowpark at 95debe1, on Baby dx.
+- [black-kicker.jpg](black-kicker.jpg) is the black jump on Standard, replayed through the fixed review camera C3b
+  at 218, 222 and 226 m. WebGPU High above, WebGL 2 Balanced below, in a scratch copy with the snowpark.
 - [live-and-tape.jpg](live-and-tape.jpg) holds a live frame against the tape. The third picture is the
   difference, four times brighter. A few trees have another level of detail. The rider, snow and shadows match.
 - [interface.jpg](interface.jpg) is the interface branch driving these cameras, in a scratch copy of both
