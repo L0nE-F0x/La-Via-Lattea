@@ -352,6 +352,30 @@ test('the scenery follows the replay and is back around the rider when it closes
   assert(Math.hypot(back[0] - x, back[1] - z) < 1e-9)
 })
 
+test('the tape hears a landing in the snowpark from its window event', () => {
+  const events = new EventTarget()
+  const view = standIn()
+  const replay = createReplay({ view, events })
+  const detail = { name: 'Blue kicker', size: 'S', zone: 'landing', distance: 18.4, time: 1.4, peak: 2.4 }
+  // Send it from the physics step that lands, just before the frame is drawn.
+  const { draw } = view
+  let air = 0,
+    sent = 0
+  view.draw = (...args) => {
+    const clear = arg(args, 'carve')?.clearance ?? 0
+    if (air && !clear && arg(args, 'clock') > 3.3 && !sent++)
+      events.dispatchEvent(new CustomEvent('vialattea:landing', { detail }))
+    air = clear
+    draw(...args)
+  }
+  ride(view, { line: piste('2'), s: 60, seconds: 7, pilot: jumpAt(3, {}) })
+  const [jump, ...rest] = replay.moments().filter((m) => m.feature)
+  assert.equal(rest.length, 0)
+  assert.deepEqual([jump.feature, jump.size, jump.zone, jump.height], ['Blue kicker', 'S', 'landing', 2.4])
+  // Its own time in the air is left alone. `time` means something else here.
+  assert(Math.abs(jump.airtime - (jump.end - jump.time)) < 1e-9)
+})
+
 test('jumps are named the way the game announces them', () => {
   const jump = { type: 'jump', flip: 0, spin: 0, grab: null, airtime: 0.84 }
   assert.equal(describe(jump), 'Air 0.8 s')

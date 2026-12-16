@@ -281,6 +281,7 @@ test('a kicker names its jump and lends it the measured numbers', () => {
   const view = standIn()
   const recorder = createRecorder()
   const jump = {
+    ...{ id: 2, at: 4.1, park: 'Snowpark Sestriere', caught: false },
     name: 'Red kicker',
     size: 'M',
     distance: 14.2,

@@ -26,6 +26,8 @@ export function createReplay({
   // Bring the pistes and buildings around a point into the scene, as [x, z].
   // They are built near the rider, and a long replay starts well uphill.
   surround = () => {},
+  // Where the snowpark announces its landings.
+  events = globalThis.window,
   meta = () => ({}),
   calm = () => false,
   seconds = 45,
@@ -76,6 +78,8 @@ export function createReplay({
     if (input.p) home = [input.p.x, input.p.z]
     return draw(...args)
   }
+
+  events?.addEventListener('vialattea:landing', ({ detail }) => recorder.mark('landing', detail))
 
   // effects() from effects.js, with every call noted for the replay. The
   // landing and the burst of a crash are one-off impulses, so they go on the

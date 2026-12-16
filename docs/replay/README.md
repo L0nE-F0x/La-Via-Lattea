@@ -18,7 +18,7 @@ The recorder keeps the last 45 seconds of riding. A replay sends those frames ba
 ## Connect it
 
 **The game does not use the replay yet.** `src/game.js` belongs to several people at the moment, so its
-five small edits are kept as a patch. Two more go in by themselves once the snowpark is in the game:
+five small edits are kept as a patch. A sixth goes in by itself once the snowpark is in the game:
 
 ```sh
 node scripts/replay-wiring.mjs          # does the patch still fit?
@@ -82,17 +82,17 @@ replay.engine.getCameras() // [{ id, label, hint }]
 - `trick` is `null` until the landing has paid out, then `{ points, degrees, grab, flip, save, switch }`.
 - `feature`, `size` and `zone` are `null` away from the snowpark.
 
-What the game sends in, all from the wiring patch:
+What comes in from the game:
 
-| Call                           | When                                  | Payload                                         |
+| From                           | When                                  | Payload                                         |
 | ------------------------------ | ------------------------------------- | ----------------------------------------------- |
-| `replay.mark('landing', jump)` | First contact after a kicker          | The snowpark's `landing.jump`, as it is         |
+| `vialattea:landing` on window  | First contact after a kicker          | `event.detail` from the snowpark                |
 | `replay.mark('trick', result)` | The board has settled and points paid | `{ degrees, points, grab, flip, save, switch }` |
 
-`landing.jump` is `{ name, size, distance, time, peak, speed, zone }`, with `size` `'S'`, `'M'` or `'L'` and `zone`
-`'deck'`, `'landing'` or `'runout'`. The tape takes its `distance` and `peak`, so that a replay and the trick
-history show the same numbers. The snowpark also sends window events (`src/park-events.js` on its branch). The
-tape does not listen to them, so nothing is counted twice. Takeoffs and crashes need no event. The recorder finds them in the frames.
+The names in `event.detail` are the snowpark's, listed in its `src/park-events.js`: `name`, `size`, `zone`, `distance`
+and `peak`. The tape shows those numbers on the jump, so that a replay and the trick history agree. Note that `time`
+there is seconds in the air, not a moment. `vialattea:jump` and `vialattea:trick` are not used: the recorder finds
+takeoffs and crashes in the frames, and the trick result also covers jumps away from the park.
 
 ## Cameras
 
