@@ -2,6 +2,12 @@
 
 [Play on Netlify](https://la-via-lattea.netlify.app/) · These browser captures show builds on this branch, which can be ahead of the live game. Open any picture for the full view.
 
+## 22 · Three jumps on Standard
+
+<a href="public/progress/22/jump-1.webp"><img width="49%" src="public/progress/22/jump-1.webp" alt="A snowboarder flies over the red kicker in Sestriere"></a> <a href="public/progress/22/replay.webp"><img width="49%" src="public/progress/22/replay.webp" alt="Trackside replay of a grab on the black jump"></a>
+
+Search for Snowpark under Pistes. Ride the three jumps on Standard and use the nine replay cameras to see the landing. [All nine captures](https://la-via-lattea.netlify.app/progress/#checkpoint-22).
+
 ## 21 · Pick your rider
 
 <a href="public/progress/21/lou.webp"><img width="49%" src="public/progress/21/lou.webp" alt="Lou in a cobalt puffer and mulberry trousers beside a violet snowboard with a sunset print"></a> <a href="public/progress/21/backflip.webp"><img width="49%" src="public/progress/21/backflip.webp" alt="A rider tucks into a backflip against the low sun above the mountains"></a>

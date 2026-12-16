@@ -41,7 +41,9 @@ import {
 import { loadCitRoc } from './lift-hall.js'
 import { createView } from './render.js'
 import { effects } from './effects.js'
+import { createReplay } from './replay.js'
 import { scenery } from './scenery.js'
+import { snowpark } from './snowpark.js'
 import { V, clamp, mix } from './geometry.js'
 import {
   distance,
@@ -121,13 +123,16 @@ const options = (items, act, name, hint) =>
     .join('')
 export async function createGame(a, prefs, ui) {
   const [view] = await Promise.all([
-      createView(prefs, a.houses, ui.onStage, ui.kit),
-      loadCitRoc().catch((error) => console.warn('Using fallback Cit Roc canopy', error)),
-    ]),
-    H = view.terrain.height
+    createView(prefs, a.houses, ui.onStage, ui.kit),
+    loadCitRoc().catch((error) => console.warn('Using fallback Cit Roc canopy', error)),
+  ])
   a.runs.forEach(prepare)
   const snow = createSnowSurface(a.runs)
   const world = scenery(view, a, snow)
+  // The kickers sit on top of the finished piste. From here on the board,
+  // camera, spray and guests all share the shaped height.
+  const park = snowpark(view, a, world, { now: () => time })
+  const H = view.terrain.height
   const enterRoom = interiors()
   let room = null
   const clock = resortClock()
@@ -143,7 +148,18 @@ export async function createGame(a, prefs, ui) {
   const { show, primary, dismiss, icon } = ui
   const deck = terraceAccess(hut, H)
   const towers = a.towers.map(([x, z, , radius]) => [x, z, radius + playerRadius])
-  const fx = effects(view, a, prefs, world, deck)
+  const replay = createReplay({
+    view,
+    prefs,
+    boxes: () => [...world.solids, ...world.barriers, ...deck.boxes, ...park.boxes(0)],
+    posts: () => towers,
+    markers: () => [...world.flexible, ...(park.flags ?? [])],
+    surround: (q) => world.update(q, time, ride, mode, clock, queue),
+    calm: () => reducedMotion.matches,
+  })
+  const fx = replay.effects(effects(view, a, prefs, world, deck))
+  const held = ui.paused
+  ui = { ...ui, paused: () => replay.active || held() }
   ui.onStage?.('resort')
   view.terrain.walkHeight = deck.height
   view.terrain.snowHeight = (x, z) => deck.height(x, z) + snow.pisteHeight(x, z)
@@ -234,6 +250,7 @@ export async function createGame(a, prefs, ui) {
     spin: body.spin,
     flip: body.flip,
     landing: body.landing && { ...body.landing },
+    park: park.shape.site,
     score,
     boardRotation: boardRotation(body),
     wipeout: fall && { kind: fall.kind, age: fall.age, impact: fall.impact },
@@ -296,6 +313,7 @@ export async function createGame(a, prefs, ui) {
   function reset(next, q, r, changingGear = false) {
     clear(changingGear, changingGear)
     hop.reset()
+    park.ride.clear()
     mode = next
     room = null
     p = [...q]
@@ -1239,6 +1257,7 @@ export async function createGame(a, prefs, ui) {
   const footprint = (obj, w, d) => [obj.position.x, obj.position.z, w, d, obj.rotation.y]
   function crash(hit, impact) {
     change = null
+    park.ride.clear()
     body.stroke = 0
     fall = wipeout(body, hit, impact)
     yaw = body.yaw
@@ -1256,7 +1275,8 @@ export async function createGame(a, prefs, ui) {
   function solids(extra = 0) {
     const booth = footprint(counter, 4.1, 3.06),
       car = footprint(vehicle, 2.07, 4.4)
-    avoid(p, world.solids, view.trunks, [booth, car, ...deck.boxes, ...world.lanes], air, extra)
+    const objects = [booth, car, ...deck.boxes, ...world.lanes, ...park.boxes(air)]
+    avoid(p, world.solids, view.trunks, objects, air, extra)
     for (const [x, z, , radius] of a.towers) slideTree(p, [x, z, radius + 0.35], extra)
     if (counter.visible) for (const { contact } of counter.userData.guests) slideTree(p, contact, extra)
     if (air < 1.6) for (const boots of world.traffic.platform) slideTree(p, boots, extra)
@@ -1370,7 +1390,10 @@ export async function createGame(a, prefs, ui) {
   function land() {
     air = 0
     yaw = body.yaw
+    const jump = park.ride.touch(body, p)
     const { skid, caught, missedFlip } = touchdown(body)
+    if (jump) body.landing.jump = jump
+    park.ride.landed(body.landing)
     if (caught) {
       crash({ kind: 'edge' }, Math.hypot(body.impact, body.groundSpeed * Math.sin(skid)))
       if (missedFlip) toast('Under-rotated · Start the flip sooner')
@@ -1388,6 +1411,7 @@ export async function createGame(a, prefs, ui) {
     nextHUD = 0
   }
   function award({ degrees, points, grab, save, flip, flipDenied }) {
+    replay.mark('trick', { degrees, points, grab, flip, save, switch: body.switch })
     score += points
     const turn = flip && (flip > 0 ? 'Frontflip' : 'Backflip')
     const trick = grab ? (grab === 1 ? 'Indy' : 'Melon') : !flip && 'Ollie'
@@ -1512,7 +1536,7 @@ export async function createGame(a, prefs, ui) {
         free = true
         chosen = branch = null
       }
-      const slope = fallLine(deck.height, p)
+      const slope = park.shape.slope(deck.height, p)
       const oldHeight = deck.height(...p)
       if (!air) {
         const surface = snow.sample(p, clock.hour)
@@ -1522,7 +1546,13 @@ export async function createGame(a, prefs, ui) {
           changeGear('skate')
         rideStep(body, dt, slope, change ? 0 : left, push && !change, brake || !!change, surface, charge)
         if (charge && !pendingJump) charge = clamp(charge + dt, 0, 0.75)
-        if (pendingJump && (!body.landing || body.landing.settled)) {
+        const kicker = park.shape.lip(p, body, dt)
+        if (kicker) {
+          // Releasing on the ramp or holding through it springs from the lip.
+          park.ride.launch(body, p, kicker, charge, -stick.y)
+          pendingJump = false
+          charge = 0
+        } else if (pendingJump && !park.ride.waits(p, body) && (!body.landing || body.landing.settled)) {
           launch(body, slope, charge, surface, -stick.y)
           pendingJump = false
           charge = 0
@@ -1540,10 +1570,13 @@ export async function createGame(a, prefs, ui) {
         if (fly(body, dt, oldHeight, deck.height(...p), fallLine(deck.height, p), left, hand, flip)) {
           land()
           if (fall) return
-        }
+        } else park.ride.air(dt, body)
       } else {
         const result = settleLanding(body, dt)
-        if (result) award(result)
+        if (result) {
+          award(result)
+          park.ride.paid(result, body.switch)
+        }
       }
       speed = body.groundSpeed
       air = body.lift
@@ -1927,7 +1960,7 @@ export async function createGame(a, prefs, ui) {
         : gliding || surfaceLift
           ? 1
           : 0
-    const slope = fallLine(deck.height, p, 0.83)
+    const slope = park.ride.plane(deck.height, p, 0.83)
     const plane = boardSlope(slope, rot)
     // Keep both ends tangent as the nose swings across the slope. Only
     // ease away from the snow once the deck has clearance in the air.
@@ -1988,6 +2021,7 @@ export async function createGame(a, prefs, ui) {
     const shoulder = (riding ? 1 : clearing * beltTurn) * Math.min(0.56, view.camera.aspect * 0.415)
     view.setHour(clock.hour)
     world.update(p, time, ride, mode, clock, queue)
+    park.update(p, time)
     view.moveTrees(...p)
     const grade = riding || unloading ? slopeAhead(H, p, r) * (riding ? 1 : clearing) : 0
     cameraSlope = followSlope(cameraSlope, grade, dt)
@@ -2024,8 +2058,7 @@ export async function createGame(a, prefs, ui) {
         shoulder,
         speed,
         height: deck.height,
-        ground: h,
-        air,
+        ...park.ride.framing(p, h, air),
         slope: cameraSlope,
         fall,
         pullback,
@@ -2216,6 +2249,10 @@ export async function createGame(a, prefs, ui) {
     last = now
     requestAnimationFrame(frame)
     if (document.hidden) return
+    if (replay.active) {
+      replay.frame(dt)
+      return
+    }
     if (ui.paused() && $('#panel').matches('.conversation[open]')) {
       showGuest(dt)
       return
@@ -2241,6 +2278,7 @@ export async function createGame(a, prefs, ui) {
       if (!started) return firstFrame()
     },
     action,
+    replay: replay.engine,
     clear: () => clear(true),
     position: pos,
     snapshot,

@@ -42,6 +42,7 @@
         <button class="customize" data-act="rider"><i data-lucide="shirt"></i> Customize rider</button>
         <div class="secondary">
           <button data-act="map"><i data-lucide="map"></i>Piste map</button>
+          <button data-act="stats"><i data-lucide="trophy"></i>Stats</button>
           <button data-act="controls"><i data-lucide="gamepad-2"></i>Controls</button>
         </div>
       </section>
@@ -58,6 +59,7 @@
     </main>
     <div id="play" hidden>
       <div class="place" id="place"></div>
+      <div id="trick-feed" aria-live="polite"></div>
       <div id="objective"></div>
       <div id="callout"></div>
       <div id="toast"></div>
@@ -70,12 +72,15 @@
     </div>
     <header id="tools">
       <button id="resortTime" class="ingame" data-act="time" title="Resort time (T)">09:00</button>
+      <button id="statsBtn" class="ingame" data-act="stats" title="Rider stats &amp; tricks (I)"><i data-lucide="trophy"></i></button>
+      <button id="replayBtn" class="ingame" data-act="replay" title="Instant replay (P)"><i data-lucide="clapperboard"></i></button>
       <button class="ingame" data-act="map" title="Piste map (M)"><i data-lucide="map"></i></button>
       <button data-act="audio" title="Sound" id="volume"><i data-lucide="volume-2"></i></button>
       <button data-act="settings" title="Settings"><i data-lucide="settings"></i></button>
       <button data-act="full" title="Toggle fullscreen"><i data-lucide="maximize"></i></button>
       <button class="ingame" data-act="pause" title="Pause (Esc)"><i data-lucide="pause"></i></button>
     </header>
+    <section id="replay" hidden aria-label="Replay controls"></section>
     <dialog id="panel"></dialog>
     <div id="loading" hidden>
       <section>

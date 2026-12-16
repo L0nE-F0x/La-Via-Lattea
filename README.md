@@ -12,6 +12,12 @@ Choose **Customize rider** before you start. Pick a man or woman, then use the a
 
 Switch off Music in Settings to hear the edge of your board cut through the snow and skiers pass on either side. Spoken dialogue has its own switch. Captions stay on. Voices and music are pre-rendered, and the browser mixes the sounds around you without an API account.
 
+### Sestriere snowpark
+
+From the title screen choose **Piste map → Pistes**. Search for **Snowpark** and choose **Standard · Snowpark → Ride piste**. The in-game day pass costs €65. Aim just left of centre for the three kickers or take the right lane to bypass them. Coast into the black jump and try a short press of Jump for a clean landing.
+
+**P** or the clapperboard opens up to 45 seconds of replay. Pick a camera, scrub the timeline, or press **H** to hide the controls. **I** or the trophy opens Rider Stats. Under **Trick history**, Watch returns to a landing while it is still in the replay buffer. Career totals stay in this browser.
+
 ### Controls
 
 | On foot | On the board | On a lift |
@@ -74,7 +80,7 @@ Live lighting follows a winter sun, from dawn through dusk to moonlight. Clear a
 - Around Sestriere, 51 mapped piste polygons guide the widths of 35 segments. They are approximated symmetrically around mapped lines, with fallback widths where coverage runs out. The town uses 26 surveyed building outlines, 22 with a height attribute. The towers use individual footprint radii and floor counts. Facades, the remaining buildings, stations, forests, ticketing, voices, menus and prices involve artistic assumptions.
 - Guests keep their routes and outfits across the near and far models. A skier can stop at the end of a run and start a new lap out of view. The simulation streams nearby areas and does not maintain a permanent saved identity for everyone on the mountain.
 - The road is a guided route with braking, steering and acceleration. Fast travel is available through the map. Open terrain allows exploration beyond trails. Collision, crowds and physics are simplified.
-- Voices and sound effects are in public/audio. With a local ELEVENLABS_API_KEY in .env, `npm run audio` generates **missing** files using account credits. No API key belongs in the client or Netlify build.
+- The nine mastered music tracks, voices and effects are in public/audio. With a local ELEVENLABS_API_KEY in .env, `npm run audio` generates **missing voices and effects** using account credits. Music is checked into Git. No API key belongs in the client or Netlify build.
 
 ## Sources and reuse
 
@@ -134,6 +140,8 @@ The character script cleans and reduces the source, preserves the face, refines 
 The four clothing meshes use a shared rest pose. `src/wardrobe.js` fits ten joint transforms to it, keeping the boots, gloves and neck on the same animated anchors as the pass and board. Three coat cuts combine with seven guest palettes. The crowd pack samples the same poses and colours for instancing at a distance. `src/facades.js` selects the building model by aspect ratio and floor count. The exported base spans a unit footprint, with roof overhangs and balconies outside the walls.
 
 ## Testing and checkpoints
+
+After building, `node scripts/park-playtest.mjs` verifies a cold start from the map, pass purchase, replay and trick history on desktop and emulated touch. Set `GAME_URL` to test a deployed build.
 
 For development, run `npm ci` and `npm run dev`. At each completed checkpoint, commit and push to `origin/main`. Netlify runs `npm run build` and publishes `dist`. Verify the deployed commit and the live game before sharing the Netlify links.
 

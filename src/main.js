@@ -26,6 +26,24 @@ import {
   MountainSnow,
   Check,
   Compass,
+  Trophy,
+  Clapperboard,
+  SkipBack,
+  SkipForward,
+  StepBack,
+  StepForward,
+  Repeat,
+  Eye,
+  EyeOff,
+  Sparkles,
+  RotateCcw,
+  Trash2,
+  Activity,
+  Gauge,
+  Mountain,
+  Flame,
+  Award,
+  Scissors,
 } from 'lucide'
 import { openMap, drawRadar } from './map.js'
 import { changeRoom, kitMarkup } from './changing-room.js'
@@ -33,6 +51,11 @@ import { normalizeKit, readKit, saveKit, riders, decks } from './rider-kit.js'
 import { guideMarkup, showGuide } from './guide.js'
 import { settingOptions, loadPreferences, savePreferences, validPreference } from './preferences.js'
 import { sound } from './sound.js'
+import { createRiderStats } from './rider-stats.js'
+import { createStatsObserver } from './stats-observer.js'
+import { createReplayAdapter, createTelemetryReplayBuffer } from './replay-contract.js'
+import { createTrickFeed, openStatsDialog } from './stats-ui.js'
+import { createReplayUI } from './replay-ui.js'
 const icons = {
   ArrowRight,
   Map,
@@ -60,6 +83,24 @@ const icons = {
   MountainSnow,
   Check,
   Compass,
+  Trophy,
+  Clapperboard,
+  SkipBack,
+  SkipForward,
+  StepBack,
+  StepForward,
+  Repeat,
+  Eye,
+  EyeOff,
+  Sparkles,
+  RotateCcw,
+  Trash2,
+  Activity,
+  Gauge,
+  Mountain,
+  Flame,
+  Award,
+  Scissors,
 }
 const $ = (s) => document.querySelector(s),
   panel = $('#panel')
@@ -90,7 +131,53 @@ let photo = 0,
   loading = false,
   atlas,
   modal = '',
-  mapCleanup
+  mapCleanup,
+  statsCleanup,
+  telemetryRaf = 0
+const riderStats = createRiderStats()
+const telemetryBuffer = createTelemetryReplayBuffer()
+const replayAdapter = createReplayAdapter({ fallback: telemetryBuffer })
+const trickFeed = createTrickFeed($('#trick-feed'))
+const statsObserver = createStatsObserver({
+  stats: riderStats,
+  replayBuffer: telemetryBuffer,
+  onFeed: (entry) => trickFeed.push(entry),
+  getToastText: () => $('#toast')?.textContent || '',
+})
+const replayUI = createReplayUI({
+  root: $('#replay'),
+  adapter: replayAdapter,
+  icon,
+  refresh,
+  getRiderName: () => riders[kit.rider].name,
+  onExit: () => game?.clear(),
+  onClickSound: () => {
+    sound.unlock()
+    sound.click()
+  },
+})
+function startTelemetryLoop() {
+  if (telemetryRaf) return
+  let lastSlowSample = 0
+  let lastMode = 'walk'
+  const step = (now) => {
+    telemetryRaf = requestAnimationFrame(step)
+    if (!game || loading || modal || $('#play').hidden || replayUI.isOpen()) return
+    const fast = lastMode === 'ride' || lastMode === 'skate'
+    if (!fast && now - lastSlowSample < 100) return
+    lastSlowSample = now
+    const snap = game.snapshot()
+    lastMode = snap.mode
+    statsObserver.observe(snap)
+  }
+  telemetryRaf = requestAnimationFrame(step)
+}
+function openReplay(opts = {}) {
+  if (!game || $('#play').hidden) return
+  dismiss()
+  sound.pause()
+  replayUI.open(opts)
+}
 const photos = [$('#photos img')]
 $('#pages').innerHTML = scenes
   .map(([, name], i) => `<button aria-label="${name}" data-act="slide:${i}"></button>`)
@@ -168,7 +255,11 @@ function setAudio() {
   refresh()
 }
 setAudio()
-document.addEventListener('visibilitychange', sound.visibility)
+document.addEventListener('visibilitychange', () => {
+  sound.visibility()
+  if (document.hidden) riderStats.flush(true)
+})
+addEventListener('pagehide', () => riderStats.flush(true))
 for (const event of ['keydown', 'pointerup', 'touchend', 'pageshow'])
   addEventListener(event, sound.resume, { passive: true })
 function dismiss() {
@@ -176,6 +267,8 @@ function dismiss() {
   fitting = undefined
   mapCleanup?.()
   mapCleanup = null
+  statsCleanup?.()
+  statsCleanup = null
   panel.close()
   modal = ''
   game?.clear()
@@ -187,7 +280,9 @@ function show(type, title, body) {
   modal = type
   panel.className = type
   panel.innerHTML = `<div class="top"><h2>${title}</h2><button data-act="close" class="close" aria-label="Close">${icon('x')}</button></div>${body}`
-  panel.showModal()
+  // Map travel can request a day pass while the first frame is still rendering.
+  // Keep the dialog closed until its buttons can receive input.
+  if (!loading) panel.showModal()
   refresh()
 }
 function primary(label, action) {
@@ -257,6 +352,7 @@ function onStage(id) {
   $('#loading p').textContent = stages[id]
 }
 async function start(dest) {
+  if (replayUI.isOpen()) replayUI.close()
   dismiss()
   // Travel returns input to the mountain, even if opening the map
   // originally moved focus from a keyboard-accessible HUD action.
@@ -286,8 +382,13 @@ async function start(dest) {
         drawRadar,
         kit,
         onStage,
-        paused: () => loading || !!modal || $('#play').hidden,
+        stats: riderStats,
+        onReplayReady: (replayEngine) => replayAdapter.attachEngine(replayEngine),
+        paused: () => loading || !!modal || $('#play').hidden || replayUI.blocksSimulation(),
       })
+      statsObserver.setAtlas(network)
+      const attachedReplay = instance.replay || instance.replayController || window.viaLatteaReplay
+      if (attachedReplay) replayAdapter.attachEngine(attachedReplay)
       await instance.go(dest || 'home')
       return instance
     }
@@ -312,13 +413,40 @@ async function start(dest) {
       $('#home').inert = $('#tools').inert = false
       document.body.classList.remove('entering')
       $('#loading').hidden = true
+      if (modal && !panel.open) panel.showModal()
     }
   } else await game.go(dest || 'home')
   $('#home').hidden = true
   $('#play').hidden = false
   document.body.classList.add('playing')
-  window.viaLattea = { state: () => ({ ...game.snapshot(), kit: { ...kit } }) }
+  startTelemetryLoop()
+  window.viaLattea = {
+    state: () => ({ ...game.snapshot(), kit: { ...kit } }),
+    stats: {
+      snapshot: () => riderStats.snapshot(),
+      recordTrick: (event) => statsObserver.recordExternalTrick(event),
+      resetSession: () => riderStats.resetSession(),
+    },
+    replay: {
+      state: () => replayAdapter.getState(),
+      attach: (replayEngine) => replayAdapter.attachEngine(replayEngine),
+      open: (opts) => openReplay(opts),
+      close: () => replayUI.close(),
+    },
+  }
 }
+addEventListener('vialattea:jump', (e) => {
+  if (e.detail) statsObserver.onParkJump(e.detail)
+})
+addEventListener('vialattea:landing', (e) => {
+  if (e.detail) statsObserver.onParkLanding(e.detail)
+})
+addEventListener('vialattea:trick', (e) => {
+  if (e.detail) statsObserver.onParkTrick(e.detail)
+})
+addEventListener('vialattea:replay-ready', (e) => {
+  if (e.detail) replayAdapter.attachEngine(e.detail)
+})
 async function act(value) {
   if (!value || loading) return
   const [a, b] = value.split(':')
@@ -401,6 +529,23 @@ async function act(value) {
     case 'controls':
       controls()
       break
+    case 'stats':
+      if (replayUI.isOpen()) replayUI.close()
+      show('stats', 'Rider Stats', '')
+      statsCleanup = openStatsDialog(panel, {
+        stats: riderStats,
+        replay: replayAdapter,
+        riderLabel: riders[kit.rider].name + ' · ' + decks[kit.deck],
+        inPlay: Boolean(game && !$('#play').hidden),
+        icon,
+        refresh,
+        onOpenReplay: (opts) => openReplay(opts),
+        onNotice: (text) => message(text),
+      })
+      break
+    case 'replay':
+      openReplay()
+      break
     case 'settings':
       settings()
       break
@@ -433,6 +578,8 @@ async function act(value) {
         'Paused',
         primary('Resume', 'close') +
           [
+            ['stats', 'Rider stats & tricks'],
+            ['replay', 'Instant replay'],
             ['map', 'Piste map'],
             ['controls', 'Controls'],
             ['settings', 'Settings'],
@@ -446,6 +593,8 @@ async function act(value) {
       break
     case 'title':
       sound.stopVoice()
+      if (replayUI.isOpen()) replayUI.close()
+      trickFeed.clear()
       dismiss()
       $('#home').hidden = false
       $('#play').hidden = true
@@ -453,6 +602,12 @@ async function act(value) {
       runSnow()
       break
     default:
+      if (a === 'newday') {
+        riderStats.resetSession()
+        trickFeed.clear()
+        telemetryBuffer.clear()
+        statsObserver.resetTracking()
+      }
       game?.action(a, b)
   }
 }
@@ -483,17 +638,26 @@ document.addEventListener('click', (e) => {
   act(button?.dataset.act)
 })
 addEventListener('keydown', (e) => {
-  if (loading || e.repeat || e.target.matches('select,input')) return
+  if (loading || e.repeat) return
+  if (replayUI.isOpen()) {
+    replayUI.handleKeydown(e)
+    return
+  }
+  if (e.target.matches('select,input')) return
   const k = e.key.toLowerCase()
   if (modal) {
-    if (k === 'm' && modal === 'map') dismiss()
+    if ((k === 'm' && modal === 'map') || (k === 'i' && modal === 'stats')) dismiss()
     return
   }
   if ([' ', 'enter'].includes(k) && e.target.closest('button') && e.target.matches(':focus-visible')) return
   if (k === 'm') act('map')
+  else if (k === 'i') act('stats')
   else if ($('#play').hidden) {
     if (k === 'enter') act('start')
     if (k === 'arrowright' || k === 'arrowleft') act(k === 'arrowright' ? 'next' : 'prev')
+  } else if (k === 'p') {
+    e.preventDefault()
+    act('replay')
   } else if (k === 'escape') {
     e.preventDefault()
     act('pause')

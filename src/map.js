@@ -1,6 +1,7 @@
 import './atlas.css'
 import { displayName, ensurePrepared, planRoute, validPoint } from './navigation.js'
 import { distance, nearest, at } from './routes.js'
+import { parkRun, parkSite } from './park-shape.js'
 
 const relief = new Image()
 const colors = ['#4ed797', '#329afe', '#ff525c', '#171d2c', '#f59f43']
@@ -749,6 +750,11 @@ export function drawRadar(a, pos) {
 
 export function openMap(panel, a, pos, { icon, refresh, primary }) {
   ensurePrepared(a)
+  // Both halves of Standard share a name. Label the park only in the map
+  // so waypoints, route planning and ride history keep the atlas names.
+  const park = parkRun(a.runs, parkSite.run)
+  const mapName = (tab, item) =>
+    displayName(tab, item) + (tab === 'runs' && item === park ? ' · Snowpark' : '')
   const hasPos = Boolean(pos && validPoint(pos.p))
   const pin = hasPos ? normalizePin(pos.pin) : null
 
@@ -1022,7 +1028,7 @@ export function openMap(panel, a, pos, { icon, refresh, primary }) {
     }
 
     const r = a[tab][selected]
-    const name = displayName(tab, r)
+    const name = mapName(tab, r)
     const d = hasPos ? itemDist(tab, r, pos.p) : null
     const pinnedHere = hasPos && isItemPinned(tab, r, pin)
     const leadIcon =
@@ -1102,7 +1108,7 @@ export function openMap(panel, a, pos, { icon, refresh, primary }) {
         if (!query) return true
         const hay = [
           r.name,
-          displayName(tab, r),
+          mapName(tab, r),
           places[r.kind] || '',
           a.areas[r.area]?.name || '',
           types[r.diff] || '',
@@ -1130,7 +1136,7 @@ export function openMap(panel, a, pos, { icon, refresh, primary }) {
           return `<button type="button" role="option" tabindex="-1" aria-selected="${isAct ? 'true' : 'false'}" data-index="${i}" class="${isAct ? 'active' : ''}${isPin ? ' is-pinned' : ''}">
             ${lead}
             <span class="item-body">
-              <span class="item-title"><span class="item-name">${esc(displayName(tab, r))}</span>${isPin ? `<span class="pin-tag" title="Pinned waypoint">${icon('map-pin')}</span>` : ''}</span>
+              <span class="item-title"><span class="item-name">${esc(mapName(tab, r))}</span>${isPin ? `<span class="pin-tag" title="Pinned waypoint">${icon('map-pin')}</span>` : ''}</span>
               <small>${esc(itemSubtitle(tab, r))}</small>
             </span>
             ${d !== null ? `<span class="item-dist">${esc(formatDist(d))}</span>` : ''}
@@ -1221,7 +1227,7 @@ export function openMap(panel, a, pos, { icon, refresh, primary }) {
   function showTip(pick, ox, oy) {
     const w = canvas.clientWidth
     const h = canvas.clientHeight
-    const name = displayName(pick.k, pick.item)
+    const name = mapName(pick.k, pick.item)
     const d = hasPos ? itemDist(pick.k, pick.item, pos.p) : null
     const sub = [
       pick.k === 'runs'

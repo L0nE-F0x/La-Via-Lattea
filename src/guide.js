@@ -69,6 +69,8 @@ const pages = [
     tip: 'Choose Places on the map to find a café, hotel or shop. Look for the lanterns by the door.',
     moves: [
       ['Map and travel', 'M', 'Tap minimap'],
+      ['Rider stats & tricks', 'I', 'Tap trophy'],
+      ['Instant replay', 'P', 'Tap replay'],
       ['Look around', 'Mouse', 'Drag scene'],
       ['Resort time', 'T', 'Tap clock'],
       ['Exit building', 'F', 'Exit'],

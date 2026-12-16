@@ -4,6 +4,17 @@
 
 Commit each completed checkpoint and push it to [GitHub main](https://github.com/L0nE-F0x/La-Via-Lattea/tree/main). Netlify automatically deploys that branch. Confirm the live deploy matches the commit and verify the production links before handing it over. The owner plays exclusively on Netlify.
 
+## Checkpoint 22 · Phase 1 on lower Standard
+
+[Play on Netlify](https://la-via-lattea.netlify.app/) · [Nine captures](https://la-via-lattea.netlify.app/progress/#checkpoint-22) · [Snowpark](docs/snowpark/README.md) · [Replay](docs/replay/README.md)
+
+- **Start here** — Piste map → Pistes → search Snowpark → Standard · Snowpark → Ride piste. A new test exercises the first day-pass click while coming from the title map. The dialog now opens after the first frame is ready.
+- **Park** — The lower of two segments named Standard is run 55. Ride left for the blue, red and black jumps, or pass on the right. The narrowest measured bypass is 5.57 m. For the black jump at 09:00, coast to the lip at about 18.9 m/s with a 0.25 s hold. Tucking can carry you past the landing.
+- **Cameras and stats** — P opens replay, H hides controls, and I opens Rider Stats. The nine cameras use the recorded rider. Trackside accounts for both cloth flags and flexible piste poles. In Trick history, Watch works within the 45-second rolling recording. Session and career stats use the landing result once per jump.
+- **Mountain and sound** — Check the distant ridges, groomer lines and windblown snow from Cit Roc and on Standard. Nine original ElevenLabs tracks rotate between the village, lift, ride and café. The music pass used 10,987 of 12,000 credits. Browser playback and meter checks are automated. Human listening and physical phone tests remain open.
+- **Integration** — Rendering `bd10fe1`, park `9c4e457`, replay `fcf9ba7`, stats `cd1bb6d`, music `45c477e` and audit `d6b78e4`. The replay hooks are in `src/game.js`. Keep scenery, park and height sampling in that order.
+- **Next** — Begin with the existing Meshy sources in the [asset inventory](docs/meshy-asset-inventory.md). Confirm which maps the original GLBs actually contain before changing the Blender export. Preserve the approved scale, pivots, rider outfits and frame budget. Keep the raw assets outside the repository.
+
 ## Checkpoint 21 · Pick your rider
 
 [Play on Netlify](https://la-via-lattea.netlify.app/) · [Eleven captures](https://la-via-lattea.netlify.app/progress/#checkpoint-21) · [Branch gallery](GALLERY.md)
