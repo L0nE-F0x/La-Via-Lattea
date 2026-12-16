@@ -1,7 +1,20 @@
 import * as T from 'three/webgpu'
-import { normalWorld, positionWorld, cameraPosition, mix, vec3 } from 'three/tsl'
+import {
+  attribute,
+  texture,
+  vec2,
+  positionLocal,
+  normalWorld,
+  positionWorld,
+  cameraPosition,
+  mix,
+  vec3,
+} from 'three/tsl'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-import { Batch, group, mesh, V } from './geometry.js'
+import { assist, pivotY as hingeY, pivotZ as hingeZ } from './chair-pose.js'
+import { towEye, towSleeve } from './lift-tow.js'
+import { darkness } from './daylight.js'
+import { Batch, group, mesh, random, V } from './geometry.js'
 
 const steel = 0x93a3b4,
   silver = 0xd3deeb,
@@ -17,6 +30,44 @@ const enamel = new T.MeshPhongMaterial({
   shininess: 55,
   specular: 0x455567,
 })
+
+// A single shared finish for open carriers. Resolve the enamel, zinc and
+// vinyl in the shader to avoid another draw per cushion or steel fitting.
+function openFinish() {
+  const material = new T.MeshStandardNodeMaterial({ side: T.DoubleSide })
+  const albedo = attribute('color', 'vec3')
+  const metal = albedo.b.min(albedo.g).smoothstep(0.11, 0.26)
+  const paint = albedo.r.sub(albedo.b).smoothstep(0.18, 0.57)
+  const pad = metal.max(paint).oneMinus()
+  const data = new Uint8Array(64 * 64 * 4)
+  const rng = random(9123)
+  for (let i = 0; i < data.length; i += 4) {
+    const value = 217 + 38 * rng()
+    data.set([value, value, value, 255], i)
+  }
+  const surface = new T.DataTexture(data, 64, 64)
+  surface.wrapS = surface.wrapT = T.RepeatWrapping
+  surface.generateMipmaps = true
+  surface.minFilter = T.LinearMipmapLinearFilter
+  surface.magFilter = T.LinearFilter
+  surface.anisotropy = 4
+  surface.needsUpdate = true
+  const uv = positionLocal.xy.add(positionLocal.zz.mul(vec2(0.39, 0.84))).mul(3.1)
+  const grain = texture(surface, uv).x.sub(0.924)
+  material.colorNode = albedo.mul(grain.mul(pad.mul(1.22).add(0.38)).add(1))
+  material.metalnessNode = metal.mul(0.48)
+  material.roughnessNode = metal.mul(0.29).add(paint.mul(0.4)).add(pad.mul(0.67)).add(grain)
+  // Broad bands of snow and sky slide over polished tubes as they swing.
+  const eye = cameraPosition.sub(positionWorld).normalize()
+  const facing = normalWorld.dot(eye)
+  const bounce = normalWorld.y.mul(2).mul(facing).sub(eye.y)
+  const sky = mix(vec3(0.11, 0.16, 0.22), vec3(0.47, 0.65, 0.9), bounce.smoothstep(0.11, 0.26))
+  const light = mix(vec3(0.91, 0.92, 1), sky, bounce.smoothstep(-0.31, -0.07))
+  const fresnel = facing.abs().oneMinus().pow(3).mul(0.46).add(0.22)
+  material.emissiveNode = light.mul(metal).mul(fresnel).mul(darkness.mul(-0.93).add(1))
+  return material
+}
+const hardware = openFinish()
 
 // Pale sky and snow in the glass at oblique angles, a view into the cabin
 // head-on. Only the outer face contributes, so the passengers remain legible.
@@ -97,8 +148,52 @@ function grip(b) {
   b.line(silver, -0.081, 3.396, 0, 0.125, 3.396, 0, 0.046, 0.046, 6)
 }
 
-const hingeY = 1.19,
-  hingeZ = -0.19
+// Channels in the pressed vinyl catch grazing light. Darker colours in
+// each valley imply the contact shadow under the seam, even at low sun.
+function insert(b, x) {
+  const p = [],
+    c = [],
+    index = []
+  const color = new T.Color(0x354862)
+  const rows = [
+    [0.581, 0, 0.36],
+    [0.601, 0.011, 0.61],
+    [0.67, 0.023, 1],
+    [0.9, 0.017, 0.94],
+    [1.016, 0.011, 0.92],
+    [1.037, 0, 0.48],
+  ]
+  const samples = 20
+  for (const [i, [y, bulge, shade]] of rows.entries()) {
+    for (let j = 0; j <= samples; j++) {
+      const f = Math.sin((j * Math.PI) / 5)
+      const face = f * f
+      const z = -0.187 - 0.128 * (y - 0.85) + bulge * (0.68 + 0.32 * face)
+      const k = p.length / 3
+      p.push(x + 0.449 * (j / samples - 0.5), y, z)
+      const value = shade * (0.61 + 0.39 * Math.min(1, 3 * face))
+      c.push(color.r * value, color.g * value, color.b * value)
+      if (i && j) index.push(k - samples - 2, k - samples - 1, k, k - samples - 2, k, k - 1)
+    }
+  }
+  const g = new T.BufferGeometry()
+  g.setAttribute('position', new T.Float32BufferAttribute(p, 3))
+  g.setAttribute('color', new T.Float32BufferAttribute(c, 3))
+  g.setIndex(index)
+  g.computeVertexNormals()
+  b.add(g, 0xffffff)
+  for (const s of [-1, 1]) {
+    const seam = x + s * 0.219
+    b.line(0x7c8ca3, seam, 0.605, -0.146, seam, 1.017, -0.199, 0.0035, 0.0035, 5)
+    b.line(0x526783, seam, 0.539, -0.098, seam, 0.539, 0.218, 0.003, 0.003, 5)
+    b.line(0x172332, x + s * 0.187, 0.464, 0.262, x + s * 0.187, 0.464, 0.276, 0.012, 0.012, 6)
+  }
+  b.box(0xaf3426, x, 1.082, -0.202, 0.518, 0.037, 0.016, -0.128)
+  b.box(0xff5335, x, 1.087, -0.192, 0.51, 0.019, 0.008, -0.128)
+  b.box(0x121a29, x, 0.452, 0.26, 0.462, 0.059, 0.018)
+  b.box(0x586882, x, 0.447, 0.269, 0.297, 0.007, 0.007)
+}
+
 function chair(b, seats, bar) {
   const width = seats * 0.62
   const x = width / 2 + 0.027
@@ -110,8 +205,7 @@ function chair(b, seats, bar) {
     padded(b, vinyl, u, 0.468, -0.016, 0.601, 0.143, 0.561, 0.052)
     padded(b, vinyl, u, 0.85, -0.262, 0.593, 0.633, 0.145, 0.061, -0.128)
     padded(b, ink, u, 1.133, -0.301, 0.587, 0.15, 0.166, 0.05, -0.128)
-    b.box(tomato, u, 1.072, -0.21, 0.512, 0.02, 0.021, -0.128)
-    b.box(steel, u, 0.44, 0.264, 0.477, 0.014, 0.017)
+    insert(b, u)
     // Stitched vinyl bolsters. These flank the existing seat centre
     // instead of raising the cushion into the passenger.
     for (const side of [-1, 1]) {
@@ -120,10 +214,29 @@ function chair(b, seats, bar) {
       b.line(0x415267, edge, 0.522, -0.119, edge, 0.522, 0.204, 0.019)
       b.box(steel, edge, 0.82, -0.397, 0.035, 0.677, 0.038, -0.128)
     }
-    b.box(0x364354, u, 0.824, -0.177, 0.371, 0.019, 0.011, -0.128)
-    b.box(ink, u, 0.405, 0.257, 0.323, 0.045, 0.034)
+    // Double end collars on the padded rail and two exposed ferrules.
+    for (const side of [-1, 1]) {
+      const collar = u + side * 0.265
+      bar.line(0x29384c, collar - 0.013, 0.849, 0.547, collar + 0.013, 0.849, 0.547, 0.053)
+      bar.line(gold, collar - 0.004, 0.849, 0.547, collar + 0.004, 0.849, 0.547, 0.054)
+    }
     bar.line(ink, u - 0.268, 0.849, 0.547, u + 0.268, 0.849, 0.547, 0.049)
     for (const s of [-1, 1]) bar.line(tomato, u + s * 0.251, 0.849, 0.547, u + s * 0.246, 0.849, 0.547, 0.05)
+  }
+  // The bright centre loop follows the same hinge arc as the rail.
+  const pull = assist.x + (seats % 2 === 0 ? 0.31 : 0)
+  tube(bar, steel, 0.015, [
+    [pull - 0.104, 0.849, 0.547],
+    [pull - 0.102, 0.898, 0.393],
+    [pull - 0.071, assist.y, assist.z],
+    [pull + 0.071, assist.y, assist.z],
+    [pull + 0.102, 0.898, 0.393],
+    [pull + 0.104, 0.849, 0.547],
+  ])
+  bar.line(gold, pull - 0.079, assist.y, assist.z, pull + 0.079, assist.y, assist.z, 0.022)
+  for (const side of [-1, 1]) {
+    const x = pull + side * 0.069
+    bar.line(ink, x - 0.006, assist.y, assist.z, x + 0.006, assist.y, assist.z, 0.023)
   }
   bar.line(steel, -x, 0.849, 0.547, x, 0.849, 0.547, 0.034)
   tube(b, steel, 0.051, [
@@ -437,18 +550,130 @@ function tram(b, g, truck, doors) {
   }
 }
 
-function tow(b, truck, platter) {
-  truck.box(graphite, 0, 3.599, 0, 0.175, 0.129, 0.414)
-  truck.line(ink, 0, 3.635, 0, 0.31, 2.02, -0.153, 0.022)
-  b.line(steel, 0.31, 2.024, -0.153, 0, 0.731, -0.311, 0.032)
-  if (platter) b.line(gold, 0, 0.701, -0.311, 0, 0.781, -0.311, 0.212, 0.167, 20)
-  else b.line(tomato, -0.371, 0.731, -0.311, 0.371, 0.731, -0.311, 0.051)
+// The rigid pole and the draw line move independently. The drum, clamp and
+// weight stay full size when tall spans pay out several metres more line.
+function tow(b, truck, platter, jbar) {
+  truck.line(graphite, 0, 0, -0.216, 0, 0, 0.216, 0.058)
+  truck.line(steel, 0, -0.036, 0, 0, -0.138, 0, 0.047)
+  truck.line(graphite, 0, -0.277, 0, 0, -0.431, 0, 0.052)
+  for (const z of [-0.147, 0.147]) {
+    truck.line(silver, 0, 0, z - 0.021, 0, 0, z + 0.021, 0.065)
+    truck.line(ink, 0.054, 0, z, 0.078, 0, z, 0.019, 0.019, 6)
+  }
+  if (platter) {
+    // Injection moulded saddle. A dished upper face, rolled lip and
+    // radial webs are particularly visible in the loading shot from below.
+    const dish = new Batch()
+    const section = [
+      [0, -0.048],
+      [0.046, -0.048],
+      [0.065, -0.032],
+      [0.152, -0.026],
+      [0.168, -0.034],
+      [0.181, -0.019],
+      [0.18, 0.001],
+      [0.17, 0.008],
+      [0.099, -0.002],
+      [0.054, 0.006],
+      [0.037, 0.031],
+      [0, 0.031],
+    ]
+    dish.add(
+      new T.LatheGeometry(
+        section.map(([x, y]) => new T.Vector2(x, y)),
+        32,
+      ),
+      gold,
+    )
+    dish.line(ink, 0, -0.063, 0, 0, -0.047, 0, 0.034, 0.042)
+    dish.line(silver, 0, -0.071, 0, 0, -0.061, 0, 0.021, 0.021, 6)
+    for (let i = 0; i < 10; i++) {
+      const a = (i * Math.PI) / 5
+      dish.box(0xea8615, 0.106 * Math.sin(a), -0.034, 0.106 * Math.cos(a), 0.008, 0.02, 0.114, -0.081, a)
+    }
+    // The leading lip clears the thighs as the rear lip takes weight.
+    b.add(dish.geom(), 0xffffff, 0, 0, 0, 1, 1, 1, new T.Quaternion().setFromAxisAngle(V(1, 0, 0), 0.63))
+  } else {
+    const start = jbar ? 0.006 : 0.231
+    b.line(steel, -0.543, 0, 0, start, 0, 0, 0.029)
+    b.line(ink, -0.531, 0, 0, -0.046, 0, 0, 0.056)
+    if (!jbar) b.line(ink, 0.035, 0, 0, start, 0, 0, 0.056)
+    for (const x of [-0.544, -0.076]) b.line(tomato, x, 0, 0, x + 0.024, 0, 0, 0.057)
+  }
+  const [lower, upper] = towSleeve
+  tube(b, silver, 0.023, [[0, 0, 0], [0, 0.021, 0.125], [0, 0.08, 0.267], lower.toArray()])
+  b.line(steel, ...upper.toArray(), ...towEye.toArray(), 0.022)
+  b.line(ink, ...lower.toArray(), ...upper.toArray(), 0.028)
+  const rib = (color, f, width, r) => {
+    const a = lower.clone().lerp(upper, f)
+    const z = lower.clone().lerp(upper, f + width)
+    b.line(color, ...a.toArray(), ...z.toArray(), r)
+  }
+  for (let i = 0; i <= 14; i++) rib(0x303943, i / 15, 0.018, 0.0295)
+  for (const f of [0, 0.952]) rib(tomato, f, 0.048, 0.034)
+  for (const f of [0.06, 0.922]) rib(gold, f, 0.015, 0.031)
+  const end = upper.clone().lerp(towEye, 0.76)
+  b.line(gold, ...end.toArray(), ...towEye.toArray(), 0.037)
+  b.line(graphite, -0.04, towEye.y, towEye.z, 0.04, towEye.y, towEye.z, 0.041)
+  b.line(silver, -0.045, towEye.y, towEye.z, 0.045, towEye.y, towEye.z, 0.018, 0.018, 6)
 }
 
-export function fitHanger(root, l, q) {
-  const hanger = root.children[1]
-  if (l.surface) hanger.scale.y = (q.h - q.y - 2.02) / (l.drop - 2.02)
-  else hanger.rotation.x = (q.pitch ?? 0) - (q.swing ?? 0)
+function towHardware(root, truck) {
+  const reel = new Batch()
+  padded(reel, gold, 0, 0, 0, 0.183, 0.32, 0.4, 0.068)
+  reel.line(ink, -0.101, 0, 0, 0.101, 0, 0, 0.14, 0.14, 20)
+  reel.line(0x465468, -0.109, 0, 0, 0.109, 0, 0, 0.106, 0.106, 16)
+  reel.line(silver, -0.115, 0, 0, 0.115, 0, 0, 0.042, 0.042, 6)
+  for (let i = 0; i < 5; i++) {
+    const y = 0.077 * Math.cos((i * 2 * Math.PI) / 5),
+      z = 0.077 * Math.sin((i * 2 * Math.PI) / 5)
+    reel.line(steel, -0.113, y, z, 0.113, y, z, 0.009, 0.009, 6)
+  }
+  const housing = mesh(reel.geom(), hardware, truck, 0, -0.23, 0)
+  housing.name = 'TowReel'
+  housing.geometry.userData.shared = true
+  const cord = new Batch().line(ink, 0, 0, 0, 0, 1, 0, 0.012, 0.012, 7)
+  const line = mesh(cord.geom(), enamel, root)
+  line.geometry.userData.shared = true
+  line.name = 'TowLine'
+}
+
+const offside = V(0.496, 0.724, 0.271),
+  up = V(0, 1, 0)
+function fitTow(root, q, tow, grip) {
+  const [frame, truck, cord] = root.children
+  const pole = frame.children[0]
+  const fit = tow?.fit ?? 0
+  const scale = tow?.scale
+  const slope = (tow?.pitch ?? 0) * fit
+  frame.rotation.x = slope
+  frame.scale.set(1, 1, 1)
+  frame.position.set(0, -(tow?.drop ?? 0), 0)
+  if (scale) {
+    frame.scale.lerp(scale, fit)
+    // passengers.fit pivots around the soles, 47 cm forward.
+    frame.translateZ(0.47 * (1 - frame.scale.z))
+  }
+  pole.position.copy(tow?.origin ?? offside)
+  pole.rotation.y = tow?.yaw ?? -0.37
+  truck.position.set(grip.x - q.x, grip.h - q.y, grip.z - q.z).applyAxisAngle(up, -q.yaw)
+  truck.rotation.x = grip.pitch ?? 0
+  cord.position.set(0, -0.422, 0).applyQuaternion(truck.quaternion).add(truck.position)
+  const tip = towEye
+    .clone()
+    .applyQuaternion(pole.quaternion)
+    .add(pole.position)
+    .multiply(frame.scale)
+    .applyQuaternion(frame.quaternion)
+    .add(frame.position)
+    .sub(cord.position)
+  cord.scale.y = tip.length()
+  cord.quaternion.setFromUnitVectors(up, tip.normalize())
+}
+
+export function fitHanger(root, l, q, tow, grip = q) {
+  if (l.surface) return fitTow(root, q, tow, grip)
+  root.children[1].rotation.x = (q.pitch ?? 0) - (q.swing ?? 0)
 }
 
 const armLength = 0.16
@@ -502,15 +727,20 @@ export function carriers() {
     if (type === 'cable_car') tram(body, glass, truck, doors)
     else if (type === 'gondola') gondola(body, glass, doors)
     else if (type === 'chair_lift' || type === 'six') chair(body, type === 'six' ? 6 : 5, bar)
-    else tow(body, truck, type === 'platter')
+    else tow(body, truck, type === 'platter', type === 'j-bar')
     if (!truck.i.length) grip(truck)
-    mesh(body.geom(), enamel, root).geometry.userData.shared = true
-    const pivot = type === 'cable_car' ? 5.45 : ['gondola', 'chair_lift', 'six'].includes(type) ? 3.55 : 2.02
+    const pivot = type === 'cable_car' ? 5.45 : ['gondola', 'chair_lift', 'six'].includes(type) ? 3.55 : 0
+    const finish = !pivot || bar.i.length ? hardware : enamel
+    const item = mesh(body.geom(), finish, pivot ? root : group(root))
+    item.geometry.userData.shared = true
+    if (!pivot) item.name = 'TowStick'
     const gear = truck.geom().translate(0, -pivot, 0)
-    mesh(gear, enamel, root, 0, pivot, 0).geometry.userData.shared = true
+    const hanger = mesh(gear, finish, root, 0, pivot, 0)
+    hanger.geometry.userData.shared = true
+    if (!pivot) towHardware(root, hanger)
     if (bar.i.length) {
       const rail = bar.geom().translate(0, -hingeY, -hingeZ)
-      mesh(rail, enamel, root, 0, hingeY, hingeZ).geometry.userData.shared = true
+      mesh(rail, hardware, root, 0, hingeY, hingeZ).geometry.userData.shared = true
     }
     if (glass.i.length) {
       const pane = mesh(glass.geom(), windows, root)

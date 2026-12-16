@@ -1,10 +1,42 @@
-import { mix } from './geometry.js'
+import { Euler, Quaternion } from 'three/webgpu'
+import { V, mix } from './geometry.js'
 import { smooth } from './lift-system.js'
+
+export const pivotY = 1.19,
+  pivotZ = -0.19
+export const assist = V(0.331, 0.921, 0.371)
+export const closure = (t, age) => smooth(0.77, 3.4, t) * (1 - smooth(-3.45, -0.9, age))
+export const barAngle = (closed) => -2.45 * (1 - closed)
+const xAxis = V(1, 0, 0)
+
+// The rider catches the projecting hand loop after it comes within
+// reach and guides it closed. Push up on the same loop before unloading.
+export function railPull(anchor, wrist, pole, chair) {
+  const { pull, angle } = chair
+  if (!pull) return null
+  const rotation = new Quaternion().setFromEuler(new Euler(-1.37 + angle * 0.65, -0.18, 0.065, 'YXZ'))
+  const pivot = V(0, pivotY, pivotZ)
+  const contact = assist.clone().sub(pivot).applyAxisAngle(xAxis, angle).add(pivot)
+  const target = contact.sub(V(-0.018, -0.12, 0.046).applyQuaternion(rotation))
+  wrist.lerp(target, pull)
+  wrist.x += 0.087 * Math.sin(pull * Math.PI)
+  wrist.sub(anchor).clampLength(0, 0.597).add(anchor)
+  pole.lerp(V(0.8, -0.82, -0.24), pull)
+  return { amount: pull, rotation }
+}
 
 // Use the carrier's clock for every motion tied to the terminals. The
 // player can skip ahead and a pooled guest can first appear mid-journey.
 export function chairPose({ t, exitAge, lane }, id, rise) {
   const seated = 1 - rise
+  const closed = closure(t, exitAge)
+  const catchBar = smooth(0.375, 0.604, closed) * (smooth(3.87, 3.43, t) + smooth(-4.1, -3.58, exitAge))
+  const pull = lane ? 0 : catchBar
+  // Anticipate the moving bar and absorb the last few centimetres into
+  // the cushion. The easing also works backwards on a skipped run.
+  const track = smooth(0.186, 0.456, closed) * smooth(0.94, 0.58, closed)
+  const settle = smooth(0.31, 0.64, t) * smooth(1.14, 0.64, t)
+  const counter = 0.15 * settle + 0.097 * pull
   const hang = smooth(2.65, 4.5, t) * smooth(-1.65, -4.6, exitAge)
   const phase = t * (1.47 + 0.047 * id) + 2.07 * id
   const delay = 0.11 * (id % 4)
@@ -20,11 +52,15 @@ export function chairPose({ t, exitAge, lane }, id, rise) {
   const down = smooth(0.15, 0.85, Math.cos(0.83 * t + id)) * (1 - Math.abs(glance))
   return {
     seated,
+    settle,
+    counter,
+    pull,
+    angle: barAngle(closed),
     hang,
     phase,
     glance,
     lane,
-    nod: seated * (0.19 * down + 0.08 * (1 - hang)),
+    nod: seated * (0.19 * down + 0.08 * (1 - hang) - 0.38 * track + 0.095 * settle),
     left: main < 0 ? rest : rest * other,
     right: main > 0 ? rest : rest * other,
   }

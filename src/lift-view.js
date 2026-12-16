@@ -51,6 +51,14 @@ export function boardingView(st, r, t, pose) {
     range = mix(range, r.l.carpet ? 3.6 : 4.8, smooth(-4, 0, t))
     height = mix(height, r.l.carpet ? 1.35 : 1.55, smooth(-4, 0, t))
     target = mix(target, 1.33, pass)
+    // The downhill chase angle hides the handoff behind the backpack.
+    if (!r.l.carpet) {
+      const pickup = smooth(-2.7, -0.42, t)
+      angle = mix(angle, -1.13, pickup)
+      range = mix(range, 3.15, pickup)
+      height = mix(height, 1.29, pickup)
+      target = mix(target, 1.03, pickup)
+    }
   } else {
     // Look diagonally along the boarding party, then slip around the
     // cabin nose through the gap between the sliding door and the post.
