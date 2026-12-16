@@ -581,7 +581,7 @@ export function guestJourneys(atlas, world, { terrain, free, observed = () => fa
         }
         s.record.place = s.plan.service.name
         s.record.p = [...s.plan.service.p]
-        s.record.y = H(...s.plan.service.p)
+        s.record.y = soles(s, s.record.p, true)
         s.from = s.plan.service.face
         return true
       }
@@ -926,6 +926,11 @@ export function guestJourneys(atlas, world, { terrain, free, observed = () => fa
     cafe: 'cafe',
     return: 'cafe',
   }
+  // Where the crowd draws the boots, so that a camera can follow `record.y`
+  // from the snow to a carrier and back.
+  const soles = (s, [x, z], walking) =>
+    H(x, z) + footing(walking, !walking, world.snow.groomedAt(x, z), s.guest.scale)
+
   function note(s, q, leg) {
     const { record } = s
     record.stage = stageOf[leg] ?? leg
@@ -982,7 +987,7 @@ export function guestJourneys(atlas, world, { terrain, free, observed = () => fa
       giveWay(s, q, p, onFoot, dt)
       const leg = s.riding ? 'gear' : s.leg
       note(s, q, leg)
-      record.y = H(q.x, q.z)
+      record.y = soles(s, [q.x, q.z], q.walk) + (q.settle?.y ?? 0)
       record.wait = null
       // Off home after the last run, once out of sight.
       if (leg === 'rest' && !clock.open && t - s.started > rest && !observed(record.p)) {
