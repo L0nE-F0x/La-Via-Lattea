@@ -27,8 +27,8 @@ const server = await createServer({
       transform(code, id) {
         if (id.endsWith('/src/game.js')) return wire(code)
         if (id.endsWith('/src/main.js')) {
-          const line = 'window.viaLattea = { '
-          assert(code.includes(line))
+          const line = 'window.viaLattea = {'
+          assert.equal(code.split(line).length, 2, 'src/main.js starts the game some other way')
           return code.replace(line, 'window.replay = game.replay.source\n  ' + line)
         }
       },
