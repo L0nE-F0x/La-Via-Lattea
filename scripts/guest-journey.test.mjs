@@ -262,12 +262,13 @@ test('boots, skis and lean match on both sides of the handovers in Sestriere and
     follow(r, i, (now, log) => now.stage === 'piste' && r.time - log.at(-1).time > 1, {
       onFrame(record, place, dt) {
         const drawn = model(r, record.p)
-        if (last && last.place !== place) pairs.push({ a: last.drawn, b: drawn, dt })
-        last = { place, drawn }
+        if (last && last.place !== place) pairs.push({ a: last.drawn, b: drawn, dt, rise: record.y - last.y })
+        last = { place, drawn, y: record.y }
       },
     })
     assert.equal(pairs.length, 2)
-    for (const { a, b, dt } of pairs) {
+    for (const { a, b, dt, rise } of pairs) {
+      assert(Math.abs(rise) < 0.03, 'the record jumps ' + rise.toFixed(3) + ' m')
       assert(a && b, 'an articulated model on both sides')
       assert(Math.hypot(a.boots.x - b.boots.x, a.boots.z - b.boots.z) < 2.4 * dt + 0.01)
       assert(Math.abs(a.boots.y - b.boots.y) < 0.03)
