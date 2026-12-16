@@ -42,6 +42,7 @@ import { loadCitRoc } from './lift-hall.js'
 import { createView } from './render.js'
 import { effects } from './effects.js'
 import { createReplay } from './replay.js'
+import { tunnelDepth } from './road.js'
 import { scenery } from './scenery.js'
 import { snowpark } from './snowpark.js'
 import { V, clamp, mix } from './geometry.js'
@@ -123,7 +124,7 @@ const options = (items, act, name, hint) =>
     .join('')
 export async function createGame(a, prefs, ui) {
   const [view] = await Promise.all([
-    createView(prefs, a.houses, ui.onStage, ui.kit),
+    createView(prefs, a, ui.onStage, ui.kit),
     loadCitRoc().catch((error) => console.warn('Using fallback Cit Roc canopy', error)),
   ])
   a.runs.forEach(prepare)
@@ -133,6 +134,7 @@ export async function createGame(a, prefs, ui) {
   // camera, spray and guests all share the shaped height.
   const park = snowpark(view, a, world, { now: () => time })
   const H = view.terrain.height
+  const { asphalt } = world.road
   const enterRoom = interiors()
   let room = null
   const clock = resortClock()
@@ -254,7 +256,7 @@ export async function createGame(a, prefs, ui) {
     score,
     boardRotation: boardRotation(body),
     wipeout: fall && { kind: fall.kind, age: fall.age, impact: fall.impact },
-    height: deck.height(...p),
+    height: mode === 'drive' ? asphalt(...p) : deck.height(...p),
     camYaw: camYaw + viewOffset,
     lookUp,
     hour: clock.hour,
@@ -312,6 +314,7 @@ export async function createGame(a, prefs, ui) {
   }
   function reset(next, q, r, changingGear = false) {
     clear(changingGear, changingGear)
+    vehicle.userData.gear.rest()
     hop.reset()
     park.ride.clear()
     mode = next
@@ -1484,6 +1487,7 @@ export async function createGame(a, prefs, ui) {
         if (!wood) fx.footfall(p, yaw, Math.floor(step / Math.PI) % 2 ? -1 : 1)
       }
     } else if (mode === 'drive') {
+      const entry = speed
       speed = clamp(speed + (push ? 12 : brake ? -24 : 0) * dt, 0, 42)
       const bend = wrap(bearing(at(road, routeS + driveDir * 7), at(road, routeS + driveDir * 25)) - yaw)
       speed = mix(speed, Math.min(speed, Math.max(8, 42 - 31 * Math.abs(bend))), dt * 4)
@@ -1493,10 +1497,17 @@ export async function createGame(a, prefs, ui) {
       const r = bearing(at(road, routeS - 3 * driveDir), at(road, routeS + 7 * driveDir))
       yaw += wrap(r - yaw) * dt * 9
       p = point(at(road, routeS), yaw + Math.PI / 2, offset)
-      vehicle.position.set(p[0], H(...p) + 0.18, p[1])
+      vehicle.position.set(p[0], asphalt(...p) + 0.019, p[1])
       const facing = yaw + turn * 0.06
-      const slope = (angle) => Math.atan2(H(...point(p, angle, 1)) - H(...point(p, angle, -1)), 2)
+      const slope = (angle) => Math.atan2(asphalt(...point(p, angle, 1)) - asphalt(...point(p, angle, -1)), 2)
       vehicle.rotation.set(-slope(facing), facing, slope(facing + Math.PI / 2), 'YXZ')
+      // Slowing for a bend shows the brake lights as well as the pedal.
+      vehicle.userData.gear.drive(dt, {
+        turn,
+        brake: brake || entry - speed > 3 * dt,
+        ground: asphalt,
+        tunnel: smooth(-18, 4, tunnelDepth(routeS)),
+      })
     } else if (mode === 'queue') {
       advanceLine()
     } else if (ride) {
@@ -1698,7 +1709,7 @@ export async function createGame(a, prefs, ui) {
                     : atSummit
                       ? exitLift.name
                       : near.name
-    const h = Math.round(ride ? ride.pose.y : deck.height(...p) + air)
+    const h = Math.round(ride ? ride.pose.y : mode === 'drive' ? asphalt(...p) : deck.height(...p) + air)
     $('#place').innerHTML =
       `<div class="mini">${fr ? 'France' : 'Italy'} · ${h.toLocaleString('en-US')} m</div><h3>${safe(title)}</h3><div class="balance">${pass ? 'Day pass' : 'No pass'} · €${money} · ${score} pts</div>`
     let prompt = '',
@@ -1938,7 +1949,7 @@ export async function createGame(a, prefs, ui) {
     const carpet = lift && ride.l.carpet
     // Boots clear the same raised ribbon as the board. The terrace
     // already supplies its own floor above the snow.
-    const floor = deck.height(...p)
+    const floor = car ? asphalt(...p) : deck.height(...p)
     const standing = walk ? Math.max(floor, H(...p) + snow.pisteHeight(...p)) : floor
     const h = queue
       ? queue.pose.y
@@ -2083,6 +2094,13 @@ export async function createGame(a, prefs, ui) {
           : smooth(-1.7, 0.4, exitAge) * (1 - smooth(1.3, 2.7, exitAge))
         range = mix(desired, carpet ? 2.95 : 2.4, approach)
       }
+      // The orbit eye must stay on the same side of the lining as the
+      // vehicle, including a Wide camera looking across the road.
+      if (car && tunnelDepth(routeS) > -14) {
+        const across = Math.sin(r - yaw)
+        const clearance = (4.75 + Math.sign(across) * offset) / Math.max(0.01, Math.abs(across))
+        range = mix(range, Math.min(range, clearance), smooth(-14, -2, tunnelDepth(routeS)))
+      }
       if (unloading) chase.range = range
       const [cx, cz] = point(p, r, -range)
       let eye =
@@ -2101,10 +2119,10 @@ export async function createGame(a, prefs, ui) {
         (unloading ? Math.sin(cameraSlope) * range * 0.82 : 0)
       if (lift && !surfaceLift && !unloading)
         eye = belowRope(ride, world.cable, range, r - camYaw, onLine, eye)
-      const y = Math.max(H(cx, cz) + (carpet ? 1.12 : 1.24), eye)
-      const offset = shoulder * clamp(range / 3)
-      const dx = Math.cos(r) * offset,
-        dz = -Math.sin(r) * offset
+      const y = Math.max((car ? asphalt : H)(cx, cz) + (carpet ? 1.12 : 1.24), eye)
+      const shoulderShift = shoulder * clamp(range / 3)
+      const dx = Math.cos(r) * shoulderShift,
+        dz = -Math.sin(r) * shoulderShift
       cam.set(cx - dx, y, cz - dz)
       const target = loadingView
         ? loadingView.target
@@ -2119,7 +2137,7 @@ export async function createGame(a, prefs, ui) {
                 : lift
                   ? 1.33
                   : car
-                    ? 1.71
+                    ? mix(0.94, 1.71, smooth(2.3, 6.8, range))
                     : 1.05
       aim.set(p[0] - dx, h + target + lookUp * range, p[1] - dz)
       if (surfaceLift) aim.y -= 0.51 * smooth(3.6, 2.4, range)

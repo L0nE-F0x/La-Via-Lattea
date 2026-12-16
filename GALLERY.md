@@ -2,6 +2,12 @@
 
 [Play on Netlify](https://la-via-lattea.netlify.app/) · These browser captures show builds on this branch, which can be ahead of the live game. Open any picture for the full view.
 
+## 24 · Through the mountain
+
+<a href="public/progress/24/pass.webp"><img width="49%" src="public/progress/24/pass.webp" alt="The road down to Cesana" /></a> <a href="public/progress/24/tunnel.webp"><img width="49%" src="public/progress/24/tunnel.webp" alt="Headlights in the longer tunnel near Claviere" /></a>
+
+Press **C** on foot for the 20.9 km drive from Sestriere to Montgenèvre. [See both sides of the pass and the drive after dark](https://la-via-lattea.netlify.app/progress/#checkpoint-24).
+
 ## 23 · Where the rock breaks through
 
 <a href="public/progress/23/ridge.webp"><img width="49%" src="public/progress/23/ridge.webp" alt="Snow on the fractured rock face above Cresta"></a> <a href="public/progress/23/slab.webp"><img width="49%" src="public/progress/23/slab.webp" alt="A snow-covered ledge and the rider on the ridge"></a>

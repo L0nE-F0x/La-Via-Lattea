@@ -58,7 +58,7 @@ async function presented(renderer) {
   }
 }
 
-export async function createView(prefs, houses, onStage, kit = normalizeKit()) {
+export async function createView(prefs, { houses, road }, onStage, kit = normalizeKit()) {
   const models = Promise.all([preparePlayer(kit), loadModel('car')])
   let renderer, pipeline, street
   async function setup(forceWebGL) {
@@ -94,7 +94,7 @@ export async function createView(prefs, houses, onStage, kit = normalizeKit()) {
   onStage?.('renderer')
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(58, 1, 0.11, 29500)
-  const terrain = await mountains(scene)
+  const terrain = await mountains(scene, road)
   onStage?.('terrain')
   const trunks = [],
     trees = woodland(scene, terrain, houses, trunks)

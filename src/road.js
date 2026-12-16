@@ -1,0 +1,123 @@
+import { clamp, mix } from './geometry.js'
+import { smooth } from './lift-system.js'
+import { at, prepare, smoothRoad } from './routes.js'
+
+// Metres along the smoothed atlas route from Sestriere. The two ridges
+// between Cesana and Claviere rise far above the approaches on either side.
+// These are fitted game portals, not surveyed engineering elevations.
+export const tunnels = [
+  [15440, 17300],
+  [17520, 18680],
+]
+export function tunnelDepth(s) {
+  const [[a, b], [c, d]] = tunnels
+  return Math.max(Math.min(s - a, b - s), Math.min(s - c, d - s))
+}
+
+// One longitudinal profile for the road mesh, tyres, beams and camera.
+// A small grid limits the nearest-segment search even on hairpin bends.
+export function mountainRoad(points, survey) {
+  const road = prepare({ p: smoothRoad(points) })
+  const n = Math.ceil(road.len / 4)
+  const step = road.len / n
+  const path = Array.from({ length: n + 1 }, (_, i) => at(road, step * i))
+  const levels = path.map(([x, z]) => survey(x, z))
+  for (const [start, end] of tunnels) {
+    const low = survey(...at(road, start)),
+      high = survey(...at(road, end))
+    for (let i = Math.ceil(start / step); i * step < end && i <= n; i++)
+      levels[i] = mix(low, high, (i * step - start) / (end - start))
+  }
+  // Cut through short bumps, fill dips and ease the transitions over
+  // several car lengths. Leave a shallow crown for drainage.
+  const rise = step * 0.115
+  for (let i = 1; i <= n; i++) levels[i] = Math.min(levels[i], levels[i - 1] + rise)
+  for (let i = n - 1; i >= 0; i--) levels[i] = Math.min(levels[i], levels[i + 1] + rise)
+  const profile = levels.map((_, i) => {
+    let h = 0
+    for (let j = -8; j <= 8; j++) h += levels[clamp(i + j, 0, n)] * (9 - Math.abs(j))
+    return h / 81
+  })
+  const cell = (x) => Math.floor(x / 16)
+  const bins = new Map()
+  const reach = 16
+  for (let i = 0; i < n; i++) {
+    const [x, z] = path[i],
+      [X, Z] = path[i + 1]
+    const u = X - x,
+      v = Z - z
+    const segment = { i, x, z, u, v, inv: 1 / (u * u + v * v) }
+    for (let a = cell(Math.min(x, X) - reach); a <= cell(Math.max(x, X) + reach); a++)
+      for (let b = cell(Math.min(z, Z) - reach); b <= cell(Math.max(z, Z) + reach); b++) {
+        const key = a + b * 8192
+        if (!bins.has(key)) bins.set(key, [])
+        bins.get(key).push(segment)
+      }
+  }
+  function sample(x, z, above) {
+    const bin = bins.get(cell(x) + cell(z) * 8192)
+    if (!bin) return survey(x, z)
+    let best = reach ** 2,
+      k = -1,
+      f = 0
+    for (const q of bin) {
+      const dx = x - q.x,
+        dz = z - q.z
+      const t = clamp((dx * q.u + dz * q.v) * q.inv)
+      const d = (dx - t * q.u) ** 2 + (dz - t * q.v) ** 2
+      if (d < best) {
+        best = d
+        k = q.i
+        f = t
+      }
+    }
+    if (k < 0) return survey(x, z)
+    const d = Math.sqrt(best)
+    const base = mix(profile[k], profile[k + 1], f) - 0.012 * d
+    const depth = tunnelDepth(step * (k + f))
+    if (above && depth > 10) {
+      const h = survey(x, z)
+      return Math.max(h, mix(base + 10, h, smooth(7, reach, d)))
+    }
+    if (d <= 7) return base
+    return mix(base, survey(x, z), smooth(7, reach, d))
+  }
+  road.grade = (x, z) => sample(x, z, false)
+  road.terrain = (x, z) => sample(x, z, true)
+  road.asphalt = (x, z) => road.grade(x, z) + 0.161
+  road.portals = tunnels.flatMap(([a, b]) => [at(road, a + 10), at(road, b - 10)])
+  return road
+}
+
+// Only the innermost terrain ring ever meets a portal up close. Omit the
+// steep cells crossing the tunnel mouth inside the concrete lining. Restore
+// those indices before reusing this same grid in a different part of town.
+export function openPortals(portals, geometry, step, width, changed) {
+  const index = geometry.index
+  const pos = geometry.attributes.position
+  const dirty = changed.length > 0
+  for (const k of changed) {
+    const i = Math.floor(k / 6)
+    const j = i + Math.floor(i / (width - 1))
+    index.array.set([j, j + width, j + 1, j + 1, j + width, j + width + 1], k)
+  }
+  changed.length = 0
+  for (const [x, z] of portals) {
+    const cx = (x - pos.getX(0)) / step,
+      cz = (z - pos.getZ(0)) / step,
+      r = 8 / step
+    for (let i = Math.max(0, Math.floor(cz - r)); i < Math.min(width - 1, cz + r); i++)
+      for (let j = Math.max(0, Math.floor(cx - r)); j < Math.min(width - 1, cx + r); j++) {
+        const v = i * width + j
+        const a = pos.getY(v),
+          b = pos.getY(v + 1),
+          c = pos.getY(v + width),
+          d = pos.getY(v + width + 1)
+        if (Math.max(a, b, c, d) - Math.min(a, b, c, d) < 7) continue
+        const k = (i * (width - 1) + j) * 6
+        index.array.fill(v, k, k + 6)
+        changed.push(k)
+      }
+  }
+  if (dirty || changed.length) index.needsUpdate = true
+}

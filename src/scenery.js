@@ -17,12 +17,14 @@ import {
 } from 'three/tsl'
 import { fitDoor, parkCar, placeOffice, villageSurface } from './base-ground.js'
 import { villageSnow } from './village-snow.js'
+import { tunnelDepth, tunnels } from './road.js'
+import { roadTunnels } from './road-tunnels.js'
 import { buildCar } from './vehicle.js'
 import { baitaShell } from './lodges.js'
 import { village, ticketDetails, terrace } from './architecture.js'
 import * as T from 'three/webgpu'
 import { V, Batch, group, mesh, solid, disposeGroup } from './geometry.js'
-import { point, bearing, distance, prepare, at, nearest, smoothRoad, widthAt } from './routes.js'
+import { point, bearing, distance, prepare, at, nearest, widthAt } from './routes.js'
 import { liftScene } from './lifts.js'
 import { liftLines } from './lift-lines.js'
 
@@ -147,7 +149,7 @@ export function scenery(view, a, snow) {
   const townCenter = piazza(scene, a.quarter, H, a.towers)
   const inTown = townMask(a.quarter)
   addChurch(scene, H).catch((error) => console.warn('Sant’Edoardo model failed to load', error))
-  const road = prepare({ p: smoothRoad(a.road) }),
+  const { road } = view.terrain,
     vehicle = buildCar(scene)
   const runMat = new T.MeshLambertNodeMaterial({ side: T.DoubleSide })
   const noise = new T.TextureLoader().load('./grain.png')
@@ -157,22 +159,36 @@ export function scenery(view, a, snow) {
     shoulder = st.add(slush.g.mul(0.73)).smoothstep(3.71, 4.86)
   const grooves = st.sub(2).abs().sub(0.73).abs().smoothstep(0.02, 0.45)
   const gravel = texture(noise, positionWorld.xz.div(4.5)).g
-  runMat.colorNode = vec3(0.096, 0.109, 0.134)
+  const station = attribute('trailS', 'float')
+  const inside = ([a, b]) => station.sub(a).min(station.negate().add(b)).smoothstep(-2, 6)
+  const covered = inside(tunnels[0]).max(inside(tunnels[1]))
+  const lane = vec3(0.096, 0.109, 0.134)
     .mul(slush.r.add(0.51))
     .mul(gravel.mul(0.58).add(grooves.mul(0.52)).add(0.48))
-    .add(shoulder.mul(0.77))
-  scene.add(ribbon(road, 9, runMat, H, 2, 0.161))
+  runMat.colorNode = lane.add(shoulder.mul(0.77)).mul(covered.oneMinus())
+  const pool = station
+    .mul((2 * Math.PI) / 14)
+    .cos()
+    .mul(-0.012)
+    .add(0.043)
+  const edgeLine = st.sub(4.1).abs().smoothstep(0.045, 0.09).oneMinus().mul(0.22)
+  runMat.emissiveNode = vec3(1, 0.94, 0.85)
+    .mul(pool.mul(gravel.add(0.57)).add(edgeLine))
+    .mul(covered)
+  scene.add(ribbon(road, 9, runMat, road.asphalt, 2, 0))
+  roadTunnels(scene, road, noise)
   const markings = new Batch()
   for (let s = 0; s < road.len; s += 12) {
     const [x, z] = at(road, s),
       [X, Z] = at(road, s + 4)
-    markings.line(white, x, H(x, z) + 0.192, z, X, H(X, Z) + 0.192, Z, 0.067)
+    markings.line(white, x, road.asphalt(x, z) + 0.031, z, X, road.asphalt(X, Z) + 0.031, Z, 0.067)
   }
   markings.bake(scene)
   const edgePosts = new Batch()
   const roadside = [],
     flexible = []
   for (let d = 0; d < road.len; d += 35) {
+    if (tunnelDepth(d) > -2) continue
     const r = bearing(at(road, d), at(road, d + 2))
     for (const s of [-1, 1]) {
       const [x, z] = point(at(road, d), r + 1.57, 5.13 * s),

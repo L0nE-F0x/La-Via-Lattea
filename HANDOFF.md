@@ -4,6 +4,14 @@
 
 Commit each completed checkpoint and push it to [GitHub main](https://github.com/L0nE-F0x/La-Via-Lattea/tree/main). Netlify automatically deploys that branch. Confirm the live deploy matches the commit and verify the production links before handing it over. The owner plays exclusively on Netlify.
 
+## Checkpoint 24 · The road to Montgenèvre
+
+[Play on Netlify](https://la-via-lattea.netlify.app/) · [Five driving views](https://la-via-lattea.netlify.app/progress/#checkpoint-24)
+
+- Press **C** on foot or tap the car icon. Drive to France and return from Montgenèvre. The existing car mesh now has four separate wheel pivots, front steering, suspension travel, brake lights and low beams. The shadow under the car only darkens the road. No new car asset or generation credits were needed.
+- The route still follows the smoothed atlas line. `src/road.js` fits a longitudinal profile to the approaches and grades the adjacent terrain. Its two tunnels at 15,440–17,300 m and 17,520–18,680 m are approximations for gameplay. Refit them if the atlas route changes. Driving uses `road.asphalt` for the car, beams, camera and altitude. On the mountain above, terrain, trees and skiers use `road.terrain`.
+- Run `node --test scripts/road.test.mjs scripts/vehicle-detail.test.mjs` to check road grades, tunnel mouths on both terrain grids, wheel placement, lights and parking. For visual checks, drive both ways through the tunnels in daylight and check a bend after dark. The original steepest centreline section was near 17,144 m.
+
 ## Replay on phones · Follow-up to checkpoint 23
 
 [Gallery](https://la-via-lattea.netlify.app/progress/#replay-on-phones) · [Visual checks](docs/phase1-sestriere-visual-checks.md)

@@ -1,3 +1,4 @@
+import { mountainRoad, openPortals } from './road.js'
 import { createElevation, detailBytes } from './elevation.js'
 import * as T from 'three/webgpu'
 import { daylight } from './daylight.js'
@@ -30,7 +31,7 @@ async function gridFile(name, length) {
   return bytes
 }
 
-export async function mountains(scene) {
+export async function mountains(scene, points) {
   const [raw, grain, cover, fine] = await Promise.all([
     gridFile('height', 2048 * 2048 * 2),
     new T.TextureLoader().loadAsync('./grain.png'),
@@ -39,7 +40,9 @@ export async function mountains(scene) {
   ])
   const grid = new Uint16Array(raw),
     mask = new Uint8Array(cover)
-  const height = createElevation(grid, new Uint16Array(fine))
+  const road = mountainRoad(points, createElevation(grid, new Uint16Array(fine)))
+  const height = road.terrain
+  const openings = []
   grain.wrapS = grain.wrapT = T.RepeatWrapping
   grain.anisotropy = 4
   function land(x, z) {
@@ -307,6 +310,7 @@ export async function mountains(scene) {
         const vegetation = land(x, z)
         f[k] = vegetation === 1 ? clamp((Math.max(dx, dz) - 300) / 480) * clamp((2310 - h) / 150) : 0
       }
+    if (!hole) openPortals(road.portals, m.geometry, step, n, openings)
     // Reuse heights for neighbouring normals except at ring boundaries.
     const stride = Math.max(1, Math.round(6 / step))
     const span = stride * step
@@ -362,6 +366,7 @@ export async function mountains(scene) {
   }
   return {
     height,
+    road,
     nearStep,
     land,
     move,
