@@ -1,9 +1,11 @@
 import { clamp, mix } from './geometry.js'
-import { ease, resetFlip, spinSpeed } from './motion.js'
+import { ease, launch, resetFlip, rideStep, spinSpeed } from './motion.js'
+import { boardResponse, standard } from './board-profiles.js'
 import { smooth } from './lift-system.js'
-import { groomedSnow } from './snow-surface.js'
+import { deepSnow, groomedSnow } from './snow-surface.js'
 import { glancing } from './crash-playback.js'
 import { sweepContact } from './contacts.js'
+import { wrap } from './routes.js'
 
 const spinTolerance = (34 * Math.PI) / 180
 const fullTurn = 2 * Math.PI
@@ -26,6 +28,65 @@ export function boardSlope({ dx, dz }, yaw) {
     pitch: Math.atan(grade),
     roll: Math.atan2(dz * s - dx * c, Math.hypot(1, grade)),
   }
+}
+
+// The snow as this board feels it. A wide nose rides higher, a sharp edge
+// holds firmer and a damp core passes on less of the rough surface.
+function underBoard(surface, ride) {
+  const snow = surface === true ? deepSnow : surface || groomedSnow
+  return {
+    ...snow,
+    grip: snow.grip * mix(ride.edge, ride.loose, snow.powder),
+    drag: snow.drag * ride.glide,
+    depth: snow.depth * ride.sink,
+    roughness: snow.roughness * ride.chatter,
+  }
+}
+
+// Ride with the equipment in `m.setup`. Without one, or on the all-mountain
+// board with medium flex, this is exactly `rideStep`.
+export function boardStep(m, dt, slope, steer, tuck, brake, surface, charge = 0) {
+  const ride = boardResponse(m.setup)
+  if (ride === standard) return rideStep(m, dt, slope, steer, tuck, brake, surface, charge)
+  const snow = underBoard(surface, ride)
+  // Two exponential responses in a row add their rates. Lead or delay the
+  // edge here, then let rideStep supply the rest of the same movement. A
+  // board that floats also loses less of its steering to deep snow.
+  const quicker = 9.1 * (ride.turn - 1) + 2.2 * snow.powder * (1 - ride.sink)
+  m.edge = mix(m.edge, clamp(steer, -1, 1), ease(quicker, dt))
+  m.skidAngle *= Math.exp(-dt * 8 * (ride.settle - 1))
+  rideStep(m, dt, slope, steer, tuck, brake, snow, charge)
+  // The pose and the snow contacts are fitted to this much edge angle.
+  m.cant = clamp(m.cant, -0.83, 0.83)
+  if (!m.speed) return
+  // A drifting tail scrubs speed. A clean carve saves some of the loss that
+  // rideStep charged for the turn, but never more than all of it.
+  const tracking = clamp(m.groundSpeed / 3.8)
+  const turning = m.edge * tracking * (1 - m.braking)
+  m.slip += 0.16 * (ride.skid - 1) * turning * ease(13, dt)
+  const scrub = 0.7 * (ride.skid - 1) * turning * m.edge
+  const bite = (8.6 * (ride.brake - 1) * m.braking * tracking) / Math.hypot(slope.dx, 1, slope.dz)
+  const keep = Math.max(0, 1 - ((scrub + bite) * dt) / m.groundSpeed)
+  m.vx *= keep
+  m.vz *= keep
+  m.speed *= keep
+  m.groundSpeed *= keep
+}
+
+// The same takeoff, with the spring of this board. Measure the push that
+// `launch` added to the rider's own momentum and scale only that part.
+export function boardLaunch(m, slope, charge, surface, held = 0) {
+  const ride = boardResponse(m.setup)
+  if (ride === standard) return launch(m, slope, charge, surface, held)
+  const { vx, vz, yaw } = m
+  const rising = -slope.dx * vx - slope.dz * vz
+  launch(m, slope, charge, underBoard(surface, ride), held)
+  m.vx = vx + (m.vx - vx) * ride.pop
+  m.vz = vz + (m.vz - vz) * ride.pop
+  m.vertical = rising + (m.vertical - rising) * ride.pop
+  m.speed = Math.hypot(m.vx, m.vz)
+  if (m.speed > 0.05) m.yaw = yaw + wrap(Math.atan2(m.vx, m.vz) - yaw)
+  m.groundSpeed = Math.hypot(m.speed, m.vertical)
 }
 
 // A switch landing exchanges heel and toe. The path, spray and boot
