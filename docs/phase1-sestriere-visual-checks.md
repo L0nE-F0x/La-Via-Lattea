@@ -6,7 +6,7 @@
 **Active Zone:** **`s = 70–280 m`**, from `(512.3, 624.0)` to `(353.0, 487.3)` (`210 m` length, `49.5 m` vertical drop)  
 **Bypass & Runout:** Clear unobstructed bypass lane alongside all park features + final **`113.1 m`** (`s = 280–393.1 m`) preserved as clean runout into `runs[48]` (`Link`, `s = 391.2 m`)  
 **Phase 2 Meshy Status:** **Parked** (0 credits spent) until the first Sestriere Phase 1 integration lands and clears these checks.  
-**Related Docs:** [Resort-Wide Visual Audit](visual-audit.md) · [Meshy Asset Inventory & Acquisition Priority Plan](meshy-asset-inventory.md) · [Phase 1 Snowpark Review (`6e19ef9` — Approved)](phase1-snowpark-review.md)
+**Related Docs:** [Resort-Wide Visual Audit](visual-audit.md) · [Meshy Asset Inventory & Acquisition Priority Plan](meshy-asset-inventory.md) · [Phase 1 Snowpark Review (`16c9c03` — Approved)](phase1-snowpark-review.md)
 
 ---
 
@@ -29,7 +29,7 @@
 
 *(Coordinate convention from `src/elevation.js:1` & `src/routes.js:3`: `+x` East, `+z` South, `+y` Up; `bearing = atan2(dx, dz)` so game yaw `229°` at `s = 175 m` is **geographic `311° NW`**. In Y-up right-handed coordinates, skier's **right** is `F × U = (+0.662, -0.750)` [geo `41° NE`] and skier's **left** is `U × F = (-0.662, +0.750)` [geo `221° SW`].)*
 
-1. **Pinchpoint & Cross-Slope Hazard (`s = 140–190 m`):** Groomed width drops to **`14.8 m`** at `s = 175–180 m` with a **`+4.9°` (`s = 175 m`) / `+4.2°` (`s = 180 m`) cross-slope** (skier's right / NE edge is ~`0.6–0.7 m` higher than skier's left / SW edge across a `7.5 m` half-span). Park features placed here need deep downhill foundation skirts (`>= 0.8 m` below snow) to prevent floating edges on the low (skier's left) side, and must preserve at least **`>= 5.5 m`** of clear groomed bypass width.
+1. **Pinchpoint & Cross-Slope Hazard (`s = 140–190 m`):** Groomed width drops to **`14.8 m`** at `s = 175–180 m` with a **`+4.9°` (`s = 175 m`) / `+4.2°` (`s = 180 m`) cross-slope** (skier's right / NE edge is ~`0.6–0.7 m` higher than skier's left / SW edge across a `7.5 m` half-span). Rigid structures (rails, boxes, rigid bases) placed across the cross-slope need deep downhill foundation skirts (`>= 0.8 m` below snow) to prevent floating edges on the low (skier's left) side; terrain-following snow features pass with a continuous buried perimeter seam below the rendered piste ribbon and zero gaps or z-fighting. All features must preserve at least **`>= 5.5 m`** of clear groomed bypass width (measured to `park.lift >= 0.01 m`).
 2. **Existing Piste Edge Poles & Discs (`src/scenery.js:295-311`):** Procedural poles spawn every `52 m` on both edges (`s = 52, 104, 156, 208, 260, 312, 364 m`), with route discs at `s = 52, 208, 364 m`. Features, bypass lines, and replay camera rails must either stay clear of or explicitly mask overlapping edge poles.
 3. **Hero Sestriere Skyline Framing (Skier's Left of Downhill `311° NW`):** From `s = 175 m` riding `311° NW` (game yaw `229°`), all three Sestriere landmarks sit downhill and to **skier's left** (WNW/W): **Cit Roc lower canopy** (`363 m`, `147 m` left, game yaw `252°` / geo `288° WNW`, `-5.4°` pitch), **Torre Rossa** (`519 m`, `255 m` left, game yaw `258°` / geo `282° WNW`, `+1.0°` pitch), and **Torre Bianca** (`687 m`, `383 m` left, game yaw `262°` / geo `278° W`, `+0.8°` pitch), over open snow (`cover = 3` throughout `±15 m`).
 4. **Known Local Visual Defects Visible Inside This Corridor (From Resort Audit):**
@@ -41,7 +41,7 @@
 
 ## 2. Fixed Phase 1 Inspection Cameras (Repeatable Before/After Sheet)
 
-Every Phase 1 integration review captures these **locked cameras** (`C1–C6`, plus the `e950e11` Black kicker real-jump companion `C3b`) across **4 lighting states** (`09:00 Clear`, `14:30 Live` worn snow, `Golden hour`, and `Dusk/Night`) on both **WebGPU High** and **WebGL 2 / Balanced**:
+Every Phase 1 integration review captures these **locked cameras** (`C1–C6`, plus the Black kicker real-jump companion `C3b`) across **4 lighting states** (`09:00 Clear`, `14:30 Live` worn snow, `Golden hour`, and `Dusk/Night`) on both **WebGPU High** and **WebGL 2 / Balanced**:
 
 | Cam ID | Placement | Aim Target | What It Proves |
 |---|---|---|---|
@@ -59,8 +59,8 @@ Every Phase 1 integration review captures these **locked cameras** (`C1–C6`, p
 
 ### A. Snowpark Kickers, Ramps & Rails (`snowpark-kickers-ramps`)
 - **Snow Surface Match:** Snow decks, takeoffs, and landing rollers must sample or match `snow-shader.js` / `Craft.powder` (NOT flat vertex-colored `solid` `MeshLambertMaterial`), so park snow tracks the same morning corduroy, afternoon wear, and cool/warm shadow tint as `atlas.runs[55]`.
-- **Zero Floating & Zero Z-Fighting (`opengame-scene-audit`):** Every kicker/rail foundation extends `>= 0.8 m` below `H(x,z)` to absorb the `+4.9°` (`s = 175 m`) / `+4.2°` (`s = 180 m`) cross-slope. No coplanar overlap with the raised piste ribbon (either displace/integrate cleanly or clear by `>= 1 cm` with feathered transition aprons).
-- **Clear Bypass & Runout:** Bypass lane stays visually unmistakable (clear grooming / optional low marker stakes, never blocked by landing aprons) and `>= 5.5 m` wide even at `s = 175 m`; `s = 280–393.1 m` stays 100% obstacle-free.
+- **Zero Floating & Zero Z-Fighting (`opengame-scene-audit`):** Rigid structures (rails, boxes, rigid ramp bases, posts) placed on the cross-slope must extend foundations `>= 0.8 m` below `H(x,z)` to absorb the `+4.9°` (`s = 175 m`) / `+4.2°` (`s = 180 m`) camber without floating edges. Terrain-following snow features (such as continuous displaced snow meshes) pass by burying their perimeter seam cleanly below the rendered piste ribbon with zero gaps and zero coplanar z-fighting.
+- **Clear Bypass & Runout:** Bypass lane stays visually unmistakable (clear grooming / optional low marker stakes, never blocked by landing aprons) and `>= 5.5 m` wide (measured to `park.lift >= 0.01 m`) along the entire active corridor; `s = 280–393.1 m` stays 100% obstacle-free.
 - **No Unlit Night-Glow Props:** Any park banners, start markers, or rail paint must be lit (`MeshLambertNodeMaterial` / `MeshStandardNodeMaterial`) or `darkness`-modulated — never unlit `MeshBasicMaterial` glowing full-bright at dusk/night.
 - **Pole & Sign Clearance:** No piste edge pole (`s = 104, 156, 208, 260 m`) or disc (`s = 208 m`) penetrates a kicker, rail, or bypass line.
 

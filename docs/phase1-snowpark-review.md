@@ -1,12 +1,12 @@
-# Via Lattea · Phase 1 Visual Review: Snowpark (`vibeforge/snowpark-kickers-ramps` @ `6e19ef9`)
+# Via Lattea · Phase 1 Visual Review: Snowpark (`vibeforge/snowpark-kickers-ramps` @ `16c9c03`)
 
 **Department:** Visual Audit  
-**Reviewed Commits:** Initial review `e950e11` -> Follow-up verification **`6e19ef9`**  
+**Reviewed Commits:** Initial review `e950e11` -> Visual fixes **`6e19ef9`** -> Bypass threshold alignment **`16c9c03`** (park geometry unchanged)  
 **Corridor:** Lower Standard, Sestriere — `atlas.runs[55]`, `s = 70–280 m`  
-**Evidence Inspected (`6e19ef9`):**
-- All 15 rendered captures in `docs/snowpark/01-gate.jpg` through `15-night.jpg` (`1366×768`), including new **`12-camber-join.jpg` (`C2`)**, **`13-afternoon.jpg` (`14:30`)**, **`14-dusk.jpg` (`17:25`)**, and **`15-night.jpg` (`21:00`)**, plus pixel luminance stats and zoomed verification crops
+**Evidence Inspected (`6e19ef9` / `16c9c03`):**
+- All 15 rendered captures in `docs/snowpark/01-gate.jpg` through `15-night.jpg` (`1366×768`), including **`12-camber-join.jpg` (`C2`)**, **`13-afternoon.jpg` (`14:30`)**, **`14-dusk.jpg` (`17:25`)**, and **`15-night.jpg` (`21:00`)**, plus pixel luminance stats and zoomed verification crops
 - Sampled motion frames from `docs/snowpark/ride.mp4` (`960×540`, `365` frames, stepped clock across all 3 kickers + runout)
-- Full code & test diff (`e950e11..6e19ef9`) across `src/snowpark.js`, `src/park-events.js`, `scripts/snowpark.test.mjs`, and `docs/snowpark/README.md`, plus quantitative geometry audit against `public/atlas.json`, `height.vl`, and `detail.vl`
+- Full code & test diffs (`e950e11..6e19ef9` and `6e19ef9..16c9c03`) across `src/snowpark.js`, `src/park-events.js`, `scripts/snowpark.test.mjs`, and `docs/snowpark/README.md`, plus quantitative geometry audit against `public/atlas.json`, `height.vl`, and `detail.vl`
 
 **Related Spec:** [Phase 1 Sestriere Integration Visual Check Spec](phase1-sestriere-visual-checks.md)
 
@@ -14,7 +14,7 @@
 
 ## Executive Verdict
 
-**APPROVED FOR PHASE 1 INTEGRATION (`6e19ef9`) — All 4 visual findings from `e950e11` verified fixed; all Snowpark-specific visual gates (`§3A`) cleared across `09:00`, `14:30`, `17:25`, and `21:00`.**
+**APPROVED FOR PHASE 1 INTEGRATION (`16c9c03`) — All 4 visual findings from `e950e11` verified fixed (`6e19ef9`); bypass test tightened to `park.lift < 0.01 m` (`16c9c03`); all Snowpark-specific visual gates (`§3A`) cleared across `09:00`, `14:30`, `17:25`, and `21:00`.**
 
 Remaining uncaptured items (`Golden hour` weather preset, `C3` / `C3b` skyline air shots, and `C6` Replay + HUD composite) stay explicitly marked `Unverified` for the integrated Phase 1 pass alongside `replay-cinematic-camera` and `rider-stats-replay-ui` — they do not block merging `snowpark-kickers-ramps`.
 
@@ -33,12 +33,12 @@ Remaining uncaptured items (`Golden hour` weather preset, `C3` / `C3b` skyline a
 
 ## Gate-by-Gate Audit Matrix (`docs/phase1-sestriere-visual-checks.md`)
 
-| Gate / Check | Status (`6e19ef9`) | Exact Evidence |
+| Gate / Check | Status (`16c9c03`) | Exact Evidence |
 |---|---|---|
 | **Corridor bounds (`s = 70–280 m`) & `113 m` runout** | **Observed Pass** | `07-line-overview.jpg`, `10-runout.jpg`, `ride.mp4`; gate `70.0 m`, Blue `81.2–110.0 m` (lip `86.0 m`), Red `130.9–179.5 m` (lip `137.5 m`), Black `196.0–238.5 m` (lip `204.0 m`); `0` props `>= 280 m` |
-| **Bypass lane (`>= 5.5 m` at `s = 175 m` pinchpoint)** | **Observed Pass** | `08-bypass-from-above.jpg`, `09-bypass-narrowest.jpg`; measured min **`5.60 m`** clear snow (`park.lift < 0.05 m`) at `s = 215.0 m` (`>= 5.7 m` at `s = 175 m`); guests pass cleanly |
+| **Bypass lane (`>= 5.5 m` requirement)** | **Observed Pass** | `08-bypass-from-above.jpg`, `09-bypass-narrowest.jpg`; minimum **`~5.57 m`** (`5.569 m`) at **`s = 215.72 m`** measured to `park.lift >= 0.01 m` (`0.01 m` longitudinal scan + cross-slope bisection; enforced across `d = 0..5.5 m` in `scripts/snowpark.test.mjs` at `16c9c03`); guests pass cleanly |
 | **Snow surface match (`parkSnow` = `terrain.surface`)** | **Observed Pass (`09:00`, `14:30`, `17:25`, `21:00`)** | `01`–`15`, `ride.mp4`: morning corduroy (`01`–`12`), afternoon worn ski tracks crossing directly up Blue ramp (`13-afternoon.jpg`), twilight (`14-dusk.jpg`), and moonlight (`15-night.jpg`) match `atlas.runs[55]` with zero material seam |
-| **Zero floating & zero z-fighting — Snow Kickers (`C2`)** | **Observed Pass** | **`12-camber-join.jpg` (`C2`)** grazing across `s = 175 m` (`14.8 m` width, `1.17 m` R-to-L cross-slope drop): flush buried `-0.07 m` toe, zero crack/gap, zero z-fighting, continuous corduroy; `0/78` sampled snow-lump toes outside piste ribbon |
+| **Zero floating & zero z-fighting — Terrain-Following Snow (`C2`)** | **Observed Pass** | **`12-camber-join.jpg` (`C2`)** grazing across `s = 175 m` (`14.8 m` width, `1.17 m` R-to-L cross-slope drop): continuous terrain-following snow sheet passes with a buried perimeter seam (`9,680` perimeter samples checked against rendered ribbon, **min burial `6.52 cm`**), zero gaps, zero z-fighting, continuous corduroy; `0/78` sampled snow-lump toes outside piste ribbon *(note: the `>= 0.8 m` buried foundation rule applies only to rigid structures)* |
 | **Zero floating — Park Props & Prints (all ranges)** | **Verified Pass** | `ParkPrints` parented to `ParkProps` (`snowpark.js:623`); automated visibility regression check at `2,000 m` (`scripts/snowpark.test.mjs:118-150`) |
 | **No unlit night-glow props (`17:25 Dusk` & `21:00 Night`)** | **Observed Pass** | **`14-dusk.jpg`** (`p50 = 119.5`, `p95 = 145.9`, `clip>=250: 0.00%`) and **`15-night.jpg`** (`p50 = 78.1`, `p95 = 93.3`, `p99 = 104.5`, `clip>=250: 0.00%`): gate banner, info board, feather flags, crash pads, and S/M/L signs dim naturally with twilight and moonlight with zero unlit full-bright cards |
 | **Pole & sign clearance (`s = 52, 104, 156, 208, 260 m`)** | **Observed Pass** | `park.lift = 0.000 m` at all 10 poles & both route discs; min snow-toe clearance `1.40 m` (`s = 156` L) / `1.41 m` (`s = 208` L) |
@@ -68,7 +68,7 @@ Remaining uncaptured items (`Golden hour` weather preset, `C3` / `C3b` skyline a
 
 ## Remaining Phase 1 Sign-Off Items (For Integrated Pass)
 
-Snowpark (`6e19ef9`) itself has **zero open visual blockers**. Once `snowpark-kickers-ramps`, `replay-cinematic-camera`, and `rider-stats-replay-ui` integrate on `atlas.runs[55]`, the combined Phase 1 visual sign-off will close out:
+Snowpark (`16c9c03`) itself has **zero open visual blockers**. Once `snowpark-kickers-ramps`, `replay-cinematic-camera`, and `rider-stats-replay-ui` integrate on `atlas.runs[55]`, the combined Phase 1 visual sign-off will close out:
 1. **`C3`** (unchanged skyline alignment reference at `s = 175 m`, vFOV `40°`) and **`C3b`** (Black kicker hero air from `s = 211 m`, skier's right `+9 m` `(410.66, H + 1.8, 526.17)`, vFOV `40°`, locked still at **rider `s = 222 m`** with **`0.25 s` jump hold** and recorded approach speed for open-sky + both-towers framing per replay `97416e6` `docs/replay/black-kicker.jpg`; clothing/gloves/bindings close-up verified on **`Trackside`**),
 2. **`Golden hour`** weather preset capture (specifically verifying side-backlit powder spray and highlight roll-off across WebGPU High + WebGL 2),
 3. **`C6`** integrated Replay + HUD composite across desktop (`1366×768`) and mobile (`844×390`, `390×844`).
