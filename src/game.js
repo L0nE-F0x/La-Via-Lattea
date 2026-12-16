@@ -133,6 +133,7 @@ export async function createGame(a, prefs, ui) {
   // camera, spray and guests all share the shaped height.
   const park = snowpark(view, a, world, { now: () => time })
   const H = view.terrain.height
+  const asphalt = (x, z) => H(x, z) + 0.161
   const enterRoom = interiors()
   let room = null
   const clock = resortClock()
@@ -312,6 +313,7 @@ export async function createGame(a, prefs, ui) {
   }
   function reset(next, q, r, changingGear = false) {
     clear(changingGear, changingGear)
+    vehicle.userData.gear.rest()
     hop.reset()
     park.ride.clear()
     mode = next
@@ -1484,6 +1486,7 @@ export async function createGame(a, prefs, ui) {
         if (!wood) fx.footfall(p, yaw, Math.floor(step / Math.PI) % 2 ? -1 : 1)
       }
     } else if (mode === 'drive') {
+      const entry = speed
       speed = clamp(speed + (push ? 12 : brake ? -24 : 0) * dt, 0, 42)
       const bend = wrap(bearing(at(road, routeS + driveDir * 7), at(road, routeS + driveDir * 25)) - yaw)
       speed = mix(speed, Math.min(speed, Math.max(8, 42 - 31 * Math.abs(bend))), dt * 4)
@@ -1497,6 +1500,8 @@ export async function createGame(a, prefs, ui) {
       const facing = yaw + turn * 0.06
       const slope = (angle) => Math.atan2(H(...point(p, angle, 1)) - H(...point(p, angle, -1)), 2)
       vehicle.rotation.set(-slope(facing), facing, slope(facing + Math.PI / 2), 'YXZ')
+      // Slowing for a bend shows the brake lights as well as the pedal.
+      vehicle.userData.gear.drive(dt, { turn, brake: brake || entry - speed > 3 * dt, ground: asphalt })
     } else if (mode === 'queue') {
       advanceLine()
     } else if (ride) {

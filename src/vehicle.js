@@ -1,8 +1,11 @@
 import { loadModel } from './resort-models.js'
 import { halfTrack, frontAxle, rearAxle } from './base-ground.js'
+import { darkness } from './daylight.js'
 import * as T from 'three/webgpu'
+import { float, positionGeometry, texture, uniform, uv, vec3 } from 'three/tsl'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-import { Batch, mesh, group, V } from './geometry.js'
+import { Batch, clamp, mesh, mix, group, V } from './geometry.js'
+import { wrap } from './routes.js'
 
 const trim = 0x222a36,
   dark = 0x0d131c,
@@ -241,6 +244,204 @@ function groundContact(car) {
   shadow.castShadow = shadow.receiveShadow = false
 }
 
+// The crossover ships as one mesh. Its tyres are round to 2 mm and nothing
+// else comes within 41 cm of an axle out at the track, so distance from the
+// hub separates them. Wheels run front right, front left, rear right, rear
+// left, with +X on the driver's left. The vertex data stays shared.
+export function carParts(geometry) {
+  const { position } = geometry.attributes
+  const indices = Array.from({ length: 5 }, () => [])
+  const boxes = Array.from({ length: 5 }, () => new T.Box3())
+  const p = V()
+  const part = Uint8Array.from({ length: position.count }, (_, i) => {
+    p.fromBufferAttribute(position, i)
+    const front = p.z > 0
+    const wheel = Math.abs(p.x) > 0.6 && Math.hypot(p.y - 0.38, p.z - (front ? frontAxle : rearAxle)) < 0.395
+    const k = wheel ? 1 + (p.x > 0) + 2 * !front : 0
+    boxes[k].expandByPoint(p)
+    return k
+  })
+  for (const i of geometry.index.array) indices[part[i]].push(i)
+  const [shell, ...wheels] = indices.map((index, k) => {
+    const g = new T.BufferGeometry()
+    for (const key in geometry.attributes) g.setAttribute(key, geometry.attributes[key])
+    g.setIndex(index)
+    g.boundingBox = boxes[k]
+    g.boundingSphere = boxes[k].getBoundingSphere(new T.Sphere())
+    return g
+  })
+  return { shell, wheels }
+}
+
+// Light the lenses already painted on the atlas. White light guides and a
+// projector in front, a ring inside the dark surround at the back. Braking
+// fills the whole rear lens.
+function lampGlow(albedo, { running, braking }) {
+  const { y, z } = positionGeometry
+  const x = positionGeometry.x.abs()
+  const front = z.greaterThan(1.63).and(y.sub(0.885).abs().lessThan(0.1))
+  const guides = albedo.g.smoothstep(0.36, 0.78)
+  const projector = vec3(x, y, z)
+    .distance(vec3(0.723, 0.897, 1.927))
+    .smoothstep(0.018, 0.062)
+    .oneMinus()
+  const head = vec3(1, 0.97, 0.91)
+    .mul(guides)
+    .mul(running.mul(darkness.mul(1.5).add(0.9)).add(darkness.mul(0.42)))
+    .add(vec3(1, 0.92, 0.78).mul(projector).mul(running).mul(darkness).mul(5))
+  // Both edges of the leaf shape, round the corner from the tailgate.
+  const side = z.add(1.95).max(0)
+  const lower = side.mul(side.mul(0.9).add(0.07)).max(float(0.7).sub(x).max(0).mul(0.18)).add(0.993)
+  const upper = float(1.148).sub(float(0.6).sub(x).max(0).mul(0.14))
+  const inset = y.sub(lower).min(upper.sub(y)).min(x.sub(0.315)).min(z.negate().sub(1.625))
+  const lens = inset.smoothstep(0, 0.012).mul(albedo.r.smoothstep(0.25, 0.75))
+  const ring = inset.smoothstep(0.022, 0.04).oneMinus().mul(0.86).add(0.14)
+  const tail = vec3(1, 0.05, 0.025).mul(ring).mul(darkness).mul(running.mul(1.15).add(0.35))
+  const stop = vec3(1, 0.07, 0.03).mul(braking).mul(2.8)
+  return front.select(head, z.lessThan(-1.6).select(tail.add(stop).mul(lens), vec3(0)))
+}
+
+// Dipped beams on the snow. A fixed spot light would cost every lit surface
+// in the resort, so drape one patch over the road ahead and let it multiply
+// what is already drawn there: asphalt stays dark and markings stand out.
+const beam = { rows: 25, cols: 11, reach: 34 }
+function headlights(scene, running) {
+  const { rows, cols, reach } = beam
+  const geometry = new T.PlaneGeometry(1, 1, cols - 1, rows - 1)
+  const { position, uv: coords } = geometry.attributes
+  position.setUsage(T.DynamicDrawUsage)
+  for (let i = 0; i < rows; i++)
+    for (let j = 0; j < cols; j++) {
+      const ahead = reach * (i / (rows - 1)) ** 1.25
+      coords.setXY(i * cols + j, (j / (cols - 1) - 0.5) * (2.6 + 1.12 * ahead), ahead)
+    }
+  const material = new T.MeshBasicNodeMaterial({
+    transparent: true,
+    depthWrite: false,
+    fog: false,
+    side: T.DoubleSide,
+    blending: T.CustomBlending,
+    blendSrc: T.DstColorFactor,
+    blendDst: T.OneFactor,
+    blendSrcAlpha: T.ZeroFactor,
+    blendDstAlpha: T.OneFactor,
+  })
+  const across = uv().x,
+    ahead = uv().y
+  const lobe = (lamp) => {
+    const angle = across.sub(lamp).div(ahead.add(1.1)).div(0.24)
+    return angle.mul(angle).negate().exp()
+  }
+  const near = ahead.smoothstep(0.15, 4.5),
+    far = ahead.smoothstep(7, reach).oneMinus()
+  material.colorNode = vec3(1, 0.84, 0.6)
+    .mul(lobe(-0.66).add(lobe(0.66)))
+    .mul(near.mul(far).mul(far))
+    .mul(running.mul(darkness).mul(5.6))
+  const patch = mesh(geometry, material, scene)
+  patch.name = 'Headlights'
+  patch.castShadow = patch.receiveShadow = patch.frustumCulled = patch.visible = false
+  return {
+    patch,
+    drape(car, ground) {
+      patch.visible = darkness.value > 0
+      if (!patch.visible) return
+      patch.position.copy(car.position)
+      const s = Math.sin(car.rotation.y),
+        c = Math.cos(car.rotation.y)
+      for (let i = 0; i < position.count; i++) {
+        const u = coords.getX(i),
+          v = coords.getY(i) + 2.1
+        const x = u * c + v * s,
+          z = v * c - u * s
+        const h = ground(x + car.position.x, z + car.position.z)
+        position.setXYZ(i, x, h - car.position.y + 0.05 + 0.004 * v, z)
+      }
+      position.needsUpdate = true
+    },
+  }
+}
+
+// Roll on the ground actually covered, so the treads never skate, and take
+// the front wheels round with the bend. Each wheel follows the road under
+// its own tyre while the body keeps the pose set by the drive.
+function runningGear(car, scene) {
+  const running = uniform(0),
+    braking = uniform(0)
+  const beams = headlights(scene, running)
+  const wheels = []
+  const contact = V()
+  const last = { x: 0, z: 0, yaw: 0, moving: false }
+  let spin = 0,
+    steer = 0,
+    bend = 0
+  function pose(travel) {
+    wheels.forEach((wheel, i) => {
+      const { pivot, hub } = wheel
+      pivot.rotation.set(spin, i < 2 ? steer : 0, 0, 'YXZ')
+      pivot.position.y = hub.y + (travel?.(hub) ?? 0)
+    })
+  }
+  return {
+    running,
+    braking,
+    wheels,
+    beam: beams.patch,
+    add(pivot) {
+      wheels.push({ pivot, hub: pivot.position.clone() })
+      pose()
+    },
+    drive(dt, { turn = 0, brake = false, ground }) {
+      const { x, z } = car.position,
+        yaw = car.rotation.y
+      if (last.moving) {
+        const rolled = (x - last.x) * Math.sin(yaw) + (z - last.z) * Math.cos(yaw)
+        spin = (spin + rolled / 0.379) % (2 * Math.PI)
+        // Hold the last bend at a standstill, where the angle is undefined.
+        if (rolled > 0.002) bend = Math.atan(((frontAxle - rearAxle) * wrap(yaw - last.yaw)) / rolled)
+      }
+      Object.assign(last, { x, z, yaw, moving: true })
+      steer = mix(steer, clamp(bend + turn * 0.19, -0.46, 0.46), 1 - Math.exp(-9 * dt))
+      car.updateMatrixWorld()
+      const upright = car.matrixWorld.elements[5]
+      pose(({ x, z }) => {
+        contact.set(x, 0, z).applyMatrix4(car.matrixWorld)
+        // A tilted car travels square to the slope, not straight down.
+        return clamp((ground(contact.x, contact.z) - contact.y) * upright, -0.09, 0.07)
+      })
+      running.value = mix(running.value, 1, 1 - Math.exp(-12 * dt))
+      braking.value = mix(braking.value, +brake, 1 - Math.exp(-(brake ? 34 : 13) * dt))
+      beams.drape(car, ground)
+    },
+    rest() {
+      spin = steer = bend = running.value = braking.value = 0
+      last.moving = beams.patch.visible = false
+      pose()
+    },
+  }
+}
+
+// Swap the single mesh for a shell and four wheels on the same material.
+export function mountCar(car, body) {
+  const { gear } = car.userData
+  const { shell, wheels } = carParts(body.geometry)
+  const material = new T.MeshStandardNodeMaterial().copy(body.material)
+  const albedo = texture(body.material.map)
+  material.colorNode = albedo
+  material.emissiveNode = lampGlow(albedo, gear)
+  const part = body.clone()
+  part.geometry = shell
+  part.material = material
+  car.add(part)
+  for (const g of wheels) {
+    const hub = g.boundingBox.getCenter(V())
+    const pivot = group(car, hub.x, hub.y, hub.z)
+    pivot.name = 'Wheel'
+    mesh(g, material, pivot, -hub.x, -hub.y, -hub.z)
+    gear.add(pivot)
+  }
+}
+
 export function buildCar(scene) {
   const car = group(scene)
   const b = new Batch()
@@ -250,11 +451,12 @@ export function buildCar(scene) {
   lights(b)
   const mat = new T.MeshPhongMaterial({ vertexColors: true, shininess: 42, specular: 0x414657 })
   const fallback = mesh(b.geom(), mat, car)
+  car.userData.gear = runningGear(car, scene)
   if (typeof document !== 'undefined')
     loadModel('car').then((scene) => {
       const body = scene?.getObjectByName('Car')
       if (!body) return
-      car.add(body.clone())
+      mountCar(car, body)
       fallback.removeFromParent()
       fallback.geometry.dispose()
       mat.dispose()
