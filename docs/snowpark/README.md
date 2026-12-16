@@ -1,7 +1,7 @@
 # Sestriere snowpark
 
 Three kickers on the left side of lower Standard (`atlas.runs[55]`), the Phase 1 section. The gate is at 70 m
-and the last landing ends at 239 m. The right side stays open: at least 5.7 m of untouched piste past every
+and the last landing ends at 239 m. The right side stays open: at least 5.5 m of untouched piste past every
 jump, and nothing at all from 280 m to the bottom. Guests come past in single file.
 
 | Kicker  | Lip at | Table | Width, takeoff / landing | Coasting jump |

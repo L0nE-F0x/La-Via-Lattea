@@ -474,10 +474,11 @@ test('Phase 1: the park keeps to its section of Standard, with a clear way past 
     const edge = widthAt(line, s) / 2
     const clear = (v, pad) => {
       const p = across(s, v)
-      return park.lift(...p) < 0.05 && !boxes.some(({ box }) => slideBox([...p], box, pad))
+      return park.lift(...p) < 0.01 && !boxes.some(({ box }) => slideBox([...p], box, pad))
     }
-    // 5.5 m of untouched piste on the rider's right, past every jump.
-    if (s < 280) for (let v = -edge; v < -edge + 5.5; v += 0.25) assert(clear(v, 0.05), `${s} ${v}`)
+    // 5.5 m of untouched piste on the rider's right, past every jump. Even
+    // a centimetre of shaped snow counts.
+    if (s < 280) for (let d = 0; d <= 5.5; d += 0.25) assert(clear(d - edge, 0.05), `${s} ${d}`)
     else for (let v = -edge; v <= edge; v += 0.5) assert(clear(v, 0.4), `${s} ${v}`)
     // The edge poles stand every 52 m, on both sides.
     if (s % 52 === 0) for (const v of [-edge, edge]) assert(clear(v, 0.15), `pole at ${s}`)
