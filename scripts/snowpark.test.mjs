@@ -539,6 +539,23 @@ test('signs and flags disappear in the distance together with their posts, and f
       for (const name of ['ParkProps', 'ParkPrints']) assert.equal(shown(name), want, `${name} at ${away} m`)
       assert(shown('ParkSnow'), 'the jumps stay part of the hill')
     }
+    // The list for the cameras covers all of the cloth, also when it sways.
+    assert.equal(park.flags.length, 2 + park.shape.features.length)
+    const seen = new Set()
+    const cloth = scene.getObjectByName('ParkPrints').geometry.attributes
+    for (let i = 0; i < cloth.position.count; i++) {
+      if (!cloth.wave.getY(i)) continue
+      const [x, y, z] = [cloth.position.getX(i), cloth.position.getY(i), cloth.position.getZ(i)]
+      const flag = park.flags.find(([a, b]) => Math.hypot(x - a, z - b) < 0.4)
+      assert(flag, 'a flag is missing from the list')
+      assert(Math.hypot(x - flag[0], z - flag[1], 0.21 * cloth.wave.getX(i)) < flag[2])
+      assert(y < park.height(flag[0], flag[1]) + flag[3])
+      seen.add(flag)
+    }
+    assert.equal(seen.size, park.flags.length)
+    // The rider can brush through one.
+    for (const [x, z] of park.flags)
+      assert(!park.boxes(0).some((box) => slideBox([x, z], box, 0)), 'flags are not solid')
     // Where a flag has print, the other face has the same spot mirrored.
     const { position, normal, uv, wave } = scene.getObjectByName('ParkPrints').geometry.attributes
     const faces = new Map()

@@ -481,8 +481,10 @@ export function furnish(shape, height) {
     solidBox([...p, 2.3, 0.25, axis], 3.3)
   }
 
-  // Feather flags catch the valley wind beside the gate and each jump.
-  let flags = 0
+  // Feather flags catch the valley wind beside the gate and each jump. They
+  // are not solid. The list lets the replay cameras look past them: x and z
+  // of the cloth, half its width with room to sway, and its top.
+  const flags = []
   const flag = (p) => {
     const y = height(...p)
     const base = [p[0], y, p[1]]
@@ -490,7 +492,8 @@ export function furnish(shape, height) {
     b.line(0x2c3640, base[0], y + 1.05, base[2], base[0], y + 3.72, base[2], 0.024, 0.012, 8)
     const w = 0.36
     const center = [base[0] + facing[0] * w, y + 2.4, base[2] + facing[2] * w]
-    prints.quad('flag', center, scale(facing, w), [0, 1.3, 0], 1 + flags++ * 1.7)
+    prints.quad('flag', center, scale(facing, w), [0, 1.3, 0], 1 + flags.length * 1.7)
+    flags.push([center[0], center[2], 0.5, 3.75])
   }
   flag(aside(spec.gate + 0.5, -5.4))
   flag(aside(spec.gate + 0.5, 5.4))
@@ -591,7 +594,7 @@ export function furnish(shape, height) {
       }
     }
   }
-  return { batch: b, prints, boxes }
+  return { batch: b, prints, boxes, flags }
 }
 
 // Build the park on top of the finished piste. Height lookups made
@@ -606,7 +609,7 @@ export function snowpark(view, atlas, world, { site = parkSite, now, tell = anno
   const root = group(scene)
   root.name = 'Snowpark'
   mesh(snowMesh(shape, ground, line), parkSnow(terrain.surface, terrain.grain), root).name = 'ParkSnow'
-  const { batch, prints, boxes } = furnish(shape, shape.height)
+  const { batch, prints, boxes, flags } = furnish(shape, shape.height)
   const props = mesh(batch.geom(), solid, root)
   props.name = 'ParkProps'
   const cloth = new T.MeshLambertNodeMaterial({ map: printedAtlas(shape) })
@@ -637,6 +640,7 @@ export function snowpark(view, atlas, world, { site = parkSite, now, tell = anno
     shape,
     ride,
     height: shape.height,
+    flags,
     // Solid objects near the rider's altitude.
     boxes: (air) => boxes.filter((o) => air < o.top).map((o) => o.box),
     update(p, t) {
