@@ -2,6 +2,14 @@
 
 [Play on Netlify](https://la-via-lattea.netlify.app/) · These browser captures show builds on this branch, which can be ahead of the live game. Open any picture for the full view.
 
+## 32 · The view from Caffè Stella
+
+<a href="public/progress/32/vista.webp"><img width="100%" src="public/progress/32/vista.webp" alt="The view towards the lifts through Caffè Stella’s windows" /></a>
+
+Walk along the windows at Caffè Stella, watch the platter swing in on Baby 1 or settle into a chair on Cit Roc. [See all 15 captures, including Hotel Larice by day and by night](https://la-via-lattea.netlify.app/progress/#checkpoint-32).
+
+<a href="public/progress/32/button.webp"><img width="49%" src="public/progress/32/button.webp" alt="The rider settles onto the platter on Baby 1" /></a> <a href="public/progress/32/night.webp"><img width="49%" src="public/progress/32/night.webp" alt="Leather chairs beside the fire at Hotel Larice after dark" /></a>
+
 ## 31 · Take the wheel in every village
 
 <a href="public/progress/31/sauze.webp"><img width="100%" src="public/progress/31/sauze.webp" alt="Descending Via Clotes between chalets in Sauze d’Oulx" /></a>

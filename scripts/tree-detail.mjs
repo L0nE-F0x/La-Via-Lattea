@@ -8,6 +8,7 @@ await MeshoptSimplifier.ready
 for (const [key, budget] of [
   ['peccio', 4900],
   ['larice', 4300],
+  ['mugo', 2850],
 ]) {
   const file = new URL('../public/' + key + '.glb', import.meta.url)
   const bytes = fs.readFileSync(file)
@@ -29,7 +30,7 @@ for (const [key, budget] of [
     return new type(views[i].buffer, views[i].byteOffset, views[i].byteLength / type.BYTES_PER_ELEMENT)
   })
   if (faces.length <= budget * 3) continue
-  const [indices, error] = MeshoptSimplifier.simplify(faces, points, 3, budget * 3, 0.035, [
+  const [indices, error] = MeshoptSimplifier.simplify(faces, points, 3, budget * 3, 0.06, [
     'Prune',
     'Permissive',
   ])

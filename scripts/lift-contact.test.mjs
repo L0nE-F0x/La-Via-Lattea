@@ -6,8 +6,10 @@ import { assist, barAngle, chairPose, closure, pivotY, pivotZ, railPull } from '
 import { carriers, fitHanger } from '../src/lift-carriers.js'
 import { liftLines } from '../src/lift-lines.js'
 import { guestTow } from '../src/lift-people.js'
-import { carrierAt, seatOffset } from '../src/lift-system.js'
-import { towEye, towGlove, towPose, towSleeve } from '../src/lift-tow.js'
+import { person, liftBoard } from '../src/people.js'
+import { readFrame, writeFrame, stride, stringTable } from '../src/replay-frames.js'
+import { carrierAt, seatOffset, smooth } from '../src/lift-system.js'
+import { towEye, towGlove, towPose, towSleeve, towTiming, towPassenger } from '../src/lift-tow.js'
 import { boardingView } from '../src/lift-view.js'
 import { height } from './height.mjs'
 
@@ -149,6 +151,52 @@ test('the outside hand follows the returning stick around the bottom wheel', () 
         .origin.applyAxisAngle(up, stop.yaw)
         .add(V(stop.x, stop.y, stop.z))
       assert(Math.hypot(actual.x - target.x, actual.z - target.z) < 1e-6)
+    }
+  }
+})
+
+test('the replay tape retains wrist, elbow and board transforms at tow pickup and release', () => {
+  const data = new Float64Array(stride)
+  const strings = stringTable()
+  const riders = [person('seat'), person('seat')]
+  for (const actor of riders) actor.root.add(liftBoard())
+  function pose(actor, t, skating) {
+    actor.pose(0, t * 3, 0.6, 0, 0, 0, t, true, {}, false, 1, 0, 0, 0, 0, 1, skating)
+    const joints = []
+    actor.root.updateMatrixWorld(true)
+    actor.root.traverse((n) => joints.push(...n.matrixWorld.elements))
+    return joints
+  }
+  for (const lift of atlas.lifts.filter((l) => l.surface && !l.carpet)) {
+    const r = lift.ops.departure(1, 1, 10)
+    const end = lift.ops.trip
+    for (const t of [
+      -0.8,
+      -0.55,
+      -0.48,
+      -0.3,
+      -0.13,
+      0,
+      0.16,
+      0.35,
+      0.56,
+      0.73,
+      0.88,
+      1.12,
+      1.3,
+      2,
+      18,
+      end - 1.48,
+      end - 1.24,
+      end - 0.76,
+      end - 0.31,
+      end - 0.11,
+    ]) {
+      const skating = { ...towTiming(r, t), loose: 1, stand: 1 - smooth(0, 0.78, t) }
+      writeFrame(data, 0, { kind: 'seat', skating }, strings)
+      const stored = readFrame(data, 0, 0, strings.list).skating
+      assert.deepEqual(towPassenger(skating, true), towPassenger(stored, true))
+      assert.deepEqual(pose(riders[0], t, skating), pose(riders[1], t, stored), lift.name + ' at ' + t)
     }
   }
 })

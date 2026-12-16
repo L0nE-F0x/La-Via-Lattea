@@ -1450,23 +1450,29 @@ function furnish(kind, art, partner, service, windows, camera) {
         for (let j = 0; j < 3; j++) {
           const y = 1.177 + 0.558 * j
           wood.box(oak, x, y, 3.616, 1.573, 0.062, 0.44)
-          for (let i = -3; i <= 3; i++) {
-            const u = x + i * 0.195
-            const tint = j === 1 ? 0x562f22 : fir
-            const shoulder = y + (j === 1 ? 0.248 : 0.311)
-            patch(u, y + 0.034, 3.556, 0.12, 0.12, 0.053, 0.62, 'round')
-            b.line(tint, u, y + 0.031, 3.556, u, shoulder, 3.556, 0.066, 0.059)
-            b.line(tint, u, shoulder, 3.556, u, shoulder + 0.058, 3.556, 0.061, 0.026)
-            b.line(tint, u, shoulder + 0.056, 3.556, u, shoulder + 0.125, 3.556, 0.026)
-            b.line(brass, u, shoulder + 0.111, 3.556, u, shoulder + 0.155, 3.556, 0.031)
-            b.line(i % 2 ? cream : wine, u, y + 0.08, 3.556, u, y + 0.229, 3.556, 0.068, 0.066)
-            b.box(i % 2 ? wine : brass, u, y + 0.162, 3.488, 0.046, 0.046, 0.014, 0, 0, 0.785)
-          }
+          // Keep each row on the existing shelf, clear of the cabinet sides.
+          const spread = j === 1 ? 0.348 : 0.333
+          prop('cantina', x + spread, y + 0.031, 3.557, Math.PI, j === 1 ? 0.95 : 1)
+          prop('cantina', x - spread, y + 0.031, 3.557, Math.PI, j === 1 ? 0.95 : 1, () => {
+            for (let i = -3; i <= 3; i++) {
+              const u = x + i * 0.195
+              const tint = j === 1 ? 0x562f22 : fir
+              const shoulder = y + (j === 1 ? 0.248 : 0.311)
+              patch(u, y + 0.034, 3.556, 0.12, 0.12, 0.053, 0.62, 'round')
+              b.line(tint, u, y + 0.031, 3.556, u, shoulder, 3.556, 0.066, 0.059)
+              b.line(tint, u, shoulder, 3.556, u, shoulder + 0.058, 3.556, 0.061, 0.026)
+              b.line(tint, u, shoulder + 0.056, 3.556, u, shoulder + 0.125, 3.556, 0.026)
+              b.line(brass, u, shoulder + 0.111, 3.556, u, shoulder + 0.155, 3.556, 0.031)
+              b.line(i % 2 ? cream : wine, u, y + 0.08, 3.556, u, y + 0.229, 3.556, 0.068, 0.066)
+              b.box(i % 2 ? wine : brass, u, y + 0.162, 3.488, 0.046, 0.046, 0.014, 0, 0, 0.785)
+            }
+          })
         }
       }
       patch(-0.445, 1.175, 2.354, 1.081, 0.314, 0.069, 0.69)
       wood.box(walnut, -0.445, 1.191, 2.354, 1.081, 0.038, 0.314)
-      for (let i = 0; i < 4; i++) cup(-0.82 + i * 0.25, 1.21, 2.354)
+      for (let i = 0; i < 2; i++) cup(-0.82 + i * 0.25, 1.21, 2.354)
+      prop('cornetti', -0.198, 1.21, 2.354, Math.PI, 1)
       patch(-1.598, 1.175, 2.452, 0.908, 0.744, 0.111, 0.59)
       prop('barista', -1.598, 1.172, 2.444, Math.PI, 1, () => {
         cushion(wine, -1.598, 1.464, 2.551, 0.947, 0.584, 0.59)

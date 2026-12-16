@@ -283,6 +283,11 @@ alpine = {
     "legna": (.545, .385, .493, 3800, 768),
     "scarpone": (.157, .334, .367, 3700, 768),
     "casco": (.256, .302, .24, 3400, 768),
+    "cantina": (.641, .137, .427, 1900, 768),
+    "cornetti": (.495, .26, .151, 3300, 768),
+    "cairn": (2.08, 1.91, 1.48, 1970, 1024),
+    "camp-sack": (.31, .165, .56, 3300, 768),
+    "mugo": (1.56, 1.39, .92, 1600, 768),
     "campana": (.195, .16, .338, 2800, 512),
 }
 for name, (*_, triangles, pixels) in alpine.items():
@@ -291,7 +296,7 @@ for name, (*_, triangles, pixels) in alpine.items():
 
 def alpine_fit(obj, key):
     w, d, h, limit, _ = alpine[key]
-    rock = key in ("gneiss", "quartzite")
+    rock = key in ("gneiss", "quartzite", "cairn")
     tree = key in ("cembra", "peccio", "larice")
     if not rock:
         simplify(obj, limit)
@@ -320,6 +325,11 @@ def alpine_fit(obj, key):
             thumb = ramp(.01, .048, x)
             curl = .021 * ramp(.094, .171, along) + .039 * thumb
             x, y, z = -y - curl, -.026 - x + .014 * thumb, -along
+        if key == "camp-sack":
+            # Lay the harness against the snow under the foam pad, with
+            # the flatter middle section compressed by the sitter.
+            seat = z - .28
+            x, y, z = seat, -x, (.0825 - y) * (.91 + .09 * ramp(.07, .21, abs(seat)))
         if key == "summit-pack":
             # Slight concavity where the harness wraps around the parka.
             y += .032 * (x / (.5 * w)) ** 2

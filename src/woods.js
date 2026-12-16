@@ -144,6 +144,7 @@ export function woodland(scene, terrain, houses = [], contacts = [], art = {}) {
   const rockLimit = 480
   const rocks = instanced(snowbank(675, true), stoneMat, rockLimit, true)
   const outcrops = []
+  let shrubs
   const detailLimit = small ? 20 : 48
   rocks.geometry.computeBoundingBox()
   const rockTop = rocks.geometry.boundingBox.max.y
@@ -186,6 +187,17 @@ export function woodland(scene, terrain, houses = [], contacts = [], art = {}) {
   // Begin fetching after the first forest frame, keeping the procedural
   // tree on screen until its replacement is ready, or for good without one.
   let firstFrame = true
+  async function loadShrubs() {
+    const pine = (await loadModel('mugo'))?.getObjectByProperty('isMesh', true)
+    if (!pine) return
+    const mat = new T.MeshStandardNodeMaterial().copy(pine.material)
+    mat.maskNode = visible
+    mat.maskShadowNode = bool(true)
+    shrubs = instanced(pine.geometry, mat, small ? 16 : 32, true)
+    shrubs.count = 0
+    shrubs.name = 'Dwarf pine'
+    px = Infinity
+  }
   async function loadRocks(index, key) {
     const model = await loadModel(key)
     const near = model?.getObjectByName('Outcrop')
@@ -262,6 +274,8 @@ export function woodland(scene, terrain, houses = [], contacts = [], art = {}) {
         loadRocks(1, 'boulder-slab')
         loadRocks(2, 'gneiss')
         loadRocks(3, 'quartzite')
+        loadRocks(4, 'cairn')
+        loadShrubs()
         for (const [key, kind] of [
           ['peccio', 'spruce'],
           ['cembra', 'snowy'],
@@ -276,6 +290,7 @@ export function woodland(scene, terrain, houses = [], contacts = [], art = {}) {
       if (alternate) alternate.count = 0
     })
     trunks.count = rocks.count = banks.count = 0
+    if (shrubs) shrubs.count = 0
     let detailedRocks = 0
     outcrops.forEach(({ near, far }) => {
       near.count = far.count = 0
@@ -304,7 +319,8 @@ export function woodland(scene, terrain, houses = [], contacts = [], art = {}) {
       // Keep the same footprint and clearance through loading, replays
       // and LOD changes. Only the rendering mesh varies with distance.
       const profile = thickness < 0.82 ? 1 : 0
-      const layers = outcrops[profile + ((seed >>> 10) & 2)] ?? outcrops[profile]
+      const layer = profile && (seed >>> 7) % 3 === 0 ? 4 : profile + ((seed >>> 10) & 2)
+      const layers = outcrops[layer] ?? outcrops[profile]
       const close = layers && detailedRocks < detailLimit && d2 < (small ? 34 : 56) ** 2
       if (close) detailedRocks++
       placeBank(close ? layers.near : (layers?.far ?? rocks), X, Z, h, size, angle, thickness)
@@ -378,6 +394,10 @@ export function woodland(scene, terrain, houses = [], contacts = [], art = {}) {
         type.branches.setMatrixAt(type.branches.count++, obj.matrix)
       }
       // The open crowns let more light through beyond the live shadow map.
+      // Low shoots at the trunk stay inside the tree well. Don't add any
+      // collision proxies or consume new random draws in recorded runs.
+      if (shrubs && d2 < (small ? 23 : 36) ** 2 && (seed >>> 4) % 4 === 0)
+        placeBank(shrubs, X, Z, h - 0.17, 0.7 + 0.32 * k, yaw, 0.94)
       shade.tree(X, Z, k, kind === 3 ? 0.45 : kind === 2 ? 0.75 : 1)
       if (d2 < 48 ** 2) placeBank(banks, X, Z, h, (0.56 + rng() * 0.53) * k, rng() * 6.28, 0.8 + rng() * 0.4)
     }
@@ -420,6 +440,7 @@ export function woodland(scene, terrain, houses = [], contacts = [], art = {}) {
       upload(far)
     })
     upload(banks)
+    upload(shrubs)
   }
   return { move, sight, sculpt }
 }

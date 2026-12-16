@@ -7,6 +7,8 @@ import { roomProps } from '../src/room-props.js'
 const faces = ['dario', 'lucia', 'kenji-knit', 'celine-knit']
 const trees = ['cembra', 'peccio', 'larice']
 const fixtures = [
+  'cornetti',
+  'cantina',
   'cervo',
   'casco',
   'campana',
@@ -20,7 +22,18 @@ const fixtures = [
   'cappuccino',
   'edelweiss',
 ]
-const outside = ['red-stake', 'summit-pack', 'patrol-mitt', 'tow-reel', 'gneiss', 'quartzite', ...trees]
+const outside = [
+  'cairn',
+  'camp-sack',
+  'mugo',
+  'red-stake',
+  'summit-pack',
+  'patrol-mitt',
+  'tow-reel',
+  'gneiss',
+  'quartzite',
+  ...trees,
+]
 function asset(key) {
   const bytes = readFileSync(new URL('../public/' + key + '.glb', import.meta.url))
   assert.equal(bytes.readUInt32LE(8), bytes.length, key)
@@ -55,6 +68,8 @@ test('the tow spindle, sleeve cuff and trail stake have fitted pivots', () => {
     assert(Math.abs(min[i] + m) < 0.005)
     assert(Math.abs(max[i] - m) < 0.005)
   }
+  const pack = asset('camp-sack').pos
+  assert(Math.abs(pack.min[1]) < 0.002 && Math.abs(pack.max[1] - 0.165) < 0.014)
   const glove = asset('patrol-mitt').pos
   assert(glove.min[1] < -0.16 && glove.max[1] > 0.04)
   const post = asset('red-stake').pos
@@ -66,7 +81,7 @@ test('woodland variants retain trunk and boulder contact heights', () => {
     assert(Math.abs(pos.min[1]) < 0.05 && Math.abs(pos.max[1] - 12) < 0.06, key)
     assert(t <= 5000, key)
   }
-  for (const key of ['gneiss', 'quartzite']) {
+  for (const key of ['gneiss', 'quartzite', 'cairn']) {
     const { file } = asset(key)
     assert.deepEqual(
       file.nodes.map((m) => m.name),

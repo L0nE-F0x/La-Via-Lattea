@@ -35,11 +35,11 @@ ALPINE = {
     "celine-knit kenji-knit dario lucia": (384, .32, .63, .82),
     "summit-pack patrol-mitt": (512, .57, .48, .84),
     "tow-reel red-stake": (256, .62, .28, .68),
-    "gneiss quartzite": (512, .66, .68, .96),
+    "gneiss quartzite cairn": (512, .66, .68, .96),
     "cembra peccio larice": (512, .44, .72, .94),
     "barista campana polenta cervo": (384, .44, .23, .59),
-    "scarpone casco cappuccino": (384, .38, .19, .68),
-    "forno edelweiss fonduta velluto legna": (384, .58, .48, .87),
+    "scarpone casco cappuccino cantina": (384, .38, .19, .68),
+    "forno edelweiss fonduta velluto legna cornetti camp-sack mugo": (384, .58, .48, .87),
 }
 SPECS = {key: values for names, values in PROFILES.items() for key in names.split()}
 
@@ -94,7 +94,7 @@ def surface(key, maps, pixels, low, high, base):
     else:
         a, b = np.percentile(g, [5, 95])
         roughness = low + (high - low) * np.clip((g - a) / max(0.09, b - a), 0, 1)
-    if key.startswith("boulder-") or key in ("gneiss", "quartzite"):
+    if key.startswith("boulder-") or key in ("gneiss", "quartzite", "cairn"):
         # Snow on the ledges is a smoother dielectric than exposed gneiss.
         snow = np.clip((scaled(base, pixels).min(axis=2) - 160) / 60, 0, 1)
         roughness = 0.88 + 0.15 * (roughness - 0.8) - 0.16 * snow

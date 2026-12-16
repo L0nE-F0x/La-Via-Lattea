@@ -95,6 +95,12 @@ A glancing hit can redirect you. Hard hits with other guests, tree trunks, rocks
 
 Live lighting follows a winter sun, from dawn through dusk to moonlight. Clear and Golden hour hold the lighting fixed while the resort clock continues. Settings retain your weather and camera choices, including Golden hour, Snowfall and First person. High graphics with WebGPU use ambient occlusion and bloom. The game starts with Performance graphics on touch devices.
 
+## Inside the resort
+
+Visit Caffè Stella in Sestriere. Walk up to a window, then step sideways to see the chairlift and distant trees move relative to the mullions. The door looks out from the entrance. Side views use nearby bays on the street side of the building. The rooms are shared, and the side viewpoints approximate the building geometry. Glass reflects the room in one planar pass. Close polished objects trace a reflection ray to simple window and pendant shapes. The game does not require a hardware ray tracing device.
+
+For the moving equipment, ride Baby 1 without skipping the pickup. Watch the platter swing in, the hands close and the cable draw tight. On Cit Roc, watch the hand loop on the safety bar. [Open the checkpoint gallery](https://la-via-lattea.netlify.app/progress/#checkpoint-32).
+
 ## Scope of this checkpoint
 
 - Covering the Italian and French sectors using OpenStreetMap trail centerlines. Segments include connectors and splits. Some runs are mapped only as areas. Segment counts and distances differ from the commercial ski map. This is a fictional game world and should never be used for navigation or current resort conditions.
@@ -122,6 +128,7 @@ The project code uses the MIT license. The following data and assets have separa
   - `guests.glb` contains simplified parts from the character and equipment models including Pietro. Its colours are sampled from the original surfaces in Blender.
 - Checkpoint 23 added `boulder-granite.glb` and `boulder-slab.glb` from two private Meshy 7.5 text-to-3D jobs with Meshy 7 textures. These used 60 API credits on 16 December 2026 under the same terms as the other Meshy models. Both are project assets outside the MIT code licence. No reference images were uploaded.
 - Checkpoint 25 added `larch-golden.glb` and `larch-bare.glb`. Two private Meshy 7.5 jobs with Meshy 7 textures used 60 API credits on 16 December 2026. Both started from original text with no uploaded images. The fitted trees include custom needle and twig textures. Both game assets are excluded from the MIT code licence.
+- Checkpoint 32 used **1,050 API credits** for 30 private Meshy 7.5 jobs with Ultra geometry and 4K PBR texturing. All inputs were original text. The new models cover clothing accessories, portraits, trees and outcrops, lift and piste fittings, furniture, shop equipment and food. They are project assets outside the MIT code licence. The game uses reduced models and texture maps. It makes no Meshy requests.
 - Elevation and relief contain modified Copernicus DEM data. Copernicus DEM GLO-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA. All rights reserved. [Data and terms](https://registry.opendata.aws/copernicus-dem/).
 - Menu images are from the project owner's supplied concept art. Audio was generated for this game using ElevenLabs. Both are provided for the game and excluded from the source code license. Barlow, Barlow Condensed and Anton are distributed by Fontsource under their respective open font licenses.
 - Reference maps from [Vialattea](https://www.vialattea.it/piste-e-impianti/) and [Montgenèvre](https://montgenevre.com/hiver/ski/plan-des-pistes). Independent project.
@@ -166,9 +173,20 @@ python scripts/larch_models.py "$HOME/.local/share/via-lattea/authoring/phase2"
 | Golden and bare larches | 2,480 or 2,299 / 8 | Both stand 12 m tall before scaling. The snow covers the lowest 0.49 m of the trunk. Run the final texture pass once per fresh Blender export. |
 | Cit Roc | 2,144 / 360 | Origin at the return wheel on the cable, +Z towards the line. The shell spans 9.52 m and starts 1.04 m above the rope. One vertex-coloured material. |
 
+The checkpoint 32 batch starts from `c32/<name>/source.glb`. The last step removes tiny disconnected twigs while preserving the UV maps and surface detail.
+
+```bash
+source_dir="$HOME/.local/share/via-lattea/authoring/c32"
+models=(summit-pack patrol-mitt red-stake tow-reel gneiss quartzite cairn cembra peccio larice mugo camp-sack kenji-knit celine-knit dario lucia barista cappuccino forno polenta edelweiss fonduta velluto cervo legna scarpone casco campana cantina cornetti)
+blender --background --factory-startup -t 6 --python-exit-code 1 -P scripts/resort_models.py -- "$source_dir" "${models[@]}"
+python scripts/mesh_materials.py "$source_dir" "${models[@]}"
+node scripts/tree-detail.mjs
+node --test scripts/alpine-assets.test.mjs
+```
+
 The character script cleans and reduces the source, preserves the face, refines the eyelids and lip seam and builds the expressions. The canopy script generates the shape and surface colours from scratch. Keep the original download, API responses and credentials outside the repository. The runtime keeps procedural fallbacks for models that cannot load.
 
-The four clothing meshes use a shared rest pose. `src/wardrobe.js` fits ten joint transforms to it, keeping the boots, gloves and neck on the same animated anchors as the pass and board. Three coat cuts combine with seven guest palettes. The crowd pack samples the same poses and colours for instancing at a distance. `src/facades.js` selects the building model by aspect ratio and floor count. The exported base spans a unit footprint, with roof overhangs and balconies outside the walls.
+The four clothing meshes use a shared rest pose. `src/garment-rig.js` drives 22 clothing bones from the pose, keeping the boots, gloves and neck on the same animated anchors as the pass and board. Three coat cuts combine with seven guest palettes. The crowd pack samples the same poses and colours for instancing at a distance. `src/facades.js` selects the building model by aspect ratio and floor count. The exported base spans a unit footprint, with roof overhangs and balconies outside the walls.
 
 ## Testing and checkpoints
 

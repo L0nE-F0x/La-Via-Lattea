@@ -1,4 +1,5 @@
 import * as T from 'three/webgpu'
+import { loadModel } from './resort-models.js'
 import { V, clamp, group, mix } from './geometry.js'
 import { smooth } from './lift-system.js'
 import { fallLine } from './motion.js'
@@ -195,7 +196,16 @@ export function createSnowPicnic(view, { kit = normalizeKit(), actor: build } = 
     deck.name = 'PicnicBoard'
     set.add(deck)
     seat = group(set)
-    seat.add(pack(next.dye))
+    const cushion = pack(next.dye)
+    seat.add(cushion)
+    if (typeof window !== 'undefined') {
+      loadModel('camp-sack').then((model) => {
+        const bag = model?.getObjectByProperty('isMesh', true)
+        if (!bag) return
+        cushion.geometry = bag.geometry
+        cushion.material = bag.material
+      })
+    }
     const foam = pad()
     foam.position.set(0, packSize.height + 0.006, 0)
     seat.add(foam)

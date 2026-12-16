@@ -1,10 +1,12 @@
-# Via Lattea handoff · 16 December 2026
+# Via Lattea handoff · 17 December 2026
 
-## Start here · Checkpoint 31
+## Start here · Checkpoint 32
 
-[Play Via Lattea](https://la-via-lattea.netlify.app/) · [Latest gameplay gallery](https://la-via-lattea.netlify.app/progress/#checkpoint-31) · [Phase 7 walkthrough](docs/phase7/README.md)
+[Play Via Lattea](https://la-via-lattea.netlify.app/) · [Latest gameplay gallery](https://la-via-lattea.netlify.app/progress/#checkpoint-32) · [Phase 7 walkthrough](docs/phase7/README.md)
 
-**Phase 7 · Digital resort** now has playable streets at all nine bases. Start with **Plan a trip → Streets** and choose **Drive to parking** in Claviere. Follow Via Nazionale towards the P on the radar. **Start at the bays** skips the approach. Open **Plan a trip** and choose the approach via Pragelato or Cesana. In Sestriere, steer the car freely in the western streets, try parking at Possetto, or walk down from the shop row to the Cit Roc ski schools. Use **H** for the itinerary, **B** for the backpack. The market and kitchens are walk-in interiors. Groceries stay in the current local holiday save.
+**Phase 7 · Digital resort** has live glass, fitted gear and new boarding animations. Start a free day in Sestriere, use the map to visit Caffè Stella, then ride Baby 1 and Cit Roc. In the café walk along the wall to see the changing view and the room reflected in the glass. Try the same spot after dark.
+
+The game has playable streets at all nine bases. Start with **Plan a trip → Streets** and choose **Drive to parking** in Claviere. Follow Via Nazionale towards the P on the radar. **Start at the bays** skips the approach. Open **Plan a trip** and choose the approach via Pragelato or Cesana. In Sestriere, steer the car freely in the western streets, try parking at Possetto, or walk down from the shop row to the Cit Roc ski schools. Use **H** for the itinerary, **B** for the backpack. The market and kitchens are walk-in interiors. Groceries stay in the current local holiday save.
 
 The owner wants to pitch a playable trip planner to Vialattea. The game is independent and transactions are simulated. Keep real provider links and current weather separate from game data. Priorities include verified street and piste geometry, venue-approved information and official booking and operations integrations. Keep online play deferred. Codex coordinates integration, credits, testing and publication. Preserve the department worktrees.
 
@@ -20,7 +22,7 @@ The goal is a browser-playable ski holiday across all nine Via Lattea bases, fro
 | 4 · A living resort | **Live** · checkpoint 28 | Follow a guest on foot, in line, on the lift and down to a café at each of nine bases. Visit each village’s landmark, pass cars and shuttles on the road and follow an evening grooming shift. |
 | 5 · A ski holiday that carries over | **Pilot live** · checkpoint 29 | Sestriere trip planner, real provider links, model forecast, nine street maps, guided town drive, playable rentals and lesson, hotel, energy, wallet and journal. Remaining work is in the [pilot notes](docs/phase5/README.md). |
 | 6 · Multiplayer | **Deferred** | Once the solo holiday works, explore a small private group riding together. Prove joining, leaving and reconnecting on one run before expanding. |
-| 7 · Digital resort | **All nine bases have local drives** · checkpoint 31 | Mountain arrivals, free driving and parking, a walk to Cit Roc, homes and apartments in Sestriere and Pragelato, groceries and picnics. Extend the playable streets and ground surveys town by town. |
+| 7 · Digital resort | **Live windows and lift contact** · checkpoint 32 | Mountain arrivals, free driving and parking, a walk to Cit Roc, homes and apartments in Sestriere and Pragelato, groceries and picnics. Extend the playable streets and ground surveys town by town. |
 
 ### Geographic detail and commercial integrations
 
@@ -30,7 +32,7 @@ The nine-town street guide is the starting point. Add connected, drivable street
 
 The [visual audit](docs/visual-audit.md) and [Meshy inventory](docs/meshy-asset-inventory.md) describe a checkpoint 21 baseline. Their numbered production passes and asset waves are separate from the game roadmap. Verify findings against current code before opening work. The four new rock and tree models used 120 credits. The remaining asset ideas belong to the backlog.
 
-- **Freestyle follow-ups** — bindings, fitted gloves, backpacks and rider close-ups. Crashes already use the skier’s own equipment.
+- **Freestyle follow-ups** — Checkpoint 32 adds mittens and packs. Continue checking binding contact and rider close-ups. Crashes already use the skier’s own equipment.
 - **Phase 4** — village buildings, street furniture, landmarks, working snowcats and road traffic use original geometry. No credits spent. Further changes to lift carriers and terminals, snowmaking equipment, portraits and the resort dog remain optional.
 - **Phase 5 candidates** — café and shop fixtures, dishes, equipment displays, hut and hotel variety. Continue checking reflections, shadows, snow contact, frame times and loading on both renderers throughout.
 - The owner welcomes Meshy use and can reload credits. Codex coordinates purchases, checks the current balance and generation cost, reviews one result before a batch and records spend. Never assume a historic balance is current. Keep private inputs, receipts, credentials and raw downloads outside Git. See the [offline pipeline](README.md#rebuilding-the-character-lift-and-scenery-models). The existing ElevenLabs music pass is complete.
@@ -42,6 +44,14 @@ Commit each completed checkpoint and push it to [GitHub main](https://github.com
 ## Checkpoint history
 
 Everything below is a record of the project at the time of each checkpoint. Earlier “Next” notes, spending limits, filenames and branch tips may have been superseded. Use the roadmap and integration notes above for current work.
+
+## Checkpoint 32 · The view from Caffè Stella
+
+- On base `52fb4b4`, merged lighting `14b7f41`, garments `60bc1c3` and lifts `442241e`. Integration includes the outdoor updates while indoors, all five tow tape channels and the hardware and clothing attachments. Copies and reports stay under `~/.local/share/via-lattea/handoffs/phase7-52fb4b4`.
+- Thirty private text-to-3D requests at 35 credits each used **1,050 Meshy credits**. No reference images or human likenesses were uploaded. Sources, job IDs, hashes and receipts are in `~/.local/share/via-lattea/authoring/c32`. See the README for offline regeneration. Keep the balance out of budgets for future work until checked again.
+- The daylight, room and reflected views use off-axis cameras. Side bays face along the shop frontage so adjacent solid buildings do not seal the windows. Perspective follows the player. Room props use a bounded reflection ray against a simple description of the lights and glass. There is no scene-wide hardware ray tracer. High and Balanced request 4× MSAA at startup. Terrain and wood grain use up to 16× anisotropy on High.
+- The four close suits and three crowd variants have 22 deformation bones with four weights per vertex. The replay test compares pickup, tension and release across 19 surface lifts. The pose tape records the body. Carrier timing during a scrub still comes from the live lift clock. Physical phones remain untested.
+- The production build and 683 automated tests passed. WebGPU High and WebGL 2 Balanced passed the main, park, freestyle, resort, holiday, resort life and village driving playtests using keyboard and emulated touch. All eight room variants, Baby 1 and Cit Roc were also checked separately. See [the 15 gallery captures](https://la-via-lattea.netlify.app/progress/#checkpoint-32).
 
 ## Checkpoint 31 · Take the wheel in every village
 
