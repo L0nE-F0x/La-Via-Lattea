@@ -949,6 +949,8 @@ body.replaying :is(#play, #tools) {
 
 .replay-top-right {
   display: flex;
+  min-width: 0;
+  max-width: 100%;
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
@@ -957,6 +959,9 @@ body.replaying :is(#play, #tools) {
 
 .replay-cameras {
   display: flex;
+  min-width: 0;
+  pointer-events: auto;
+  touch-action: pan-x;
   align-items: center;
   gap: 3px;
   padding: 4px;
@@ -1030,7 +1035,6 @@ body.replaying :is(#play, #tools) {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
   padding: 12px 0;
   position: relative;
   z-index: 1;
@@ -1081,8 +1085,10 @@ body.replaying :is(#play, #tools) {
 }
 
 .replay-moment {
-  align-self: center;
-  margin-top: auto;
+  /* Keep scoring beside the telemetry and off the rider's board. */
+  align-self: flex-start;
+  margin-top: 6px;
+  max-width: min(100%, 370px);
   background: rgba(9, 24, 43, 0.92);
   border: 1px solid rgba(255, 212, 59, 0.55);
   border-left: 4px solid #ffd43b;
@@ -1641,16 +1647,38 @@ body.replaying :is(#play, #tools) {
     padding: 6px 10px;
     gap: 7px;
   }
+  /* Reserve both actions before sizing the scrollable camera strip. */
+  .replay-top {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    gap: 6px;
+    align-items: center;
+  }
+  .replay-top-right {
+    display: contents;
+  }
+  .replay-engine-pill,
   .replay-context {
-    font-size: 12px;
+    display: none;
   }
   .replay-cameras {
     max-width: 100%;
-    overflow-x: auto;
-    scrollbar-width: none;
+  }
+  .replay-cam-btn {
+    padding-inline: 7px;
   }
   .replay-telemetry {
     padding: 6px 9px;
+  }
+  .replay-moment {
+    padding: 5px 9px;
+    gap: 8px;
+  }
+  .replay-moment-label {
+    font-size: 13px;
+  }
+  .replay-moment-pts {
+    font-size: 17px;
   }
   .telem-item {
     min-width: 50px;
@@ -1673,6 +1701,19 @@ body.replaying :is(#play, #tools) {
   .replay-transport-btn {
     width: 34px;
     height: 34px;
+  }
+}
+
+@media (max-width: 600px) {
+  .replay-top {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+  .replay-brand {
+    justify-self: start;
+  }
+  .replay-cameras {
+    grid-column: 1 / -1;
+    grid-row: 2;
   }
 }
 
@@ -1728,11 +1769,59 @@ body.replaying :is(#play, #tools) {
 }
 
 @media (max-height: 450px) {
+  /* Leave the board visible beneath the rider in landscape Orbit shots. */
+  .replay-deck {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    padding: 5px 10px;
+    gap: 3px 12px;
+  }
+  .replay-meta-row {
+    align-self: center;
+  }
+  .replay-meta-row [data-r='camera-hint'] {
+    display: none;
+  }
+  .replay-controls,
+  .replay-empty-notice {
+    grid-column: 1 / -1;
+  }
   .replay-telemetry {
     display: none;
   }
   #trick-feed {
     display: none;
+  }
+}
+
+@media (max-width: 460px) {
+  /* Put speed beside the clock so the deck clears a 320px rider view. */
+  .replay-deck {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 4px 6px;
+    padding: 6px 9px;
+  }
+  .replay-controls {
+    display: contents;
+  }
+  .replay-meta-row [data-r='camera-hint'] {
+    display: none;
+  }
+  .replay-speed-group {
+    grid-area: 1 / 2;
+  }
+  .replay-timeline,
+  .replay-group,
+  .replay-empty-notice {
+    grid-column: 1 / -1;
+  }
+  .replay-group {
+    justify-content: center;
+  }
+  .replay-tool-btn {
+    padding-inline: 7px;
   }
 }
 

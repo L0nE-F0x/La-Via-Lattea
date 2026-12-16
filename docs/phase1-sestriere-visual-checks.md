@@ -5,10 +5,27 @@
 **Origin:** `s = 0 m` at `(566.9, 667.8)` (`2,109.4 m` elev), measured downhill along the segment<br>
 **Active Zone:** **`s = 70–280 m`**, from `(512.3, 624.0)` to `(353.0, 487.3)` (`210 m` length, `49.5 m` vertical drop)<br>
 **Bypass & Runout:** Clear unobstructed bypass lane alongside all park features + final **`113.1 m`** (`s = 280–393.1 m`) preserved as clean runout into `runs[48]` (`Link`, `s = 391.2 m`)<br>
-**Phase 2 Meshy Status:** **Parked** (0 credits spent) until the first Sestriere Phase 1 integration lands and clears these checks.<br>
+**Integration review** — Rechecked the released Phase 1 tree (`a25a288`) and the phone fix following `953169c`. The original camera plan and recommendations are preserved below.<br>
 **Related Docs:** [Resort-Wide Visual Audit](visual-audit.md) · [Meshy Asset Inventory & Acquisition Priority Plan](meshy-asset-inventory.md) · [Phase 1 Snowpark Review (`16c9c03` — Approved)](phase1-snowpark-review.md)
 
 ---
+
+## Integrated replay review · 16 December 2026
+
+The first release left Hide UI and Exit outside the viewport at 320 and 390 pixels wide. The updated replay keeps them beside the replay badge, lets the camera strip scroll separately and brings the selected camera back into view after rotation. In landscape the timeline now sits beside the clock. The score appears under the telemetry so it leaves the board visible. [Replay pictures](https://la-via-lattea.netlify.app/progress/#replay-on-phones).
+
+**Method.** Each run used the integrated game, the same steering inputs, and a 30-tick jump press (0.25 s) on Black. No tuck or braking. The inspection harness stepped the game's 120 Hz simulation, recorded every fifth tick and sought the real replay by distance. C1 through C5 use test-only camera positions. C3 aims at the centreline at 190 m. C3b follows the recorded rider's torso at 222 m. Both cameras use a 40° vertical field of view. C6 uses the shipping Orbit camera and replay controls.
+
+| Lighting | Speed at Black lip | Recorded air at 222 m | Landing on both renderers |
+| --- | ---: | ---: | --- |
+| 09:00 Clear | 19.16 m/s | 2.13 m | Clean |
+| 14:30 Live | 17.48 m/s | 1.32 m | Clean |
+| Golden hour preset | 17.65 m/s | 1.40 m | Clean |
+| 19:15 Live | 17.98 m/s | 1.58 m | Clean |
+
+The coasting line through the first two jumps gave a slightly faster morning approach than the earlier 18.9 m/s example. C3 and C3b kept both towers in frame on WebGPU High and WebGL 2 Balanced. The rider sits lower against the mountains in the slower afternoon shots. The minimum sampled Orbit sightline clearance was 1.04 m over the 210–250 m section, measured every 0.5 m at 81 points per sightline.
+
+**Screen coverage.** The C6 run covered 1366×768, 1536×864, 844×390, 390×844 and 320×568. The regular HUD stayed hidden during replay. All eight renderer and light combinations were checked for clipped actions, clean view, control restoration and the stats dialog. Screens used Chromium with touch emulation. Physical phone performance remains unverified. Run `VULKAN=1 node scripts/park-playtest.mjs` after a build to repeat the mobile controls regression test.
 
 ## 1. Exact Corridor Geometry & Site Constraints (Verified on `atlas.json`, `height.vl`, `detail.vl`, `cover.vl`)
 
@@ -76,8 +93,10 @@ Every Phase 1 integration review captures these **locked cameras** (`C1–C6`, p
 
 ---
 
-## 4. Gate to Unpark Phase 2 Meshy Production
+## 4. Original production recommendations
 
-Phase 2 Meshy asset generation remains **parked (0 credits spent)** until:
+These recommendations predate integration. Two rock models shipped in checkpoint 23 before the complete portrait review. The camera review above covers the integrated builds. Environment lighting, tone mapping and the resort-wide normal audit remain separate graphics work.
+
+The original proposal listed two prerequisites for production.
 1. The integrated Sestriere `atlas.runs[55]` (`s = 70–280 m`) build passes all 6 fixed camera checks (**C1–C6**) on WebGPU and WebGL 2 across the 4 lighting states.
 2. The Phase 0 zero-credit pipeline prerequisites ([Meshy Asset Inventory §3 & §5](meshy-asset-inventory.md)) are in place — specifically `scene.environment` IBL, consistent tone mapping, PBR-preserving Blender cook (`normal` + `ORM` + `recalc_face_normals()`), and CI import lint (`oppNrm <= 0.5%`) — so Wave 1 Meshy credits produce ship-grade PBR assets on the first cook.

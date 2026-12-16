@@ -4,6 +4,12 @@
 
 Commit each completed checkpoint and push it to [GitHub main](https://github.com/L0nE-F0x/La-Via-Lattea/tree/main). Netlify automatically deploys that branch. Confirm the live deploy matches the commit and verify the production links before handing it over. The owner plays exclusively on Netlify.
 
+## Replay on phones · Follow-up to checkpoint 23
+
+[Gallery](https://la-via-lattea.netlify.app/progress/#replay-on-phones) · [Visual checks](docs/phase1-sestriere-visual-checks.md)
+
+On a narrow phone use **Pause → Instant replay**. Swipe across the camera names, choose Orbit, rotate the phone, then try Hide UI, Show controls and Exit. The original Phase 1 permalink still has the portrait bug. Use the main Netlify domain for the fix. The extended park playtest now checks all three phone sizes.
+
 ## Checkpoint 23 · Phase 2 begins on Cresta
 
 [Play on Netlify](https://la-via-lattea.netlify.app/) · [Gallery](https://la-via-lattea.netlify.app/progress/#checkpoint-23) · [Fixed Phase 1 build](https://6b21f674c34947ff1e4fd69d--la-via-lattea.netlify.app/)

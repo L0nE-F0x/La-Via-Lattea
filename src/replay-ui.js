@@ -37,8 +37,15 @@ export function createReplayUI({
     return Boolean(adapter.getState().active)
   }
 
+  // The active button may have moved outside the scrollable strip on
+  // rotation. Reveal it once on the next frame, then leave swipes alone.
+  function revealCamera() {
+    lastCameraId = ''
+  }
+
   function setCleanView(next) {
     cleanView = Boolean(next)
+    if (!cleanView) revealCamera()
     root.classList.toggle('is-clean', cleanView)
     const pill = root.querySelector('.replay-clean-pill')
     if (pill) pill.hidden = !cleanView
@@ -603,6 +610,7 @@ export function createReplayUI({
     return false
   }
 
+  window.addEventListener('resize', revealCamera)
   const unsub = adapter.subscribe((state) => render(state))
 
   return {
@@ -613,6 +621,7 @@ export function createReplayUI({
     handleKeydown,
     refresh: () => render(adapter.getState()),
     dispose() {
+      window.removeEventListener('resize', revealCamera)
       unsub()
       cancelAnimationFrame(rafId)
     },
