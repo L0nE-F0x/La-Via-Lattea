@@ -9,7 +9,7 @@ Open **Piste map → Village guide** or press **G**. Selecting a base on the map
 1. At Sestriere choose **Follow a guest**. Look for Alice in yellow. Watch her walk from the bar, put her skis on, queue for Cit Roc, ride the chair and ski piste 1. She takes a break at Bar del Colle. Press Space or tap the speed button to switch between 1× and 4×. Drag on touch or move the mouse to look around. Esc or the close button leaves the camera and returns control to your rider.
 2. At Montgenèvre look for Margaux in blue on her way to Prarial. Follow her down Mandarine. Then choose **Visit the square**. Walk up to the counter and use **E** or the prompt. Until you buy a day pass the game keeps €65 in your wallet.
 
-Guests take their skis off on flat or uphill links. Pragelato has the longest walk from the upper station. The clock keeps running while watching a guest. Lowering the time starts a new day under the existing wallet and pass rules. At either end of the road, the guide also offers the drive across the border. Look for the shuttle and watch the headlights as it enters the tunnels.
+Guests take their skis off on flat or uphill links. Pragelato has the longest walk from the upper station. In the lift queue, the countdown shows the time until the guest’s departure. At 4× it counts down four times as fast. The clock keeps running while watching a guest. After the lifts close, the camera follows the guest back to the café and then returns control to your rider. Lowering the time starts a new day under the existing wallet and pass rules. At either end of the road, the guide also offers the drive across the border. Look for the shuttle and watch the headlights as it enters the tunnels.
 
 ## Departments
 

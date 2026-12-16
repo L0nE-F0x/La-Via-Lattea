@@ -51,12 +51,21 @@ export function guestCamera(state, row, dt, obstacles, offset = 0, lookUp = 0) {
   }
 }
 
+function departureText(seconds) {
+  const minutes = Math.floor(seconds / 60)
+  return minutes
+    ? 'Departs in ' + minutes + 'm ' + String(seconds % 60).padStart(2, '0') + 's'
+    : 'Departs in ' + seconds + 's'
+}
+
 export function journeyPanel(panel) {
   const name = panel.querySelector('strong')
   const caption = panel.querySelector('small')
+  const timer = panel.querySelector('[role="timer"]')
   const rate = panel.querySelector('[data-act="guest-rate"]')
   const meter = panel.querySelector('progress')
   let previous,
+    previousWait,
     village,
     speed = 1
   const setRate = (value) => {
@@ -77,11 +86,20 @@ export function journeyPanel(panel) {
       name.textContent = area
       caption.textContent = 'Meeting the guest…'
       previous = null
+      timer.hidden = true
+      previousWait = 0
       meter.value = 0
       panel.hidden = false
       document.body.classList.add('following')
     },
     update(row) {
+      // The departure clock ticks independently of the live activity caption.
+      const wait = row.stage === 'queue' && row.wait > 0 ? Math.ceil(row.wait) : 0
+      if (wait !== previousWait) {
+        previousWait = wait
+        timer.hidden = !wait
+        timer.textContent = wait ? departureText(wait) : ''
+      }
       const label = row.activity ?? stages.get(row.stage)
       if (!label || previous === label) return
       previous = label

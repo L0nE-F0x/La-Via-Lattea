@@ -241,6 +241,7 @@ for (const i of circuits.keys()) {
     let last
     const log = follow(r, i, (now) => now.lap === 1 && now.stage === 'street' && now.p, {
       onFrame(now, place) {
+        assert.equal(now.doneForDay, false)
         if (last && last !== place) handovers.push(last + ' > ' + place)
         last = place
       },
@@ -389,6 +390,7 @@ test('closing time turns the last guest away from the reader, and the next morni
   assert(log.every((e) => e.places === 'snow'))
   assert.equal(record.departure, null)
   assert.equal(record.lap, 0)
+  assert.equal(record.doneForDay, true)
   // They stay for as long as somebody is watching.
   for (let n = 0; n < 400; n++) r.frame(0.2, record.p)
   assert(record.present && r.seen(montgenevre).length === 1)
@@ -398,6 +400,7 @@ test('closing time turns the last guest away from the reader, and the next morni
   r.setTime(7.99)
   for (let n = 0; n < 60; n++) r.frame(0.2, point(record.p, 0, 60), { watch: false })
   assert(r.clock.open && record.present)
+  assert.equal(record.doneForDay, false)
   assert(record.id === id && record.outfit === outfit)
   follow(r, montgenevre, (now) => now.stage === 'lift')
 })
@@ -407,7 +410,11 @@ test('those already through the reader at closing still ride up and ski home', (
   const record = r.journeys.start(montgenevre, 'queue')
   follow(r, montgenevre, (now) => now.stage === 'queue' && now.wait < release - 0.5)
   r.clock.advance(1e-3, ((16.4999 - r.clock.hour) * 3600) / 1e-3)
-  const log = follow(r, montgenevre, (now) => /^On a break/.test(now.activity))
+  const log = follow(r, montgenevre, (now) => /^On a break/.test(now.activity), {
+    onFrame(now) {
+      assert.equal(now.doneForDay, /^On a break/.test(now.activity))
+    },
+  })
   assert.deepEqual(stagesOf(log), ['queue', 'lift', 'unload', 'piste', 'cafe'])
   assert.equal(record.lap, 1)
 })

@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert'
 import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
-import { guestCamera } from '../src/journey-view.js'
+import { guestCamera, journeyPanel } from '../src/journey-view.js'
 import { nearestBase, specials, counterOrder } from '../src/resort-guide.js'
 
 const { areas } = JSON.parse(await readFile(new URL('../public/atlas.json', import.meta.url)))
@@ -23,6 +23,33 @@ test('Every square sells its own special without spending day-pass money', () =>
     assert.equal(counterOrder(i, price - 1, true).money, price - 1)
     assert.equal(counterOrder(i, price, true).money, 0)
   })
+})
+
+test('The departure timer counts down without repeating the activity announcement', () => {
+  const timer = {}
+  const announcements = []
+  const caption = {
+    set textContent(text) {
+      announcements.push(text)
+    },
+  }
+  const panel = journeyPanel({
+    querySelector: (key) => ({ small: caption, '[role="timer"]': timer })[key] ?? {},
+  })
+  const guest = { stage: 'queue', activity: 'Waiting for Pattemouche-Anfiteatro' }
+  for (const [wait, expected] of [
+    [846.4, '14m 07s'],
+    [60, '1m 00s'],
+    [0.1, '1s'],
+  ]) {
+    panel.update({ ...guest, wait })
+    assert.equal(timer.hidden, false)
+    assert.equal(timer.textContent, 'Departs in ' + expected)
+  }
+  assert.deepEqual(announcements, [guest.activity])
+  panel.update({ stage: 'lift', wait: null })
+  assert.equal(timer.hidden, true)
+  assert.equal(timer.textContent, '')
 })
 
 test('Guest camera keeps a skier in view from street to high chair and over a crest', () => {

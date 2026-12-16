@@ -533,6 +533,7 @@ export function guestJourneys(atlas, world, { terrain, free, observed = () => fa
       place: null,
       stage: 'cafe',
       activity: 'Getting ready',
+      doneForDay: false,
       present: false,
       carried: null,
       p: [...area.p],
@@ -938,6 +939,8 @@ export function guestJourneys(atlas, world, { terrain, free, observed = () => fa
     const { record } = s
     record.stage = stageOf[leg] ?? leg
     record.activity = doing[leg](s, q)
+    // The café stage includes the walk back. Finish only on arrival.
+    record.doneForDay = leg === 'rest' && !clockOf(s).open
     record.p[0] = q.x
     record.p[1] = q.z
     record.yaw = q.yaw
@@ -993,7 +996,7 @@ export function guestJourneys(atlas, world, { terrain, free, observed = () => fa
       record.y = soles(s, [q.x, q.z], q.walk) + (q.settle?.y ?? 0)
       record.wait = null
       // Off home after the last run, once out of sight.
-      if (leg === 'rest' && !clock.open && t - s.started > rest && !observed(record.p)) {
+      if (record.doneForDay && t - s.started > rest && !observed(record.p)) {
         record.present = false
         record.activity = 'Home until the first lift'
         continue

@@ -209,6 +209,14 @@ body.following :is(#play, #tools) {
   font-size: 15px;
   color: #d5e7fa;
 }
+#journey [role='timer']:not([hidden]) {
+  display: block;
+  margin-top: 3px;
+  color: #ffd43b;
+  font-size: 15px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
 #journey progress:not([hidden]) {
   display: block;
   margin-top: 6px;

@@ -2102,9 +2102,11 @@ export async function createGame(a, prefs, ui) {
       surface,
     )
     const target = resort.subject(watch.row)
-    if (!target || !target.present) {
+    if (!target?.present || target.doneForDay) {
       stopFollowing()
-      toast('Back in ' + safe(area.name))
+      toast(
+        target?.doneForDay ? safe(target.name) + ' has finished for the day' : 'Back in ' + safe(area.name),
+      )
       return false
     }
     watch.row = target
