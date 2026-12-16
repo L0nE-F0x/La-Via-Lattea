@@ -1,4 +1,5 @@
 import { grabLabel, isInParkZone } from './rider-stats.js'
+import { createLineChallenge } from './line-challenge.js'
 
 const AREAS = [
   ['Sestriere', [0, 0]],
@@ -39,7 +40,13 @@ export function resolveAreaName(p, areas = null) {
   return best
 }
 
-export function createStatsObserver({ stats, replayBuffer = null, onFeed = null, getToastText = null } = {}) {
+export function createStatsObserver({
+  stats,
+  replayBuffer = null,
+  onFeed = null,
+  getToastText = null,
+  onLine = null,
+} = {}) {
   let prev = null
   let areas = null
   let flight = null
@@ -49,11 +56,21 @@ export function createStatsObserver({ stats, replayBuffer = null, onFeed = null,
   let lastWipeoutAge = Infinity
   let activeParkJump = null
   let lastParkLanding = null
+  // Kicker landings and box slides already settled, by the game's own ids.
+  const counted = new Set()
+  const challenge = createLineChallenge({
+    onChange(state) {
+      if (state.status === 'complete') stats.recordLine()
+      onLine?.(state)
+    },
+  })
 
   function setAtlas(network) {
     if (Array.isArray(network?.areas)) areas = network.areas
   }
 
+  // Call this for a new day or a new game. Its first snapshot is only a
+  // starting point, so whatever it still holds isn't counted again.
   function resetTracking() {
     prev = null
     flight = null
@@ -63,6 +80,17 @@ export function createStatsObserver({ stats, replayBuffer = null, onFeed = null,
     lastWipeoutAge = Infinity
     activeParkJump = null
     lastParkLanding = null
+    counted.clear()
+    challenge.reset()
+  }
+
+  // True the first time a result with this id comes up.
+  function claim(kind, id) {
+    if (id === undefined || id === null) return true
+    const key = kind + ':' + id
+    if (counted.has(key)) return false
+    counted.add(key)
+    return true
   }
 
   function currentPiste(snap) {
@@ -153,8 +181,54 @@ export function createStatsObserver({ stats, replayBuffer = null, onFeed = null,
     return entry
   }
 
+  // Settle one landing for the stats and the line together. A kicker that
+  // paid nothing isn't a trick, but the line still needs to hear about it.
+  function settleTrick(landing, snap, airStats) {
+    const { jump } = landing
+    if (!claim('jump', jump?.id)) return null
+    const entry = landing.points > 0 ? emitTrick(landing, snap, airStats) : null
+    if (!jump?.name) return null
+    return { kicker: jump.name, points: landing.points, save: Boolean(landing.save), label: entry?.label ?? '' }
+  }
+
+  // A finished slide on the box arrives as one settled result with its own
+  // time. Repeated snapshots hold on to it until the next slide.
+  function settleSlide(slide, snap) {
+    if (!slide || slide.id === undefined || !(slide.points > 0) || !claim('box', slide.id)) return 0
+    const at = Number.isFinite(slide.at) ? slide.at : snap.time
+    const entry = stats.recordTrick({
+      points: slide.points,
+      trick: slide.label,
+      feature: slide.feature,
+      slideDistanceM: slide.distance,
+      switchLanding: Boolean(slide.switch),
+      speedKmh: Math.round((snap.speed || 0) * 3.6),
+      area: currentArea(snap),
+      route: currentRoute(snap),
+      piste: currentPiste(snap),
+      gameTime: at,
+      replayTime: at,
+      hour: snap.hour,
+    })
+    replayBuffer?.addMarker?.({
+      time: at,
+      kind: 'highlight',
+      label: entry.label,
+      points: entry.points,
+      outcome: entry.outcome,
+      route: entry.route,
+      area: entry.area,
+      trickId: entry.id,
+    })
+    onFeed?.(entry)
+    return entry.points
+  }
+
   function observe(snap) {
     if (!snap || typeof snap !== 'object') return
+    // The live clock only runs forward. Anything older is replay footage or
+    // a stale copy, and has already been counted.
+    if (prev && snap.time < prev.time) return
 
     const area = currentArea(snap)
     const route = currentRoute(snap)
@@ -202,16 +276,13 @@ export function createStatsObserver({ stats, replayBuffer = null, onFeed = null,
 
     if (!prev) {
       prev = snap
+      claim('box', snap.boxResult?.id)
+      if (snap.landing?.settled) claim('jump', snap.landing.jump?.id)
+      challenge.step(snap)
       return
     }
 
     const dt = snap.time - prev.time
-    if (dt < 0) {
-      // Simulation time reset (e.g., new game instance)
-      resetTracking()
-      prev = snap
-      return
-    }
     if (dt === 0) return
 
     const dx = (snap.p?.[0] ?? 0) - (prev.p?.[0] ?? 0)
@@ -325,13 +396,16 @@ export function createStatsObserver({ stats, replayBuffer = null, onFeed = null,
       lastWipeoutAge = Infinity
     }
 
-    // 5. Detect landed & settled tricks
-    const scoreDelta = (snap.score || 0) - (prev.score || 0)
+    // 5. Detect landed & settled tricks. The box pays for itself, so take
+    // its points out before matching the score against anything else.
+    const slidePoints = settleSlide(snap.boxResult, snap)
+    const scoreDelta = (snap.score || 0) - (prev.score || 0) - slidePoints
     const landing = snap.landing
+    let result = null
     if (!landing) {
       // Handle rare buffered-hop case where a trick settled and scored between two rAF ticks
       if (pendingLanding && !handledLanding && scoreDelta === pendingLanding.points && scoreDelta > 0) {
-        emitTrick(pendingLanding, snap, flight)
+        result = settleTrick(pendingLanding, snap, flight)
         handledLanding = true
       }
       pendingLanding = null
@@ -341,13 +415,15 @@ export function createStatsObserver({ stats, replayBuffer = null, onFeed = null,
         handledLanding = false
       }
       if (landing.points > 0 && !landing.caught) pendingLanding = landing
-      if (landing.settled && landing.points > 0 && !handledLanding) {
-        emitTrick(landing, snap, flight)
+      if (landing.settled && !handledLanding && (landing.points > 0 || landing.jump)) {
+        result = settleTrick(landing, snap, flight)
         handledLanding = true
         pendingLanding = null
         flight = null
       }
     }
+
+    challenge.step(snap, result)
 
     // 6. Detect run completions (+250 pts toast)
     if (scoreDelta === 250 && !landing?.settled) {

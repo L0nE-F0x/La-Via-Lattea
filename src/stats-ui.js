@@ -58,6 +58,7 @@ export function createTrickFeed(container) {
     if (entry.jumpSize) metaParts.push(`Size ${entry.jumpSize}`)
     if (entry.jumpDistanceM > 0) metaParts.push(`${entry.jumpDistanceM.toFixed(1)} m`)
     if (entry.jumpZone) metaParts.push(jumpZoneLabel(entry.jumpZone))
+    if (entry.slideDistanceM > 0) metaParts.push(`${entry.slideDistanceM.toFixed(1)} m slide`)
     if (entry.airHeightM >= 0.4) metaParts.push(`${entry.airHeightM.toFixed(1)} m peak`)
     if (entry.airTimeS >= 0.3) metaParts.push(`${entry.airTimeS.toFixed(1)}s`)
     item.innerHTML = `<div class="feed-main">
@@ -151,7 +152,7 @@ export function openStatsDialog(
         <section class="stats-card is-sestriere">
           <div class="stats-card-head">
             <span class="stats-card-title">${icon('mountain-snow')}Sestriere sector</span>
-            <span class="stats-pill">${sest.pistes.length} ${sest.pistes.length === 1 ? 'piste' : 'pistes'} · ${sest.lifts.length} ${sest.lifts.length === 1 ? 'lift' : 'lifts'}</span>
+            <span class="stats-pill">${sest.pistes.length} ${sest.pistes.length === 1 ? 'piste' : 'pistes'} · ${sest.lifts.length} ${sest.lifts.length === 1 ? 'lift' : 'lifts'}${sest.linesLinked ? ` · ${sest.linesLinked} ${sest.linesLinked === 1 ? 'line' : 'lines'}` : ''}</span>
           </div>
           <div class="stats-mini-grid">
             <div class="mini-stat">
@@ -245,6 +246,7 @@ export function openStatsDialog(
               entry.jumpSize ? `Kicker ${entry.jumpSize}` : '',
               entry.jumpDistanceM > 0 ? `${entry.jumpDistanceM.toFixed(1)} m jump` : '',
               entry.jumpZone ? jumpZoneLabel(entry.jumpZone) : '',
+              entry.slideDistanceM > 0 ? `${entry.slideDistanceM.toFixed(1)} m slide` : '',
               entry.airTimeS > 0 ? `${entry.airTimeS.toFixed(1)}s air` : '',
               entry.airHeightM > 0 ? `${entry.airHeightM.toFixed(1)} m peak` : '',
               entry.speedKmh > 0 ? `${entry.speedKmh} km/h` : '',
