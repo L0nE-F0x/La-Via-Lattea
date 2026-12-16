@@ -2,9 +2,9 @@
 // is the original orange rider and keeps all existing players' choices.
 export const riders = [
   { name: 'Alessio', face: 0, helmet: 'alessio', lodge: 'nico' },
-  { name: 'Kenji', face: 6, helmet: 'kenji', lodge: 'kenji' },
+  { name: 'Kenji', face: 6, helmet: 'kenji', lodge: 'kenji-knit' },
   { name: 'Lou', face: 2, helmet: 'lou', lodge: 'gioia' },
-  { name: 'Céline', face: 4, helmet: 'celine', lodge: 'celine' },
+  { name: 'Céline', face: 4, helmet: 'celine', lodge: 'celine-knit' },
 ]
 export const cuts = ['Shell', 'Puffer', 'Anorak']
 export const dyes = ['Ember', 'Teal', 'Sunflower', 'Scarlet', 'Cobalt', 'Plum', 'Pine', 'Citrus']

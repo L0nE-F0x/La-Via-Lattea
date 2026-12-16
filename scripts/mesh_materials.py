@@ -30,7 +30,22 @@ PROFILES = {
     "spruce fir": (384, 0.35, 0.77, 0.91),
     "chalet lodge hotel cabin": (512, 0.48, 0.78, 0.92),
 }
+METALS = {"car", "tow-reel", "polenta", "barista", "campana", "scarpone", "cervo"}
+ALPINE = {
+    "celine-knit kenji-knit dario lucia": (384, .32, .63, .82),
+    "summit-pack patrol-mitt": (512, .57, .48, .84),
+    "tow-reel red-stake": (256, .62, .28, .68),
+    "gneiss quartzite": (512, .66, .68, .96),
+    "cembra peccio larice": (512, .44, .72, .94),
+    "barista campana polenta cervo": (384, .44, .23, .59),
+    "scarpone casco cappuccino": (384, .38, .19, .68),
+    "forno edelweiss fonduta velluto legna": (384, .58, .48, .87),
+}
 SPECS = {key: values for names, values in PROFILES.items() for key in names.split()}
+
+
+DEFAULT = list(SPECS)
+SPECS.update({key: values for names, values in ALPINE.items() for key in names.split()})
 
 
 def unpack(path):
@@ -79,14 +94,14 @@ def surface(key, maps, pixels, low, high, base):
     else:
         a, b = np.percentile(g, [5, 95])
         roughness = low + (high - low) * np.clip((g - a) / max(0.09, b - a), 0, 1)
-    if key.startswith("boulder-"):
+    if key.startswith("boulder-") or key in ("gneiss", "quartzite"):
         # Snow on the ledges is a smoother dielectric than exposed gneiss.
         snow = np.clip((scaled(base, pixels).min(axis=2) - 160) / 60, 0, 1)
         roughness = 0.88 + 0.15 * (roughness - 0.8) - 0.16 * snow
     channels = np.zeros_like(raw)
     channels[:, :, 0] = 255
     channels[:, :, 1] = np.round(roughness * 255)
-    if key == "car":
+    if key in METALS:
         channels[:, :, 2] = np.round(7 * np.clip((raw[:, :, 2] - 0.65) / 0.35, 0, 1)) * 32
     # A small indexed PNG stores the graded channels together.
     return Image.fromarray(channels.astype("uint8")).quantize(colors=128, dither=Image.Dither.NONE)
@@ -145,7 +160,7 @@ def grade(key, source, target):
     )
     pbr.update(
         metallicRoughnessTexture=add("Surface", mr, "PNG"),
-        metallicFactor=int(key == "car"),
+        metallicFactor=int(key in METALS),
         roughnessFactor=1,
     )
     result = pack(doc, blob)
@@ -160,7 +175,7 @@ if __name__ == "__main__":
     parser.add_argument("source", type=Path)
     parser.add_argument("names", nargs="*")
     args = parser.parse_args()
-    for key in args.names or [name for name in SPECS if not name.startswith("boulder-")]:
+    for key in args.names or [name for name in DEFAULT if not name.startswith("boulder-")]:
         src = args.source / key / "source.glb"
         if key == "pietro":
             src = args.source.parent / "pietro-source.glb"

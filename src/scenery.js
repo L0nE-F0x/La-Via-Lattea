@@ -1,3 +1,4 @@
+import { loadModel } from './resort-models.js'
 import { pisteSigns } from './piste-signs.js'
 import { pisteThickness } from './snow-surface.js'
 import { entrances, approachMask } from './entrances.js'
@@ -7,6 +8,8 @@ import { addChurch } from './church.js'
 import { townMask } from './quarter.js'
 import {
   texture,
+  mix,
+  smoothstep,
   positionWorld,
   vec3,
   attribute,
@@ -281,6 +284,26 @@ export function scenery(view, a, snow) {
   poles.maskShadowNode = bool(true)
   let rx = Infinity,
     rz = Infinity
+  let stake
+  const paints = []
+  if (typeof window !== 'undefined') {
+    loadModel('red-stake').then((model) => {
+      stake = model?.getObjectByProperty('isMesh', true)
+      if (!stake) return
+      // Keep the neutral retroreflectors, black foot and weathering. Only
+      // recolour the red enamel so the post agrees with its piste disc.
+      for (const tint of trailColors) {
+        const paint = new T.MeshStandardNodeMaterial().copy(stake.material)
+        const texel = texture(paint.map)
+        const enamel = smoothstep(0.025, 0.22, texel.r.sub(texel.g.max(texel.b)))
+        paint.colorNode = mix(texel.rgb, vec3(new T.Color(tint)).mul(texel.r), enamel)
+        paint.maskNode = poles.maskNode
+        paint.maskShadowNode = bool(true)
+        paints.push(paint)
+      }
+      rx = Infinity
+    })
+  }
   function tracks(p) {
     if (Math.hypot(p[0] - rx, p[1] - rz) < 100) return
     ;[rx, rz] = p
@@ -293,6 +316,7 @@ export function scenery(view, a, snow) {
     disposeGroup(nearby)
     const b = new Batch()
     signs.add(nearby, b, p)
+    const stakes = paints.map(() => [])
     const faces = new Batch(),
       uv = []
     for (const r of a.runs) {
@@ -316,13 +340,24 @@ export function scenery(view, a, snow) {
           if (lines.stations.some((st) => distance(st.center, [x, z]) < 11 || distance(st.lane, [x, z]) < 7))
             continue
           if ((x - rx) ** 2 + (z - rz) ** 2 < 125 ** 2) flexible.push([x, z, 0.104, 0.104, rot])
-          b.line(c, x, y - 0.46, z, x, y + 2.1, z, 0.052).line(white, x, y + 1.61, z, x, y + 1.89, z, 0.059)
+          if (stake && (x - rx) ** 2 + (z - rz) ** 2 < 200 ** 2)
+            stakes[r.diff].push(new T.Matrix4().makeRotationY(rot).setPosition(x, y - 0.46, z))
+          else
+            b.line(c, x, y - 0.46, z, x, y + 2.1, z, 0.052).line(white, x, y + 1.61, z, x, y + 1.89, z, 0.059)
           if (sign === 1 || j % 104 === 0) b.line(c, x, y - 0.15, z, x, y + 1, z, 0.17)
           if (j % 156 === 52 && sign === (j % 312 === 52 ? 1 : -1))
             discs.add(b, faces, uv, r, x, y + 2.13, z, rot + Math.PI + sign * 0.31)
         }
       }
     }
+    stakes.forEach((placements, level) => {
+      if (!placements.length) return
+      const posts = new T.InstancedMesh(stake.geometry, paints[level], placements.length)
+      posts.name = 'Reflectors-' + level
+      posts.castShadow = posts.receiveShadow = true
+      placements.forEach((matrix, i) => posts.setMatrixAt(i, matrix))
+      nearby.add(posts)
+    })
     if (b.i.length) mesh(b.geom(), poles, nearby)
     if (uv.length) {
       const geometry = faces.geom()

@@ -203,7 +203,7 @@ export function woodland(scene, terrain, houses = [], contacts = [], art = {}) {
   // Dress some of the close trees of one species in a sculpted model. The
   // same matrix places every version, so a model only has to stand 12 m
   // tall on y = 0 with its trunk on the axis.
-  function sculpt(kind, model) {
+  function sculpt(kind, model, variant = false) {
     const mesh = model?.getObjectByProperty('isMesh', true)
     if (!mesh || Array.isArray(mesh.material)) return false
     model.updateMatrixWorld()
@@ -221,10 +221,10 @@ export function woodland(scene, terrain, houses = [], contacts = [], art = {}) {
     // doesn't change the appearance of a nearby tree. Only used slots draw.
     const detail = instanced(geometry, material, small ? 64 : 128, true)
     if (material.map) material.map.anisotropy = 4
-    detail.name = kind + '-model'
+    detail.name = kind + (variant ? '-alternate' : '-model')
     detail.setColorAt(0, new T.Color())
     detail.count = 0
-    trees[kinds.indexOf(kind)].detail = detail
+    trees[kinds.indexOf(kind)][variant ? 'alternate' : 'detail'] = detail
     px = Infinity
     return true
   }
@@ -260,11 +260,20 @@ export function woodland(scene, terrain, houses = [], contacts = [], art = {}) {
         loadTrees().catch(() => {})
         loadRocks(0, 'boulder-granite')
         loadRocks(1, 'boulder-slab')
+        loadRocks(2, 'gneiss')
+        loadRocks(3, 'quartzite')
+        for (const [key, kind] of [
+          ['peccio', 'spruce'],
+          ['cembra', 'snowy'],
+          ['larice', 'bare'],
+        ])
+          loadModel(key).then((model) => sculpt(kind, model, true))
       })
     }
-    trees.forEach(({ close, far, branches, detail }) => {
+    trees.forEach(({ close, far, branches, detail, alternate }) => {
       close.count = far.count = branches.count = 0
       if (detail) detail.count = 0
+      if (alternate) alternate.count = 0
     })
     trunks.count = rocks.count = banks.count = 0
     let detailedRocks = 0
@@ -294,7 +303,8 @@ export function woodland(scene, terrain, houses = [], contacts = [], art = {}) {
         thickness = 0.45 + rng() * 0.79
       // Keep the same footprint and clearance through loading, replays
       // and LOD changes. Only the rendering mesh varies with distance.
-      const layers = outcrops[thickness < 0.82 ? 1 : 0]
+      const profile = thickness < 0.82 ? 1 : 0
+      const layers = outcrops[profile + ((seed >>> 10) & 2)] ?? outcrops[profile]
       const close = layers && detailedRocks < detailLimit && d2 < (small ? 34 : 56) ** 2
       if (close) detailedRocks++
       placeBank(close ? layers.near : (layers?.far ?? rocks), X, Z, h, size, angle, thickness)
@@ -317,12 +327,14 @@ export function woodland(scene, terrain, houses = [], contacts = [], art = {}) {
       const rng = random(seed)
       rng() // The species used this roll.
       const close = d2 < ((small ? 30 : 49) * clamp(k, 0.71, 1)) ** 2
-      const detail = type.detail
+      // Choose a silhouette from the tree seed, independent of camera and load order.
+      const alternate = type.alternate && (seed >>> 8) % 5 < 2
+      const detail = alternate ? type.alternate : type.detail
       const detailed =
         close &&
         detail &&
         k > 0.66 &&
-        (seed >>> 0) % (kind > 1 ? 3 : 5) === 0 &&
+        (alternate || (seed >>> 0) % (kind > 1 ? 3 : 5) === 0) &&
         detail.count < detail.instanceMatrix.count
       let m = detailed
         ? detail
@@ -394,11 +406,12 @@ export function woodland(scene, terrain, houses = [], contacts = [], art = {}) {
       shade.house(X, Z, w, d, rot, n)
     }
     shade.texture.needsUpdate = true
-    for (const { close, far, branches, detail } of trees) {
+    for (const { close, far, branches, detail, alternate } of trees) {
       upload(close)
       upload(far)
       upload(branches)
       upload(detail)
+      upload(alternate)
     }
     upload(trunks)
     upload(rocks)

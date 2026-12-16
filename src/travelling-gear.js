@@ -1,3 +1,4 @@
+import { loadModel } from './resort-models.js'
 import { Batch, group, mesh, mix, solid } from './geometry.js'
 import { board, highbacks, outfits } from './snowgear.js'
 import { attachEquipment, kitPrint } from './equipment.js'
@@ -57,13 +58,24 @@ export function equipWalker(actor, kind, outfit, variant = 0) {
   const skis = kind === 'ski'
   const kit = skis ? skiPair(rack, outfit, variant) : [snowboard(rack, outfit, variant)]
   const harness = part(rack, 'straps', (b) => {
-    b.box(0x202d42, 0, 1.169, -0.178, 0.302, 0.419, 0.134)
+    // The compact harness pad stays in place beneath the loaded pack.
+    b.box(0x202d42, 0, 1.169, -0.16, 0.22, 0.365, 0.092)
     for (const side of [-1, 1]) {
       b.line(0x26374a, 0.158 * side, 1.414, -0.148, 0.158 * side, 1.43, 0.177, 0.023)
       b.line(0x26374a, 0.158 * side, 1.43, 0.177, 0.211 * side, 1.018, 0.101, 0.023)
       b.line(0x26374a, 0.211 * side, 1.018, 0.101, 0.132 * side, 1.07, -0.173, 0.022)
     }
   })
+  if (typeof document !== 'undefined') {
+    loadModel('summit-pack').then((model) => {
+      const pack = model?.getObjectByProperty('isMesh', true)?.clone()
+      if (!pack) return
+      pack.rotation.y = Math.PI
+      pack.scale.set(.97, .94, .83)
+      pack.position.set(0, 1.169, -.172)
+      harness.add(pack)
+    })
+  }
   actor.carry = (fraction = 1) => {
     const arc = fraction * Math.PI * 0.5
     harness.visible = fraction > 0.05

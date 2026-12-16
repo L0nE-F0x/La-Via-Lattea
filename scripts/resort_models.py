@@ -80,7 +80,14 @@ def simplify(obj, count):
 
 # Eyes and lip seam measured on the source in 600-pixel orthographic views.
 # Replace the scan's bounding-box pivot with the rig's eye-line pivot.
+counter_faces = {
+    "celine-knit": (270, 399, .178),
+    "kenji-knit": (292, 414, .189),
+    "dario": (262, 394, .176),
+    "lucia": (272, 399, .179),
+}
 portraits = {
+    **counter_faces,
     "gioia": (278, 401, 0.182),
     "nico": (279, 403, 0.183),
     "celine": (287, 406, 0.179),
@@ -252,6 +259,84 @@ def suit(obj, key):
     obj.data.update()
 
 
+# Width, depth, height in metres, triangle limit, base colour texels.
+# Tow carriages and packs rotate around their centre. Furniture stands on
+# the floor and the upright mitten will rotate around a wrist inside its cuff.
+alpine = {
+    "summit-pack": (.318, .177, .475, 4700, 1024),
+    "patrol-mitt": (.144, .093, .225, 1500, 512),
+    "tow-reel": (.40, .23, .32, 1150, 512),
+    "red-stake": (.115, .115, 2.56, 312, 512),
+    "gneiss": (2.05, 1.89, 1.58, 2200, 1024),
+    "quartzite": (2.09, 1.88, 1.49, 2040, 1024),
+    "peccio": (4.6, 4.6, 12, 4800, 1024),
+    "cembra": (5.3, 5.3, 12, 4500, 1024),
+    "larice": (5, 5, 12, 3900, 1024),
+    "barista": (.935, .795, .618, 7100, 1024),
+    "cappuccino": (.211, .211, .111, 1800, 512),
+    "forno": (.464, .335, .264, 3600, 768),
+    "polenta": (.332, .264, .202, 2400, 512),
+    "edelweiss": (.263, .26, .415, 3600, 512),
+    "fonduta": (.446, .305, .112, 4200, 768),
+    "velluto": (.99, .957, .947, 5200, 1024),
+    "cervo": (.331, .331, .483, 2400, 512),
+    "legna": (.545, .385, .493, 3800, 768),
+    "scarpone": (.157, .334, .367, 3700, 768),
+    "casco": (.256, .302, .24, 3400, 768),
+    "campana": (.195, .16, .338, 2800, 512),
+}
+for name, (*_, triangles, pixels) in alpine.items():
+    specs[name] = (triangles, pixels, .68)
+
+
+def alpine_fit(obj, key):
+    w, d, h, limit, _ = alpine[key]
+    rock = key in ("gneiss", "quartzite")
+    tree = key in ("cembra", "peccio", "larice")
+    if not rock:
+        simplify(obj, limit)
+    low, high = bounds(obj)
+    size = high - low
+    pivot = (low + high) / 2
+    if key not in ("summit-pack", "tow-reel"):
+        pivot.z = low.z
+    if tree:
+        foot = [v.co for v in obj.data.vertices if v.co.z < low.z + .017 * size.z]
+        for i in (0, 1):
+            pivot[i] = sum(v[i] for v in foot) / len(foot)
+    if key == "scarpone":
+        w, d = d, w
+    for v in obj.data.vertices:
+        x, y, z = v.co - pivot
+        x, y, z = x * w / size.x, y * d / size.y, z * h / size.z
+        if rock:
+            z -= h - .98
+        if key in ("tow-reel", "scarpone"):
+            x, y = -y, x
+        if key == "patrol-mitt":
+            # Roll the outer panel away from the body, curl the fingers
+            # towards the palm and tuck the projecting thumb into the grip.
+            along = z - .052
+            thumb = ramp(.01, .048, x)
+            curl = .021 * ramp(.094, .171, along) + .039 * thumb
+            x, y, z = -y - curl, -.026 - x + .014 * thumb, -along
+        if key == "summit-pack":
+            # Slight concavity where the harness wraps around the parka.
+            y += .032 * (x / (.5 * w)) ** 2
+        v.co = x, y, z
+    if rock:
+        outcrop(obj, key, limit)
+    elif not tree:
+        bm = bmesh.new()
+        bm.from_mesh(obj.data)
+        bm.normal_update()
+        for edge in bm.edges:
+            if edge.is_manifold and edge.calc_face_angle() > 1.22:
+                edge.smooth = False
+        bm.to_mesh(obj.data)
+        bm.free()
+
+
 def fit(obj, key):
     lo, hi = bounds(obj)
     size = hi - lo
@@ -331,7 +416,7 @@ def outcrop(obj, key, count):
         x, y, z = v.co
         if key == "boulder-slab":
             x, y, z = (0.11 - x) * 1.04, -y, (z + 0.154) * 1.74
-        else:
+        elif key == "boulder-granite":
             x, y, z = (x + 0.08) * 1.01, y * 1.23, (z + 0.32) * 0.895
         v.co = (x * cos(angle) - y * sin(angle), x * sin(angle) + y * cos(angle), z)
     obj.name = obj.data.name = "Outcrop"
@@ -375,6 +460,8 @@ def convert(key):
     trim(obj, [])
     if key.startswith("boulder-"):
         outcrop(obj, key, count)
+    elif key in alpine:
+        alpine_fit(obj, key)
     elif key in portraits:
         face(obj, key)
     elif key in suits:
@@ -398,5 +485,5 @@ def convert(key):
     )
 
 
-for asset in args[1:] or [key for key in specs if not key.startswith(("boulder-", "larch-"))]:
+for asset in args[1:] or [key for key in specs if key not in counter_faces and key not in alpine and not key.startswith(("boulder-", "larch-"))]:
     convert(asset)
