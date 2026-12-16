@@ -5,16 +5,8 @@ import { lines } from '../src/lines.js'
 if (!process.env.ELEVENLABS_API_KEY) throw Error('Use npm run audio with a local .env file')
 const client = new ElevenLabsClient()
 mkdirSync('public/audio', { recursive: true })
-const jobs = {
-  theme: () =>
-    client.music.compose({
-      prompt:
-        'Instrumental snowboarding game theme. Spacious uplifting melodic electronica with a warm rounded pulsing bass, chiming delayed electric guitar, shimmering piano, widescreen airy pads and a crisp organic breakbeat. The rush of floating down alpine powder in bright sunshine. 120 BPM, thirty two bars, seamless loop, no vocals.',
-      musicLengthMs: 64000,
-      forceInstrumental: true,
-      modelId: 'music_v2_5',
-    }),
-}
+// The mastered music in public/audio is versioned separately from one-shot generation.
+const jobs = {}
 for (const [name, durationSeconds, text] of [
   [
     'snow',
@@ -31,7 +23,11 @@ for (const [name, durationSeconds, text] of [
     7,
     'Continuous gentle mechanical whir of a ski chairlift cable rolling smoothly through pulleys with occasional metallic clacking.',
   ],
-  ['cafe', 10, 'Bustling European alpine cafe, quiet crowd murmur and soft clinks of cutlery and ceramic cups.'],
+  [
+    'cafe',
+    10,
+    'Bustling European alpine cafe, quiet crowd murmur and soft clinks of cutlery and ceramic cups.',
+  ],
   [
     'road',
     7,

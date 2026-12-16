@@ -2,6 +2,7 @@ import { lines } from './lines.js'
 import { createLoops } from './audio-loops.js'
 import { createFootsteps } from './footsteps.js'
 import { createPassing } from './passing.js'
+import { createMusic } from './music.js'
 
 // Trim the two sets of recordings to about -23 LUFS per line.
 const speechLevel = {
@@ -13,11 +14,10 @@ const speechLevel = {
   tickets: [0.59, 0.6],
   welcome: [0.65, 0.69],
 }
-let ctx, master, ambience, loops, footsteps, passing, theme, music, voice
+let ctx, master, ambience, loops, footsteps, passing, soundtrack, music, voice
 let enabled,
   songs,
   voices,
-  sleepMusic,
   board,
   playing = false
 const samples = new Map()
@@ -68,6 +68,7 @@ function init() {
   music = ctx.createGain()
   music.gain.value = 0
   music.connect(master)
+  soundtrack = createMusic(ctx, music)
 }
 
 function balance() {
@@ -87,14 +88,7 @@ function resume() {
   // Mobile browsers can interrupt an already unlocked context. A failed
   // resume or play is retried on the next gesture, never every frame.
   if (ctx.state !== 'running') ctx.resume().catch(() => {})
-  if (songs) {
-    if (!theme) {
-      theme = new Audio('./audio/theme.mp3')
-      theme.loop = true
-      ctx.createMediaElementSource(theme).connect(music)
-    }
-    if (theme.paused) theme.play().catch(() => {})
-  }
+  if (songs) soundtrack.resume()
 }
 
 function stopVoice() {
@@ -130,9 +124,7 @@ export const sound = {
     voices = prefs.voices === 'On'
     if (!ctx) return
     if (!enabled || !voices) stopVoice()
-    clearTimeout(sleepMusic)
-    // Let the gain fade before parking the music stream.
-    if (theme && (!enabled || !songs)) sleepMusic = setTimeout(() => theme.pause(), 100)
+    if (!enabled || !songs) soundtrack.mute()
     if (!enabled) this.pause()
     master.gain.setTargetAtTime(enabled ? 1 : 0, ctx.currentTime, 0.006)
     balance()
@@ -150,7 +142,7 @@ export const sound = {
   visibility() {
     if (!ctx) return
     if (!document.hidden) return resume()
-    theme?.pause()
+    soundtrack.suspend()
     passing.reset()
     ctx.suspend().catch(() => {})
   },
@@ -178,6 +170,7 @@ export const sound = {
       playing = true
       balance()
     }
+    soundtrack.update(scene)
     if (scene.board && !board) load('land')
     board = scene.board
     loops.update(scene)
@@ -187,6 +180,7 @@ export const sound = {
   pause() {
     if (!ctx) return
     playing = false
+    soundtrack.hold()
     loops.pause()
     passing.reset()
     balance()
