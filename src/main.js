@@ -61,6 +61,9 @@ import { createReplayAdapter, createTelemetryReplayBuffer } from './replay-contr
 import { createTrickFeed, openStatsDialog } from './stats-ui.js'
 import { createReplayUI } from './replay-ui.js'
 import './replay-photo.css'
+import './holiday.css'
+import { createHoliday } from './holiday.js'
+import { createTripPanel, savePhoto } from './holiday-view.js'
 const icons = {
   ArrowRight,
   Map,
@@ -139,6 +142,15 @@ let photo = 0,
   mapCleanup,
   statsCleanup,
   telemetryRaf = 0
+const holiday = createHoliday()
+const openTrip = createTripPanel({ holiday, panel, show, icon, data, start, game: () => game })
+addEventListener('via-photo', (e) => savePhoto(holiday, e.detail))
+addEventListener('pagehide', () => {
+  if (holiday.active) holiday.save()
+})
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && holiday.active) holiday.save()
+})
 const riderStats = createRiderStats()
 const telemetryBuffer = createTelemetryReplayBuffer()
 const replayAdapter = createReplayAdapter({ fallback: telemetryBuffer })
@@ -396,6 +408,8 @@ async function start(dest) {
         drawRadar,
         kit,
         onStage,
+        holiday,
+        openTrip,
         stats: riderStats,
         onReplayReady: (replayEngine) => replayAdapter.attachEngine(replayEngine),
         paused: () => loading || !!modal || $('#play').hidden || replayUI.blocksSimulation(),
@@ -469,6 +483,8 @@ async function act(value) {
     sound.click()
   }
   switch (a) {
+    case 'trip':
+      return openTrip(b)
     case 'reload':
       location.reload()
       break
@@ -564,6 +580,7 @@ async function act(value) {
       settings()
       break
     case 'start':
+      if ($('#play').hidden) holiday.enter('classic')
       await start()
       break
     case 'villages': {
@@ -605,6 +622,7 @@ async function act(value) {
         'Paused',
         primary('Resume', 'close') +
           [
+            ['trip:home', holiday.active ? 'My trip · Day ' + holiday.trip.day : 'Plan a trip'],
             ['stats', 'Rider stats & tricks'],
             ['replay', 'Instant replay'],
             ['map', 'Piste map'],
@@ -612,7 +630,9 @@ async function act(value) {
             ['controls', 'Controls'],
             ['settings', 'Settings'],
             ['start', 'Return to Sestriere'],
-            ['newday', 'Restart day · reset wallet & points'],
+            holiday.active
+              ? ['trip:free', 'Save trip & free ride']
+              : ['newday', 'Restart day · reset wallet & points'],
             ['title', 'Title screen'],
           ]
             .map(([k, name]) => `<div><button class="plain" data-act="${k}">${name}</button></div>`)
@@ -620,6 +640,7 @@ async function act(value) {
       )
       break
     case 'title':
+      holiday.enter('classic')
       sound.stopVoice()
       if (replayUI.isOpen()) replayUI.close()
       trickFeed.clear()
@@ -682,6 +703,7 @@ addEventListener('keydown', (e) => {
   }
   if (modal) {
     if (
+      (k === 'h' && modal === 'holiday') ||
       (k === 'm' && modal === 'map') ||
       (k === 'i' && modal === 'stats') ||
       (k === 'g' && modal === 'villages')
@@ -690,7 +712,8 @@ addEventListener('keydown', (e) => {
     return
   }
   if ([' ', 'enter'].includes(k) && e.target.closest('button') && e.target.matches(':focus-visible')) return
-  if (k === 'm') act('map')
+  if (k === 'h') act('trip:home')
+  else if (k === 'm') act('map')
   else if (k === 'g') act('villages')
   else if (k === 'i') act('stats')
   else if ($('#play').hidden) {

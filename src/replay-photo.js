@@ -613,6 +613,8 @@ export function createReplayPhotoController({
         startTime: shotState.startTime,
       })
       download(blob, filename)
+      if (typeof window !== 'undefined' && window.dispatchEvent && typeof CustomEvent === 'function')
+        window.dispatchEvent(new CustomEvent('via-photo', { detail: blob }))
       lastCapture = {
         filename,
         width: meta.width,

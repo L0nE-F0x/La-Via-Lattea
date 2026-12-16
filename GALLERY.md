@@ -2,6 +2,12 @@
 
 [Play on Netlify](https://la-via-lattea.netlify.app/) · These browser captures show builds on this branch, which can be ahead of the live game. Open any picture for the full view.
 
+## 29 · Try a weekend in Sestriere
+
+<a href="public/progress/29/rent-room.webp"><img width="49%" src="public/progress/29/rent-room.webp" alt="Surf Shoppe rental desk and tuning bench" /></a> <a href="public/progress/29/drive.webp"><img width="49%" src="public/progress/29/drive.webp" alt="Driving Via Fraiteve in Sestriere" /></a>
+
+Choose **Plan a trip** to try a board, visit Preskige and meet at Cit Roc. [See the complete weekend, from the estimate to the journal](https://la-via-lattea.netlify.app/progress/#checkpoint-29).
+
 ## 28 · From the square to the slopes
 
 <a href="public/progress/28/piazza.webp"><img width="49%" src="public/progress/28/piazza.webp" alt="The clock and ski rack in Piazza del Colle" /></a> <a href="public/progress/28/crew.webp"><img width="49%" src="public/progress/28/crew.webp" alt="The groomer working above Montgenèvre at night" /></a>

@@ -258,7 +258,8 @@ function displays() {
     ink.font = '700 35px "Barlow Condensed", sans-serif'
     ink.textAlign = 'center'
     ink.fillStyle = '#fff0cc'
-    ink.fillText(isDoor ? 'SURF SHOPPE · VIA PINEROLO 14/D' : 'SURF SHOPPE · RENTAL & WORKSHOP', 256, 40, 470)
+    // The entrance already has a raised nameboard over this strip.
+    if (!isDoor) ink.fillText('RENTAL & WORKSHOP', 256, 40, 470)
     ink.restore()
   }
 
@@ -332,7 +333,7 @@ function displays() {
     ink.font = '700 35px "Barlow Condensed", sans-serif'
     ink.textAlign = 'center'
     ink.fillStyle = '#fff0cc'
-    ink.fillText(isDoor ? 'PRESKIGE · PIAZZA FRAITEVE 5/P' : 'PRESKIGE · SKI SCHOOL · CIT ROC', 256, 40, 470)
+    if (!isDoor) ink.fillText('SKI & SNOWBOARD SCHOOL', 256, 40, 470)
     ink.restore()
   }
 

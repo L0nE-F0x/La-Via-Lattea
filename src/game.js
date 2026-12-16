@@ -30,6 +30,8 @@ import { chaseView, followSlope, slopeAhead } from './chase.js'
 import { avoid, playerRadius, slideTree, sweepContact } from './contacts.js'
 import {
   boardRotation,
+  boardStep,
+  boardLaunch,
   boardSlope,
   carvePose,
   touchdown,
@@ -45,6 +47,8 @@ import { loadCitRoc } from './lift-hall.js'
 import { createView } from './render.js'
 import { effects } from './effects.js'
 import { createReplay } from './replay.js'
+import { createTownDrive } from './sestriere-drive.js'
+import { boardProfiles } from './board-profiles.js'
 import { tunnelDepth } from './road.js'
 import { scenery } from './scenery.js'
 import { parkBox } from './park-box.js'
@@ -69,10 +73,8 @@ import {
   ease,
   fallLine,
   fly,
-  launch,
   motion,
   releaseEdge,
-  rideStep,
   skateStep,
   tick,
   walkStep,
@@ -140,7 +142,10 @@ export async function createGame(a, prefs, ui) {
   const box = parkBox(view, a, world, { now: () => time })
   const slide = box.ride
   const H = view.terrain.height
-  const { asphalt } = world.road
+  const { holiday } = ui
+  const town = createTownDrive(view, a, world)
+  let road = world.road
+  const asphalt = (x, z) => road.asphalt(x, z)
   const enterRoom = interiors()
   let room = null
   const clock = resortClock()
@@ -156,12 +161,15 @@ export async function createGame(a, prefs, ui) {
   let queue = null,
     nearGate = null,
     panorama = false
-  const { road, counter, vehicle, hut } = world
+  const { counter, vehicle, hut } = world
   const { show, primary, dismiss, icon } = ui
   const deck = terraceAccess(hut, H)
   // The approach belongs to the piste. Only a board or boots on top
   // of the deck may use its plane. A side approach meets the wall.
-  const floorAtPlayer = () => slide.floor(p, deck.height(...p))
+  // Only the walkable surface crosses the town pavement. The surveyed
+  // piste remains the input to terrace placement, jumps and crest detection.
+  const walkingFloor = (x, z) => Math.max(deck.height(x, z), town.walk(x, z))
+  const floorAtPlayer = () => slide.floor(p, mode === 'walk' ? walkingFloor(...p) : deck.height(...p))
   const snowAtPlayer = () => slide.under ?? snow.sample(p, clock.hour)
   const gradient = (d) => slide.slope(p, d) ?? fallLine(deck.height, p, d)
   const towers = a.towers.map(([x, z, , radius]) => [x, z, radius + playerRadius])
@@ -174,7 +182,9 @@ export async function createGame(a, prefs, ui) {
     if (replay.active) pausedResort ??= resort.snapshot(following?.row)
     else pausedResort = null
     world.update(q, time, ride, mode, clock, queue)
-    const drive = mode === 'drive' ? { dir: driveDir, s: routeS, speed, offset, yaw } : null
+    town.update(q)
+    const drive =
+      mode === 'drive' && road === world.road ? { dir: driveDir, s: routeS, speed, offset, yaw } : null
     resort.update(q, frameTime, time, following ? 'observer' : mode, drive, fx.bodies)
     park.update(q, frameTime)
     box.update(q)
@@ -200,7 +210,7 @@ export async function createGame(a, prefs, ui) {
   const held = ui.paused
   ui = { ...ui, paused: () => replay.active || held() }
   ui.onStage?.('resort')
-  view.terrain.walkHeight = deck.height
+  view.terrain.walkHeight = walkingFloor
   view.terrain.snowHeight = (x, z) => (box.shape.deck(x, z) ?? deck.height(x, z)) + snow.pisteHeight(x, z)
   const hop = footJump()
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
@@ -275,6 +285,8 @@ export async function createGame(a, prefs, ui) {
   const onBoard = () => mode === 'ride' || mode === 'skate'
   const snapshot = (details = false) => ({
     ...pos(),
+    trip: details ? holiday.status() : undefined,
+    street: mode === 'drive' && road === town.road ? town.name : undefined,
     attempt,
     runIndex: run && !free ? a.runs.indexOf(run) : -1,
     interior: room?.door.name,
@@ -370,6 +382,7 @@ export async function createGame(a, prefs, ui) {
     park.ride.clear()
     slide.clear(changingGear)
     mode = next
+    if (next !== 'drive') road = world.road
     room = null
     p = [...q]
     yaw = camYaw = r
@@ -516,7 +529,7 @@ export async function createGame(a, prefs, ui) {
       `<span class="sub">${fr ? 'Montgenèvre · France' : safe(area.name) + ' · Italy'} · Ticket office</span>` +
         say('tickets', true) +
         `<div class="pass"><div class="sub">Via Lattea · International</div><h3>All lifts</h3><div>Italy & France <b>€65</b></div></div>
-    <p>Wallet · €${money} in game</p>` +
+    <p>Wallet · €${money} in game</p>${holiday.active ? '<button class="plain" data-act="trip:today">See multi-day passes &amp; official tickets</button>' : ''}` +
         primary('Buy day pass · €65', 'purchase'),
     )
   }
@@ -548,9 +561,27 @@ export async function createGame(a, prefs, ui) {
         '</div>',
     )
   }
+  let currentMode = 'classic',
+    currentTrip = null
+  function syncHoliday(reload = false) {
+    currentMode = holiday.mode
+    currentTrip = holiday.trip
+    money = holiday.active ? currentTrip.money : 150
+    pass = !!holiday.hasPass
+    nextHUD = 0
+    if (reload) {
+      score = holiday.active ? currentTrip.score : 0
+      if (holiday.active) clock.restore(currentTrip.day, currentTrip.hour)
+      else clock.set(9, true)
+      resetService()
+    }
+  }
   function renew() {
-    pass = false
-    money = 150
+    if (holiday.active) {
+      holiday.advanceDay()
+      if (holiday.active) currentTrip.hour = clock.hour
+    }
+    syncHoliday()
     resetService()
   }
   function timePanel() {
@@ -563,7 +594,13 @@ export async function createGame(a, prefs, ui) {
       ' · ' +
       activity(clock.hour) +
       '</div>' +
-      '<p>Lifts run from 08:00 to 16:30. Choose an earlier time to start the next day with €150. Day passes expire at midnight.</p>' +
+      '<p>Simulated lifts run from 08:00 to 16:30. Choose an earlier time to start the next day. ' +
+      (holiday.active
+        ? 'Day rentals expire overnight. The last day ends your holiday.'
+        : holiday.mode === 'free'
+          ? 'Free ride includes lift access.'
+          : 'Day passes expire at midnight.') +
+      '</p>' +
       (fixed ? '<p>Choose Live in settings to see the light change with the time.</p>' : '')
     show(
       'hours',
@@ -587,6 +624,10 @@ export async function createGame(a, prefs, ui) {
     clock.set(hour)
     if (day !== clock.day) renew()
     else resetService()
+    if (holiday.active) {
+      holiday.tick(clock.hour, score, 0, 0, 0)
+      holiday.save()
+    }
     dismiss()
     nextHUD = 0
     toast('Day ' + clock.day + ' · ' + clockText(hour) + ' · ' + activity(hour))
@@ -910,7 +951,18 @@ export async function createGame(a, prefs, ui) {
       toast('Baby dx · Beginner box<small>Ride on to the left · Hold a turn to boardslide</small>')
     else toast(safe(routeName(run)) + ' · ' + grades[run.diff])
   }
+  function townDrive() {
+    road = town.road
+    const car = town.start.car
+    routeS = car.s
+    driveDir = 1
+    reset('drive', car.p, car.yaw)
+    speed = 4
+    offset = -Math.min(0.9, town.limit(routeS))
+    toast('Via Fraiteve<small>Steer through Sestriere · brake to slow down</small>')
+  }
   function drive() {
+    road = world.road
     driveDir = distance(p, road.p[0]) < distance(p, road.p.at(-1)) ? 1 : -1
     routeS = driveDir === 1 ? 11 : road.len - 11
     reset('drive', at(road, routeS), bearing(at(road, routeS), at(road, routeS + driveDir * 10)))
@@ -923,7 +975,13 @@ export async function createGame(a, prefs, ui) {
         ' km<small>Follow the road through Cesana and Claviere</small>',
     )
   }
-  function arrive() {
+  function arrive(completed = false) {
+    if (road === town.road) {
+      if (completed) holiday.stamp('drive')
+      reset('walk', town.end.p, town.end.yaw)
+      toast('Sestriere · Via Fraiteve')
+      return
+    }
     visit(a.areas[driveDir === 1 ? 8 : 0])
   }
   function placeHut(h) {
@@ -963,6 +1021,7 @@ export async function createGame(a, prefs, ui) {
       $('#panel p:last-child').textContent = pass ? 'Your wallet is empty.' : 'Keep €65 for the lift pass.'
       return
     }
+    if (holiday.active && !holiday.charge(name, price, price >= 10 ? 55 : 20)) return
     money -= price
     meal = name
     dish = i === 2 ? 3 : i === 1 && fr ? 2 : i
@@ -978,7 +1037,29 @@ export async function createGame(a, prefs, ui) {
     sound.stopVoice()
     dismiss()
     pin = exitLift = null
+    if (currentMode !== holiday.mode || currentTrip !== holiday.trip) syncHoliday(true)
     if (dest === 'home') return visit(a.areas[0])
+    if (dest.startsWith('pilot')) {
+      setArea(a.areas[0])
+      const site = dest.slice(5)
+      if (site === 'drive') return townDrive()
+      if (site === 'meeting') {
+        const st = a.lifts.find((l) => l.name === 'Cit Roc').stations[0]
+        reset('walk', st.entrance, st.yaw)
+        if (holiday.active && currentTrip.stamps.includes('school')) {
+          holiday.stamp('meeting')
+          toast('Cit Roc · Preskige<small>Ride a piste and link three turns · H for your trip</small>')
+        } else toast('Cit Roc · Lesson meeting point')
+        return
+      }
+      const door = a.doors.find(
+        (d) => d.area === 0 && (site === 'hotel' ? d.kind === 'lodge' : d.partner === site),
+      )
+      if (!door) return visit(a.areas[0])
+      reset('walk', door.p, door.yaw + Math.PI)
+      toast(safe(door.name) + '<small>Enter, then walk forward to the desk</small>')
+      return
+    }
     const [, key, n] = dest.match(/(\D+)(\d+)/)
     if (['square', 'guest', 'shift', 'night', 'road'].includes(key)) {
       setArea(a.areas[+n])
@@ -1042,17 +1123,19 @@ export async function createGame(a, prefs, ui) {
       case 'hour':
         return setTime(hours[+v][0])
       case 'newday':
+        if (holiday.active) return ui.openTrip('today')
         clock.set(9, true)
         renew()
         pin = exitLift = finish = null
         money = 150
-        pass = false
+        pass = !!holiday.hasPass
         score = 0
         dismiss()
         visit(a.areas[0])
         break
       case 'purchase':
         if (!pass) {
+          if (holiday.active && !holiday.buy('day')) return ui.openTrip('today')
           money -= 65
           pass = true
         }
@@ -1105,7 +1188,10 @@ export async function createGame(a, prefs, ui) {
         const square = resort.counter(p)
         if (!square) return
         const order = counterOrder(square.area, money, pass)
-        if (order.money !== money) sound.click(940)
+        if (order.money !== money) {
+          if (holiday.active) holiday.charge('Village café', money - order.money, 12)
+          sound.click(940)
+        }
         money = order.money
         toast(order.message)
         return
@@ -1122,10 +1208,15 @@ export async function createGame(a, prefs, ui) {
         return leaveRoom()
       case 'coffee':
         if (money < (pass ? 2 : 67)) return toast(pass ? 'Wallet empty' : 'Keep €65 for the lift pass')
+        if (holiday.active) holiday.charge('Espresso', 2, 12)
         money -= 2
         sound.click(940)
         toast('Espresso · €2')
         return
+      case 'rent':
+      case 'lesson':
+      case 'hotel':
+        return ui.openTrip(interact)
       case 'rest':
         return timePanel()
       case 'pass':
@@ -1382,6 +1473,7 @@ export async function createGame(a, prefs, ui) {
       car,
       ...deck.boxes,
       ...world.lanes,
+      ...town.posts,
       ...resort.boxes(),
       ...park.boxes(air),
       ...box.boxes(air),
@@ -1602,13 +1694,21 @@ export async function createGame(a, prefs, ui) {
       }
     } else if (mode === 'drive') {
       const entry = speed
-      speed = clamp(speed + (push ? 12 : brake ? -24 : 0) * dt, 0, 42)
+      const townTrip = road === town.road
+      speed = clamp(speed + (push ? 12 : brake ? -24 : 0) * dt, 0, townTrip ? town.cruise : 42)
       const bend = wrap(bearing(at(road, routeS + driveDir * 7), at(road, routeS + driveDir * 25)) - yaw)
       speed = mix(speed, Math.min(speed, Math.max(8, 42 - 31 * Math.abs(bend))), dt * 4)
       routeS = clamp(routeS + speed * dt * driveDir, 0, road.len)
-      if ((routeS === road.len && driveDir > 0) || (routeS === 0 && driveDir < 0)) return arrive()
+      if (
+        (townTrip && routeS >= town.end.car.s) ||
+        (routeS === road.len && driveDir > 0) ||
+        (routeS === 0 && driveDir < 0)
+      )
+        return arrive(true)
       offset = clamp(offset + turn * dt * 4, -2.9, 2.9)
-      offset = resort.keepRight(offset, dt, { dir: driveDir, s: routeS, speed })
+      offset = townTrip
+        ? clamp(offset, -town.limit(routeS), town.limit(routeS))
+        : resort.keepRight(offset, dt, { dir: driveDir, s: routeS, speed })
       const r = bearing(at(road, routeS - 3 * driveDir), at(road, routeS + 7 * driveDir))
       yaw += wrap(r - yaw) * dt * 9
       p = point(at(road, routeS), yaw + Math.PI / 2, offset)
@@ -1621,7 +1721,7 @@ export async function createGame(a, prefs, ui) {
         turn,
         brake: brake || entry - speed > 3 * dt,
         ground: asphalt,
-        tunnel: smooth(-18, 4, tunnelDepth(routeS)),
+        tunnel: townTrip ? 0 : smooth(-18, 4, tunnelDepth(routeS)),
       })
     } else if (mode === 'queue') {
       advanceLine()
@@ -1665,6 +1765,7 @@ export async function createGame(a, prefs, ui) {
       }
       const slope = slide.slope(p) ?? park.shape.slope(deck.height, p)
       const oldHeight = floorAtPlayer()
+      body.setup = holiday.active ? currentTrip.setup : null
       if (!air) {
         const surface = snowAtPlayer()
         // On a flat, stop to release the rear binding for a push. On
@@ -1673,7 +1774,7 @@ export async function createGame(a, prefs, ui) {
           changeGear('skate')
         if (slide.sliding) slide.slide(dt, body, p, change ? 0 : left, brake || !!change)
         else
-          rideStep(
+          boardStep(
             body,
             dt,
             slope,
@@ -1696,7 +1797,7 @@ export async function createGame(a, prefs, ui) {
           !park.ride.waits(p, body) &&
           (!body.landing || body.landing.settled)
         ) {
-          launch(body, slope, charge, surface, -stick.y)
+          boardLaunch(body, slope, charge, surface, -stick.y)
           pendingJump = false
           charge = 0
         } else if (!charge && !slide.sliding && body.speed >= 8 && oldHeight === H(...p))
@@ -1837,9 +1938,11 @@ export async function createGame(a, prefs, ui) {
       : queue
         ? queue.st.l.name
         : mode === 'drive'
-          ? driveDir === 1
-            ? 'To Montgenèvre'
-            : 'To Sestriere'
+          ? road === town.road
+            ? town.name
+            : driveDir === 1
+              ? 'To Montgenèvre'
+              : 'To Sestriere'
           : mode === 'meal'
             ? localHut.name
             : ride
@@ -1859,7 +1962,23 @@ export async function createGame(a, prefs, ui) {
                       : near.name
     const h = Math.round(ride ? ride.pose.y : mode === 'drive' ? asphalt(...p) : floorAtPlayer() + air)
     $('#place').innerHTML =
-      `<div class="mini">${fr ? 'France' : 'Italy'} · ${h.toLocaleString('en-US')} m</div><h3>${safe(title)}</h3><div class="balance">${pass ? 'Day pass' : 'No pass'} · €${money} · ${score} pts</div>`
+      `<div class="mini">${fr ? 'France' : 'Italy'} · ${h.toLocaleString('en-US')} m</div><h3>${safe(title)}</h3><div class="balance">${holiday.mode === 'free' ? 'Free ride' : pass ? (holiday.active && currentTrip.until > currentTrip.day ? 'Lift pass' : 'Day pass') : 'No pass'} · €${money} · ${score} pts</div>`
+    const tracker = $('#tripTracker')
+    tracker.hidden = !holiday.active
+    if (holiday.active) {
+      const t = currentTrip
+      const status =
+        t.hunger >= 70
+          ? 'Hungry'
+          : t.energy < 25
+            ? 'Tired'
+            : t.stamps.includes('meeting') && t.turns < 3
+              ? 'Turns ' + t.turns + '/3'
+              : t.setup
+                ? boardProfiles[t.setup.board].name
+                : 'My trip'
+      tracker.textContent = `Day ${t.day} · ${status} · ${Math.ceil(t.energy)}%`
+    }
     let prompt = '',
       sub = ''
     interact = ''
@@ -1872,12 +1991,15 @@ export async function createGame(a, prefs, ui) {
         if (room.door.kind === 'cafe') {
           interact = 'coffee'
           prompt = 'Order espresso · €2'
+        } else if (room.door.partner) {
+          interact = room.door.partner === 'surf' ? 'rent' : 'lesson'
+          prompt = interact === 'rent' ? 'Choose a board' : 'Snowboard lessons'
         } else if (room.door.kind === 'shop') {
           interact = 'lift'
           prompt = pass ? 'Browse nearby lifts' : 'Buy day pass'
         } else {
-          interact = 'rest'
-          prompt = 'Rest by the fire'
+          interact = holiday.active ? 'hotel' : 'rest'
+          prompt = holiday.active ? 'Stay overnight' : 'Rest by the fire'
         }
       } else sub = 'F · Leave ' + safe(room.door.name)
     } else if (fall) {
@@ -2334,7 +2456,7 @@ export async function createGame(a, prefs, ui) {
       }
       // The orbit eye must stay on the same side of the lining as the
       // vehicle, including a Wide camera looking across the road.
-      if (car && tunnelDepth(routeS) > -14) {
+      if (car && road !== town.road && tunnelDepth(routeS) > -14) {
         const across = Math.sin(r - yaw)
         const clearance = (4.75 + Math.sign(across) * offset) / Math.max(0.01, Math.abs(across))
         range = mix(range, Math.min(range, clearance), smooth(-14, -2, tunnelDepth(routeS)))
@@ -2520,15 +2642,30 @@ export async function createGame(a, prefs, ui) {
       portrait = null
     }
     if (ui.paused()) return
+    const prev = time
     accumulator += following ? Math.min(0.12, dt * journey.rate) : dt
     while (accumulator >= tick) {
       time += tick
       advance(tick)
       accumulator -= tick
     }
+    if (holiday.active) {
+      const trip = currentTrip,
+        turns = trip.turns
+      holiday.tick(
+        clock.hour,
+        score,
+        time - prev,
+        mode === 'ride' && !air && !fall ? speed * (time - prev) : 0,
+        body.edge,
+      )
+      if (trip.turns !== turns)
+        toast(trip.turns === 3 ? 'Preskige · Lesson complete' : 'Linked turns · ' + trip.turns + '/3')
+    }
     render(dt)
   }
   return {
+    syncHoliday,
     go(dest) {
       go(dest)
       if (!started) return firstFrame()

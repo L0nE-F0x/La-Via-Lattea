@@ -46,6 +46,9 @@
           <button data-act="controls"><i data-lucide="gamepad-2"></i>Controls</button>
         </div>
       </section>
+      <button class="trip-entry" data-act="trip:home">
+        <i data-lucide="ticket"></i><span><small>Sestriere · Italy</small>Plan a trip</span><i data-lucide="arrow-right"></i>
+      </button>
       <footer>
         <div class="location" aria-live="polite">
           <i data-lucide="map-pin"></i><b>Monti della Luna</b><em></em><span>Claviere, Italy</span>
@@ -58,7 +61,7 @@
       </footer>
     </main>
     <div id="play" hidden>
-      <div class="place" id="place"></div>
+      <div class="place"><div id="place"></div><button id="tripTracker" data-act="trip:home" title="My trip (H)" hidden></button></div>
       <div id="trick-feed" aria-live="polite"></div>
       <div id="line" hidden></div>
       <div id="objective"></div>

@@ -1,12 +1,12 @@
 # Via Lattea handoff · 16 December 2026
 
-## Start here · Checkpoint 28
+## Start here · Checkpoint 29
 
-[Play Via Lattea](https://la-via-lattea.netlify.app/) · [Latest gameplay gallery](https://la-via-lattea.netlify.app/progress/#checkpoint-28) · [Phase 4 departments and checks](docs/phase4/README.md)
+[Play Via Lattea](https://la-via-lattea.netlify.app/) · [Latest gameplay gallery](https://la-via-lattea.netlify.app/progress/#checkpoint-29) · [Phase 5 pilot notes](docs/phase5/README.md)
 
-**Phase 4 is complete.** Start from the current `origin/main`. Press **G** or choose **Piste map → Village guide**. In Sestriere follow Alice to Cit Roc, down piste 1 and back to Bar del Colle. In Montgenèvre watch Margaux ski Mandarine, visit the café or take the car to Italy. For a night trip choose **See the groomer** and follow the 19:00 shift.
+**Phase 5 is in progress.** The Sestriere pilot lets a player plan a weekend and then try it on the mountain. Choose **Plan a trip → Start holiday** to begin at Surf Shoppe. Open **My day** with **H** or the day button. The journal, wallet, multi-day pass and equipment choices persist in the browser. Day rentals return overnight.
 
-Phase 5 is the next planned milestone. Review the owner’s feedback and the existing save format before connecting daily progress. Keep online play deferred. Codex owns shared integration, Meshy spend, testing and publication. The Via Lattea departments have dedicated saved agents and skills.
+The owner wants to pitch a playable trip planner to Vialattea. The game is independent and transactions are simulated. Keep real provider links and current weather separate from game data. Priorities include verified street and piste geometry, venue-approved information and official booking and operations integrations. Keep online play deferred. Codex coordinates integration, credits, testing and publication. Preserve the department worktrees.
 
 ## Game roadmap
 
@@ -18,7 +18,7 @@ The goal is a browser-playable ski holiday across all nine Via Lattea bases, fro
 | 2 · Resort visuals and assets | **Live** · checkpoints 23–26, `688b3c2` | Improved surface maps on 26 existing assets, two Cresta rock formations, the drive to France, two larches, rider fabrics and lit villages. |
 | 3 · Freestyle, crashes and photography | **Live** · checkpoint 27 | Ride the Baby dx box, link Blue, Red and Black on Standard, review a fall in slow motion and save a clean still. |
 | 4 · A living resort | **Live** · checkpoint 28 | Follow a guest on foot, in line, on the lift and down to a café at each of nine bases. Visit each village’s landmark, pass cars and shuttles on the road and follow an evening grooming shift. |
-| 5 · A ski holiday that carries over | **Planned** | Connect existing passes, money, rider stats, shops, hotels, food and time of day. Add persistent goals, equipment choices and a reason to return tomorrow. Test a whole day, sleep, reload and continue without losing existing saves. |
+| 5 · A ski holiday that carries over | **Pilot live** · checkpoint 29 | Sestriere trip planner, real provider links, model forecast, nine street maps, guided town drive, playable rentals and lesson, hotel, energy, wallet and journal. Remaining work is in the [pilot notes](docs/phase5/README.md). |
 | 6 · Multiplayer | **Deferred** | Once the solo holiday works, explore a small private group riding together. Prove joining, leaving and reconnecting on one run before expanding. |
 | 7 · Shared resort experiences | **Deferred** | Build on proven multiplayer with group outings, shared challenges and social spaces across the resort. Revisit scope with the owner when Phase 6 works. |
 
@@ -38,6 +38,12 @@ Commit each completed checkpoint and push it to [GitHub main](https://github.com
 ## Checkpoint history
 
 Everything below is a record of the project at the time of each checkpoint. Earlier “Next” notes, spending limits, filenames and branch tips may have been superseded. Use the roadmap and integration notes above for current work.
+
+## Checkpoint 29 · Try a weekend in Sestriere
+
+- The pilot merges equipment `3d7a2e2`, Via Fraiteve `73f890b` and the two walk-in venues `2504640` on the Phase 4 release `daef58e`. Original game art and open data, zero Meshy credits.
+- Three, seven and fourteen-day holidays share one versioned local save. Free ride preserves it. Exercise the day transition and resume flow with `scripts/holiday-playtest.mjs` on both renderers. See [the walkthrough and limitations](docs/phase5/README.md).
+- Public information and bookings open on provider sites. The in-game venue entrances, game lift clock, prices and purchases are illustrative.
 
 ## Checkpoint 28 · From the square to the slopes
 

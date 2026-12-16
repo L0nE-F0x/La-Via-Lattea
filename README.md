@@ -2,7 +2,7 @@
 
 A work-in-progress Three.js snowboard game in the Cottian Alps. Start in Sestriere, ride a lift or drive the pass to Montgenèvre. Chrome and other current browsers use WebGPU where available, with WebGL 2 as a fallback.
 
-[See the latest captures](GALLERY.md) · [Codex handoff and roadmap](HANDOFF.md) · [Phase 4 integration notes](docs/phase4/README.md)
+[See the latest captures](GALLERY.md) · [Codex handoff and roadmap](HANDOFF.md) · [Phase 5 pilot notes](docs/phase5/README.md)
 
 ## Play
 
@@ -11,6 +11,12 @@ A work-in-progress Three.js snowboard game in the Cottian Alps. Start in Sestrie
 Choose **Customize rider** before you start. Pick a man or woman, then use the arrows beside the name to try the four riders. Mix jacket style, colour, trousers and board print. Drag the preview or use the turn buttons. **Save rider** keeps the outfit in this browser. To change it later, pause and choose **Title screen**. You keep your pass and points when you return to Sestriere during the same visit.
 
 Switch off Music in Settings to hear the edge of your board cut through the snow and skiers pass on either side. Spoken dialogue has its own switch. Captions stay on. Voices and music are pre-rendered, and the browser mixes the sounds around you without an API account.
+
+### Plan a trip
+
+Choose **Plan a trip** for a 3, 7 or 14-day holiday, or **Free ride** for unlimited lifts. Start with rental equipment to arrive at Surf Shoppe. Enter with **E** or the on-screen prompt, walk forward and interact at the desk. Press **H** or tap the day under the village name for the itinerary. Try a lesson at Preskige, meet by Cit Roc and link three turns. Save a replay photo, visit the Alpette terrace, drive Via Fraiteve and check in at the hotel. The next morning, reload and select **Plan a trip → Resume**.
+
+The independent demo uses approximate entrances and simulated prices. Calendar exports are tentative. Official links open externally. The street guide covers all nine bases. Availability of an actual driving route varies by town. See the [pilot walkthrough, data sources and limitations](docs/phase5/README.md).
 
 ### Around the villages
 

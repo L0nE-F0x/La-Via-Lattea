@@ -45,6 +45,11 @@ export function resortClock(start = 9) {
     get open() {
       return operating(hour)
     },
+    restore(d, h) {
+      day = d
+      hour = h
+      drain = seconds = 0
+    },
     set(h, reset = false) {
       if (reset) day = 1
       else if (h < hour) day++
