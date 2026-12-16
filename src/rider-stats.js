@@ -482,15 +482,15 @@ export function createRiderStats(env = globalThis) {
     const inSestriere = isSestriereLocation(area, pisteName || route, '')
 
     applyBoth((b) => {
-      b.rideTimeS = round1(b.rideTimeS + dt)
-      b.distanceM = round1(b.distanceM + dist)
-      if (isSwitch) b.switchDistanceM = round1(b.switchDistanceM + dist)
-      if (surface === 'powder') b.powderDistanceM = round1(b.powderDistanceM + dist)
-      else b.groomedDistanceM = round1(b.groomedDistanceM + dist)
-      b.verticalDropM = round1(b.verticalDropM + drop)
+      b.rideTimeS += dt
+      b.distanceM += dist
+      if (isSwitch) b.switchDistanceM += dist
+      if (surface === 'powder') b.powderDistanceM += dist
+      else b.groomedDistanceM += dist
+      b.verticalDropM += drop
       if (speed > b.topSpeedKmh) b.topSpeedKmh = round1(speed)
       if (air > 0.05) {
-        b.airTimeS = round1(b.airTimeS + dt)
+        b.airTimeS += dt
         if (air > b.highestAirM) b.highestAirM = round1(air)
       }
       addUnique(b.areasVisited, area, MAX_VISITED_AREAS)
@@ -498,8 +498,8 @@ export function createRiderStats(env = globalThis) {
         addUnique(b.pistesVisited, pisteName, MAX_VISITED_PISTES)
       }
       if (inSestriere) {
-        b.sestriere.distanceM = round1(b.sestriere.distanceM + dist)
-        b.sestriere.verticalDropM = round1(b.sestriere.verticalDropM + drop)
+        b.sestriere.distanceM += dist
+        b.sestriere.verticalDropM += drop
         if (speed > b.sestriere.topSpeedKmh) b.sestriere.topSpeedKmh = round1(speed)
         if (pisteName && pisteName !== 'On piste' && pisteName !== 'Off piste') {
           addUnique(b.sestriere.pistes, pisteName, MAX_VISITED_PISTES)
@@ -510,8 +510,8 @@ export function createRiderStats(env = globalThis) {
     if (route) {
       ensureActiveRun(area, route, gameTime)
       if (activeRun) {
-        activeRun.distanceM = round1(activeRun.distanceM + dist)
-        activeRun.verticalDropM = round1(activeRun.verticalDropM + drop)
+        activeRun.distanceM += dist
+        activeRun.verticalDropM += drop
         if (speed > activeRun.topSpeedKmh) activeRun.topSpeedKmh = round1(speed)
       }
     }

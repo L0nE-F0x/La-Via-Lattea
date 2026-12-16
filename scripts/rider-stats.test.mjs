@@ -214,8 +214,8 @@ test('observer derives motion, teleports, single-counted settled tricks, buffere
   observer.observe(baseSnap({ time: 1.6, p: [500, 0], height: 2050, speed: 3 }))
 
   const afterTravel = stats.getSessionStats()
-  assert.equal(afterTravel.distanceM, 6)
-  assert.equal(afterTravel.verticalDropM, 1.8)
+  assert(Math.abs(afterTravel.distanceM - 6) < 1e-6)
+  assert(Math.abs(afterTravel.verticalDropM - 1.8) < 1e-6)
 
   // Airborne jump -> touchdown -> settled landing repeated across 3 rAF frames
   observer.observe(baseSnap({ time: 2.0, p: [500, 4], height: 2049, air: 0.9, speed: 14, flip: -2.1 }))
@@ -420,6 +420,47 @@ test('slow 0-point kicker roll-offs do not count as landed tricks, parkHits or s
   assert.equal(s.parkHits, 0)
   assert.equal(s.currentStreak, 0)
   assert.deepEqual(s.pistesVisited, ['Standard'])
+})
+
+test('recordMotion totals remain accurate and frame-rate invariant across 30, 60 and 144 fps', () => {
+  const duration = 60
+  const speedMs = 10.95 // 657 m over 60 s
+  const dropRate = 116 / 60 // 116 m vertical drop over 60 s
+  for (const fps of [30, 60, 144]) {
+    const env = mockStorage()
+    const stats = createRiderStats(env)
+    const dt = 1 / fps
+    const steps = duration * fps
+    for (let i = 0; i < steps; i++) {
+      const t = i * dt
+      const inAir = (t >= 10 && t < 11.5) || (t >= 25 && t < 26.5) || (t >= 40 && t < 41.5)
+      stats.recordMotion({
+        dt,
+        distanceM: speedMs * dt,
+        verticalDropM: dropRate * dt,
+        speedKmh: speedMs * 3.6,
+        isSwitch: t >= 30,
+        surface: t >= 45 ? 'powder' : 'groomed',
+        air: inAir ? 1.8 : 0,
+        area: 'Sestriere',
+        route: 'Standard',
+        piste: 'Standard',
+        gameTime: t,
+      })
+    }
+    const s = stats.getSessionStats()
+    const run = stats.getActiveRun()
+    assert(Math.abs(s.rideTimeS - 60) < 0.05, `${fps}fps rideTimeS=${s.rideTimeS}`)
+    assert(Math.abs(s.airTimeS - 4.5) < 0.05, `${fps}fps airTimeS=${s.airTimeS}`)
+    assert(Math.abs(s.distanceM - 657) < 0.5, `${fps}fps distanceM=${s.distanceM}`)
+    assert(Math.abs(s.verticalDropM - 116) < 0.5, `${fps}fps verticalDropM=${s.verticalDropM}`)
+    assert(Math.abs(s.switchDistanceM - 328.5) < 0.5, `${fps}fps switchDistanceM=${s.switchDistanceM}`)
+    assert(Math.abs(s.powderDistanceM - 164.25) < 0.5, `${fps}fps powderDistanceM=${s.powderDistanceM}`)
+    assert(Math.abs(s.sestriere.distanceM - 657) < 0.5, `${fps}fps sestriere.distanceM=${s.sestriere.distanceM}`)
+    assert(Math.abs(s.sestriere.verticalDropM - 116) < 0.5, `${fps}fps sestriere.verticalDropM=${s.sestriere.verticalDropM}`)
+    assert(Math.abs(run.distanceM - 657) < 0.5, `${fps}fps activeRun.distanceM=${run.distanceM}`)
+    assert(Math.abs(run.verticalDropM - 116) < 0.5, `${fps}fps activeRun.verticalDropM=${run.verticalDropM}`)
+  }
 })
 
 test('Snowpark v2: snapshot() is sole trick counter with landing.jump ({name,size,distance,time,peak,speed,zone}) and events never double-count', () => {
