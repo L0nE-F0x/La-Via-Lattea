@@ -9,6 +9,7 @@ import { Craft, timber, stone, glow } from './craft.js'
 import { slideBox } from './contacts.js'
 import { deflect } from './motion.js'
 import { partnerShopByKey } from './sestriere-shops.js'
+import { alpineRoomByService, alpineRoomRug, furnishAlpineRoom } from './alpine-rooms.js'
 
 const walnut = 0x653922,
   oak = 0xbc8150,
@@ -56,8 +57,9 @@ export function viewInside(room, view, heading, look, air, step, speed, time, ho
   if (fire) {
     const flicker = Math.sin(time * 8.4) * 0.13 + Math.sin(time * 19.2) * 0.084
     for (let i = 0; i < fire.length; i++) {
+      const baseX = fire[i].userData.baseX ?? 0
       fire[i].scale.y = 1 + flicker * 0.36 + 0.145 * Math.sin(time * (5.2 + i) + i * 2.09)
-      fire[i].position.x = 0.029 * Math.sin(6.1 * time + i * 1.7)
+      fire[i].position.x = baseX + 0.029 * Math.sin(6.1 * time + i * 1.7)
     }
     hearth.intensity = 6 + flicker * 5
   }
@@ -335,7 +337,7 @@ function workshopSignTexture() {
 }
 
 // Three base rooms plus lazy-cached bespoke interiors for Sestriere's partner
-// venues (Surf Shoppe rental & workshop, Preskige ski & snowboard school).
+// venues (Surf Shoppe, Preskige) and alpine market, family home and apartment.
 export function interiors() {
   const cache = new Map(),
     prints = new Map(),
@@ -351,8 +353,10 @@ export function interiors() {
   return (door, outside, height) => {
     const partner =
       door.kind === 'shop' && (door.partner === 'surf' || door.partner === 'school') ? door.partner : null
-    const variant = partner ? 'shop:' + partner : door.kind
-    if (!cache.has(variant)) cache.set(variant, furnish(door.kind, art, partner))
+    const serviceMeta = !partner ? alpineRoomByService(door.service) : null
+    const service = serviceMeta?.service ?? null
+    const variant = partner ? 'shop:' + partner : service ? 'service:' + service : door.kind
+    if (!cache.has(variant)) cache.set(variant, furnish(door.kind, art, partner, service))
     const room = cache.get(variant)
     const sign = room.nameboard.map
     const g = sign.image.getContext('2d')
@@ -384,34 +388,70 @@ export function interiors() {
         ? meta.streetLabel + ' · ' + meta.meetingLabel
         : meta.streetLabel + ' · RENTAL & WORKSHOP'
       g.fillText(sub, 256, 74, 344)
+    } else if (serviceMeta) {
+      g.font = '700 46px "Barlow Condensed",sans-serif'
+      g.fillStyle = '#ffefc4'
+      g.fillText(door.name.toUpperCase(), 256, 35, 336)
+      g.font = '700 19px "Barlow Condensed",sans-serif'
+      g.fillStyle = '#ecc074'
+      g.fillText(serviceMeta.subtitle, 256, 74, 344)
     } else {
       g.font = '700 60px "Barlow Condensed",sans-serif'
       g.fillStyle = '#ffefc4'
       g.fillText(door.name.toUpperCase(), 256, 46, 338)
     }
     sign.needsUpdate = true
-    if (door.kind !== 'lodge') {
+    const hasClerk = serviceMeta ? serviceMeta.hasClerk : door.kind !== 'lodge'
+    if (hasClerk) {
       const shop = door.kind === 'shop'
       const seed = door.building ?? Math.round(Math.abs(outside[0] + outside[1]))
       const team = shop ? [1, 4, 6] : [2, 3, 5, 7]
-      const id = partner === 'surf' ? 6 : partner === 'school' ? 4 : team[(seed + (door.area ?? 0)) % team.length]
+      const id =
+        partner === 'surf'
+          ? 6
+          : partner === 'school'
+            ? 4
+            : service === 'market'
+              ? 3
+              : team[(seed + (door.area ?? 0)) % team.length]
       if (!staff.has(id)) staff.set(id, person('walk', id))
       room.clerk?.root.removeFromParent()
       room.clerk = staff.get(id)
-      room.clerk.root.position.set(shop ? 0.45 : 0.64, 0, 3.28)
+      room.clerk.root.position.set(service === 'market' ? 0.55 : shop ? 0.45 : 0.64, 0, 3.28)
       room.scene.add(room.clerk.root)
     }
     return { ...room, p: [0, -2.93], door, outside: [...outside], height }
   }
 }
 
-function furnish(kind, art, partner = null) {
+function furnish(kind, art, partner = null, service = null) {
   const shop = kind === 'shop',
     lodge = kind === 'lodge',
     surf = shop && partner === 'surf',
-    school = shop && partner === 'school'
-  const bg = surf ? '#12464f' : school ? '#152947' : shop ? '#17474d' : lodge ? '#372438' : '#8d2924'
-  const accent = surf ? 0x1a6e75 : school ? 0x1b3860 : shop ? fir : lodge ? ink : wine
+    school = shop && partner === 'school',
+    serviceMeta = alpineRoomByService(service)
+  const bg = serviceMeta
+    ? serviceMeta.bg
+    : surf
+      ? '#12464f'
+      : school
+        ? '#152947'
+        : shop
+          ? '#17474d'
+          : lodge
+            ? '#372438'
+            : '#8d2924'
+  const accent = serviceMeta
+    ? serviceMeta.accent
+    : surf
+      ? 0x1a6e75
+      : school
+        ? 0x1b3860
+        : shop
+          ? fir
+          : lodge
+            ? ink
+            : wine
   const scene = new T.Scene()
   const camera = new T.PerspectiveCamera(66, 1, 0.045, 42)
   const light = new T.HemisphereLight(0xddeaff, 0xd89f86, 1.44)
@@ -531,7 +571,9 @@ function furnish(kind, art, partner = null) {
     lamps.ball(0xffe2ae, x, 2.605, z, 0.367, 0.067, 0.367)
     lamp(x, 2.45, z, x === 0 ? 11 : 8)
   }
-  const rug = painted(768, 512, (g) => {
+  const rug = service
+    ? alpineRoomRug(service, painted, random)
+    : painted(768, 512, (g) => {
     g.fillStyle = bg
     g.fillRect(0, 0, 768, 512)
     g.strokeStyle = school ? '#e4b768' : '#e7cca5'
@@ -679,7 +721,31 @@ function furnish(kind, art, partner = null) {
   const cushion = (color, x, y, z, w, h, d, tilt = 0) => {
     b.add(new RoundedBoxGeometry(w, h, d, 2, 0.089).rotateZ(tilt), color, x, y, z)
   }
-  if (lodge) {
+  if (service) {
+    ;({ fire, hearth } = furnishAlpineRoom(service, {
+      T,
+      RoundedBoxGeometry,
+      Batch,
+      mesh,
+      label,
+      glow,
+      loft,
+      attachEquipment,
+      kitPrint,
+      scene,
+      wood,
+      rock,
+      b,
+      lamps,
+      patch,
+      obstacle,
+      plane,
+      lamp,
+      painted,
+      rng,
+      boxes,
+    }))
+  } else if (lodge) {
     // Deep hearth, stacked split logs and hand-laid stone chimney.
     obstacle(0, 3, 3.87, 1.98)
     rock.box(0x251b18, 0, 1.16, 3.79, 3.34, 2.32, 0.37)
