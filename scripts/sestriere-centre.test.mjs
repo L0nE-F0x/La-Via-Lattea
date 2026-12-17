@@ -9,11 +9,14 @@ import { mountainRoad } from '../src/road.js'
 import { createMountainArrival } from '../src/mountain-arrival.js'
 import { createTownDrive } from '../src/sestriere-drive.js'
 import { createTownMotor } from '../src/town-motor.js'
-import { at, bearing, prepare, distance, nearest } from '../src/routes.js'
+import { at, bearing, prepare, distance, nearest, point } from '../src/routes.js'
 import { entrances, insideQuarter } from '../src/entrances.js'
 import { fitDoor, villageSurface } from '../src/base-ground.js'
-import { promenade, squarePlaces, inRing } from '../src/sestriere-centre.js'
+import { promenade, squarePlaces, squareLamps, inRing } from '../src/sestriere-centre.js'
 import { fraiteveSquare, kandaharLot } from '../src/centre-survey.js'
+import { kandaharPoint } from '../src/kandahar.js'
+import { ridgeOf, alpineRoof } from '../src/sestriere-roofs.js'
+import { Batch } from '../src/geometry.js'
 import { boxDistance } from '../src/town-lanes.js'
 
 const atlas = JSON.parse(readFileSync('public/atlas.json'))
@@ -70,6 +73,11 @@ test('the whole walk from the Kandahar arcade to the cinema clears solid walls, 
     )
     assert(Number.isFinite(motor.walk(...p)))
   }
+  for (const p of squareLamps) {
+    assert(inRing(...p, fraiteveSquare))
+    assert(!insideQuarter(p, atlas.quarter))
+    assert(nearest(line, p).d > 1)
+  }
   for (const { p } of squarePlaces.slice(0, 2)) {
     assert(inRing(...p, fraiteveSquare))
     assert(motor.edge(...p) > 2)
@@ -107,11 +115,60 @@ test('all central streets fit the full vehicle and physically connect to the exi
 
 test('each Kandahar parking space is inside the mapped lot with an exit on foot', () => {
   const bays = motor.bays.filter((b) => b.name === 'Piazzale Kandahar')
-  assert.equal(bays.length, 22)
+  assert.equal(bays.length, 143)
   for (const bay of bays) {
     const state = motor.state(bay)
-    assert(inRing(...bay.p, kandaharLot))
-    assert.equal(state.parked?.bay, bay.number)
+    for (const i of [-1, 1])
+      for (const j of [-1, 1]) {
+        const end = point(bay.p, bay.yaw, (i * bay.l) / 2)
+        assert(
+          inRing(...point(end, bay.yaw + Math.PI / 2, (j * bay.w) / 2), kandaharLot),
+          'bay ' + bay.number,
+        )
+      }
+    assert.equal(state.parked?.bay, bay.number, 'bay ' + bay.number + ' at ' + bay.p)
     assert(motor.exit(state))
   }
+})
+
+test('the parking surface reaches both edges and a driver can pass the booth without steering', () => {
+  for (let x = 25; x < 222; x += 1.5)
+    for (let z = 145; z <= 392; z += 1.5) {
+      if (!inRing(x, z, kandaharLot)) continue
+      assert(motor.edge(x, z) <= 0)
+      assert(Number.isFinite(motor.ground(x, z)))
+      assert.equal(motor.street(x, z), 'Piazzale Kandahar')
+    }
+  const car = motor.state(motor.starts.aisle)
+  assert(!motor.free(kandaharPoint(54, 10.55), car.yaw))
+  for (let i = 0; i < 3600 && car.p[1] < 317; i++) {
+    motor.step(car, 1 / 120, { push: true })
+    assert.equal(car.touch, null)
+  }
+  assert(car.p[1] > 316)
+})
+
+test('each pitched house roof covers its surveyed polygon without bridging concave corners', () => {
+  let count = 0
+  for (const building of atlas.quarter) {
+    const ridge = ridgeOf(building)
+    if (!ridge) continue
+    count++
+    const batch = new Batch()
+    const ring = building.p
+    alpineRoof(batch, ring, 0, ridge)
+    const { p } = batch
+    assert(p.every(Number.isFinite))
+    let area = 0
+    for (let i = 0; i < p.length; i += 9) {
+      const [x, , z, a, , b, c, , d] = p.slice(i, i + 9)
+      area += Math.abs((a - x) * (d - z) - (b - z) * (c - x)) / 2
+    }
+    const footprint = ring.reduce((sum, [x, z], i) => {
+      const [u, v] = ring[(i + 1) % ring.length]
+      return sum + (z * u - x * v) / 2
+    }, 0)
+    assert(Math.abs(area - footprint) < 0.05, String(ring[0]) + ' coverage ' + area + ' vs ' + footprint)
+  }
+  assert.equal(count, 61)
 })

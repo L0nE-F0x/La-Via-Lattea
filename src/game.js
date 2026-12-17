@@ -1199,6 +1199,10 @@ export async function createGame(a, prefs, ui) {
     state.tour = tour
     reset('drive', state.p, state.yaw)
     driver = state
+    if (saved === motor.starts.kandahar || saved === motor.starts.aisle) {
+      lookUp = saved === motor.starts.aisle ? 0.112 : 0.18
+      lookDelay = time + 6
+    }
     parked = null
     hudKeys()
     toast(
@@ -1344,6 +1348,7 @@ export async function createGame(a, prefs, ui) {
     if (dest === 'motor') return driveTown()
     if (/^(streets|tour)[1-8]$/.test(dest))
       return driveTown(null, Number(dest.at(-1)), dest.startsWith('tour'))
+    if (dest === 'aisle') return driveTown(motor.starts.aisle)
     if (dest === 'kandahar') return driveTown(motor.starts.kandahar)
     if (dest === 'upper') return driveTown(motor.starts.fraiteve)
     if (dest === 'garage') {
@@ -1418,6 +1423,7 @@ export async function createGame(a, prefs, ui) {
     setArea(a.areas[item.area])
     if (item.outdoor) {
       reset('walk', item.p, item.yaw)
+      lookUp = item.kind === 'walk' ? 0.26 : 0.15
       return toast(item.name + '<small>Sestriere · On foot</small>')
     }
     if (key === 'doors') return reset('walk', item.p, item.yaw + Math.PI)

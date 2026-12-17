@@ -8,6 +8,8 @@ A work-in-progress Three.js snowboard game in the Cottian Alps. Start in Sestrie
 
 [Play Via Lattea on Netlify](https://la-via-lattea.netlify.app/) · [Browse the checkpoint gallery](https://la-via-lattea.netlify.app/progress/)
 
+For a drive along the shop row, choose **Plan a trip → Streets → Sestriere → Drive through Kandahar**. Follow the blue parking lines past the wooden kiosk. The timber balconies above Surf Shoppe face the slopes. [See the roofline and car park](https://la-via-lattea.netlify.app/progress/#checkpoint-34).
+
 To find the cinema from the title screen, open **Piste map → Places**, search for **Cinema Fraiteve** and choose **Go here**. For the full walk, use **Plan a trip → Streets → Sestriere → Park by Surf Shoppe**. Step out at Piazzale Kandahar. Follow the shop row towards the roundabout and take Via Louset up to the pedestrian square. [See the route and the buildings](https://la-via-lattea.netlify.app/progress/#checkpoint-33).
 
 Choose **Customize rider** before you start. Pick a man or woman, then use the arrows beside the name to try the four riders. Mix jacket style, colour, trousers and board print. Drag the preview or use the turn buttons. **Save rider** keeps the outfit in this browser. To change it later, pause and choose **Title screen**. You keep your pass and points when you return to Sestriere during the same visit.

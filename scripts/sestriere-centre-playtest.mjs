@@ -71,6 +71,35 @@ async function visit(mobile) {
     await trip('home')
     await trip('towns')
     await page.locator('[name=village]').selectOption('0')
+    if (process.env.AISLE) {
+      await act('travel:aisle')
+      await until('mode', 'drive', 120000)
+      const start = await state()
+      assert.equal(start.street, 'Piazzale Kandahar')
+      assert.equal(start.driving.parked, null)
+      await shot('entrance')
+      const cdp = mobile && (await page.context().newCDPSession(page))
+      if (mobile) {
+        const b = await page.locator('.stick').boundingBox()
+        await cdp.send('Input.dispatchTouchEvent', {
+          type: 'touchStart',
+          touchPoints: [{ x: b.x + b.width * 0.5, y: b.y + b.height * 0.03 }],
+        })
+      } else await page.keyboard.down('w')
+      try {
+        await page.waitForFunction(() => window.viaLattea.state().p[1] > 311, null, { timeout: 60000 })
+      } finally {
+        if (mobile) await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+        else await page.keyboard.up('w')
+      }
+      const end = await state()
+      assert.equal(end.street, start.street)
+      assert(Math.hypot(start.p[0] - end.p[0], start.p[1] - end.p[1]) > 170)
+      await shot('exit')
+      assert.deepEqual(errors, [])
+      console.log(device, start.backend, 'Kandahar drive passed', end.p)
+      return
+    }
     await act('travel:kandahar')
     await until('mode', 'drive', 120000)
     await page.waitForTimeout(1000)

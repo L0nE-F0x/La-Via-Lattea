@@ -2,6 +2,12 @@
 
 [Play on Netlify](https://la-via-lattea.netlify.app/) · These browser captures show builds on this branch, which can be ahead of the live game. Open any picture for the full view.
 
+## 34 · The roofline above Surf Shoppe
+
+<a href="public/progress/34/kandahar.webp"><img width="100%" src="public/progress/34/kandahar.webp" alt="In-game street view beside the timber kiosk and Hotel Du Col" /></a>
+
+Drive past the folded roofs and balconies along Piazzale Kandahar. Walk to the terrace on Via Louset, then up to the cinema. [See the nine views, including the aerial and street cameras](https://la-via-lattea.netlify.app/progress/#checkpoint-34).
+
 ## 33 · From Surf Shoppe to Piazza Fraiteve
 
 <a href="public/progress/33/piazza.webp"><img width="100%" src="public/progress/33/piazza.webp" alt="Looking across Piazza Fraiteve towards Cinema Fraiteve" /></a>

@@ -11,6 +11,7 @@ export function terraceAccess(hut, H) {
     z = Infinity,
     c = 1,
     s = 0,
+    run = 3,
     steps
   const boxes = [],
     diners = []
@@ -18,7 +19,10 @@ export function terraceAccess(hut, H) {
   const local = ([X, Z]) => [c * (X - x) - s * (Z - z), s * (X - x) + c * (Z - z)]
   const ground = (u, v) => H(x + u * c + v * s, z - u * s + v * c)
   const stepHeight = (u, v) =>
-    Math.max(ground(u, v), hut.position.y - clamp((v - 4) / 3) * Math.max(0, hut.position.y - ground(u, 7)))
+    Math.max(
+      ground(u, v),
+      hut.position.y - clamp((v - 4) / run) * Math.max(0, hut.position.y - ground(u, 4 + run)),
+    )
   function place(h, approach) {
     ;[x, z] = h.p
     const seed = Math.abs(Math.round(x * 10 + z * 7))
@@ -26,7 +30,11 @@ export function terraceAccess(hut, H) {
     const uphill = fallLine(H, h.p, 5).yaw + Math.PI
     // Face the nearest station when possible without burying the front
     // steps in the hillside. The ramp matches the local height per column.
-    const r = uphill + (approach ? clamp(wrap(bearing(h.p, approach) - uphill), -0.91, 0.91) : 0)
+    const r = h.front ?? uphill + (approach ? clamp(wrap(bearing(h.p, approach) - uphill), -0.91, 0.91) : 0)
+    // A shop terrace faces the street below. Allow a longer stair flight
+    // and retain the full height of the sheltered side under the deck.
+    const street = h.front != null
+    run = street ? 6.9 : 3
     c = Math.cos(r)
     s = Math.sin(r)
     let floor = H(x, z)
@@ -61,7 +69,8 @@ export function terraceAccess(hut, H) {
     // Each tread spans the full approach. Adjacent samples share the
     // same top edge so the wood follows the cross slope without gaps.
     const b = new Batch()
-    for (let j = 0; j < 10; j++) {
+    if (street) b.box(0x736b63, 0, -4.48, 0, 13.72, 1.72, 7.72)
+    for (let j = 0; j < Math.round(run / 0.3); j++) {
       const v = 4.15 + j * 0.3
       for (let u = -7; u < 7; u++) {
         const start = b.p.length
@@ -82,9 +91,9 @@ export function terraceAccess(hut, H) {
     add(6.8, 0, 0.19, 8)
   }
   function height(X, Z) {
-    if (Math.abs(X - x) > 10 || Math.abs(Z - z) > 10) return H(X, Z)
+    if (Math.abs(X - x) > 14 || Math.abs(Z - z) > 14) return H(X, Z)
     const [u, v] = local([X, Z])
-    if (Math.abs(u) > 7 || v > 7 || v < -4) return H(X, Z)
+    if (Math.abs(u) > 7 || v > 4 + run || v < -4) return H(X, Z)
     return v <= 4 ? hut.position.y : stepHeight(u, v)
   }
   return { place, local, height, boxes, diners }

@@ -4,7 +4,8 @@ import { frontAxle, rearAxle } from './base-ground.js'
 import { playerRadius } from './contacts.js'
 import { Batch, clamp, disposeGroup, group, label, mesh, mix } from './geometry.js'
 import { at, bearing, distance, nearest, point, prepare, wrap } from './routes.js'
-import { centreNetwork, kandaharBays, walkingSigns } from './sestriere-centre.js'
+import { kandaharBays, kandaharDetails, kandaharStart } from './kandahar.js'
+import { centreNetwork, walkingSigns, squareLamps } from './sestriere-centre.js'
 import { bays, boxDistance, garage, highway, markerPoles, roundabout, townLanes } from './town-lanes.js'
 
 // The crossover's footprint and wheelbase, in metres.
@@ -193,7 +194,8 @@ export function surfaceMesh(town, grain, owner, spaces = bays) {
       d = ring
       lot = 0
     }
-    if (spaces.some((b) => boxDistance([...b.p, b.w, b.l, b.yaw], x, z) < 0.5)) lot = 1
+    if (town.lotEdge && town.lotEdge(x, z) < 0.5) lot = 2
+    else if (spaces.some((b) => boxDistance([...b.p, b.w, b.l, b.yaw], x, z) < 0.5)) lot = 1
     pos.push(x, level[k], z)
     kerb.push(Math.min(verge[k], 3))
     track.push(d)
@@ -227,7 +229,10 @@ export function surfaceMesh(town, grain, owner, spaces = bays) {
   // Rolled snow stays in the car parks, grey where the tyres turn.
   const rolled = blend(vec3(0.33, 0.36, 0.41), snowy, slush.mul(0.55).add(grit.mul(0.3)))
   const shoulder = attribute('kerb', 'float').add(slush.mul(0.7)).add(grit.mul(0.22)).smoothstep(-0.16, 0.42)
-  material.colorNode = blend(blend(lane, rolled, attribute('packed', 'float').mul(0.72)), snowy, shoulder)
+  const pack = attribute('packed', 'float')
+  const ploughed = blend(lane, rolled, grit.mul(0.2).add(0.135))
+  const base = blend(blend(lane, rolled, pack.min(1).mul(0.72)), ploughed, pack.sub(1).max(0))
+  material.colorNode = blend(base, snowy, shoulder)
   const m = mesh(g, material, owner)
   m.name = 'Town streets'
   m.castShadow = false
@@ -235,11 +240,22 @@ export function surfaceMesh(town, grain, owner, spaces = bays) {
 }
 
 export function paintBays(detail, ground, bays) {
-  // Painted bays. Neighbours share a line.
+  // Neighbours share a divider. Emit it only once.
+  const seen = new Set()
   for (const b of bays) {
     const place = (u, v) => spot(b.p, b.yaw, u, v)
-    for (const s of [-1, 1])
-      stripe(detail, ground, place((s * b.w) / 2, -b.l / 2), place((s * b.w) / 2, b.l / 2), 0.1)
+    const blue = b.name === 'Piazzale Kandahar'
+    for (const s of [-1, 1]) {
+      const u = (s * b.w) / 2,
+        from = place(u, -b.l / 2),
+        to = place(u, b.l / 2)
+      const key = place(u, 0)
+        .map((v) => v.toFixed(2))
+        .join(',')
+      if (seen.has(key)) continue
+      seen.add(key)
+      stripe(detail, ground, from, to, blue ? 0.132 : 0.1, blue ? 0x4a9ada : undefined)
+    }
     if (b.kind === 'kerb')
       for (const s of [-1, 1])
         stripe(detail, ground, place(-b.w / 2, (s * b.l) / 2), place(b.w / 2, (s * b.l) / 2), 0.1)
@@ -251,11 +267,12 @@ export function createTownMotor(view, atlas, world, drive, valley) {
   const pass = world.road
   const town = townLanes(terrain.height, pass, drive, world.snow)
   const extra = valley ? kandaharBays(bays.length + 1) : []
-  const uptown = valley && centreNetwork(terrain.height, world.snow, town, valley, extra)
+  const uptown = valley && centreNetwork(terrain.height, world.snow, town, valley)
   const network = !uptown
     ? town
     : {
         ...town,
+        lotEdge: uptown.lotEdge,
         lanes: [...town.lanes, ...uptown.lanes, uptown.link],
         edge: (x, z) => Math.min(town.edge(x, z), uptown.edge(x, z)),
         paved: (x, z) => Math.min(town.paved(x, z), uptown.paved(x, z), uptown.edge(x, z) + 0.4),
@@ -269,10 +286,15 @@ export function createTownMotor(view, atlas, world, drive, valley) {
   const root = group(scene)
   root.name = 'TownMotor'
   surfaceMesh(town, terrain.grain, root)
-  if (uptown) surfaceMesh(uptown, terrain.grain, root, extra).name = 'Sestriere centre streets'
+  if (uptown) surfaceMesh(uptown, terrain.grain, root, []).name = 'Sestriere centre streets'
 
   const detail = new Batch()
-  const posts = uptown ? walkingSigns.map(([[x, z], yaw]) => [x, z, 0.1, 0.1, yaw]) : []
+  const posts = uptown
+    ? [
+        ...walkingSigns.map(([[x, z], yaw]) => [x, z, 0.1, 0.1, yaw]),
+        ...squareLamps.map(([x, z]) => [x, z, 0.42, 0.42, 0]),
+      ]
+    : []
   const red = 0xdb3014,
     white = 0xfafaff,
     navy = 0x112638
@@ -405,6 +427,7 @@ export function createTownMotor(view, atlas, world, drive, valley) {
       plate.castShadow = false
     }
   }
+  const lotBoxes = uptown ? kandaharDetails(detail, ground) : []
   detail.bake(root).name = 'Town street details'
 
   // The marker posts that scenery.js plants every 35 m beside the SP23.
@@ -413,7 +436,7 @@ export function createTownMotor(view, atlas, world, drive, valley) {
     const r = bearing(at(pass, d), at(pass, d + 2))
     for (const s of [-1, 1]) markers.push([...point(at(pass, d), r + 1.57, 5.13 * s), 0.108, 0.136, r])
   }
-  const boxes = [...walls, ...columns]
+  const boxes = [...walls, ...columns, ...lotBoxes]
   const fixed = [...boxes, ...posts, ...markers, ...(drive.posts ?? [])]
 
   const wooded = terrain.forestClear
@@ -445,7 +468,7 @@ export function createTownMotor(view, atlas, world, drive, valley) {
 
   return {
     start,
-    starts: { piazza: start, fraiteve: upper, kandahar: extra[9] },
+    starts: { piazza: start, fraiteve: upper, kandahar: extra[9], aisle: kandaharStart },
     centre: uptown,
     ...streetCar(view, atlas, world, network, { fixed, bays: parking, start }),
     ground,
@@ -615,6 +638,7 @@ export function streetCar(view, atlas, world, town, { fixed, bays, start }) {
   }
   const lots = town.lanes.filter((l) => l.lot)
   function lotAt(x, z) {
+    if (town.lotEdge && town.lotEdge(x, z) <= 0) return true
     return (
       passDistance(x, z) > highway.ribbon &&
       (lots.some((l) => nearest(l.line, [x, z]).d < l.half) ||

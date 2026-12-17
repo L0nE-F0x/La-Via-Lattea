@@ -16,6 +16,13 @@ a.houses = a.houses.filter(
 )
 for (const [i, values] of Object.entries(widths)) Object.assign(a.runs[i], values)
 for (const l of a.lifts) l.h = Math.round(height(...l.p.at(-1)))
+// La Baita occupies the Via Louset block. Locate the dining deck
+// outside the wall and align it with the front of the restaurant.
+const baita = a.huts.find((h) => h.area === 0 && h.name === 'La Baita')
+if (baita) {
+  baita.p = [-44.92, 288.52]
+  baita.front = -1.141811
+}
 for (const h of a.huts) h.h = Math.round(height(...h.p))
 for (const r of a.runs) {
   const line = prepare({ p: r.p })

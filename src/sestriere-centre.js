@@ -1,7 +1,8 @@
 import { centreRoads, viaPinerolo, viaLouset, fraiteveSquare, kandaharLot } from './centre-survey.js'
 import { clamp, mix } from './geometry.js'
-import { bearing, point, prepare, smoothRoad } from './routes.js'
-import { boxDistance, paveStreets } from './town-lanes.js'
+import { lotEdge } from './kandahar.js'
+import { point, prepare, smoothRoad } from './routes.js'
+import { paveStreets } from './town-lanes.js'
 
 // Share an index between the asphalt mesh, tyres, and the street name.
 // Buckets include the snow shoulder. Never scan the full SP23 per vertex.
@@ -57,20 +58,6 @@ export function fittedRoads() {
   })
 }
 
-export function kandaharBays(first) {
-  const from = [194.1, 181.2],
-    yaw = bearing(from, [150.9, 245])
-  return Array.from({ length: 22 }, (_, i) => ({
-    name: 'Piazzale Kandahar',
-    kind: 'open',
-    number: first + i,
-    p: point(point(from, yaw, 7 + 2.62 * i), yaw + Math.PI / 2, 5.95),
-    yaw: yaw - Math.PI / 2,
-    w: 2.62,
-    l: 5.2,
-  }))
-}
-
 export function inRing(x, z, ring) {
   let inside = false
   for (let i = 1; i < ring.length; i++) {
@@ -98,7 +85,10 @@ export const promenade = [
   [-35, 365],
   [-35, 349],
   [-29, 334],
-  ...viaLouset.slice(3),
+  // Pass below the steps to the La Baita terrace, then rejoin Via Louset.
+  [-52.8, 301.8],
+  [-60.4, 283.5],
+  ...viaLouset.slice(4),
   [-84, 222],
   [-84, 206],
   [-88, 194],
@@ -106,14 +96,22 @@ export const promenade = [
 ]
 // A continuous set of matching enamel boards at walking decisions.
 export const walkingSigns = [
-  [[164, 215], 2.6, 'PIAZZA FRAITEVE  ↗'],
-  [[95.5, 312], 2.6, 'PIAZZA FRAITEVE  ↗'],
-  [[55, 356], 2.15, 'PIAZZA FRAITEVE  ↗'],
+  [[160, 207.9], 2.6, 'PIAZZA FRAITEVE  ↗'],
+  [[90, 310.1], 2.6, 'PIAZZA FRAITEVE  ↗'],
+  [[51, 353], 2.15, 'PIAZZA FRAITEVE  ↗'],
   [[-33, 346], 0.25, 'VIA LOUSET   ↑'],
   [[-49, 286], 0.34, 'CINEMA   ↑'],
   [[-73, 244], 0.27, 'PIAZZA FRAITEVE'],
   [[-89, 215], 0.25, 'CINEMA   ↖'],
   [[-93, 184], -0.94, 'PIAZZA FRAITEVE'],
+]
+
+// Paired green bell lamps on the plaza, away from the marked walkway.
+export const squareLamps = [
+  [-96, 196],
+  [-90, 211],
+  [-79, 234],
+  [-77, 218],
 ]
 
 export const cinema = { name: 'Cinema Fraiteve', p: [-74.25, 186.48], yaw: -0.944629 }
@@ -126,16 +124,11 @@ export const squarePlaces = [
 
 export const centreLine = [...centreRoads, { name: 'Via Pinerolo', p: viaPinerolo, half: 3.55 }]
 
-export function centreNetwork(height, snow, town, valley, spaces) {
+export function centreNetwork(height, snow, town, valley) {
   const lanes = fittedRoads()
   const streets = corridor(lanes)
   const paths = corridor([{ line: { p: promenade }, half: 2.25 }])
-  const bays = spaces.map((b) => [...b.p, b.w, b.l, b.yaw])
-  function paved(x, z) {
-    let d = streets(x, z)
-    if (x > 140 && x < 215 && z > 164 && z < 248) for (const b of bays) d = Math.min(d, boxDistance(b, x, z))
-    return d
-  }
+  const paved = (x, z) => Math.min(streets(x, z), lotEdge(x, z))
   const grid = paveStreets(height, snow, paved, { west: -408, north: -165, cols: 710, rows: 620 })
   const { west, north, cols, level, near } = grid.mesh
   const link = {
@@ -164,6 +157,7 @@ export function centreNetwork(height, snow, town, valley, spaces) {
   const surface = (x, z) =>
     Math.max(grid.grid(x, z), approach(x, z) < 1.5 ? valley.road.asphalt(x, z) : -Infinity)
   function street(x, z) {
+    if (lotEdge(x, z) <= 0) return 'Piazzale Kandahar'
     const hit = {}
     const d = streets(x, z, hit)
     if (approach(x, z) < Math.min(d, 1)) return link.name
@@ -171,5 +165,5 @@ export function centreNetwork(height, snow, town, valley, spaces) {
   }
   const clear = (x, z) =>
     grid.clear(x, z) || paths(x, z) < 2 || inRing(x, z, fraiteveSquare) || inRing(x, z, kandaharLot)
-  return { lanes, mesh: grid.mesh, edge, paved, surface, street, clear, link, paths, streets }
+  return { lanes, lotEdge, mesh: grid.mesh, edge, paved, surface, street, clear, link, paths, streets }
 }

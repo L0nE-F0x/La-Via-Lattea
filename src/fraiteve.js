@@ -3,7 +3,7 @@ import { attribute, mix, positionWorld, texture, vec3 } from 'three/tsl'
 import { villageSurface } from './base-ground.js'
 import { Batch, group, label, mesh } from './geometry.js'
 import { point } from './routes.js'
-import { cinema, inRing, walkingSigns } from './sestriere-centre.js'
+import { cinema, inRing, walkingSigns, squareLamps } from './sestriere-centre.js'
 import { fraiteveSquare } from './centre-survey.js'
 
 // Use the same diagonals and near grid as the snow. Square paving, the
@@ -115,6 +115,22 @@ export function fraiteve(view, world, motor) {
     stone.box(0xf6f9ff, x, h + 2.44, z, 2.46, 0.07, 0.16, 0, r)
     face(q, r, h + 2.16, name, 2.35, '#14384a', '#fff6df')
     face(q, r + Math.PI, h + 2.16, 'CIT ROC   ↑', 2.35, '#14384a', '#fff6df')
+  }
+  const green = 0x1c5149
+  for (const [x, z] of squareLamps) {
+    const h = H(x, z)
+    stone.line(green, x, h - 0.35, z, x, h + 0.78, z, 0.218, 0.124, 8)
+    stone.line(green, x, h + 0.74, z, x, h + 4.14, z, 0.084, 0.053, 8)
+    for (const side of [-1, 1]) {
+      const u = side * 0.83,
+        v = side * 0.54
+      stone.line(green, x, h + 3.69, z, x + u * 0.57, h + 4.25, z + v * 0.57, 0.045)
+      stone.line(green, x + u * 0.55, h + 4.25, z + v * 0.55, x + u, h + 4.01, z + v, 0.044)
+      stone.line(green, x + u, h + 4.03, z + v, x + u, h + 3.81, z + v, 0.061)
+      stone.line(green, x + u, h + 3.85, z + v, x + u, h + 3.58, z + v, 0.083, 0.31, 12)
+      stone.line(0xeff5fa, x + u, h + 3.89, z + v, x + u, h + 3.665, z + v, 0.093, 0.29, 12)
+      lights.ball(0xffe6b6, x + u, h + 3.573, z + v, 0.247, 0.09, 0.247)
+    }
   }
   stone.bake(root)
   const bulbs = mesh(lights.geom(), new T.MeshBasicMaterial({ vertexColors: true }), root)

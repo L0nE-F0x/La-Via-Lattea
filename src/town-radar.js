@@ -1,3 +1,4 @@
+import { kandaharLot } from './centre-survey.js'
 import { roundabout, highway } from './town-lanes.js'
 
 // Heading up, with the car just below centre. These paths and spaces
@@ -28,6 +29,10 @@ export function townRadar(canvas, car, motor, town, route) {
     draw(route, 8, '#eab778')
   } else {
     if (!motor.area) {
+      ctx.fillStyle = '#74c9c7'
+      ctx.beginPath()
+      for (const p of kandaharLot) ctx.lineTo(...p)
+      ctx.fill()
       draw(motor.sites.sp, highway.half, '#eab778')
       draw(town.road, 3, '#cee4e9')
     }

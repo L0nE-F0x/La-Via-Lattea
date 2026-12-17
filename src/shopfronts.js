@@ -5,11 +5,11 @@ import { darkness } from './daylight.js'
 import { matchShopfrontBay } from './sestriere-shops.js'
 
 const ATLAS_COLS = 4
-const ATLAS_ROWS = 5
+const ATLAS_ROWS = 6
 const SIGN_COLS = 2
 const SIGN_ROWS = 2
 
-// Twenty bays share one atlas. Twelve classic alpine shop bays, the cinema, market and
+// Twenty-four bays share one atlas. Twelve classic alpine shop bays, the cinema, market and
 // bespoke glazing for Sestriere's Surf Shoppe (12-13) and Preskige (14-15).
 function displays() {
   const c = document.createElement('canvas')
@@ -401,6 +401,75 @@ function displays() {
     glassReflection()
     ink.restore()
   }
+  // Other tenancies along the two arcades. Recessed shutters, a bakery,
+  // café and bookshop break up what used to be a wall of identical ski racks.
+  for (let col = 0; col < 4; col++) {
+    ink.save()
+    ink.translate(col * 512, 1500)
+    ink.beginPath()
+    ink.rect(0, 0, 512, 300)
+    ink.clip()
+    rect('#221c1a', 0, 0, 512, 300)
+    const frame = ['#392e2d', '#7a4831', '#274c41', '#5d2d29'][col]
+    for (let i = 0; i < 3; i++) {
+      const x = 12 + 167 * i
+      rect('#c28a50', x, 56, 151, 220)
+      rect('#382319', x + 2, 58, 147, 216)
+      if (!col) {
+        for (let j = 0; j < 24; j++) {
+          rect('#574b41', x + 2, 58 + j * 9, 147, 8)
+          rect('#7b7064', x + 2, 58 + j * 9, 147, 1)
+        }
+      } else if (col === 1) {
+        for (let j = 0; j < 3; j++) {
+          const y = 146 + j * 50
+          rect('#eeb765', x + 3, y, 144, 5)
+          for (let k = 0; k < 5; k++) {
+            const p = x + 6 + k * 28,
+              h = 13 + rng() * 12
+            rect(k % 2 ? '#a86231' : '#c58d48', p, y - h, 23, h, 10)
+            rect('#ffda8c', p + 5, y - h + 3, 11, 4, 2)
+          }
+        }
+      } else if (col === 2) {
+        rect('#ae8457', x + 5, 191, 141, 7)
+        for (const q of [x + 34, x + 108]) {
+          rect('#90623f', q, 202, 8, 68)
+          rect('#7c4c35', q - 14, 225, 38, 6)
+          rect('#7c4c35', q - 14, 199, 38, 16, 5)
+          rect('#eadbb6', q - 3, 178, 17, 13, 3)
+        }
+      } else {
+        for (let j = 0; j < 4; j++) {
+          const y = 124 + j * 39
+          rect('#d59a54', x + 3, y, 144, 4)
+          for (let k = 0; k < 15; k++) {
+            const h = 18 + rng() * 17,
+              left = x + 5 + k * 9.4
+            rect(pick(), left, y - h, 8, h)
+            rect('#efd7a7', left, y - 9, 8, 2)
+          }
+        }
+      }
+      if (col) {
+        rect('#211c19', x + 74, 58, 2, 34)
+        rect('#edbe73', x + 58, 84, 34, 12, 5)
+        glow(x + 75, 96, 108)
+      }
+    }
+    glassReflection()
+    rect(frame, 0, 0, 512, 55)
+    rect('#b99669', 0, 52, 512, 2)
+    ink.textAlign = 'center'
+    ink.font = '700 26px "Barlow Condensed", sans-serif'
+    ink.fillStyle = '#edd9af'
+    ink.fillText(
+      ['', 'P A N E    ·    D O L C I', 'C A F F È', 'L I B R I    ·    G I O R N A L I'][col],
+      256,
+      34,
+    )
+    ink.restore()
+  }
   const atlas = new T.CanvasTexture(c)
   atlas.colorSpace = T.SRGBColorSpace
   atlas.anisotropy = 4
@@ -642,6 +711,10 @@ export function shopfronts() {
     const isDoor = partner ? Math.hypot(partner.wall[0] - bayX, partner.wall[1] - bayZ) < 0.1 : tile < 3
     const square =
       Math.abs(angle + 0.944629) < 0.001 && Math.abs(bayX + 76.53) < 10 && Math.abs(bayZ - 183.33) < 16
+    const arcade =
+      (bayX > 50 && bayX < 205 && Math.abs(angle - 0.97) < 0.03) ||
+      (bayX < -20 && bayX > -139 && bayZ > 153 && bayZ < 322)
+    const index = Math.abs(Math.round(bayX * 0.217 - bayZ * 0.096))
     const mappedTile =
       square && Math.abs(bayZ - 186.48) < 4
         ? Math.abs(bayZ - 186.48) < 1
@@ -659,7 +732,9 @@ export function shopfronts() {
               : isDoor
                 ? 15
                 : 14
-            : tile
+            : arcade && tile >= 3 && index % 5 < 3
+              ? 20 + (index % 4)
+              : tile
     for (const [i, j] of [
       [0, 0],
       [1, 0],

@@ -14,9 +14,19 @@ The game measures metres east and south of 6.88° E, 44.96° N. The scale is 78,
 | Via Pinerolo shopping block | 51 to 201, 132 to 341 | BDTRE hotel and commercial frontage |
 | Kandahar aisle | 194.1, 181.2 to 84, 340.6 | OSM way 406471855 |
 
+## Reconstructing the roofline
+
+Use [the Kandahar parking polygon](https://www.openstreetmap.org/way/406471856) for the surface and steering limits. The outline encloses 6,421 m² in game coordinates. The blue spaces are a playable layout in two rows with gaps for the booth, crossings and changes of width. The count, kiosk position and rail openings are estimates.
+
+The owner's aerial view and May 2025 Street View screenshot show the long pitched frontage, the booth and the open side facing the mountain. Compare the two timber wings and the red centre with [Hotel Du Col](https://www.gruppoabc.it/en/accommodation/hotel-du-col/hotel.html) and [the wider view](https://www.ltur.com/ch/ferien/hotel-du-col-145353). The game builds the sixteen gables, balcony rails, supports, glazing and snow in local coordinates. The glass shader approximates mountain colours and evening lights. No reference images ship in the game.
+
+Compare the [shopping street](https://sestriere.it/shopping-e-acquisti-a-sestriere/), [Via Louset](https://sestriere.it/sestriere-sold-out/) and [square](https://www.happy.rentals/vacation-rental/12665-studio-valleverde-26b) with the different galleries, stepped balconies, lamps and dormers. The position of the La Baita terrace is an adaptation for play. On 61 smaller buildings the game infers a ridge from the footprint. Heights, roof pitches, materials and individual window arrangements still need field measurements.
+
 ## Player checks
 
 Walk from Surf Shoppe to the roundabout on the Kandahar side, up pedestrian Via Louset, then enter the square between its two long shopping blocks. Find Preskige, the cinema and the supermarket from the same pedestrian space. Check the shop across the aisle from the parking area. Visit the square from the map with clear space to walk away. Keep the square and lower Via Louset car-free. Test the uphill streets from the Via Fraiteve junction with car-width clearance. Treat the position within a shared façade, signs, widths, and any connections between surveyed paths as estimates.
+
+Run `scripts/sestriere-centre-playtest.mjs` against each build with `GAME_URL` set to the game URL. Use `AISLE=1` to drive the lot, then `WALK=1` in a separate run to follow the full route. The WebGL 2 run uses touch emulation for driving and menus. Both runs use keyboard input for the timed walk.
 
 ## Sources
 

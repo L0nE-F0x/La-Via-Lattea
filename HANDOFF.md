@@ -1,10 +1,12 @@
 # Via Lattea handoff · 17 December 2026
 
-## Start here · Checkpoint 33
+## Start here · Checkpoint 34
 
-[Play Via Lattea](https://la-via-lattea.netlify.app/) · [Latest gameplay gallery](https://la-via-lattea.netlify.app/progress/#checkpoint-33) · [Phase 7 walkthrough](docs/phase7/README.md)
+[Play Via Lattea](https://la-via-lattea.netlify.app/) · [Latest gameplay gallery](https://la-via-lattea.netlify.app/progress/#checkpoint-34) · [Phase 7 walkthrough](docs/phase7/README.md)
 
-**Phase 7 · Sestriere centre** now connects the Kandahar shop row, Via Louset, Piazza Fraiteve and the cinema. Choose **Plan a trip → Streets → Sestriere → Park by Surf Shoppe** for the full walk. **Piste map → Places → Cinema Fraiteve → Go here** starts in front of the cinema. See [survey references and limits](docs/phase7/sestriere.md).
+**Phase 7 · Sestriere centre** opens the full mapped car park. Choose **Plan a trip → Streets → Sestriere → Drive through Kandahar** to pass the kiosk with Hotel Du Col on your right. **Park by Surf Shoppe** places the car opposite the shop.
+
+The pedestrian route connects the Kandahar shop row, Via Louset, Piazza Fraiteve and the cinema. Choose **Plan a trip → Streets → Sestriere → Park by Surf Shoppe** for the full walk. **Piste map → Places → Cinema Fraiteve → Go here** starts in front of the cinema. See [survey references and limits](docs/phase7/sestriere.md).
 
 Checkpoint 32 added live glass, fitted gear and new boarding animations. Start a free day in Sestriere, use the map to visit Caffè Stella, then ride Baby 1 and Cit Roc. In the café walk along the wall to see the changing view and the room reflected in the glass. Try the same spot after dark.
 
@@ -24,7 +26,7 @@ The goal is a browser-playable ski holiday across all nine Via Lattea bases, fro
 | 4 · A living resort | **Live** · checkpoint 28 | Follow a guest on foot, in line, on the lift and down to a café at each of nine bases. Visit each village’s landmark, pass cars and shuttles on the road and follow an evening grooming shift. |
 | 5 · A ski holiday that carries over | **Pilot live** · checkpoint 29 | Sestriere trip planner, real provider links, model forecast, nine street maps, guided town drive, playable rentals and lesson, hotel, energy, wallet and journal. Remaining work is in the [pilot notes](docs/phase5/README.md). |
 | 6 · Multiplayer | **Deferred** | Once the solo holiday works, explore a small private group riding together. Prove joining, leaving and reconnecting on one run before expanding. |
-| 7 · Digital resort | **Sestriere centre** · checkpoint 33 | Mountain arrivals, free driving and parking, a walk to Cit Roc, homes and apartments in Sestriere and Pragelato, groceries and picnics. Extend the playable streets and ground surveys town by town. |
+| 7 · Digital resort | **Sestriere centre** · checkpoint 34 | Mountain arrivals, free driving and parking, a walk to Cit Roc, homes and apartments in Sestriere and Pragelato, groceries and picnics. Extend the playable streets and ground surveys town by town. |
 
 ### Geographic detail and commercial integrations
 
@@ -46,6 +48,12 @@ Commit each completed checkpoint and push it to [GitHub main](https://github.com
 ## Checkpoint history
 
 Everything below is a record of the project at the time of each checkpoint. Earlier “Next” notes, spending limits, filenames and branch tips may have been superseded. Use the roadmap and integration notes above for current work.
+
+## Checkpoint 34 · The roofline above Surf Shoppe
+
+- On base `7c1b105`, added sixteen folded roof bays, two timber galleries with glazed railings, four red central bays and a full drive along Piazzale Kandahar. The 143 game spaces occupy two rows within the 6,421 m² mapped outline. The game checks car clearance and pedestrian exits in each bay. Keep the bay count, booth, sign positions, heights and roof pitch labelled as estimates. See the [visual references](docs/phase7/sestriere.md).
+- The cinema side of Piazza Fraiteve has dormers. The opposite side has a raised gallery. The pedestrian route now passes below the La Baita steps on Via Louset and measures 508 m. The terrace uses a longer flight than the high mountain huts. The game infers ridges on 61 smaller buildings. Other towns and several large blocks still use earlier façades.
+- All 689 automated tests passed. WebGPU High and WebGL 2 Balanced covered a drive of over 170 m past the booth, the complete walk, map, shops, holiday and resort life. Touch input used Chromium emulation for driving and menus. The timed walk used keyboard input. A WebGPU run also covered lunch and descending the terrace steps. The [nine captures](https://la-via-lattea.netlify.app/progress/#checkpoint-34) include four views using a separate camera. No Meshy jobs. Evidence is in `~/.local/share/via-lattea/handoffs/phase7-7c1b105/lead`.
 
 ## Checkpoint 33 · From Surf Shoppe to Piazza Fraiteve
 
