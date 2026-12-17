@@ -74,8 +74,6 @@ export function ribbon(line, width, material, height, step = 1.75, lift = pisteT
   g.computeVertexNormals()
   const m = mesh(g, material)
   m.castShadow = false
-  m.matrixAutoUpdate = false
-  m.updateMatrixWorld(true)
   return m
 }
 const trailColors = [0x197945, 0x177dcc, red, navy, yellow]
@@ -155,9 +153,11 @@ export function scenery(view, a, snow) {
     buildings = group(scene),
     nearby = group(scene),
     ribbons = group(scene)
-  nearby.matrixAutoUpdate = ribbons.matrixAutoUpdate = false
+  nearby.updateMatrix()
   nearby.updateMatrixWorld(true)
+  ribbons.updateMatrix()
   ribbons.updateMatrixWorld(true)
+  nearby.matrixAutoUpdate = ribbons.matrixAutoUpdate = false
   const bays = []
   const townCenter = piazza(scene, a.quarter, H, a.towers, bays)
   const inTown = townMask(a.quarter)
@@ -432,6 +432,9 @@ export function scenery(view, a, snow) {
             m.renderOrder = -1
             m.geometry.computeBoundingSphere()
             ribbons.add(m)
+            m.updateMatrix()
+            m.updateMatrixWorld(true)
+            m.matrixAutoUpdate = false
             cached = { mesh: m, low: cLow, high: cHigh }
             ribbonCache.set(entry.id, cached)
           }
@@ -482,24 +485,27 @@ export function scenery(view, a, snow) {
       const posts = new T.InstancedMesh(geo, stakeMat, stakeMatrices.length)
       posts.name = 'Reflectors'
       posts.castShadow = posts.receiveShadow = true
-      posts.matrixAutoUpdate = false
       stakeMatrices.forEach((matrix, i) => posts.setMatrixAt(i, matrix))
       posts.computeBoundingSphere()
-      posts.updateMatrixWorld(true)
       nearby.add(posts)
+      posts.updateMatrix()
+      posts.updateMatrixWorld(true)
+      posts.matrixAutoUpdate = false
     }
     if (b.i.length) {
       const poleMesh = mesh(b.geom(), poles, nearby)
-      poleMesh.matrixAutoUpdate = false
+      poleMesh.updateMatrix()
       poleMesh.updateMatrixWorld(true)
+      poleMesh.matrixAutoUpdate = false
     }
     if (uv.length) {
       const geometry = faces.geom()
       geometry.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
       const discMesh = mesh(geometry, discs.material, nearby)
       discMesh.castShadow = false
-      discMesh.matrixAutoUpdate = false
+      discMesh.updateMatrix()
       discMesh.updateMatrixWorld(true)
+      discMesh.matrixAutoUpdate = false
     }
   }
   function update(p, time, ride, mode, clock, queue) {

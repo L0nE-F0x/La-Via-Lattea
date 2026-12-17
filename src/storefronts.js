@@ -55,17 +55,19 @@ export function storefronts(scene, doors) {
   }
   const colors = { shop: '#194048', cafe: '#982d25', lodge: '#31273a' }
   const nearby = group(scene)
-  nearby.matrixAutoUpdate = false
+  nearby.updateMatrix()
   nearby.updateMatrixWorld(true)
+  nearby.matrixAutoUpdate = false
   const cap = Math.max(1, doors.length)
   const variantMeshes = variants.map((geo) => {
     const m = new T.InstancedMesh(geo, trim, cap)
     m.count = 0
     m.visible = false
     m.castShadow = m.receiveShadow = true
-    m.matrixAutoUpdate = false
-    m.updateMatrixWorld(true)
     nearby.add(m)
+    m.updateMatrix()
+    m.updateMatrixWorld(true)
+    m.matrixAutoUpdate = false
     return m
   })
   const windowMeshes = {}
@@ -75,9 +77,10 @@ export function storefronts(scene, doors) {
     m.count = 0
     m.visible = false
     m.castShadow = m.receiveShadow = false
-    m.matrixAutoUpdate = false
-    m.updateMatrixWorld(true)
     nearby.add(m)
+    m.updateMatrix()
+    m.updateMatrixWorld(true)
+    m.matrixAutoUpdate = false
     windowMeshes[kind] = m
   }
   const obj = new T.Object3D()

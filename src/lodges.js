@@ -447,8 +447,9 @@ export function village(parent, options = {}) {
         if (!nearby.has(i)) {
           const house = mesh(lodge(w, d, f, i, { key, yaw: yaw - r, basement: false }), lodgeMaterial, parent, x, h, z)
           house.rotation.y = r
-          house.matrixAutoUpdate = false
+          house.updateMatrix()
           house.updateMatrixWorld(true)
+          house.matrixAutoUpdate = false
           nearby.set(i, house)
         }
         return
@@ -484,8 +485,9 @@ export function village(parent, options = {}) {
         for (const [x, h, z, w, d, r, f, i] of list) shell(cellBatch, x, h, z, w, d, r, f, i, true, null)
         const m = mesh(cellBatch.geom(), lodgeMaterial, parent)
         m.geometry.computeBoundingSphere()
-        m.matrixAutoUpdate = false
+        m.updateMatrix()
         m.updateMatrixWorld(true)
+        m.matrixAutoUpdate = false
         cells.set(ck, { sig, mesh: m })
       }
       pendingCells = new Map()
@@ -493,8 +495,9 @@ export function village(parent, options = {}) {
       far = b.i.length ? mesh(b.geom(), lodgeMaterial, parent) : null
       if (far) {
         far.castShadow = false
-        far.matrixAutoUpdate = false
+        far.updateMatrix()
         far.updateMatrixWorld(true)
+        far.matrixAutoUpdate = false
       }
       b = null
     },

@@ -194,8 +194,9 @@ export function piazza(scene, quarter, H, towers, bays) {
   // Keep both landmarks visible from the slopes when street detail is culled.
   for (const [x, z, color, radius, floors] of towers) {
     const t = mesh(tower(new Buildings(), color, radius, floors), lodgeMaterial, scene, x, H(x, z), z)
-    t.matrixAutoUpdate = false
+    t.updateMatrix()
     t.updateMatrixWorld(true)
+    t.matrixAutoUpdate = false
   }
   const red = towers.find((t) => t[2] === rossa)
   const blocks = new Map()

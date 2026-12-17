@@ -237,8 +237,9 @@ export function signBatch(owner, plates, side = T.DoubleSide) {
   geo.setIndex(idx)
   const m = mesh(geo, mat, owner)
   m.castShadow = false
-  m.matrixAutoUpdate = false
+  m.updateMatrix()
   m.updateMatrixWorld(true)
+  m.matrixAutoUpdate = false
   return m
 }
 
@@ -350,8 +351,9 @@ export function surfaceMesh(town, grain, owner, spaces = bays) {
     const m = mesh(g, material, owner)
     m.name = 'Town streets'
     m.castShadow = false
-    m.matrixAutoUpdate = false
+    m.updateMatrix()
     m.updateMatrixWorld(true)
+    m.matrixAutoUpdate = false
     return m
   }
   const container = group(owner)
@@ -370,11 +372,11 @@ export function surfaceMesh(town, grain, owner, spaces = bays) {
     tileGeo.boundingBox.getBoundingSphere(tileGeo.boundingSphere)
     const tm = mesh(tileGeo, material, container)
     tm.castShadow = false
-    tm.matrixAutoUpdate = false
-    tm.updateMatrixWorld(true)
   }
-  container.matrixAutoUpdate = false
   container.updateMatrixWorld(true)
+  container.traverse((o) => {
+    o.matrixAutoUpdate = false
+  })
   return container
 }
 
