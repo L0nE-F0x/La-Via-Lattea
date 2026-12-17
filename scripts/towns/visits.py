@@ -20,12 +20,12 @@ from furnish import restrictions, rectangle
 MARGIN = 1.12
 
 
-def pavements(data):
+def pavements(data, *, courts=True):
     segments = []
     if not data['area']:
         segments.append(g.LineString(extras()['promenade']))
     for r in data['ways'] + data.get('forecourts', []):
-        if r.get('grade'):
+        if r.get('grade') or (not courts and r.get('kind') == 'courtyard'):
             continue
         if 'rings' in r:
             p = g.Polygon(r['rings'][0], r['rings'][1:])
@@ -90,6 +90,10 @@ def visits(data, shapes):
     high, levels = gradients(data['area'], points)
     take = np.isfinite(high) & (high <= 0.33)
     points, levels, high = points[take], levels[take], high[take]
+    # Courtyard paving by itself says nothing about public access. Keep
+    # the street view for shops and hotels wherever one is feasible.
+    public = {tuple(pt) for pt in pavements(data, courts=False)}
+    street = [tuple(pt) in public for pt in points]
     stops = g.STRtree(g.points(points))
     sites = g.STRtree(shapes)
     objects = g.STRtree([footprint(rectangle(o)).buffer(0.53) for o in data['decor']])
@@ -184,6 +188,8 @@ def visits(data, shapes):
             if ref == 'nest' and q.x > -362:
                 continue
             cost = abs(reach - show) * 0.72 + high[n] * 11 + target.distance(pin) * (0.21 if wide else 1.0)
+            if not street[n] and place['kind'] != 'church':
+                cost += 45
             if shop:
                 cost += 9.6 * (1 - cosine) + min(15, abs(level - levels[n]) * 2.8)
             if len(objects.query(view, predicate='intersects')):

@@ -46,9 +46,9 @@ The directory also lists named landmarks, parking groups and mapped streets. Wal
 
 | Base | Results | Walks | Parking groups | Named roads and paths | Surface lines, m | Under buildings, m | Under pistes, m |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| [Sestriere](../public/towns/sestriere.json) | 262 | 146 | 54 | 33 | 29881 | 51 | 2073 |
+| [Sestriere](../public/towns/sestriere.json) | 262 | 151 | 54 | 33 | 29881 | 51 | 2073 |
 | [Borgata](../public/towns/borgata.json) | 32 | 18 | 3 | 5 | 7480 | 4 | 1717 |
-| **Total** | 294 | 164 | 57 | 38 | 37361 | 55 | 3790 |
+| **Total** | 294 | 169 | 57 | 38 | 37361 | 55 | 3790 |
 
 ## Gaps to check
 
