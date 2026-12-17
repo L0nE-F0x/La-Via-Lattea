@@ -5,7 +5,7 @@ import * as T from 'three/webgpu'
 import { attribute, mix as blend, positionWorld, texture, vec3 } from 'three/tsl'
 import { frontAxle, rearAxle } from './base-ground.js'
 import { playerRadius } from './contacts.js'
-import { Batch, clamp, disposeGroup, group, label, mesh, mix } from './geometry.js'
+import { Batch, clamp, disposeGroup, group, mesh, mix } from './geometry.js'
 import { at, bearing, distance, nearest, point, prepare, wrap } from './routes.js'
 import { kandaharBays, kandaharDetails, kandaharStart } from './kandahar.js'
 import { centreNetwork, walkingSigns, squareLamps } from './sestriere-centre.js'
@@ -166,6 +166,82 @@ function stripe(b, height, from, to, width, color = 0xe9eef5) {
   g.dispose()
 }
 
+// Pack multiple text sign plates into a single CanvasTexture atlas + 1 merged Mesh.
+export function signBatch(owner, plates, side = T.DoubleSide) {
+  if (typeof document === 'undefined' || !plates.length) return null
+  const slots = new Map()
+  const entries = []
+  for (const p of plates) {
+    const key = p.text + '\0' + p.bg + '\0' + p.fg
+    if (!slots.has(key)) {
+      slots.set(key, entries.length)
+      entries.push({ text: p.text, bg: p.bg, fg: p.fg })
+    }
+  }
+  const cols = entries.length > 8 ? 2 : 1
+  const rows = Math.ceil(entries.length / cols)
+  const slotW = 512,
+    slotH = 96
+  const canvas = document.createElement('canvas')
+  canvas.width = cols * slotW
+  canvas.height = rows * slotH
+  const ctx = canvas.getContext('2d')
+  ctx.font = '700 60px "Barlow Condensed",sans-serif'
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  for (let i = 0; i < entries.length; i++) {
+    const { text, bg, fg } = entries[i]
+    const cx = (i % cols) * slotW,
+      cy = Math.floor(i / cols) * slotH
+    ctx.fillStyle = bg
+    ctx.fillRect(cx, cy, slotW, slotH)
+    ctx.fillStyle = fg
+    ctx.fillText(text, cx + 256, cy + 46, 470)
+  }
+  const map = new T.CanvasTexture(canvas)
+  map.colorSpace = T.SRGBColorSpace
+  const mat = new T.MeshBasicMaterial({ map, side })
+  const pos = [],
+    norm = [],
+    uv = [],
+    idx = []
+  for (const p of plates) {
+    const slot = slots.get(p.text + '\0' + p.bg + '\0' + p.fg)
+    const col = slot % cols,
+      row = Math.floor(slot / cols)
+    const u0 = (col * slotW + 1) / canvas.width,
+      u1 = ((col + 1) * slotW - 1) / canvas.width
+    const v1 = 1 - (row * slotH + 1) / canvas.height,
+      v0 = 1 - ((row + 1) * slotH - 1) / canvas.height
+    const hw = p.w * 0.5,
+      hh = p.h * 0.5
+    const c = Math.cos(p.yaw),
+      s = Math.sin(p.yaw)
+    const base = pos.length / 3
+    for (const [lx, ly, tu, tv] of [
+      [-hw, hh, u0, v1],
+      [hw, hh, u1, v1],
+      [-hw, -hh, u0, v0],
+      [hw, -hh, u1, v0],
+    ]) {
+      pos.push(p.x + lx * c, p.y + ly, p.z - lx * s)
+      norm.push(s, 0, c)
+      uv.push(tu, tv)
+    }
+    idx.push(base, base + 2, base + 1, base + 2, base + 3, base + 1)
+  }
+  const geo = new T.BufferGeometry()
+  geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3))
+  geo.setAttribute('normal', new T.Float32BufferAttribute(norm, 3))
+  geo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
+  geo.setIndex(idx)
+  const m = mesh(geo, mat, owner)
+  m.castShadow = false
+  m.matrixAutoUpdate = false
+  m.updateMatrixWorld(true)
+  return m
+}
+
 export function surfaceMesh(town, grain, owner, spaces = bays) {
   const { west, north, cols, cells, level, verge } = town.mesh
   const index = new Map(),
@@ -174,6 +250,9 @@ export function surfaceMesh(town, grain, owner, spaces = bays) {
     track = [],
     packed = [],
     idx = []
+  const tileSize = 120
+  const tileIdx = new Map()
+  const tileBounds = new Map()
   const vertex = (k) => {
     if (index.has(k)) return index.get(k)
     const x = west + (k % cols),
@@ -207,20 +286,49 @@ export function surfaceMesh(town, grain, owner, spaces = bays) {
     return pos.length / 3 - 1
   }
   for (const k of cells) {
-    const [a, b, c, d] = [k, k + 1, k + cols, k + cols + 1].map(vertex)
+    const a = vertex(k),
+      b = vertex(k + 1),
+      c = vertex(k + cols),
+      d = vertex(k + cols + 1)
     idx.push(a, c, b, b, c, d)
+    const x = pos[a * 3],
+      z = pos[a * 3 + 2]
+    const tk = Math.floor(x / tileSize) + Math.floor(z / tileSize) * 65536
+    let list = tileIdx.get(tk)
+    let box = tileBounds.get(tk)
+    if (!list) {
+      list = []
+      tileIdx.set(tk, list)
+      box = new T.Box3()
+      tileBounds.set(tk, box)
+    }
+    list.push(a, c, b, b, c, d)
+    for (const v of [a, b, c, d]) {
+      const o = v * 3
+      const vx = pos[o],
+        vy = pos[o + 1],
+        vz = pos[o + 2]
+      if (vx < box.min.x) box.min.x = vx
+      if (vx > box.max.x) box.max.x = vx
+      if (vy < box.min.y) box.min.y = vy
+      if (vy > box.max.y) box.max.y = vy
+      if (vz < box.min.z) box.min.z = vz
+      if (vz > box.max.z) box.max.z = vz
+    }
   }
   const g = new T.BufferGeometry()
   g.setIndex(idx)
-  g.setAttribute('position', new T.Float32BufferAttribute(pos, 3))
-  for (const [name, values] of [
-    ['kerb', kerb],
-    ['track', track],
-    ['packed', packed],
-  ])
-    g.setAttribute(name, new T.Float32BufferAttribute(values, 1))
+  const posAttr = new T.Float32BufferAttribute(pos, 3)
+  const kerbAttr = new T.Float32BufferAttribute(kerb, 1)
+  const trackAttr = new T.Float32BufferAttribute(track, 1)
+  const packedAttr = new T.Float32BufferAttribute(packed, 1)
+  g.setAttribute('position', posAttr)
+  g.setAttribute('kerb', kerbAttr)
+  g.setAttribute('track', trackAttr)
+  g.setAttribute('packed', packedAttr)
   g.computeVertexNormals()
-  const material = new T.MeshLambertNodeMaterial({ side: T.DoubleSide })
+  const normalAttr = g.attributes.normal
+  const material = new T.MeshLambertNodeMaterial()
   const sample = (scale) => (grain ? texture(grain, positionWorld.xz.div(scale)) : vec3(0.5))
   const slush = sample(31).g,
     grit = sample(4.1).g
@@ -238,10 +346,36 @@ export function surfaceMesh(town, grain, owner, spaces = bays) {
   material.colorNode = blend(base, snowy, shoulder)
   asphalt(material, shoulder.max(pack.min(1).mul(0.72)))
   streetLight(material)
-  const m = mesh(g, material, owner)
-  m.name = 'Town streets'
-  m.castShadow = false
-  return m
+  if (tileIdx.size <= 1) {
+    const m = mesh(g, material, owner)
+    m.name = 'Town streets'
+    m.castShadow = false
+    m.matrixAutoUpdate = false
+    m.updateMatrixWorld(true)
+    return m
+  }
+  const container = group(owner)
+  container.name = 'Town streets'
+  container.geometry = g
+  for (const [tk, list] of tileIdx) {
+    const tileGeo = new T.BufferGeometry()
+    tileGeo.setAttribute('position', posAttr)
+    tileGeo.setAttribute('normal', normalAttr)
+    tileGeo.setAttribute('kerb', kerbAttr)
+    tileGeo.setAttribute('track', trackAttr)
+    tileGeo.setAttribute('packed', packedAttr)
+    tileGeo.setIndex(list)
+    tileGeo.boundingBox = tileBounds.get(tk)
+    tileGeo.boundingSphere = new T.Sphere()
+    tileGeo.boundingBox.getBoundingSphere(tileGeo.boundingSphere)
+    const tm = mesh(tileGeo, material, container)
+    tm.castShadow = false
+    tm.matrixAutoUpdate = false
+    tm.updateMatrixWorld(true)
+  }
+  container.matrixAutoUpdate = false
+  container.updateMatrixWorld(true)
+  return container
 }
 
 export function paintBays(detail, ground, bays) {
@@ -377,6 +511,7 @@ export function createTownMotor(view, atlas, world, drive, valley) {
       for (const dy of [0.74, 0.92, 1.1]) trim(front, v, lowest + dy, 0.267, 0.267, 0.08, 0xefab38)
     }
   }
+  const signPlates = []
   for (const [i, bay] of bays.filter((b) => b.kind === 'covered').entries()) {
     const v = (i - 1.5) * 3.2
     trim(0, v, soffit - 0.04, 1.8, 0.24, 0.08, 0x223346)
@@ -384,16 +519,13 @@ export function createTownMotor(view, atlas, world, drive, valley) {
     trim(back - 0.17, v, lowest + 0.54, 0.08, 3, 0.22, 0x213747)
     trim(back - 0.17, v, lowest + 0.54, 0.1, 1.6, 0.11, 0xf2b743)
     if (typeof document === 'undefined') continue
-    const face = label('P   /   ' + bay.number + '    POSSETTO', '#1d476a', '#fff6d9')
+    const text = 'P   /   ' + bay.number + '    POSSETTO'
     for (const [u, y, w] of [
       [back - 0.16, soffit - 0.6, 1.95],
       [front - 0.79, soffit + 0.135, 1.15],
     ]) {
-      const plate = mesh(new T.PlaneGeometry(w, w * 0.19), face, root)
       const [x, z] = spot(centre, along, u, v)
-      plate.position.set(x, y, z)
-      plate.rotation.y = along - Math.PI / 2
-      plate.castShadow = false
+      signPlates.push({ text, bg: '#1d476a', fg: '#fff6d9', x, y, z, w, h: w * 0.19, yaw: along - Math.PI / 2 })
     }
   }
 
@@ -423,20 +555,31 @@ export function createTownMotor(view, atlas, world, drive, valley) {
     detail.box(white, x, y + height, z, 1.5, 0.36, 0.05, 0, yaw)
     posts.push([x, z, 1.5, 0.12, yaw])
     if (typeof document === 'undefined') continue
-    const face = label(text, '#f4f2ea', color)
-    face.side = T.FrontSide
     for (const turn of [0, Math.PI]) {
-      const plate = mesh(new T.PlaneGeometry(1.42, 0.28), face, root)
-      plate.position.set(x + Math.sin(yaw + turn) * 0.031, y + height, z + Math.cos(yaw + turn) * 0.031)
-      plate.rotation.y = yaw + turn
-      plate.castShadow = false
+      signPlates.push({
+        text,
+        bg: '#f4f2ea',
+        fg: color,
+        x: x + Math.sin(yaw + turn) * 0.031,
+        y: y + height,
+        z: z + Math.cos(yaw + turn) * 0.031,
+        w: 1.42,
+        h: 0.28,
+        yaw: yaw + turn,
+      })
     }
   }
+  const signMesh = signBatch(root, signPlates, T.FrontSide)
   const lotBoxes = uptown ? kandaharDetails(detail, ground) : []
   const color = attribute('color', 'vec3')
   const timber = color.r.greaterThan(color.b.mul(1.6)).and(color.g.lessThan(0.38))
   const coat = clad(color, wallUV().div(1.75), timber.select(1, 3), timber.select(0.86, 0.32))
-  mesh(detail.geom(), coat, root).name = 'Town street details'
+  const detailMesh = mesh(detail.geom(), coat, root)
+  detailMesh.name = 'Town street details'
+  root.updateMatrixWorld(true)
+  root.traverse((o) => {
+    o.matrixAutoUpdate = false
+  })
 
   // The marker posts that scenery.js plants every 35 m beside the SP23.
   const markers = []
@@ -497,6 +640,8 @@ export function createTownMotor(view, atlas, world, drive, valley) {
       root.visible = distance(p, [-170, 400]) < 1100
     },
     dispose() {
+      signMesh?.material.map?.dispose()
+      signMesh?.material.dispose()
       disposeGroup(root)
       root.removeFromParent()
     },

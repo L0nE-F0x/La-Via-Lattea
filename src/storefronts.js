@@ -5,12 +5,12 @@ import { fittings } from './village-dressing.js'
 import { doorGlass } from './door-glass.js'
 import { treadDepth } from './base-ground.js'
 import * as T from 'three/webgpu'
-import { Batch, group, label, mesh } from './geometry.js'
+import { Batch, group } from './geometry.js'
+import { signBatch } from './town-motor.js'
 
 // Reuse joinery and lettering for the visible village. The illuminated
 // brass lanterns are a common landmark at every accessible doorway.
 export function storefronts(scene, doors) {
-  const portal = group()
   const b = new Batch()
   const windows = doorGlass()
   b.box(0x271a18, 0, 1.15, 0.255, 2.12, 2.84, 0.28)
@@ -54,23 +54,82 @@ export function storefronts(scene, doors) {
     }
   }
   const colors = { shop: '#194048', cafe: '#982d25', lodge: '#31273a' }
-  const type = new T.PlaneGeometry(2.04, 0.391)
-  const labels = new Map()
   const nearby = group(scene)
+  nearby.matrixAutoUpdate = false
+  nearby.updateMatrixWorld(true)
+  const cap = Math.max(1, doors.length)
+  const variantMeshes = variants.map((geo) => {
+    const m = new T.InstancedMesh(geo, trim, cap)
+    m.count = 0
+    m.visible = false
+    m.castShadow = m.receiveShadow = true
+    m.matrixAutoUpdate = false
+    m.updateMatrixWorld(true)
+    nearby.add(m)
+    return m
+  })
+  const windowMeshes = {}
+  for (const kind of ['shop', 'cafe', 'lodge']) {
+    const src = windows[kind]
+    const m = new T.InstancedMesh(src.geometry, src.material, cap)
+    m.count = 0
+    m.visible = false
+    m.castShadow = m.receiveShadow = false
+    m.matrixAutoUpdate = false
+    m.updateMatrixWorld(true)
+    nearby.add(m)
+    windowMeshes[kind] = m
+  }
+  const obj = new T.Object3D()
+  let signMesh = null
+  let lastSig = null
+  function finishInstanced(m) {
+    m.visible = m.count > 0
+    if (!m.count) return
+    m.instanceMatrix.clearUpdateRanges()
+    m.instanceMatrix.addUpdateRange(0, m.count * 16)
+    m.instanceMatrix.needsUpdate = true
+    m.computeBoundingSphere()
+  }
   function display(x, z) {
-    nearby.clear()
     const visible = doors.filter(({ wall }) => Math.hypot(wall[0] - x, wall[1] - z) <= 240)
+    const sig = visible.map((d) => d.building + ':' + d.wall[0]).join('|')
+    if (sig === lastSig) return visible
+    lastSig = sig
+    for (const m of variantMeshes) m.count = 0
+    for (const kind of ['shop', 'cafe', 'lodge']) windowMeshes[kind].count = 0
+    const plates = []
     for (const { wall, yaw, name, kind, h, steps, partner } of visible) {
-      const entry = portal.clone()
-      mesh(variants[steps], trim, entry)
-      entry.add(windows[kind].clone())
-      if (!labels.has(name))
-        labels.set(name, label(partner === 'surf' ? 'NOLEGGIO' : name.toUpperCase(), colors[kind], '#fff2cb'))
-      mesh(type, labels.get(name), entry, 0, 2.32, 0.535)
-      entry.position.set(wall[0], h, wall[1])
-      entry.rotation.y = yaw
-      nearby.add(entry)
+      obj.position.set(wall[0], h, wall[1])
+      obj.rotation.set(0, yaw, 0)
+      obj.scale.set(1, 1, 1)
+      obj.updateMatrix()
+      const vm = variantMeshes[steps]
+      vm.setMatrixAt(vm.count++, obj.matrix)
+      const wm = windowMeshes[kind]
+      wm.setMatrixAt(wm.count++, obj.matrix)
+      plates.push({
+        text: partner === 'surf' ? 'NOLEGGIO' : name.toUpperCase(),
+        bg: colors[kind],
+        fg: '#fff2cb',
+        x: wall[0] + Math.sin(yaw) * 0.535,
+        y: h + 2.32,
+        z: wall[1] + Math.cos(yaw) * 0.535,
+        w: 2.04,
+        h: 0.391,
+        yaw,
+      })
     }
+    for (const m of variantMeshes) finishInstanced(m)
+    for (const kind of ['shop', 'cafe', 'lodge']) finishInstanced(windowMeshes[kind])
+    if (signMesh) {
+      signMesh.removeFromParent()
+      signMesh.geometry.dispose()
+      signMesh.material.map?.dispose()
+      signMesh.material.dispose()
+      signMesh = null
+    }
+    signMesh = signBatch(nearby, plates, T.FrontSide)
     return visible
   }
   display.focus = decor.focus

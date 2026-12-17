@@ -18,35 +18,52 @@ export function snowTracks(small = false) {
   // Keep the rider's marks independent of crowd size.
   const player = { items: Array(1600), cursor: 0, count: 0 }
   const guests = { items: Array(3000), cursor: 0, count: 0 }
-  let lastX, lastZ, hour, slide
+  let lastX, lastZ, hour, slide, oxTex, ozTex, evictedInWindow = false, hasMarks = false
   function paint(i, height) {
     // Leave the trough unbroken at the shared end of two segments.
-    if (height < 0) bytes[i] = Math.min(bytes[i], Math.max(0, 128 + height))
-    else if (bytes[i] >= 128) bytes[i] = Math.max(bytes[i], Math.min(255, 128 + height))
+    const prev = bytes[i]
+    let next = prev
+    if (height < 0) next = Math.min(prev, Math.max(0, 128 + height))
+    else if (prev >= 128) next = Math.max(prev, Math.min(255, 128 + height))
+    if (next !== prev) {
+      bytes[i] = next
+      return true
+    }
+    return false
   }
 
-  function draw(mark) {
+  function draw(mark, clipLeft = 0, clipTop = 0, clipRight = n - 1, clipBottom = n - 1) {
     const x = (mark.x - origin.value.x) * scale + (n - 1) * 0.5
     const z = (mark.z - origin.value.y) * scale + (n - 1) * 0.5
     const dx = mark.dx * scale,
       dz = mark.dz * scale
     const radius = mark.foot ? 0 : mark.radius * scale
     const extent = mark.foot ? 0.22 * scale : radius * (mark.board ? 2.02 : 1.74)
+    const span = mark.board ? mark.skid * 0.54 * scale : 0
+    // Fast AABB reject before sqrt/trig when replaying marks against an exposed strip.
+    const maxReach = extent + (span ? span * (1 + Math.abs(mark.sweep)) : 0)
+    if (
+      x + (dx > 0 ? dx : 0) + maxReach < clipLeft ||
+      x + (dx < 0 ? dx : 0) - maxReach > clipRight ||
+      z + (dz > 0 ? dz : 0) + maxReach < clipTop ||
+      z + (dz < 0 ? dz : 0) - maxReach > clipBottom
+    )
+      return false
     const len = mark.board ? Math.sqrt(dx * dx + dz * dz) : 1
     const s = dx / len,
       c = dz / len
-    const span = mark.board ? mark.skid * 0.54 * scale : 0
     const reachX = extent + (span ? span * Math.abs(c + mark.sweep * s) : 0)
     const reachZ = extent + (span ? span * Math.abs(mark.sweep * c - s) : 0)
-    const left = Math.max(0, Math.ceil(x + Math.min(0, dx) - reachX))
-    const top = Math.max(0, Math.ceil(z + Math.min(0, dz) - reachZ))
-    const right = Math.min(n - 1, Math.floor(x + Math.max(0, dx) + reachX))
-    const bottom = Math.min(n - 1, Math.floor(z + Math.max(0, dz) + reachZ))
-    if (left > right || top > bottom) return
+    const left = Math.max(clipLeft, Math.ceil(x + Math.min(0, dx) - reachX))
+    const top = Math.max(clipTop, Math.ceil(z + Math.min(0, dz) - reachZ))
+    const right = Math.min(clipRight, Math.floor(x + Math.max(0, dx) + reachX))
+    const bottom = Math.min(clipBottom, Math.floor(z + Math.max(0, dz) + reachZ))
+    if (left > right || top > bottom) return false
     const inv = 1 / (dx * dx + dz * dz || 1)
-    const ox = Math.round(origin.value.x * scale),
-      oz = Math.round(origin.value.y * scale)
+    const ox = oxTex ?? Math.round(origin.value.x * scale),
+      oz = ozTex ?? Math.round(origin.value.y * scale)
     const transition = radius * 1.3
+    let touched = false
     for (let j = top; j <= bottom; j++)
       for (let i = left; i <= right; i++) {
         const u = i - x,
@@ -61,8 +78,11 @@ export function snowTracks(small = false) {
           const edge = Math.hypot(across, along - clamp(along, heel ? -0.102 : 0.018, heel ? -0.099 : 0.108))
           const d = edge / (heel ? 0.065 : 0.073)
           const lug = clamp(Math.sin(along * 96) * 0.5 + 0.5)
-          if (d < 1) paint(index, -(66 + 39 * lug) * clamp((1 - d) * 3.8))
-          else if (d < 1.49) paint(index, 29 * clamp((1.49 - d) * 2))
+          if (d < 1) {
+            if (paint(index, -(66 + 39 * lug) * clamp((1 - d) * 3.8))) touched = true
+          } else if (d < 1.49) {
+            if (paint(index, 29 * clamp((1.49 - d) * 2))) touched = true
+          }
           continue
         }
         if (mark.board) {
@@ -97,12 +117,12 @@ export function snowTracks(small = false) {
             const line = clamp(1 - Math.abs(profile - 0.655) * 3.3)
             const cut = line * mark.bite * 0.4 * (1 - outer)
             const bed = 0.54 + 0.25 * (1 - profile * profile) + (softness - 0.5 * loose) * 0.21
-            paint(index, -pressure * (cut + bed) * clamp((1 - profile) * transition + 0.19))
+            if (paint(index, -pressure * (cut + bed) * clamp((1 - profile) * transition + 0.19))) touched = true
           } else {
             const width = 0.296 + (0.074 + 0.187 * softness) * outer
             const height = 0.39 + 0.26 * grain + (0.37 + 0.16 * grain) * outer
             const rim = clamp(1 - Math.abs(profile - (1 + width * 0.91)) / width)
-            paint(index, rim * pressure * height)
+            if (paint(index, rim * pressure * height)) touched = true
           }
           continue
         }
@@ -111,16 +131,37 @@ export function snowTracks(small = false) {
           b = v - dz * t
         const d = Math.sqrt(a * a + b * b) / radius
         const side = (dz * u - dx * v) * mark.side > 0 ? 1 : 0.52
-        if (d <= 1) paint(index, -mark.pressure * (0.49 + 0.51 * clamp(1 - d * d)))
-        else if (d < 1.7) paint(index, (1 - Math.abs(d - 1.35) / 0.35) * mark.pressure * side)
+        if (d <= 1) {
+          if (paint(index, -mark.pressure * (0.49 + 0.51 * clamp(1 - d * d)))) touched = true
+        } else if (d < 1.7) {
+          if (paint(index, (1 - Math.abs(d - 1.35) / 0.35) * mark.pressure * side)) touched = true
+        }
       }
+    if (touched) hasMarks = true
+    return touched
+  }
+  function inWindow(mark) {
+    const half = width * 0.5 + 3
+    return (
+      Math.abs(mark.x - origin.value.x) <= half &&
+      Math.abs(mark.z - origin.value.y) <= half
+    )
   }
   function stamp(mark, bank = player) {
+    if (bank.count === bank.items.length) {
+      const old = bank.items[bank.cursor]
+      if (old && inWindow(old)) evictedInWindow = true
+    }
     bank.items[bank.cursor] = mark
     bank.cursor = (bank.cursor + 1) % bank.items.length
     bank.count = Math.min(bank.count + 1, bank.items.length)
-    draw(mark)
-    texture.needsUpdate = true
+    if (draw(mark)) texture.needsUpdate = true
+  }
+  function replayStrip(l, t, r, b) {
+    for (const { items, cursor, count } of [guests, player]) {
+      const len = items.length
+      for (let i = count; i > 0; i--) draw(items[(cursor - i + len) % len], l, t, r, b)
+    }
   }
   function move(p, time = hour) {
     const groomed = hour !== undefined && (time < hour || (hour < 22 && time >= 22))
@@ -128,14 +169,60 @@ export function snowTracks(small = false) {
     if (groomed) {
       player.count = guests.count = 0
       lastX = slide = undefined
+      evictedInWindow = false
     }
     const dx = p[0] - origin.value.x,
       dz = p[1] - origin.value.y
-    if (!groomed && Math.max(Math.abs(dx), Math.abs(dz)) < width * 0.17) return
-    origin.value.set(Math.round(p[0] * scale) / scale, Math.round(p[1] * scale) / scale)
-    bytes.fill(128)
-    for (const { items, cursor, count } of [guests, player]) {
-      for (let i = count; i > 0; i--) draw(items[(cursor - i + items.length) % items.length])
+    if (!groomed && oxTex !== undefined && Math.max(Math.abs(dx), Math.abs(dz)) < width * 0.17) return
+    const nextOx = Math.round(p[0] * scale),
+      nextOz = Math.round(p[1] * scale)
+    const hadOrigin = oxTex !== undefined
+    const shiftX = hadOrigin ? nextOx - oxTex : n
+    const shiftZ = hadOrigin ? nextOz - ozTex : n
+    oxTex = nextOx
+    ozTex = nextOz
+    origin.value.set(oxTex / scale, ozTex / scale)
+    if (!groomed && hadOrigin && shiftX === 0 && shiftZ === 0) return
+    if (groomed || !hadOrigin || evictedInWindow || Math.abs(shiftX) >= n || Math.abs(shiftZ) >= n) {
+      evictedInWindow = false
+      const wasDirty = hasMarks
+      if (hasMarks || groomed) bytes.fill(128)
+      hasMarks = false
+      if (player.count || guests.count) replayStrip(0, 0, n - 1, n - 1)
+      if (wasDirty || hasMarks || groomed) texture.needsUpdate = true
+      return
+    }
+    if (!hasMarks && !player.count && !guests.count) return
+    // Shift existing texels in place by exact integer (shiftX, shiftZ),
+    // clear only the exposed L-strip, and replay only marks touching that strip.
+    const jStart = shiftZ >= 0 ? 0 : n - 1
+    const jEnd = shiftZ >= 0 ? n - shiftZ : -shiftZ - 1
+    const jStep = shiftZ >= 0 ? 1 : -1
+    for (let j = jStart; j !== jEnd; j += jStep) {
+      const dstRow = j * n
+      const srcRow = (j + shiftZ) * n
+      if (shiftX > 0) {
+        bytes.copyWithin(dstRow, srcRow + shiftX, srcRow + n)
+        bytes.fill(128, dstRow + n - shiftX, dstRow + n)
+      } else if (shiftX < 0) {
+        const ax = -shiftX
+        bytes.copyWithin(dstRow + ax, srcRow, srcRow + n - ax)
+        bytes.fill(128, dstRow, dstRow + ax)
+      } else {
+        bytes.copyWithin(dstRow, srcRow, srcRow + n)
+      }
+    }
+    if (shiftZ > 0) bytes.fill(128, (n - shiftZ) * n, n * n)
+    else if (shiftZ < 0) bytes.fill(128, 0, -shiftZ * n)
+    if (player.count || guests.count) {
+      if (shiftZ > 0) replayStrip(0, n - shiftZ, n - 1, n - 1)
+      else if (shiftZ < 0) replayStrip(0, 0, n - 1, -shiftZ - 1)
+      if (shiftX !== 0) {
+        const vTop = shiftZ < 0 ? -shiftZ : 0
+        const vBottom = shiftZ > 0 ? n - 1 - shiftZ : n - 1
+        if (shiftX > 0) replayStrip(n - shiftX, vTop, n - 1, vBottom)
+        else replayStrip(0, vTop, -shiftX - 1, vBottom)
+      }
     }
     texture.needsUpdate = true
   }

@@ -135,9 +135,38 @@ export function createVillageWayfinding(parent, { name, area, sites }) {
   }
   timber.bake(root)
   const material = new T.MeshBasicMaterial({ map: atlas, color: 0xffffff })
-  for (const plane of planes) mesh(plane, material, root).castShadow = false
+  if (planes.length) {
+    const pos = [],
+      norm = [],
+      uv = [],
+      idx = []
+    for (const plane of planes) {
+      const base = pos.length / 3
+      const pAttr = plane.attributes.position,
+        nAttr = plane.attributes.normal,
+        uAttr = plane.attributes.uv
+      for (let i = 0; i < pAttr.count; i++) {
+        pos.push(pAttr.getX(i), pAttr.getY(i), pAttr.getZ(i))
+        norm.push(nAttr.getX(i), nAttr.getY(i), nAttr.getZ(i))
+        uv.push(uAttr.getX(i), uAttr.getY(i))
+      }
+      const pIdx = plane.index
+      for (let i = 0; i < pIdx.count; i++) idx.push(base + pIdx.getX(i))
+      plane.dispose()
+    }
+    const merged = new T.BufferGeometry()
+    merged.setAttribute('position', new T.Float32BufferAttribute(pos, 3))
+    merged.setAttribute('normal', new T.Float32BufferAttribute(norm, 3))
+    merged.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
+    merged.setIndex(idx)
+    mesh(merged, material, root).castShadow = false
+  }
   const lamp = paint.p.length ? new T.MeshBasicMaterial({ vertexColors: true }) : null
   if (lamp) mesh(paint.geom(), lamp, root)
+  root.updateMatrixWorld(true)
+  root.traverse((o) => {
+    o.matrixAutoUpdate = false
+  })
   return {
     group: root,
     boxes,

@@ -11,6 +11,8 @@ import {
   uniform,
   texture,
   attribute,
+  Fn,
+  If,
 } from 'three/tsl'
 import { clamp, random } from './geometry.js'
 import { snowConditions } from './snow-surface.js'
@@ -95,13 +97,22 @@ function impressions(tracks, range) {
     .mul(range.smoothstep(24, 35).oneMinus())
   const step = 1 / tracks.texture.image.width
   function depth(x, z) {
-    return texture(tracks.texture, textureUV.add(vec2(x * step, z * step))).r
+    return texture(tracks.texture, textureUV.add(vec2(x * step, z * step))).level(0).r
   }
-  const center = depth(0, 0)
-  const relief = center.sub(128 / 255).mul(mask)
-  const tilt = vec2(depth(-1, 0).sub(depth(1, 0)), depth(0, -1).sub(depth(0, 1)))
-    .mul(mask)
-    .mul(0.62)
+  const packed = Fn(() => {
+    const out = vec3(0, 0, 0).toVar()
+    If(mask.greaterThan(0), () => {
+      const center = depth(0, 0)
+      const relief = center.sub(128 / 255).mul(mask)
+      const tilt = vec2(depth(-1, 0).sub(depth(1, 0)), depth(0, -1).sub(depth(0, 1)))
+        .mul(mask)
+        .mul(0.62)
+      out.assign(vec3(relief, tilt.x, tilt.y))
+    })
+    return out
+  })()
+  const relief = packed.x
+  const tilt = packed.yz
   // Compressed snow takes on the colour of skylight. Keep raised lips
   // diffuse so they stay legible in both low sun and full mountain shade.
   const tone = relief
@@ -311,5 +322,6 @@ export function snowShader({
     .mul(bank.add(1))
     .mul(ambient)
   surface.normalNode = transformNormalToView(terrainNormal)
-  return { surface, loose, softBump, setHour }
+  const farScale = basin.sub(0.54).mul(0.21).mul(vec3(0.91, 0.74, 0.57)).add(0.987)
+  return { surface, loose, softBump, farScale, setHour }
 }

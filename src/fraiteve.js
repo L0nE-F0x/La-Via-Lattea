@@ -3,12 +3,14 @@ import { streetLight } from './village-spill.js'
 import * as T from 'three/webgpu'
 import { attribute, mix, positionWorld, texture, vec3 } from 'three/tsl'
 import { villageSurface } from './base-ground.js'
-import { Batch, group, label, mesh } from './geometry.js'
+import { Batch, group, mesh } from './geometry.js'
 import { point } from './routes.js'
 import { cinema, piazzaEdge, walkingSigns, squareLamps } from './sestriere-centre.js'
+import { signBatch } from './town-motor.js'
 
 // Use the same diagonals and near grid as the snow. Square paving, the
 // pedestrian street and the arcades follow the hillside without a flat slab.
+// Chunk into ~120 m frustum-culled tiles sharing vertex attributes.
 function paving(root, terrain, snow, centre) {
   const step = terrain.nearStep || 1.5
   const H = villageSurface(terrain.height, snow, step)
@@ -16,6 +18,9 @@ function paving(root, terrain, snow, centre) {
     edges = [],
     indices = [],
     vertices = new Map()
+  const tileSize = 120
+  const tileIdx = new Map()
+  const tileBounds = new Map()
   function vertex(i, j) {
     const k = i + 4096 * j
     if (vertices.has(k)) return vertices.get(k)
@@ -39,12 +44,37 @@ function paving(root, terrain, snow, centre) {
         c = vertex(i, j + 1),
         d = vertex(i + 1, j + 1)
       indices.push(a, c, b, b, c, d)
+      const tk = Math.floor(x / tileSize) + Math.floor(z / tileSize) * 65536
+      let list = tileIdx.get(tk)
+      let box = tileBounds.get(tk)
+      if (!list) {
+        list = []
+        tileIdx.set(tk, list)
+        box = new T.Box3()
+        tileBounds.set(tk, box)
+      }
+      list.push(a, c, b, b, c, d)
+      for (const v of [a, b, c, d]) {
+        const o = v * 3
+        const vx = positions[o],
+          vy = positions[o + 1],
+          vz = positions[o + 2]
+        if (vx < box.min.x) box.min.x = vx
+        if (vx > box.max.x) box.max.x = vx
+        if (vy < box.min.y) box.min.y = vy
+        if (vy > box.max.y) box.max.y = vy
+        if (vz < box.min.z) box.min.z = vz
+        if (vz > box.max.z) box.max.z = vz
+      }
     }
   const geo = new T.BufferGeometry()
-  geo.setAttribute('position', new T.Float32BufferAttribute(positions, 3))
-  geo.setAttribute('pavement', new T.Float32BufferAttribute(edges, 1))
+  const posAttr = new T.Float32BufferAttribute(positions, 3)
+  const edgeAttr = new T.Float32BufferAttribute(edges, 1)
+  geo.setAttribute('position', posAttr)
+  geo.setAttribute('pavement', edgeAttr)
   geo.setIndex(indices)
   geo.computeVertexNormals()
+  const normalAttr = geo.attributes.normal
   const mat = new T.MeshLambertNodeMaterial()
   const grain = texture(terrain.grain, positionWorld.xz.div(4.8)).g
   const snowpack = texture(terrain.grain, positionWorld.xz.div(32)).g
@@ -58,7 +88,17 @@ function paving(root, terrain, snow, centre) {
   mat.colorNode = mix(stone, vec3(0.82, 0.87, 0.93), cover)
   asphalt(mat, cover, grainTile.rock)
   streetLight(mat)
-  mesh(geo, mat, root).castShadow = false
+  for (const [tk, list] of tileIdx) {
+    const tileGeo = new T.BufferGeometry()
+    tileGeo.setAttribute('position', posAttr)
+    tileGeo.setAttribute('normal', normalAttr)
+    tileGeo.setAttribute('pavement', edgeAttr)
+    tileGeo.setIndex(list)
+    tileGeo.boundingBox = tileBounds.get(tk)
+    tileGeo.boundingSphere = new T.Sphere()
+    tileGeo.boundingBox.getBoundingSphere(tileGeo.boundingSphere)
+    mesh(tileGeo, mat, root).castShadow = false
+  }
 }
 
 export function fraiteve(view, world, motor) {
@@ -71,18 +111,10 @@ export function fraiteve(view, world, motor) {
   const brass = 0xb98846,
     dark = 0x202832,
     wine = 0x781f27
+  const signPlates = []
   function face(p, yaw, height, words, width, color, ink, distance = 0.06) {
     const q = point(p, yaw, distance)
-    const sign = mesh(
-      new T.PlaneGeometry(width, width * 0.19),
-      label(words, color, ink),
-      root,
-      q[0],
-      height,
-      q[1],
-    )
-    sign.rotation.y = yaw
-    sign.castShadow = false
+    signPlates.push({ text: words, bg: color, fg: ink, x: q[0], y: height, z: q[1], w: width, h: width * 0.19, yaw })
   }
   // The cinema is behind the retail frontage. Mark the public side on the
   // square separately from the auditorium visible from Via Piave.
@@ -130,9 +162,14 @@ export function fraiteve(view, world, motor) {
       lights.ball(0xffe6b6, x + u, h + 3.573, z + v, 0.247, 0.09, 0.247)
     }
   }
+  signBatch(root, signPlates, T.DoubleSide)
   stone.bake(root)
   const bulbs = mesh(lights.geom(), new T.MeshBasicMaterial({ vertexColors: true }), root)
   bulbs.castShadow = false
+  root.updateMatrixWorld(true)
+  root.traverse((o) => {
+    o.matrixAutoUpdate = false
+  })
   return (p) => {
     root.visible = Math.hypot(p[0], p[1] - 240) < 585
   }

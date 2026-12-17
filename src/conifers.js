@@ -266,16 +266,34 @@ export function conifer(instanced, species, small, crust, art) {
     return mat
   }
   // The fullest view in the resort holds 11,500 golden and 9,700 bare
-  // larches, or half that within the shorter range on a phone.
+  // larches, or half that within the shorter range on a phone. Partition far
+  // cards into 4 quadrants so ~70% behind the camera frustum-cull cleanly.
   const stand = larch ? (small ? 8000 : 16000) : small ? 16000 : 35000
   const close = instanced(leaves, material(maps.near, 0.29, true), 215, true)
-  const far = instanced(distantTree(), material(maps.far, 0.19), stand)
+  const farGeo = distantTree()
+  const farMat = material(maps.far, 0.19)
   // The close boughs darken inside the crown via vertex colours. Larch
   // cards bake that shade into the texture. Evergreen cards need it here.
-  if (!larch) far.material.color.setScalar(0.5)
+  if (!larch) farMat.color.setScalar(0.5)
+  const quadCap = Math.ceil(stand * 0.65)
+  const farQuads = Array.from({ length: 4 }, (_, q) => {
+    const mesh = instanced(farGeo, farMat, quadCap)
+    mesh.name = species + '-far-' + q
+    mesh.frustumCulled = true
+    mesh.boundingBox = new T.Box3()
+    mesh.boundingSphere = new T.Sphere()
+    return mesh
+  })
+  const farSummary = new T.Object3D()
+  farSummary.name = species + '-far'
+  farSummary.visible = false
+  Object.defineProperties(farSummary, {
+    count: { get: () => farQuads[0].count + farQuads[1].count + farQuads[2].count + farQuads[3].count },
+    instanceMatrix: { get: () => ({ count: stand }) },
+  })
+  farQuads[0].add(farSummary)
   const branches = instanced(branch, crust, 110)
   close.name = species + '-close'
-  far.name = species + '-far'
   branches.name = species + '-branches'
-  return { close, far, branches }
+  return { close, far: farQuads[0], farQuads, branches }
 }

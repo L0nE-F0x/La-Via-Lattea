@@ -192,8 +192,11 @@ function frontage(b, building, seed, H, shops, wing, glass) {
 // blocks to keep most of the geometry outside the camera and shadow frusta.
 export function piazza(scene, quarter, H, towers, bays) {
   // Keep both landmarks visible from the slopes when street detail is culled.
-  for (const [x, z, color, radius, floors] of towers)
-    mesh(tower(new Buildings(), color, radius, floors), lodgeMaterial, scene, x, H(x, z), z)
+  for (const [x, z, color, radius, floors] of towers) {
+    const t = mesh(tower(new Buildings(), color, radius, floors), lodgeMaterial, scene, x, H(x, z), z)
+    t.matrixAutoUpdate = false
+    t.updateMatrixWorld(true)
+  }
   const red = towers.find((t) => t[2] === rossa)
   const blocks = new Map()
   const glass = arcadeGlass()
@@ -208,6 +211,12 @@ export function piazza(scene, quarter, H, towers, bays) {
   }
   const meshes = [...blocks.values()].map((b) => mesh(b.geom(), lodgeMaterial, scene))
   meshes.push(shops.finish(scene), glass.finish(scene))
+  for (const m of meshes) {
+    m.updateMatrixWorld(true)
+    m.traverse((o) => {
+      o.matrixAutoUpdate = false
+    })
+  }
   function visit([x, z]) {
     const near = Math.hypot(x + 170, z - 440) < 2050
     for (const m of meshes) m.visible = near

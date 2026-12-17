@@ -185,6 +185,8 @@ export function facades(parent, removeFallback, loaders = {}) {
       group = style.group = new T.InstancedMesh(geometry, material, capacity)
       group.castShadow = group.receiveShadow = true
       group.name = model.name
+      group.matrixAutoUpdate = false
+      group.updateMatrixWorld(true)
       parent.add(group)
     }
     const lights = group.geometry.getAttribute('windowLights')
@@ -196,11 +198,23 @@ export function facades(parent, removeFallback, loaders = {}) {
       lights.setXYZW(n, r, g, b, w)
       removeFallback(id)
     }
-    group.instanceMatrix.needsUpdate = true
-    if (group.instanceColor) group.instanceColor.needsUpdate = true
-    lights.needsUpdate = true
-    group.boundingSphere = null
     group.visible = !!group.count
+    if (group.count) {
+      group.instanceMatrix.clearUpdateRanges()
+      group.instanceMatrix.addUpdateRange(0, group.count * 16)
+      group.instanceMatrix.needsUpdate = true
+      if (group.instanceColor) {
+        group.instanceColor.clearUpdateRanges()
+        group.instanceColor.addUpdateRange(0, group.count * 3)
+        group.instanceColor.needsUpdate = true
+      }
+      lights.clearUpdateRanges()
+      lights.addUpdateRange(0, group.count * 4)
+      lights.needsUpdate = true
+      group.computeBoundingSphere()
+    } else {
+      group.boundingSphere = null
+    }
   }
 
   return {
