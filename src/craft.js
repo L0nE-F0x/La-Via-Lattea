@@ -15,14 +15,13 @@ import {
   vec3,
 } from 'three/tsl'
 import { Batch, V, mesh, random } from './geometry.js'
+import { sharedGrainTexture } from './texture-memory.js'
 
 // Materials and a batch for things that are sawn, laid or stacked. Every
 // piece carries its own grain direction, so posts, braces and planks are
 // cut along their length and show growth rings on the sawn ends.
-const small = matchMedia('(pointer:coarse)').matches
-const grain = new T.TextureLoader().load('./grain.png')
-grain.wrapS = grain.wrapT = T.RepeatWrapping
-grain.anisotropy = 4
+const small = typeof matchMedia === 'function' ? matchMedia('(pointer:coarse)').matches : false
+const grain = sharedGrainTexture()
 const noise = (uv) => texture(grain, uv)
 
 const extents = new WeakMap()
@@ -157,7 +156,7 @@ function larch() {
     .smoothstep(0.31, 0.85)
     .mul(fibre.w)
   const base = mix(tint, vec3(tint.dot(vec3(0.37, 0.43, 0.2))).mul(vec3(1.16, 1.11, 1.06)), silver.mul(0.74))
-  return clad(base.mul(mix(face, heart, fibre.z)), q.div(1.16), 0, 0.76)
+  return clad(base.mul(mix(face, heart, fibre.z)), q.div(1.16), 0, 0.76, T.FrontSide)
 }
 
 // Split mountain stone. Strata, grit, iron staining and grey-green lichen.
@@ -183,7 +182,7 @@ function drifts() {
     tint
       .mul(mix(vec3(0.73, 0.81, 0.98), vec3(1), sky))
       .mul(crust.g.sub(0.5).mul(0.21).add(pack.g.sub(0.5).mul(0.23)).add(0.985)),
-    noise(q.mul(0.47)).b.add(noise(q.mul(2.3)).g.mul(0.16)),
+    pack.b.add(crust.g.mul(0.16)),
     0.05,
   )
   return relief(m, q.div(1.1), grainTile.snow, 0.82)

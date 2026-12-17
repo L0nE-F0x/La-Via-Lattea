@@ -26,7 +26,7 @@ export function windowViews(grain) {
     const mist = edge.x.min(edge.y).smoothstep(0, 0.12).oneMinus().mul(speckle).mul(0.22)
     const light = mix(outside.mul(vec3(0.93, 0.97, 1)), reflected, reflectance)
     glass.colorNode = mix(light, light.mul(0.45).add(vec3(0.33, 0.4, 0.45)), mist)
-    return { side, width, height, centre, right, inward, street, mirror, glass }
+    return { side, width, height, centre, right, inward, street, mirror, glass, _mirrorKey: '' }
   })
   // The two windows along each side share a single projection. Keep the
   // space behind the intervening timber post in the projection too.
@@ -48,7 +48,7 @@ export function windowViews(grain) {
 // Crop each pair of side windows to the visible strip. At the entrance
 // they occupy only the edges of the screen. Moving the bounds in whole
 // texels keeps the grid stable while we turn to face them.
-function through(camera, target, system, bank, low, high, distance, x, y, far) {
+function through(camera, target, system, bank, low, high, distance, x, y, far, reversed = false) {
   const { width, height } = bank
   const density = target.width / width
   const start = Math.max(0, Math.floor((low + width / 2) * density) - 3)
@@ -60,10 +60,22 @@ function through(camera, target, system, bank, low, high, distance, x, y, far) {
   const right = end / density - width / 2 - x
   const bottom = -height / 2 - y
   camera.coordinateSystem = system
+  camera._reversedDepth = reversed
   camera.near = distance
   camera.far = far
-  camera.projectionMatrix.makePerspective(left, right, bottom + height, bottom, distance, far, system)
+  camera.projectionMatrix.makePerspective(left, right, bottom + height, bottom, distance, far, system, reversed)
   camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert()
+}
+
+export function releaseWindowTargets(windows) {
+  if (!windows?.banks) return
+  for (const bank of windows.banks) {
+    bank.street.samples = 0
+    bank.street.setSize(1, 1)
+    bank.mirror.samples = 0
+    bank.mirror.setSize(1, 1)
+    bank._mirrorKey = ''
+  }
 }
 
 export function windowRenderer() {
@@ -75,10 +87,12 @@ export function windowRenderer() {
   return (renderer, scene, room, quality) => {
     const { camera, door, windows } = room
     const { coordinateSystem: system } = renderer
+    const reversed = Boolean(renderer.reversedDepthBuffer)
     camera.updateMatrixWorld()
     frustum.setFromProjectionMatrix(
       matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
       camera.coordinateSystem,
+      camera.reversedDepth,
     )
     const target = renderer.getRenderTarget()
     for (const bank of windows.banks) bank.glass.visible = false
@@ -103,8 +117,16 @@ export function windowRenderer() {
         street.samples = quality === 'High' ? 4 : 0
         const pixels = quality === 'High' ? 214 : quality === 'Balanced' ? 164 : 108
         const density = side ? pixels : pixels * 2.5
-        street.setSize(Math.round(density * width), Math.round(density * height))
-        mirror.setSize(Math.round(density * width * 0.4), Math.round(density * height * 0.4))
+        const sw = Math.round(density * width)
+        const sh = Math.round(density * height)
+        const mw = Math.round(density * width * 0.4)
+        const mh = Math.round(density * height * 0.4)
+        if (street.width !== sw || street.height !== sh) street.setSize(sw, sh)
+        const mirrorResized = mirror.width !== mw || mirror.height !== mh
+        if (mirrorResized) {
+          mirror.setSize(mw, mh)
+          bank._mirrorKey = ''
+        }
         // Modular rooms can be deep inside an unbroken row of buildings.
         // Fold their three window bays out onto the actual street frontage
         // either side of this shop's surveyed door, clear of exterior trim.
@@ -120,16 +142,21 @@ export function windowRenderer() {
           wz - v * along + u * depth,
         )
         exterior.rotation.y = yaw
-        through(exterior, street, system, bank, low, high, distance, x, y, 29500)
+        through(exterior, street, system, bank, low, high, distance, x, y, 29500, reversed)
         renderer.setRenderTarget(street)
         renderer.render(scene, exterior)
         // A second, smaller off-axis projection gives a true planar
         // reflection of this room, including its moving staff and lights.
+        // Skip only when interiors.js explicitly signals room.mirrorDirty === false
+        // and the mirror viewport/pose matches the already-rendered target.
+        const mirrorKey = `${room.scene.id}:${mw}x${mh}:${low.toFixed(4)}:${high.toFixed(4)}:${x.toFixed(4)}:${y.toFixed(4)}:${distance.toFixed(4)}`
+        if (room.mirrorDirty === false && bank._mirrorKey === mirrorKey) continue
         reflection.position.copy(camera.position).addScaledVector(inward, -2 * distance)
         reflection.rotation.y = Math.PI - (side * Math.PI) / 2
-        through(reflection, mirror, system, bank, -high, -low, distance, -x, y, 42)
+        through(reflection, mirror, system, bank, -high, -low, distance, -x, y, 42, reversed)
         renderer.setRenderTarget(mirror)
         renderer.render(room.scene, reflection)
+        bank._mirrorKey = mirrorKey
       }
     } finally {
       for (const bank of windows.banks) bank.glass.visible = true

@@ -5,6 +5,7 @@ import { finish, glassView, wallUV } from './alpine-surface.js'
 import { random } from './geometry.js'
 import { grain } from './craft.js'
 import { darkness } from './daylight.js'
+import { releaseAfterUpload } from './texture-memory.js'
 
 // Each strip is one storey high and wraps horizontally. The lights use
 // the same UVs, so the same rooms are occupied at either drawing distance.
@@ -145,19 +146,52 @@ function facadeMap() {
       lights.restore()
       regions.restore()
     }
-  function map(ctx, srgb) {
-    const tex = new T.CanvasTexture(ctx.canvas)
-    if (srgb) tex.colorSpace = T.SRGBColorSpace
-    tex.wrapS = T.RepeatWrapping
-    tex.anisotropy = 4
-    return tex
+  function apply(tex, ctx) {
+    tex.image = ctx.canvas
+    tex.needsUpdate = true
   }
-  return [map(c, true), map(lights, true), map(regions, false)]
+  return [c, lights, regions, apply]
+}
+
+const facadePaint = new T.Texture(),
+  facadeLights = new T.Texture(),
+  facadeMasks = new T.Texture()
+facadePaint.colorSpace = T.SRGBColorSpace
+facadeLights.colorSpace = T.SRGBColorSpace
+for (const tex of [facadePaint, facadeLights, facadeMasks]) {
+  tex.wrapS = T.RepeatWrapping
+  tex.anisotropy = 4
+}
+
+let facadePrepared = false
+let facadeRepainting = null
+
+function paintFacadeTextures() {
+  if (facadeRepainting) return facadeRepainting
+  const [c, lights, regions, apply] = facadeMap()
+  apply(facadePaint, c)
+  apply(facadeLights, lights)
+  apply(facadeMasks, regions)
+  facadeRepainting = Promise.resolve()
+  queueMicrotask(() => {
+    facadeRepainting = null
+  })
+  return facadeRepainting
+}
+
+export function prepareVillageFacades() {
+  if (facadePrepared) return
+  facadePrepared = true
+  if (typeof document === 'undefined') return
+  for (const tex of [facadePaint, facadeLights, facadeMasks]) {
+    releaseAfterUpload(tex, paintFacadeTextures)
+  }
+  paintFacadeTextures()
 }
 
 function walls() {
-  const m = new T.MeshStandardNodeMaterial({ side: T.DoubleSide })
-  const [paint, lights, masks] = facadeMap()
+  const m = new T.MeshStandardNodeMaterial({ side: T.FrontSide })
+  const [paint, lights, masks] = [facadePaint, facadeLights, facadeMasks]
   const uv = attribute('facade', 'vec2'),
     tint = attribute('color', 'vec3')
   const present = uv.y.greaterThanEqual(0)

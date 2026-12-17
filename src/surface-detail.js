@@ -2,6 +2,8 @@
 // and Z is a reflectance variation around the object's own colour.
 import * as T from 'three/webgpu'
 import {
+  Fn,
+  If,
   attribute,
   cameraPosition,
   float,
@@ -15,17 +17,46 @@ import {
   texture,
   uniform,
   vec2,
+  vec3,
 } from 'three/tsl'
+import { applyLoadedImage, loadBitmapImage, releaseAfterUpload } from './texture-memory.js'
 
 export const grainTile = { timber: 0, snow: 1, rock: 2, metal: 3, weave: 4, asphalt: 5 }
 export const detailMap = new T.Texture()
+const detailNode = texture(detailMap)
 const present = uniform(0)
 
-export async function loadDetail(loader) {
-  detailMap.image = await loader.loadAsync('./village/detail.jpg')
-  detailMap.needsUpdate = true
+async function loadDetailBitmap() {
+  const loaded = await loadBitmapImage('./village/detail.jpg', { flipY: true })
+  applyLoadedImage(detailMap, loaded)
   present.value = 1
 }
+
+export async function loadDetail(loader) {
+  if (loader) {
+    detailMap.image = await loader.loadAsync('./village/detail.jpg')
+    detailMap.needsUpdate = true
+    present.value = 1
+    return
+  }
+  releaseAfterUpload(detailMap, loadDetailBitmap)
+  await loadDetailBitmap()
+}
+
+const scanSample = Fn(([map, st, dx, dy, factor]) => {
+  const out = vec3(0).toVar()
+  If(factor.greaterThan(0), () => {
+    out.assign(
+      map
+        .sample(st)
+        .grad(dx, dy)
+        .rgb.mul(255 / 127)
+        .sub(128 / 127)
+        .mul(factor),
+    )
+  })
+  return out
+})
 
 export function scan(q, tile, strength = 1) {
   const id = float(tile)
@@ -33,29 +64,36 @@ export function scan(q, tile, strength = 1) {
   const size = vec2(3072, 2048)
   const scale = vec2(960).div(size)
   const uv = cell.mul(1024).add(32).div(size).add(q.fract().mul(scale))
-  // Differentiate in metres, before wrapping. Wrapped gutters protect the
-  // mip chain and the fade removes the last coarse mip before tiles bleed.
-  const slope = texture(detailMap, uv).grad(q.dFdx().mul(scale), q.dFdy().mul(scale)).rgb
+  // Differentiate in metres, before wrapping and before branching (WGSL/GLSL
+  // require screen-space derivatives in uniform control flow).
+  const dx = q.dFdx().mul(scale).toConst()
+  const dy = q.dFdy().mul(scale).toConst()
   const near = positionWorld.distance(cameraPosition).smoothstep(34, 92).oneMinus()
-  return slope
-    .mul(255 / 127)
-    .sub(128 / 127)
-    .mul(near)
-    .mul(present)
-    .mul(strength)
+  const factor = near.mul(present).mul(strength).toConst()
+  return scanSample(detailNode, uv, dx, dy, factor)
 }
+
+const applyFaceNormal = Fn(([dx, dy, pdy, pdx, xy, n]) => {
+  const out = vec3(n).toVar()
+  If(xy.dot(xy).greaterThan(0), () => {
+    const a = pdy.cross(normalViewGeometry)
+    const b = normalViewGeometry.cross(pdx)
+    const t = a.mul(dx.x).add(b.mul(dy.x))
+    const bit = a.mul(dx.y).add(b.mul(dy.y))
+    const size = t.dot(t).max(bit.dot(bit)).max(1e-14).inverseSqrt()
+    out.assign(n.add(t.mul(xy.x).add(bit.mul(xy.y)).mul(size)).normalize())
+  })
+  return out
+})
 
 // Recover a cotangent frame from the final face, including slanted treads
 // and mirrored parts. No tangent buffers or extra draw calls are needed.
 export function faceNormal(q, xy, n = normalViewGeometry) {
-  const dx = q.dFdx(),
-    dy = q.dFdy()
-  const a = positionView.dFdy().cross(normalViewGeometry),
-    b = normalViewGeometry.cross(positionView.dFdx())
-  const t = a.mul(dx.x).add(b.mul(dy.x)),
-    bit = a.mul(dx.y).add(b.mul(dy.y))
-  const size = t.dot(t).max(bit.dot(bit)).max(1e-14).inverseSqrt()
-  return n.add(t.mul(xy.x).add(bit.mul(xy.y)).mul(size)).normalize()
+  const dx = q.dFdx().toConst(),
+    dy = q.dFdy().toConst(),
+    pdy = positionView.dFdy().toConst(),
+    pdx = positionView.dFdx().toConst()
+  return applyFaceNormal(dx, dy, pdy, pdx, xy, n)
 }
 
 // Project on the dominant face in object space, so fittings, moving chairs

@@ -12,6 +12,7 @@ import { slideBox } from './contacts.js'
 import { deflect } from './motion.js'
 import { partnerShopByKey } from './sestriere-shops.js'
 import { alpineRoomByService, alpineRoomRug, furnishAlpineRoom } from './alpine-rooms.js'
+import { applyLoadedImage, freezeStatic, loadBitmapImage, releaseAfterUpload } from './texture-memory.js'
 
 const walnut = 0x653922,
   oak = 0xbc8150,
@@ -37,28 +38,89 @@ export function moveInside({ p, boxes }, body, dt) {
   return Math.hypot(p[0] - u, p[1] - v)
 }
 
+function countMeshes(root) {
+  if (!root) return 0
+  let n = 0
+  root.traverse((o) => {
+    if (o.isMesh && o.visible) n++
+  })
+  return n
+}
+
 export function viewInside(room, view, heading, look, air, step, speed, time, hour) {
   const { camera, light, fire, hearth } = room
+  let camChanged = false
   if (camera.aspect !== view.camera.aspect) {
     camera.aspect = view.camera.aspect
     camera.updateProjectionMatrix()
+    camChanged = true
   }
   const [x, z] = room.p
   const bob = air ? 0 : Math.sin(2 * step) * 0.018 * clamp(speed / 2)
-  camera.position.set(x, 1.59 + air + bob, z)
-  camera.rotation.set(look - 0.055, heading + Math.PI, 0, 'YXZ')
+  const py = 1.59 + air + bob
+  const rx = look - 0.055
+  const ry = heading + Math.PI
+  if (
+    camera.position.x !== x ||
+    camera.position.y !== py ||
+    camera.position.z !== z ||
+    camera.rotation.x !== rx ||
+    camera.rotation.y !== ry
+  ) {
+    camChanged = true
+  }
+  camera.position.set(x, py, z)
+  camera.rotation.set(rx, ry, 0, 'YXZ')
   const sun = view.daylight ?? clamp(Math.min(hour - 6, 19 - hour) / 2)
   room.daylight.opacity = sun
   room.sun.intensity = sun * (view.terrain?.sun.intensity ?? 3.5) * 0.83
-  room.sun.shadow.needsUpdate = sun > 0
-  room.pendant.shadow.needsUpdate = true
   light.intensity = 0.56 + sun * 0.64
   for (const source of room.sky) source.intensity = 0.18 + 5.6 * sun
+  const state = (room._cacheState ??= {
+    pendantBaked: false,
+    sunBaked: false,
+    mirrorBaked: false,
+    sceneChildren: -1,
+    clerkMeshes: -1,
+    clerkYaw: NaN,
+    clerkBreath: NaN,
+    lastSun: NaN,
+    lastHour: NaN,
+    lastTime: NaN,
+  })
+  const sceneChildren = room.scene.children.length
+  let clerkMoved = false
+  let clerkMeshes = 0
   if (room.clerk) {
     const { root, pose } = room.clerk
-    root.rotation.y = Math.PI - clamp(Math.atan2(x - root.position.x, root.position.z - z), -0.85, 0.85)
-    pose(0.09 * Math.sin(time * 1.72), 0, 0, 0, 0, 0, time)
+    const yaw = Math.PI - clamp(Math.atan2(x - root.position.x, root.position.z - z), -0.85, 0.85)
+    root.rotation.y = yaw
+    const breath = Math.sin(time * 1.72)
+    pose(0.09 * breath, 0, 0, 0, 0, 0, time)
+    clerkMeshes = countMeshes(root)
+    if (
+      clerkMeshes !== state.clerkMeshes ||
+      Math.abs(yaw - state.clerkYaw) > 0.008 ||
+      Math.abs(breath - state.clerkBreath) > 0.08
+    ) {
+      clerkMoved = true
+      state.clerkMeshes = clerkMeshes
+      state.clerkYaw = yaw
+      state.clerkBreath = breath
+    }
   }
+  const propsChanged = sceneChildren !== state.sceneChildren
+  const hourChanged = Math.abs(hour - state.lastHour) > 0.002
+  const sunChanged = Math.abs(sun - state.lastSun) > 1e-4
+  const needPendantShadow = !state.pendantBaked || propsChanged || clerkMoved
+  const needSunShadow = sun > 0 && (!state.sunBaked || propsChanged || clerkMoved || hourChanged)
+  room.pendant.shadow.needsUpdate = needPendantShadow
+  room.sun.shadow.needsUpdate = needSunShadow
+  if (needPendantShadow) state.pendantBaked = true
+  if (needSunShadow) state.sunBaked = true
+  state.sceneChildren = sceneChildren
+  state.lastHour = hour
+  state.lastSun = sun
   if (fire) {
     const flicker = Math.sin(time * 8.4) * 0.13 + Math.sin(time * 19.2) * 0.084
     for (let i = 0; i < fire.length; i++) {
@@ -68,6 +130,10 @@ export function viewInside(room, view, heading, look, air, step, speed, time, ho
     }
     hearth.intensity = 6 + flicker * 5
   }
+  const animated = Boolean(fire || room.clerk) && time !== state.lastTime
+  room.mirrorDirty = !state.mirrorBaked || camChanged || sunChanged || propsChanged || animated
+  state.mirrorBaked = true
+  state.lastTime = time
   view.drawInterior(room, hour)
 }
 
@@ -79,7 +145,12 @@ function painted(w, h, paint) {
   const map = new T.CanvasTexture(c)
   map.colorSpace = T.SRGBColorSpace
   map.anisotropy = 8
-  return map
+  return releaseAfterUpload(map, () => {
+    c.width = w
+    c.height = h
+    paint(c.getContext('2d'))
+    map.needsUpdate = true
+  })
 }
 
 // The panorama is painted once for the counter, in the same limited
@@ -367,8 +438,21 @@ export function interiors() {
     staff = new Map()
   function art(file) {
     if (!prints.has(file)) {
-      const map = new T.TextureLoader().load('/art/' + file + '.webp')
-      map.colorSpace = T.SRGBColorSpace
+      const url = '/art/' + file + '.webp'
+      let map
+      if (typeof window === 'undefined' || typeof createImageBitmap !== 'function') {
+        map = new T.TextureLoader().load(url)
+        map.colorSpace = T.SRGBColorSpace
+      } else {
+        map = new T.Texture()
+        map.colorSpace = T.SRGBColorSpace
+        const loadArt = async () => {
+          const loaded = await loadBitmapImage(url, { flipY: true })
+          applyLoadedImage(map, loaded)
+        }
+        releaseAfterUpload(map, loadArt)
+        loadArt().catch((err) => console.warn('Interior print fallback', file, err))
+      }
       prints.set(file, map)
     }
     return prints.get(file)
@@ -495,10 +579,12 @@ function furnish(kind, art, partner, service, windows, camera) {
   const { prop, install } = roomProps(b, wood, lamps)
   const rng = random(lodge ? 344 : shop ? 263 : 987)
   const boxes = []
+  const staticMeshes = []
   const plane = (m, x, y, z, w, h, yaw = 0, rx = 0) => {
     const obj = mesh(new T.PlaneGeometry(w, h), m, scene, x, y, z)
     obj.rotation.set(rx, yaw, 0, 'YXZ')
     obj.castShadow = false
+    staticMeshes.push(obj)
     return obj
   }
   const { patch, daylight, finish } = interiorShading(scene)
@@ -1495,10 +1581,12 @@ function furnish(kind, art, partner, service, windows, camera) {
     }
   }
   const boards = wood.bake(scene, finishMaterial(timber, grain, 0.54))
-  rock.bake(scene, finishMaterial(stone, grain, 0.89))
+  const rocks = rock.bake(scene, finishMaterial(stone, grain, 0.89))
   const objects = b.bake(scene)
   const bulbs = mesh(lamps.geom(), glow, scene)
   finish()
   install(scene, sky[0], objects, boards, bulbs)
+  for (const obj of staticMeshes) freezeStatic(obj)
+  for (const obj of [boards, rocks, objects, bulbs]) freezeStatic(obj)
   return { scene, camera, windows, light, sun, sky, pendant, daylight, fire, hearth, boxes, nameboard, bg }
 }

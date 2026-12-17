@@ -1,11 +1,12 @@
 import * as T from 'three/webgpu'
 import { cameraPosition, mix as blend, normalize, positionLocal, texture, vec2, vec3 } from 'three/tsl'
 import { random } from './geometry.js'
+import { releaseAfterUpload } from './texture-memory.js'
 
 // Project the upper hemisphere stereographically to keep the pole seamless.
 // Store radiance in one mipmapped channel so a distant star stays put as
 // the camera pans. A dim halo keeps only the brightest stars visible at dusk.
-function starMap() {
+function buildStarField() {
   const rng = random(13731)
   const size = 2048
   const field = new Uint8Array(size * size)
@@ -23,12 +24,49 @@ function starMap() {
       }
     }
   }
-  const map = new T.DataTexture(field, size, size, T.RedFormat)
-  map.generateMipmaps = true
-  map.minFilter = T.LinearMipmapLinearFilter
-  map.magFilter = T.LinearFilter
-  map.needsUpdate = true
-  return map
+  return { data: field, width: size, height: size }
+}
+
+function createDeferredStarMap(uvNode) {
+  const placeholder = new T.DataTexture(new Uint8Array(1), 1, 1, T.RedFormat)
+  placeholder.generateMipmaps = false
+  placeholder.minFilter = T.LinearFilter
+  placeholder.magFilter = T.LinearFilter
+  placeholder.needsUpdate = true
+  const starNode = texture(placeholder, uvNode)
+  let populated = false
+  let idleHandle = null
+  const populate = () => {
+    if (populated) return
+    populated = true
+    if (idleHandle !== null) {
+      if (typeof cancelIdleCallback === 'function') cancelIdleCallback(idleHandle)
+      else clearTimeout(idleHandle)
+      idleHandle = null
+    }
+    const { data, width, height } = buildStarField()
+    const full = new T.DataTexture(data, width, height, T.RedFormat)
+    full.generateMipmaps = true
+    full.minFilter = T.LinearMipmapLinearFilter
+    full.magFilter = T.LinearFilter
+    full.needsUpdate = true
+    releaseAfterUpload(full, () => {
+      full.image = buildStarField()
+      full.needsUpdate = true
+    })
+    // Swap TextureNode.value onto a freshly sized 2048x2048 texture so WebGPU
+    // allocates a matching GPUTexture instead of writing 2048x2048 into 1x1.
+    starNode.value = full
+    placeholder.dispose()
+  }
+  if (typeof window !== 'undefined') {
+    if (typeof requestIdleCallback === 'function') {
+      idleHandle = requestIdleCallback(() => populate(), { timeout: 4000 })
+    } else {
+      idleHandle = setTimeout(() => populate(), 1500)
+    }
+  }
+  return { node: starNode, ensure: populate }
 }
 
 // The sky samples this layer along the eye ray. Distant terrain looks
@@ -65,7 +103,8 @@ export function skyDome(
   const disc = sunlight.smoothstep(0.999941, 0.999974).mul(3.2)
   const glow = sunTint.mul(aureole).add(disc).mul(sunshine)
 
-  const chart = texture(starMap(), eye.xz.div(height.add(1)).mul(0.5).add(0.5)).r
+  const starChart = createDeferredStarMap(eye.xz.div(height.add(1)).mul(0.5).add(0.5))
+  const chart = starChart.node.r
   const heavens = vec3(0.75, 0.86, 1).mul(chart).mul(height.smoothstep(0.02, 0.24)).mul(stars)
   const alignment = eye.dot(lunarVector).clamp()
   const maria = texture(grain, eye.sub(lunarVector).xy.mul(6.5)).b
@@ -107,5 +146,8 @@ export function skyDome(
   mat.colorNode = blend(thin, billows, cover.mul(0.965)).add(glow.mul(cover.mul(0.84).oneMinus()))
   const skyMesh = new T.Mesh(new T.SphereGeometry(24300, 40, 24), mat)
   skyMesh.renderOrder = 100
+  skyMesh.onBeforeRender = () => {
+    if (stars.value > 0.001) starChart.ensure()
+  }
   return skyMesh
 }

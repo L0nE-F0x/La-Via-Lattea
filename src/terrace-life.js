@@ -21,6 +21,7 @@ import { Batch, mesh, solid } from './geometry.js'
 import { grain, sheet } from './craft.js'
 import { organic } from './organic.js'
 import { person } from './people.js'
+import { releaseAfterUpload } from './texture-memory.js'
 
 const iron = 0x25282e,
   steel = 0xaab2bb,
@@ -373,7 +374,7 @@ export function dog(owner, x, z, turn) {
     1,
     new T.Quaternion().setFromEuler(new T.Euler(0, 1.38, 0.2)),
   )
-  const coat = new T.MeshLambertNodeMaterial({ side: T.DoubleSide })
+  const coat = new T.MeshLambertNodeMaterial({ side: T.FrontSide })
   const p = positionLocal
   const fur = texture(grain, vec2(p.x.mul(2.3).add(p.y.mul(0.8)), p.z.add(p.y).mul(7.3)))
   coat.colorNode = attribute('color', 'vec3').mul(fur.r.mul(0.5).add(fur.g.mul(0.5)).add(0.5))
@@ -405,7 +406,7 @@ export function company(owner, seats) {
     v = new T.Vector3(),
     white = new T.Color(1, 1, 1)
   seats.forEach(({ outfit, at, turn, size = 1, moment = 2.1, lift = 0.4 }, n) => {
-    const { root, pose } = person('seat', outfit)
+    const { root, pose } = person('seat', outfit, 'sample')
     root.position.set(...at)
     root.rotation.y = turn
     root.scale.setScalar(size)
@@ -438,7 +439,7 @@ export function company(owner, seats) {
   })
   const g = b.geom()
   g.setAttribute('seat', new T.Float32BufferAttribute(phase, 4))
-  const m = new T.MeshLambertNodeMaterial({ side: T.DoubleSide, vertexColors: true })
+  const m = new T.MeshLambertNodeMaterial({ side: T.FrontSide, vertexColors: true })
   relief(m, faceUV().mul(2.6), grainTile.weave, 0.64)
   const seat = attribute('seat', 'vec4'),
     t = time.add(seat.x.mul(3.1))
@@ -474,18 +475,31 @@ export function server(owner, [x, y, z], outfit = 6) {
   return guest
 }
 
+let puffTexture = null
+function sharedPuffTexture() {
+  if (puffTexture) return puffTexture
+  const c = document.createElement('canvas')
+  const paintPuff = () => {
+    c.width = c.height = 64
+    const ctx = c.getContext('2d'),
+      fade = ctx.createRadialGradient(32, 32, 0, 32, 32, 32)
+    fade.addColorStop(0, '#fff')
+    fade.addColorStop(0.45, '#ffffff70')
+    fade.addColorStop(1, '#fff0')
+    ctx.fillStyle = fade
+    ctx.fillRect(0, 0, 64, 64)
+  }
+  paintPuff()
+  puffTexture = releaseAfterUpload(new T.CanvasTexture(c), () => {
+    paintPuff()
+    puffTexture.needsUpdate = true
+  })
+  return puffTexture
+}
+
 // Steam and chimney smoke: soft quads that rise, spread and fade on the GPU.
 // Each source is [x, y, z, radius, rise, size, strength, count].
 export function vapour(owner, sources) {
-  const c = document.createElement('canvas')
-  c.width = c.height = 64
-  const ctx = c.getContext('2d'),
-    fade = ctx.createRadialGradient(32, 32, 0, 32, 32, 32)
-  fade.addColorStop(0, '#fff')
-  fade.addColorStop(0.45, '#ffffff70')
-  fade.addColorStop(1, '#fff0')
-  ctx.fillStyle = fade
-  ctx.fillRect(0, 0, 64, 64)
   const p = [],
     corner = [],
     puff = [],
@@ -531,7 +545,7 @@ export function vapour(owner, sources) {
   const m = new T.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide })
   m.positionNode = positionLocal.add(drift).add(side.mul(flat.x)).add(rise.mul(flat.y))
   m.colorNode = vec3(0.95, 0.95, 0.97)
-  m.opacityNode = texture(new T.CanvasTexture(c))
+  m.opacityNode = texture(sharedPuffTexture())
     .a.mul(age.smoothstep(0, 0.16))
     .mul(float(1).sub(age).pow(1.4))
     .mul(attribute('strength', 'float'))
@@ -547,28 +561,36 @@ export function vapour(owner, sources) {
 export function ground(owner, width, depth, contacts, cover) {
   const k = 48,
     c = document.createElement('canvas'),
-    W = (c.width = width * k),
-    D = (c.height = depth * k)
-  const ctx = c.getContext('2d', { willReadFrequently: true })
-  ctx.fillStyle = '#000'
-  ctx.fillRect(0, 0, W, D)
-  ctx.globalCompositeOperation = 'lighter'
-  for (const [x, z, w, d, alpha] of contacts) {
-    ctx.setTransform(w * k, 0, 0, d * k, W / 2 + x * k, D / 2 + z * k)
-    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1)
-    const level = (a) => `rgb(0 ${Math.round(255 * alpha * a)} 0)`
-    g.addColorStop(0, level(1))
-    g.addColorStop(0.4, level(0.74))
-    g.addColorStop(0.75, level(0.2))
-    g.addColorStop(1, level(0))
-    ctx.fillStyle = g
-    ctx.fillRect(-1, -1, 2, 2)
+    W = width * k,
+    D = depth * k
+  const paintGround = () => {
+    c.width = W
+    c.height = D
+    const ctx = c.getContext('2d', { willReadFrequently: true })
+    ctx.fillStyle = '#000'
+    ctx.fillRect(0, 0, W, D)
+    ctx.globalCompositeOperation = 'lighter'
+    for (const [x, z, w, d, alpha] of contacts) {
+      ctx.setTransform(w * k, 0, 0, d * k, W / 2 + x * k, D / 2 + z * k)
+      const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1)
+      const level = (a) => `rgb(0 ${Math.round(255 * alpha * a)} 0)`
+      g.addColorStop(0, level(1))
+      g.addColorStop(0.4, level(0.74))
+      g.addColorStop(0.75, level(0.2))
+      g.addColorStop(1, level(0))
+      ctx.fillStyle = g
+      ctx.fillRect(-1, -1, 2, 2)
+    }
+    const image = ctx.getImageData(0, 0, W, D)
+    for (let j = 0, n = 0; j < D; j++)
+      for (let i = 0; i < W; i++, n += 4) image.data[n] = 255 * cover(i / k - width / 2, j / k - depth / 2)
+    ctx.putImageData(image, 0, 0)
   }
-  const image = ctx.getImageData(0, 0, W, D)
-  for (let j = 0, n = 0; j < D; j++)
-    for (let i = 0; i < W; i++, n += 4) image.data[n] = 255 * cover(i / k - width / 2, j / k - depth / 2)
-  ctx.putImageData(image, 0, 0)
-  const map = new T.CanvasTexture(c)
+  paintGround()
+  const map = releaseAfterUpload(new T.CanvasTexture(c), () => {
+    paintGround()
+    map.needsUpdate = true
+  })
   const p = positionLocal.xz
   const level = texture(map, vec2(p.x.div(width).add(0.5), float(0.5).sub(p.y.div(depth))))
   const flake = texture(grain, p.div(1.9))

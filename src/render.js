@@ -5,7 +5,6 @@ import { bloom } from 'three/addons/tsl/display/BloomNode.js'
 import { mountains } from './terrain.js'
 import { prepareLarches } from './conifers.js'
 import { woodland } from './woods.js'
-import { loadModel } from './resort-models.js'
 import { preparePlayer, playerActors, removePlayer } from './player.js'
 import { normalizeKit } from './rider-kit.js'
 import { groundFall } from './board-fall.js'
@@ -14,7 +13,68 @@ import { pitchFlip } from './riding.js'
 import { darkness } from './daylight.js'
 import { prepareSurfaces, surfaceFiltering, focusGlass } from './alpine-surface.js'
 import { grain } from './craft.js'
-import { windowRenderer } from './window-view.js'
+import { prepareVillageFacades } from './village-material.js'
+import { releaseWindowTargets, windowRenderer } from './window-view.js'
+import {
+  prepareGrain,
+  restoreAllTextures,
+  setActiveBackend,
+  setMainRenderer,
+  updateTextureAnisotropy,
+} from './texture-memory.js'
+
+let webglReverseZSupport = null
+function supportsWebGLReverseZ() {
+  if (webglReverseZSupport !== null) return webglReverseZSupport
+  if (typeof document === 'undefined') return false
+  try {
+    const probe = document.createElement('canvas')
+    probe.width = probe.height = 1
+    const gl = probe.getContext('webgl2')
+    webglReverseZSupport = Boolean(gl?.getExtension('EXT_clip_control'))
+    gl?.getExtension('WEBGL_lose_context')?.loseContext()
+  } catch {
+    webglReverseZSupport = false
+  }
+  return webglReverseZSupport
+}
+
+// Three.js 0.187 _getShadowNodes unconditionally compiles colorNode.a and map.a
+// into shadow pass fragment shaders even on strictly opaque materials (no alphaTest,
+// no transparency, no mask/transmission). Bypass colorNode in that case so all
+// opaque shadow casters share one minimal depth-only shadow shader.
+function installOpaqueShadowBypass(renderer) {
+  if (typeof renderer._getShadowNodes !== 'function') return
+  const original = renderer._getShadowNodes.bind(renderer)
+  renderer._getShadowNodes = function (material) {
+    if (
+      !material.transparent &&
+      !material.alphaTest &&
+      !material.alphaMap &&
+      !material.castShadowNode &&
+      !material.maskNode &&
+      !material.maskShadowNode &&
+      !this.shadowMap.transmitted
+    ) {
+      const version = material.version
+      const store = this._cacheShadowNodes
+      let cache = store?.get(material)
+      if (cache === undefined || cache.version !== version) {
+        const depthNode = material.depthNode && material.depthNode.isNode ? material.depthNode : null
+        const positionNode =
+          material.castShadowPositionNode && material.castShadowPositionNode.isNode
+            ? material.castShadowPositionNode
+            : material.positionNode && material.positionNode.isNode
+              ? material.positionNode
+              : null
+        cache = { version, colorNode: null, depthNode, positionNode }
+        store?.set(material, cache)
+      }
+      return cache
+    }
+    return original(material)
+  }
+}
 
 function film(renderer, scene, camera) {
   const pipeline = new T.RenderPipeline(renderer)
@@ -35,8 +95,18 @@ function film(renderer, scene, camera) {
   const rolloff = float(1.085).div(luma.sub(0.77).max(0).mul(0.745).add(1))
   const vignette = float(1).sub(screenUV.sub(0.5).length().smoothstep(0.21, 0.8).mul(0.19))
   pipeline.outputNode = vec4(light.mul(split).mul(rolloff).mul(vignette), 1)
-  return (source = scene) => {
+  let currentCamera = camera
+  return (source = scene, viewCamera = camera) => {
     beauty.scene = source
+    beauty.camera = viewCamera
+    if (currentCamera !== viewCamera) {
+      currentCamera = viewCamera
+      occlusion._camera = viewCamera
+      occlusion._cameraProjectionMatrix.value = viewCamera.projectionMatrix
+      occlusion._cameraProjectionMatrixInverse.value = viewCamera.projectionMatrixInverse
+      occlusion._cameraNear.object = viewCamera
+      occlusion._cameraFar.object = viewCamera
+    }
     pipeline.render()
   }
 }
@@ -67,32 +137,78 @@ async function presented(renderer) {
 }
 
 export async function createView(prefs, { houses, road }, onStage, kit = normalizeKit()) {
-  const models = Promise.all([preparePlayer(kit), loadModel('car')])
+  const models = preparePlayer(kit)
   const forestArt = prepareLarches()
-  let renderer, pipeline, interiorFilm
+  let renderer, pipeline, activeInteriorWindows = null
   const drawWindows = windowRenderer()
   const threshold = new T.Vector3()
   const up = new T.Vector3(0, 1, 0)
+  let restoringContext = false
   async function setup(forceWebGL) {
+    const useReverseZ = !forceWebGL || supportsWebGLReverseZ()
     renderer = new T.WebGPURenderer({
       antialias: prefs.quality !== 'Performance',
-      logarithmicDepthBuffer: true,
+      alpha: false,
+      powerPreference: 'high-performance',
+      reversedDepthBuffer: useReverseZ,
+      logarithmicDepthBuffer: !useReverseZ,
       forceWebGL,
     })
     await renderer.init()
-    pipeline = interiorFilm = null
+    installOpaqueShadowBypass(renderer)
+    setActiveBackend(renderer.backend.isWebGPUBackend)
+    setMainRenderer(renderer)
+    pipeline = null
     renderer.shadowMap.type = T.PCFShadowMap
     renderer.domElement.id = 'game'
     document.body.prepend(renderer.domElement)
-    if (renderer.backend.isWebGPUBackend)
+    if (renderer.backend.isWebGPUBackend) {
       renderer.onDeviceLost = async (info) => {
         console.warn('Switching to WebGL 2', info.message)
-        renderer.domElement.remove()
         ready = false
+        setMainRenderer(null)
+        renderer.domElement.remove()
         await setup(true)
+        await restoreAllTextures()
         configure()
         ready = true
       }
+    } else {
+      const canvas = renderer.domElement
+      renderer.onDeviceLost = (info) => {
+        ready = false
+        setMainRenderer(null)
+        console.warn('WebGL context lost', info?.message ?? '')
+      }
+      canvas.addEventListener(
+        'webglcontextlost',
+        (event) => {
+          event.preventDefault()
+          ready = false
+          setMainRenderer(null)
+        },
+        false,
+      )
+      canvas.addEventListener(
+        'webglcontextrestored',
+        async () => {
+          if (restoringContext) return
+          restoringContext = true
+          try {
+            canvas.remove()
+            await setup(true)
+            await restoreAllTextures()
+            configure()
+            ready = true
+          } catch (err) {
+            console.warn('WebGL context restore failed', err)
+          } finally {
+            restoringContext = false
+          }
+        },
+        false,
+      )
+    }
   }
   let ready = true
   const adapter = await navigator.gpu
@@ -106,10 +222,17 @@ export async function createView(prefs, { houses, road }, onStage, kit = normali
   onStage?.('renderer')
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(58, 1, 0.11, 29500)
-  const [terrain, larches] = await Promise.all([mountains(scene, road), forestArt, prepareSurfaces()])
-  // Both maps use grain.png. The terrain awaits its image, but the timber
-  // material can still be loading when configure() requests a GPU upload.
-  if (!grain.image) {
+  const [terrain, larches] = await Promise.all([
+    mountains(scene, road),
+    forestArt,
+    prepareSurfaces(),
+  ])
+  // Adopt terrain.grain's already-downloaded image into shared grain.png so
+  // grain.png is fetched once over the wire while still releasing its CPU copy.
+  await prepareGrain(terrain.grain?.image)
+  prepareVillageFacades()
+  // Fallback if grain.png decode failed while terrain already has it.
+  if (!grain.image && terrain.grain?.image) {
     grain.image = terrain.grain.image
     grain.needsUpdate = true
   }
@@ -130,15 +253,15 @@ export async function createView(prefs, { houses, road }, onStage, kit = normali
     )
     surfaceFiltering(samples)
     for (const map of [terrain.grain, grain]) {
-      if (map.anisotropy === samples) continue
-      map.anisotropy = samples
-      map.needsUpdate = true
+      updateTextureAnisotropy(map, samples)
     }
     renderer.shadowMap.enabled = quality !== 'Performance'
     renderer.setPixelRatio(
       Math.min(devicePixelRatio, quality === 'High' ? 1.5 : quality === 'Balanced' ? 1 : 0.74),
     )
     renderer.setSize(innerWidth, innerHeight)
+    camera.coordinateSystem = renderer.coordinateSystem
+    camera._reversedDepth = Boolean(renderer.reversedDepthBuffer)
     camera.aspect = innerWidth / innerHeight
     camera.updateProjectionMatrix()
     terrain.weather(prefs.weather, renderer.shadowMap.enabled)
@@ -185,6 +308,10 @@ export async function createView(prefs, { houses, road }, onStage, kit = normali
   ) {
     board.visible = showBoard
     if (!ready) return
+    if (activeInteriorWindows) {
+      releaseWindowTargets(activeInteriorWindows)
+      activeInteriorWindows = null
+    }
     terrain.move(p.x, p.z)
     let support
     camera.position.copy(cam)
@@ -283,6 +410,12 @@ export async function createView(prefs, { houses, road }, onStage, kit = normali
     },
     drawInterior(room) {
       if (!ready) return
+      activeInteriorWindows = room.windows
+      if (room.camera.reversedDepth !== Boolean(renderer.reversedDepthBuffer) || room.camera.coordinateSystem !== renderer.coordinateSystem) {
+        room.camera.coordinateSystem = renderer.coordinateSystem
+        room.camera._reversedDepth = Boolean(renderer.reversedDepthBuffer)
+        room.camera.updateProjectionMatrix()
+      }
       for (const actor of Object.values(actors)) actor.root.visible = false
       trees.sight.clear()
       const [x, z] = room.door.p
@@ -290,11 +423,23 @@ export async function createView(prefs, { houses, road }, onStage, kit = normali
       terrain.focus(threshold.set(x, room.height, z), 'seat', 0)
       const sun = terrain.sun
       room.sun.color.copy(sun.color)
+      const prevSunX = room.sun.position.x,
+        prevSunY = room.sun.position.y,
+        prevSunZ = room.sun.position.z
       room.sun.position
         .copy(sun.position)
         .sub(sun.target.position)
         .applyAxisAngle(up, -Math.PI - room.door.yaw)
         .setLength(14)
+      if (
+        room.sun.intensity > 0 &&
+        (room.sun.position.x - prevSunX) ** 2 +
+          (room.sun.position.y - prevSunY) ** 2 +
+          (room.sun.position.z - prevSunZ) ** 2 >
+          1e-6
+      ) {
+        room.sun.shadow.needsUpdate = true
+      }
       if (!renderer.shadowMap.enabled) room.sun.intensity *= 0.26
       room.daylight.visible = !renderer.shadowMap.enabled
       // Window views share the sun and the same nearby town. Draw its
@@ -308,8 +453,7 @@ export async function createView(prefs, { houses, road }, onStage, kit = normali
         sun.shadow.autoUpdate = auto
       }
       if (pipeline && prefs.quality === 'High') {
-        interiorFilm ??= film(renderer, room.scene, room.camera)
-        interiorFilm(room.scene)
+        pipeline(room.scene, room.camera)
       } else renderer.render(room.scene, room.camera)
     },
     configure,

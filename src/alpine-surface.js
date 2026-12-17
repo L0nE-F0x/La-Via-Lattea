@@ -2,6 +2,8 @@
 // comes from scripts/alpine_surfaces.py. No network requests during import.
 import * as T from 'three/webgpu'
 import {
+  Fn,
+  If,
   atan,
   cameraPosition,
   float,
@@ -15,10 +17,18 @@ import {
 } from 'three/tsl'
 import { darkness, sunset, overcast } from './daylight.js'
 import { detailMap, faceNormal, grainTile, loadDetail, scan } from './surface-detail.js'
+import {
+  applyLoadedImage,
+  loadBitmapImage,
+  releaseAfterUpload,
+  updateTextureAnisotropy,
+} from './texture-memory.js'
 
 const paint = new T.Texture(),
   surface = new T.Texture(),
   peaks = new T.Texture()
+const paintNode = texture(paint),
+  surfaceNode = texture(surface)
 const available = uniform(0),
   reflected = uniform(0),
   row = uniform(0),
@@ -26,16 +36,22 @@ const available = uniform(0),
 let load
 export function prepareSurfaces() {
   if (load) return load
-  const loader = new T.ImageLoader()
   async function decode(map, file) {
-    map.image = await loader.loadAsync('./village/' + file)
-    map.needsUpdate = true
+    const loadFile = async () => {
+      const loaded = await loadBitmapImage('./village/' + file, { flipY: true })
+      applyLoadedImage(map, loaded)
+    }
+    releaseAfterUpload(map, loadFile)
+    await loadFile()
   }
   peaks.wrapS = T.RepeatWrapping
   peaks.colorSpace = T.SRGBColorSpace
+  // landscape() samples only level(0) of skyline.webp; skip unused mip chain (-7.5 MB VRAM).
+  peaks.generateMipmaps = false
+  peaks.minFilter = T.LinearFilter
   // The two relief pages are data (including the square-root multiplier).
   load = Promise.allSettled([
-    loadDetail(loader),
+    loadDetail(),
     Promise.all([decode(paint, 'surfaces.webp'), decode(surface, 'relief.jpg')]).then(() => {
       available.value = 1
     }),
@@ -48,10 +64,8 @@ export function prepareSurfaces() {
   return load
 }
 export function surfaceFiltering(samples) {
-  for (const map of [paint, surface, peaks, detailMap]) {
-    if (map.anisotropy === samples) continue
-    map.anisotropy = samples
-    if (map.image) map.needsUpdate = true
+  for (const map of [paint, surface, detailMap]) {
+    updateTextureAnisotropy(map, samples)
   }
 }
 
@@ -117,39 +131,55 @@ export function wallUV() {
   return n.y.abs().greaterThan(0.7).select(positionWorld.xz, vec2(u, positionWorld.y))
 }
 
+const finishSurface = Fn(([map, st, dx, dy, weight]) => {
+  const out = vec3(0, 0, 0.79).toVar()
+  If(weight.greaterThan(0), () => {
+    const detail = map.sample(st).grad(dx, dy).rgb
+    out.assign(vec3(detail.xy.mul(2).sub(1).mul(weight), mix(0.79, detail.z, weight)))
+  })
+  return out
+})
+
+const finishAlbedo = Fn(([map, st, dx, dy, weight]) => {
+  const out = vec3(1).toVar()
+  If(weight.greaterThan(0), () => {
+    out.assign(mix(vec3(1), map.sample(st).grad(dx, dy).rgb.mul(2).pow(2).min(2.55), weight))
+  })
+  return out
+})
+
 // Tile 0 is solid-sawn grain, 1 is planking, 2 is coursed stone and 3 is render.
-// Differentiate before wrapping so opposite ends of a board never smear together.
+// Differentiate before wrapping and before branching so opposite ends of a board
+// never smear together and WGSL/GLSL derivatives stay in uniform control flow.
 export function finish(q, kind, strength = 1) {
   const id = float(kind)
   const at = vec2(id.mod(2), id.mul(0.5).floor().oneMinus()).mul(0.5)
-  const dx = q.dFdx(),
-    dy = q.dFdy(),
-    scale = 960 / 2048
+  const scale = 960 / 2048
+  const dx = q.dFdx().mul(scale).toConst(),
+    dy = q.dFdy().mul(scale).toConst()
   const st = q
     .fract()
     .mul(scale)
     .add(32 / 2048)
     .add(at)
-  const sample = (map) => texture(map, st).grad(dx.mul(scale), dy.mul(scale)).rgb
   const far = positionWorld.distance(cameraPosition).smoothstep(38, 120).oneMinus()
-  const weight = available.mul(far).mul(strength)
-  const detail = sample(surface)
-  const albedo = mix(vec3(1), sample(paint).mul(2).pow(2).min(2.55), weight)
+  const weight = available.mul(far).mul(strength).toConst()
+  const detail = finishSurface(surfaceNode, st, dx, dy, weight)
+  const albedo = finishAlbedo(paintNode, st, dx, dy, weight)
   // Build a tangent frame from the actual (occasionally mirrored) metre
   // coordinates. The geometry can share one draw without authored tangents.
-  const slope = detail.xy.mul(2).sub(1).mul(weight)
-  const normal = faceNormal(q, slope)
-  return { albedo, normal, rough: mix(0.79, detail.z, weight) }
+  const normal = faceNormal(q, detail.xy)
+  return { albedo, normal, rough: detail.z }
 }
 
 // Timber and split rock carry their own fibre coordinates. For individual
 // stones we want the grain of the cut, without painting extra mortar joints.
-export function clad(tone, q, kind, strength) {
+export function clad(tone, q, kind, strength, side = T.DoubleSide) {
   const base = finish(q, kind, strength)
   const wood = float(kind).lessThan(2)
   const fine = q.mul(wood.select(vec2(1.53, 2.41), vec2(0.71)))
   const surface = scan(fine, wood.select(grainTile.timber, grainTile.rock), wood.select(0.64, 0.86))
-  const m = new T.MeshStandardNodeMaterial({ side: T.DoubleSide })
+  const m = new T.MeshStandardNodeMaterial({ side })
   m.colorNode = tone.mul(base.albedo).mul(surface.z.add(1))
   m.normalNode = faceNormal(fine, surface.xy, base.normal)
   m.roughnessNode = base.rough.sub(surface.z.mul(0.22)).clamp(0.24, 0.98)

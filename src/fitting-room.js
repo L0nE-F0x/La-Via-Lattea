@@ -1,8 +1,8 @@
 import * as T from 'three/webgpu'
 import { drawPrint, kitPrint } from './equipment.js'
-import { prepareSurfaces } from './alpine-surface.js'
 import { person } from './people.js'
 import { preparePlayer, removePlayer } from './player.js'
+import { pauseTextureRelease, resumeTextureRelease } from './texture-memory.js'
 
 // Reuse the equipment graphics. Showing the nose keeps the sunset,
 // mountains and slalom stripes readable even at the smallest size.
@@ -23,8 +23,14 @@ export function paintDecks(panel) {
 // Use the same cached heads, skinned clothes, boots and board as the three
 // game poses. Only render a frame when the selection, light or view changes.
 export async function fittingRoom(host) {
+  pauseTextureRelease()
   const renderer = new T.WebGPURenderer({ alpha: true, antialias: true, forceWebGL: true })
-  await Promise.all([renderer.init(), prepareSurfaces()])
+  try {
+    await renderer.init()
+  } catch (err) {
+    resumeTextureRelease()
+    throw err
+  }
   renderer.toneMapping = T.NeutralToneMapping
   renderer.toneMappingExposure = 1
   const scene = new T.Scene()
@@ -107,11 +113,13 @@ export async function fittingRoom(host) {
       return true
     },
     dispose() {
+      if (closed) return
       closed = true
       observer.disconnect()
       canvas.remove()
       discard()
       renderer.dispose()
+      resumeTextureRelease()
     },
   }
 }

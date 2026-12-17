@@ -1,23 +1,17 @@
-import { grainTile, relief, equipment } from './surface-detail.js'
+import { equipment } from './surface-detail.js'
 import { clad, wallUV, glassView } from './alpine-surface.js'
 import * as T from 'three/webgpu'
 import {
   attribute,
-  bumpMap,
-  float,
-  hash,
   mix,
-  normalWorldGeometry,
-  positionLocal,
-  positionView,
   positionWorld,
   texture,
   uniform,
-  vec2,
-  vec3,
 } from 'three/tsl'
 import { Batch, V, clamp, random } from './geometry.js'
+import { grain, powder, stone, timber } from './craft.js'
 import { darkness } from './daylight.js'
+import { releaseAfterUpload } from './texture-memory.js'
 
 const ATLAS_SIZE = 1024
 
@@ -465,8 +459,7 @@ function paintSignAtlas(ctx, places) {
 
 // Shared compacted-snow & contact-shadow multiply decal sheet (512x512).
 // Left half: architectural plinth shadow & snow edge; right half: front cafe apron boot scuffs.
-function createGroundDecalTexture() {
-  const canvas = document.createElement('canvas')
+function paintGroundDecal(canvas) {
   canvas.width = canvas.height = 512
   const ctx = canvas.getContext('2d')
   const rng = random(41907)
@@ -523,15 +516,21 @@ function createGroundDecalTexture() {
     ctx.fillStyle = rng() < 0.45 ? '#35486c28' : '#5c4b3e24'
     ctx.fillRect(u, v, 2 + rng() * 3, 1.5 + rng() * 2.5)
   }
+}
 
+function createGroundDecalTexture() {
+  const canvas = document.createElement('canvas')
+  paintGroundDecal(canvas)
   const map = new T.CanvasTexture(canvas)
   map.colorSpace = T.SRGBColorSpace
   map.anisotropy = 4
-  return map
+  return releaseAfterUpload(map, () => {
+    paintGroundDecal(canvas)
+    map.needsUpdate = true
+  })
 }
 
-function createSteamTexture() {
-  const canvas = document.createElement('canvas')
+function paintSteam(canvas) {
   canvas.width = canvas.height = 64
   const ctx = canvas.getContext('2d')
   const g = ctx.createRadialGradient(32, 32, 2, 32, 32, 30)
@@ -540,102 +539,27 @@ function createSteamTexture() {
   g.addColorStop(1, '#ffffff00')
   ctx.fillStyle = g
   ctx.fillRect(0, 0, 64, 64)
+}
+
+function createSteamTexture() {
+  const canvas = document.createElement('canvas')
+  paintSteam(canvas)
   const map = new T.CanvasTexture(canvas)
   map.colorSpace = T.SRGBColorSpace
-  return map
+  return releaseAfterUpload(map, () => {
+    paintSteam(canvas)
+    map.needsUpdate = true
+  })
 }
 
 export function createLandmarkMaterials(places) {
-  const coarse = typeof matchMedia === 'function' ? matchMedia('(pointer:coarse)').matches : false
-  const grain = new T.TextureLoader().load('./grain.png')
-  grain.wrapS = grain.wrapT = T.RepeatWrapping
-  grain.anisotropy = 4
   const noise = (uv) => texture(grain, uv)
-
-  const fibre = attribute('fibre', 'vec4')
   const tint = attribute('color', 'vec3')
   const nightUniform = uniform(0)
   const lanternUniform = uniform(0.32)
 
-  function lambert(colorNode, heightNode, depth) {
-    const m = new T.MeshLambertNodeMaterial({ side: T.DoubleSide })
-    m.colorNode = colorNode
-    if (!coarse && heightNode) {
-      m.normalNode = bumpMap(heightNode, float(depth).div(positionView.fwidth().length().max(0.0004)))
-    }
-    return m
-  }
-
-  // 1. Weathered Alpine larch timber (matches craft.js larch)
-  const timber = (() => {
-    const q = fibre.xy
-    const sway = noise(q.mul(vec2(0.31, 0.83))).b
-    const strand = noise(q.mul(vec2(0.1, 1.46)).add(sway.mul(0.04)))
-    const cell = q.div(vec2(1.13, 0.41)),
-      id = cell.floor()
-    const spot = vec2(hash(id.x.add(id.y.mul(57)).add(401)), hash(id.x.mul(13).add(id.y).add(977)))
-      .mul(0.6)
-      .add(0.2)
-    const knot = cell.fract().sub(spot).mul(vec2(0.62, 0.41)).length()
-    const eye = float(1).sub(knot.smoothstep(0.009, 0.021))
-    const bend = float(0.00062).div(knot.add(0.021))
-    const ring = q.y.add(bend).mul(146).add(sway.mul(17)).sin()
-    const crack = noise(q.mul(vec2(0.065, 2.3)).add(vec2(0.37, 0))).r.smoothstep(0.235, 0.1)
-    const sawn = fibre.xy.add(sway.sub(0.5).mul(0.02)).length()
-    const heart = sawn
-      .mul(520)
-      .sin()
-      .mul(0.13)
-      .add(0.82)
-      .sub(noise(q.mul(1.7)).r.smoothstep(0.3, 0.1).mul(0.4))
-    const face = strand.r
-      .mul(0.43)
-      .add(strand.g.mul(0.48))
-      .add(sway.mul(0.23))
-      .add(ring.mul(0.062))
-      .add(0.39)
-      .mul(crack.mul(-0.46).add(1))
-      .mul(eye.mul(-0.5).add(1))
-    const silver = noise(q.mul(vec2(0.19, 0.47)).add(0.21))
-      .b.add(strand.r.mul(0.33))
-      .smoothstep(0.31, 0.85)
-      .mul(fibre.w)
-    const base = mix(
-      tint,
-      vec3(tint.dot(vec3(0.37, 0.43, 0.2))).mul(vec3(1.16, 1.11, 1.06)),
-      silver.mul(0.74),
-    )
-    return clad(base.mul(mix(face, heart, fibre.z)), q.div(1.16), 0, 0.76)
-  })()
-
-  // 2. Mountain stone / gneiss / lauze slate (matches craft.js rubble)
-  const stone = (() => {
-    const q = fibre.xy
-    const strata = noise(q.mul(0.83)),
-      grit = noise(q.mul(3.1)),
-      stain = noise(q.mul(0.27))
-    const lichen = stain.b.mul(0.62).add(grit.g.mul(0.5)).smoothstep(0.62, 0.79).mul(fibre.w)
-    const shade = strata.r.mul(0.34).add(grit.r.mul(0.21)).add(grit.g.mul(0.46)).add(0.45)
-    const warm = mix(vec3(0.93, 0.97, 1.05), vec3(1.13, 1.0, 0.83), stain.r.smoothstep(0.2, 0.75))
-    return clad(mix(tint.mul(warm), vec3(0.39, 0.37, 0.2), lichen.mul(0.4)).mul(shade), q.div(0.79), 3, 0.92)
-  })()
-
-  // 3. Wind-packed roof/drift snow (matches craft.js drifts)
-  const powder = (() => {
-    const p = positionLocal
-    const q = p.xz.add(vec2(p.y.mul(0.83), p.y.mul(0.47)))
-    const pack = noise(q.mul(0.47)),
-      crust = noise(q.mul(2.3))
-    const sky = normalWorldGeometry.y.smoothstep(-0.45, 0.75)
-    const m = lambert(
-      tint
-        .mul(mix(vec3(0.73, 0.81, 0.98), vec3(1), sky))
-        .mul(crust.g.sub(0.5).mul(0.21).add(pack.g.sub(0.5).mul(0.23)).add(0.985)),
-      noise(q.mul(0.47)).b.add(noise(q.mul(2.3)).g.mul(0.16)),
-      0.045,
-    )
-    return relief(m, q.div(1.1), grainTile.snow, 0.82)
-  })()
+  // 1-3. Share weathered Alpine larch timber, mountain stone and wind-packed snow
+  // directly from craft.js (eliminates duplicate grain texture & 3 heavy shaders).
 
   // 4. Aged Piedmontese stucco, limestone & architectural concrete
   const stucco = (() => {
@@ -643,7 +567,7 @@ export function createLandmarkMaterials(places) {
     const broad = noise(wp.mul(0.19))
     const fine = noise(wp.mul(1.45))
     const wear = broad.r.mul(0.18).add(fine.g.mul(0.16)).add(0.83)
-    return clad(tint.mul(wear), wallUV().div(1.8), 3, 0.86)
+    return clad(tint.mul(wear), wallUV().div(1.8), 3, 0.86, T.FrontSide)
   })()
 
   // 5. Forged iron, bronze, copper patina, enamel & awning fabric
@@ -658,7 +582,7 @@ export function createLandmarkMaterials(places) {
 
   // 6. Recessed glazed windows with selective per-pane warm night glow
   const windows = (() => {
-    const m = new T.MeshLambertNodeMaterial({ side: T.DoubleSide })
+    const m = new T.MeshLambertNodeMaterial({ side: T.FrontSide })
     const glowAttr = attribute('glow', 'vec3')
     const glint = noise(positionWorld.xz.add(positionWorld.y.mul(1.3)).mul(0.9))
       .b.mul(0.16)
@@ -671,7 +595,7 @@ export function createLandmarkMaterials(places) {
 
   // 7. Warm lanterns, bistro string bulbs & backlit glass transoms
   const lanterns = (() => {
-    const m = new T.MeshBasicNodeMaterial({ side: T.DoubleSide })
+    const m = new T.MeshBasicNodeMaterial({ side: T.FrontSide })
     const glowAttr = attribute('glow', 'vec3')
     m.colorNode = mix(tint, glowAttr, nightUniform.mul(0.75).add(0.25)).mul(lanternUniform)
     return m
@@ -680,14 +604,17 @@ export function createLandmarkMaterials(places) {
   // 8. Shared 1024x1024 signage, menu, clock & plaque atlas
   const signCanvas = document.createElement('canvas')
   signCanvas.width = signCanvas.height = ATLAS_SIZE
-  const signCtx = signCanvas.getContext('2d')
   const signTex = new T.CanvasTexture(signCanvas)
   signTex.colorSpace = T.SRGBColorSpace
   signTex.anisotropy = 4
   const redrawSigns = () => {
-    paintSignAtlas(signCtx, places)
+    if (signCanvas.width !== ATLAS_SIZE || signCanvas.height !== ATLAS_SIZE) {
+      signCanvas.width = signCanvas.height = ATLAS_SIZE
+    }
+    paintSignAtlas(signCanvas.getContext('2d'), places)
     signTex.needsUpdate = true
   }
+  releaseAfterUpload(signTex, redrawSigns)
   redrawSigns()
   if (typeof document !== 'undefined' && document.fonts?.check) {
     const fonts = ['400 44px "Anton"', '700 46px "Barlow Condensed"']
@@ -695,7 +622,7 @@ export function createLandmarkMaterials(places) {
       Promise.allSettled(fonts.map((f) => document.fonts.load(f))).then(redrawSigns)
     }
   }
-  const signs = new T.MeshLambertNodeMaterial({ map: signTex, side: T.DoubleSide })
+  const signs = new T.MeshLambertNodeMaterial({ map: signTex, side: T.FrontSide })
   signs.emissiveNode = texture(signTex).rgb.mul(attribute('lit', 'float')).mul(nightUniform.mul(0.48).add(0.04))
 
   // 9. Daytime ground contact shadow & compacted-snow apron decal (pure 1.0 multiply so white edges vanish seamlessly)
@@ -740,8 +667,10 @@ export function createLandmarkMaterials(places) {
   }
 
   function dispose() {
-    for (const tex of [grain, signTex, decalTex, steamTex]) tex.dispose?.()
-    for (const mat of [timber, stone, powder, stucco, metal, windows, lanterns, signs, groundDecal, snowSpill, steam]) {
+    // Only dispose landmark-local textures & materials; shared craft.js
+    // singletons (grain, timber, stone, powder) remain live across the resort.
+    for (const tex of [signTex, decalTex, steamTex]) tex.dispose?.()
+    for (const mat of [stucco, metal, windows, lanterns, signs, groundDecal, snowSpill, steam]) {
       mat.dispose?.()
     }
   }
