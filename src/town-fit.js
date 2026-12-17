@@ -13,6 +13,7 @@ export function wallRow(block, side, level, H) {
   if (style === 'garage' || style === 'terrace') return rows.basement
   if (blank) return stone ? rows.basement : undefined
   if (style === 'orologio') return rows.plaster
+  if (style === 'cabin') return block.i % 3 === 1 ? rows.attic : rows.wood
   if (stone || (!level && !wide)) return rows.stone
   if (style === 'timber' || style === 'loggia') return rows.wood
   if (style === 'savoy') return rows.shutters
@@ -88,6 +89,9 @@ function roofTrim(block, side, add, timber) {
 }
 
 function flues(block, add) {
+  const cabin = block.style === 'cabin'
+  if (cabin && block.i % 4) return
+  const size = cabin ? 0.61 : 1
   // A triangle's incentre gives a chimney clear of all three edges. Use
   // the same barycentric weights for height on the pitched snow plane.
   const [v, tri] = block.roof
@@ -105,7 +109,16 @@ function flues(block, add) {
     if (radius < 0.87 || radius <= best) continue
     best = radius
     const f = (i) => (a[i] * u + b[i] * l + c[i] * w) / p
-    flue = placement('Flue', f(0), block.y + f(2) + 0.075, f(1), Math.atan2(a[1] - b[1], b[0] - a[0]))
+    flue = placement(
+      'Flue',
+      f(0),
+      block.y + f(2) + 0.075,
+      f(1),
+      Math.atan2(a[1] - b[1], b[0] - a[0]),
+      size,
+      size,
+      size,
+    )
   }
   if (flue) add(232, flue)
 }
@@ -132,10 +145,10 @@ function windowShape(row, side, block) {
 export function equip(block, H, ground, doors) {
   const result = []
   const add = (limit, p, face) => result.push({ limit, p, face })
-  const timber = ['timber', 'loggia', 'savoy', 'masonry'].includes(block.style)
+  const cabin = block.style === 'cabin'
+  const timber = cabin || ['timber', 'loggia', 'savoy', 'masonry'].includes(block.style)
   const garage = block.style === 'garage'
-  let access,
-    cost = Infinity
+  let access
   const faces = bayLayout(block)
   const reserved = doors.filter(({ wall: [x, z] }) =>
     faces.some((s) => Math.hypot(x - s.x, z - s.z) < s.length / 2 + 2.2),
@@ -147,6 +160,13 @@ export function equip(block, H, ground, doors) {
     const face = [Math.sin(angle), Math.cos(angle)]
     const depth = open === 2 ? 1 : 0.43
     roofTrim(block, side, add, timber)
+    if (cabin && length > 2.5 && open === 2) {
+      // Recess the last notch just inside the corner. Each side owns
+      // one end only, even on the small pitches with a return wall.
+      const [x, z] = onFace(side, 0.19 - length / 2)
+      const h = block.y - H(x, z)
+      if (h > 1.64) add(87, placement('Notches', x, block.y - 0.1, z, angle, 1, (h + 0.1) / 3), face)
+    }
     if (block.style === 'terrace') {
       if (open === 2 && !Number.isFinite(side.above)) {
         for (let j = 0; j < count; j++) {
@@ -173,6 +193,7 @@ export function equip(block, H, ground, doors) {
         add(108, placement('Cantina', x, podium - 1.05, z, angle, Math.min(1, width / 3), 1, depth), face)
       if (
         street &&
+        (garage || side.door === j) &&
         !arch &&
         !block.upper &&
         unoccupied &&
@@ -184,13 +205,12 @@ export function equip(block, H, ground, doors) {
           right = ground(...onFace(side, u + 1, 0.19))
         const grade = Math.abs(left - right)
         const sill = (left + right) / 2
-        const score = grade * 15 + Math.abs(u) * 0.08 - length * 0.03
         if (garage) {
           if (grade < 0.28 && block.y - sill >= 2.48)
             add(104, placement('Garage', x, sill - 0.046, z, angle, Math.min(1, width / 3)), face)
-        } else if (grade < 0.18 && score < cost && block.y - sill >= 2.91) {
-          cost = score
-          access = placement(block.i % 4 ? 'LarchDoor' : 'GreenDoor', x, sill, z, angle)
+        } else if (grade < 0.18 && block.y - sill >= (cabin ? 2.57 : 2.91)) {
+          const door = cabin ? 'CabinDoor' : block.i % 4 ? 'LarchDoor' : 'GreenDoor'
+          access = placement(door, x, sill, z, angle, cabin ? Math.min(1.09, width / 3.1) : 1)
         }
       }
       if (garage) continue

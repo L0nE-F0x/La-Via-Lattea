@@ -223,6 +223,47 @@ def entrance(name, painted):
     p.finish()
 
 
+def cabin():
+    # A compact glazed leaf and deep scarfed jambs on a planked surround.
+    # Stay inside the same half-metre reveal as the larger alpine doors.
+    p = Part("CabinDoor")
+    box = p.box
+    fir = (OAK, 0x4A3227)
+    box(fir, 0, 1.072, 0.033, 2.792, 2.409, 0.082)
+    for s in (-1, 1):
+        for i in range(5):
+            box(walnut if i % 3 else brown, (0.709 + i * 0.151) * s, 1.09, 0.079, 0.144, 2.308, 0.039)
+        box(wood, s * 0.554, 1.018, 0.103, 0.164, 2.299, 0.223, 0.013)
+        box(fir, s * 1.051, 2.053, 0.167, 0.153, 0.224, 0.533, 0.013)
+    box(fir, 0, 1.03, 0.079, 0.977, 2.201, 0.144)
+    for i in range(-3, 4):
+        box(wood, i * 0.131, 0.495, 0.14, 0.122, 0.877, 0.081)
+    box(pine, 0, 1.427, 0.146, 0.83, 1.021, 0.079)
+    box((GLASS, 0x384851, 0.264), 0, 1.427, 0.186, 0.741, 0.933, 0.039)
+    box(wood, 0, 1.427, 0.213, 0.062, 0.935, 0.037)
+    box(wood, 0, 1.427, 0.217, 0.766, 0.059, 0.042)
+    box(brass, -0.343, 0.913, 0.236, 0.055, 0.135, 0.107)
+    box(brass, -0.271, 0.921, 0.286, 0.212, 0.031, 0.037)
+    box(wood, 0, 2.206, 0.182, 2.84, 0.132, 0.539)
+    box(slate, 0, 2.292, 0.181, 2.905, 0.066, 0.572)
+    box(snow, 0, 2.376, 0.187, 2.94, 0.139, 0.612, 0.042)
+    box(rock, 0, -0.015, 0.199, 1.537, 0.147, 0.518, 0.021)
+    box(dark, 0.839, 1.61, 0.145, 0.144, 0.276, 0.136)
+    box((GLASS, 0xE7AD66, 0.82), 0.839, 1.61, 0.182, 0.166, 0.21, 0.118)
+    p.finish()
+
+    p = Part("Notches")
+    for i in range(15):
+        d = 0.195 if i % 2 else 0.36
+        p.box(walnut if i % 3 else wood, 0, -i * 0.2 - 0.1, 0.026, 0.176, 0.189, d, 0.012)
+        y, z = -i * 0.2 - 0.1, 0.027 + d * 0.5
+        p.polygon(
+            brown,
+            [(-0.069, y - 0.079, z), (0.069, y - 0.079, z), (0.069, y + 0.079, z), (-0.069, y + 0.079, z)],
+        )
+    p.finish()
+
+
 def service():
     p = Part("Garage")
     box = p.box
@@ -328,5 +369,6 @@ top("Cornice")
 top("Rafter", True)
 entrance("GreenDoor", True)
 entrance("LarchDoor", False)
+cabin()
 service()
 export("joinery")

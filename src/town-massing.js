@@ -110,6 +110,7 @@ export function bayLayout(block) {
         above,
         ring: r,
         edge: j,
+        door: block.door?.[0] === r && block.door[1] === j ? block.door[2] : -1,
       })
     }
   }

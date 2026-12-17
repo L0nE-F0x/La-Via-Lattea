@@ -164,7 +164,7 @@ def dimensions(b, candidates, y, town):
     pattern = None
     if b.use == 'campeggio':
         pattern = CHISONETTO
-        finish = 'timber'
+        finish = 'cabin'
         color = ['67442f', '69442c', '60422e', '593e2a', '886249'][seed % 5]
         guess = 'gabled' if b.geometry.area > 10 else 'flat'
     elif b.ref in AMBER:

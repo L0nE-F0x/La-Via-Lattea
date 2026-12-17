@@ -146,10 +146,10 @@ test('Blender pieces reuse a named mesh, match the roof and stay out of doors an
     ])
     assert(model.accessors[part.indices].count < 3 * 1250)
   }
-  const doors = entrances(atlas, lines, ground).filter((d) => !d.area)
+  const doors = entrances(atlas, lines, ground)
   const used = new Set()
   let balconies = 0
-  for (const block of plan.blocks.filter((b) => b.area === 0)) {
+  for (const block of plan.blocks) {
     for (const { p } of equip(block, ground, ground, doors)) {
       assert(known.has(p.name), p.name)
       assert(p.matrix.every((v) => Number.isFinite(v)))

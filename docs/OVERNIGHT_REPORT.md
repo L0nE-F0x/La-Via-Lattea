@@ -137,6 +137,8 @@ The first pass has 247 shapes, five working lift sites and one existing playable
 
 Search **Il Capret** in the street guide to arrive beside the terrace. The map point lines up with the restaurant. The register puts number 48 a long way up the road. I kept the mapped site. There are 17 business locations with five direct operator checks. I kept [Dispensa del borgo](https://sestriere.it/servizi/market-and-food/) and Poloni at one address. [Iaya Sport](https://turismotorino.org/it/visita/cosa-fare-e-vedere/montagna-in-inverno/iaya-sport) and Yaya Sport have different numbers and may be two locations. The guide flags these conflicts. [L’Antica Spelonca](https://sestriere.it/dove-mangiare/) is on the mapped building. The local and [province](https://turismotorino.org/it/visita/dove-mangiare/ristorante-la-spelonca/) sources give numbers 23 and 32.
 
+[Camping Chisonetto by day and at dusk](overnight/borgata-camp.webp) now has 125 low timber structures. I added a small glazed door with a porch light and notched log ends in Blender. There is room for that door on 115 of them. The exact doors and chimneys are estimates. Testing at night revealed a lit window behind the door. Distant walls now reserve the same opening as the close model in both towns. The kit is 596 KiB. I checked 14 daytime views per renderer, plus three evening views.
+
 ### Performance
 
 The paired Kandahar rides ran at 60 fps before and after, with 16.8 ms at the 95th percentile on both builds. The longest frame was 100 ms before and 117 ms after. In the fast build there was one frame over 100 ms. Screenshots were off for this test.

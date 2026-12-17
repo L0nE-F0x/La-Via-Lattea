@@ -9,6 +9,7 @@ import gzip
 import json
 import math
 import struct
+import subprocess
 
 import numpy as np
 from rasterio.features import rasterize
@@ -19,6 +20,7 @@ from audit import footprint
 from check_models import polygons
 from clearance import offset, spaces
 from compile import OUT
+from coordinates import PROJECT
 from districts import NAMES, STUDY
 from furnish import rectangle
 from roofs import frame, triangulate
@@ -147,6 +149,14 @@ def surfaces(data):
     foundations = [shape for row in data['buildings'] for shape in polygons(row)]
     foundations.extend(g.Point(p['x'], p['z']).buffer(p['radius']) for p in data['parts'] if 'radius' in p)
     aprons = [(shape.buffer(1.9, quad_segs=2), 20) for shape in foundations]
+    # Clear the gaps between the rows of cabins. Random boulders must
+    # not close the narrow snow lanes on the way to the campsite.
+    aprons.extend(
+        (p.buffer(4.25, quad_segs=2), 10)
+        for row in data['buildings']
+        if row['use'] == 'campeggio'
+        for p in polygons(row)
+    )
     aprons.extend((footprint(rectangle(o)).buffer(2.12, quad_segs=2), 10) for o in data['decor'])
     # Keep tree branches out of the display and the walking camera's
     # line of sight. This is a planting exclusion, not more asphalt.
@@ -249,6 +259,15 @@ def bake(books):
         for key, cell in raster(data):
             cells[key] = np.maximum(cells.get(key, 0), cell)
         districts.append(district)
+    # Fit a single ordinary entrance during the offline bake. Reserve it
+    # in the distant paint too, so no lit window shows through the door.
+    picks = subprocess.check_output(
+        ['node', 'scripts/towns/doorways.mjs'], cwd=PROJECT, input=json.dumps(districts).encode()
+    )
+    for district, entries in zip(districts, json.loads(picks), strict=True):
+        for block, entry in zip(district['blocks'], entries, strict=True):
+            if entry is not None:
+                block['door'] = entry
     # One black tile, one central lookup on the GPU. Can also reconstruct
     # an all-snow page without a request when a town file isn't available.
     columns = math.ceil(math.sqrt(len(cells) + 1))

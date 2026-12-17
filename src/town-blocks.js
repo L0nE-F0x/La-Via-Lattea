@@ -7,6 +7,7 @@ import { landmark } from './town-landmarks.js'
 import { bayLayout, bounds, isShop, onFace } from './town-massing.js'
 
 const snow = new T.Color(0xf4f8ff)
+const cabinTints = [0xc3a995, 0xafbfce, 0xcfc9bb]
 const a = new T.Vector3(),
   b = new T.Vector3(),
   c = new T.Vector3()
@@ -64,13 +65,18 @@ function frontage(batch, block, side, H) {
       bays[j] = H(u, v)
     }
   }
+  if (side.door >= 0) {
+    const [u, v] = onFace(side, (side.door + 0.5 - count / 2) * side.width)
+    bays[side.door] = H(u, v)
+  }
   if (meters > 0) panel(0xe5e1db, 0, length, block.floor - block.y, meters, rows.basement, count, block.i % 8)
   // At short returns a sliver of stretched window is more distracting
   // than an unbroken piece of the adjoining pier.
   for (let k = 0; k < block.n; k++) {
     const low = -pitch * (block.n - k)
     const row = wallRow(block, side, k, H)
-    const tint = row === rows.stone || row === rows.wood || row === rows.basement ? 0xffffff : block.color
+    const unpainted = row === rows.stone || row === rows.wood || row === rows.basement
+    const tint = block.style === 'cabin' ? cabinTints[block.i % 3] : unpainted ? 0xffffff : block.color
     if (row === undefined) quad(block.color, 0, length, low, pitch)
     else if (bays.some((h) => block.y + low < h + 3.07 && block.y + low + pitch > h)) {
       // Do not paint half of an upstairs window behind a street sign.
@@ -80,7 +86,9 @@ function frontage(batch, block, side, H) {
         const [u, v] = onFace(side, (j + 0.5 - count / 2) * side.width)
         const piece = frame(batch, u, block.y, v, angle)
         const h = bays[j]
-        if (h !== undefined && block.y + low < h + 3.07 && block.y + low + pitch > h)
+        if (side.door === j && block.y + low < h + 2.35 && block.y + low + pitch > h)
+          piece.quad(block.style === 'cabin' ? block.color : 0xad9985, 0, side.width, low, pitch)
+        else if (h !== undefined && block.y + low < h + 3.07 && block.y + low + pitch > h)
           piece.panel(0xebdfd3, 0, side.width, low, pitch, rows.basement, 1, (block.i + j) % 8)
         else piece.panel(tint, 0, side.width, low, pitch, row, 1, (block.i + edge + k * 3 + j) % 8)
       }
