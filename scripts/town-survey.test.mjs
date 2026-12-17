@@ -213,3 +213,23 @@ test('measured drums keep their plinths, room count and crown when switching dis
     else assert(hand.matrix[5] < 0)
   }
 })
+
+test('checked businesses retain their evidence and distinguish a civic estimate from a map pin', () => {
+  const { places, buildings, unresolved, coverage } = read('towns/sestriere.json')
+  const match = (id) => places.find((p) => Object.hasOwn(p.source, 'operator/' + id))
+  assert.equal(buildings[match('nest').host].ref, '001263/edifc/614')
+  assert.equal(buildings[match('uappalasestriere').host].ref, '001263/edifc/606')
+  assert.equal(match('passet').accuracy, 'address')
+  assert.equal(places.filter((q) => q.name.startsWith('Passet Sport')).length, 2)
+  assert(!places.some((q) => q.name === 'Bar Kandahar'))
+  assert(unresolved.some((q) => q.name === 'Bar Kandahar' && q.reason))
+  assert.equal(coverage.businesses, Object.values(coverage.location).reduce((a, b) => a + b))
+  for (const q of places) {
+    assert(q.estimated.includes('entrance'))
+    if (q.accuracy !== 'point') assert(q.estimated.includes('position'))
+    if (q.host !== undefined) assert(buildings[q.host] && q.estimated.includes('host'))
+    if (Object.keys(q.source).some((k) => k.startsWith('anncsu/'))) {
+      assert(q.precision.some((s) => s.startsWith('ANNCSU method ')), q.name)
+    }
+  }
+})

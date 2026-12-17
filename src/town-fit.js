@@ -19,6 +19,9 @@ export function wallRow(block, side, level, H) {
 }
 
 const guard = {
+  grand: 'RailChestnut',
+  nest: 'RailAqua',
+  principi: 'RailIron',
   'gran-roc': 'RailSmoke',
   palace: 'RailIvory',
   cristallo: 'RailSmoke',

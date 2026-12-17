@@ -142,5 +142,89 @@
     "fetched": "2026-12-17",
     "modified": null,
     "sha256": "e68189859b94f21e9e8e3df168d1269b7d80b4909fb2759f41c292fe7757fb75"
+  },
+  "anncsu-piemonte.zip": {
+    "fetched": "2026-12-17",
+    "modified": null,
+    "sha256": "c6e7110d45af130c12a6901492a099aac2dae268eb70b338648e0234430c20da",
+    "url": "https://anncsu.open.agenziaentrate.gov.it/age-inspire/opendata/anncsu/getds.php?INDIR_PIEM"
+  },
+  "operator-uappalasestriere.html": {
+    "url": "https://www.uappalasestriere.com/",
+    "fetched": "2026-12-17",
+    "modified": null,
+    "sha256": "e52d76915670ec21449717f9e96b3c41e617f78e7fd771f1628514a9a0d82f5d"
+  },
+  "operator-hotelsavoysestriere.html": {
+    "url": "https://hotelsavoysestriere.com/",
+    "fetched": "2026-12-17",
+    "modified": null,
+    "sha256": "8ad5bf3a0174398b97848e2962f72fd5804dc60f3ae741321e09d4a28abc8ac8"
+  },
+  "operator-chaletedelweiss.html": {
+    "url": "https://chaletedelweiss.it/",
+    "fetched": "2026-12-17",
+    "modified": null,
+    "sha256": "f7eb0bd77cc1190eb24d5eb1d50bc0d7f20579c36cb9270e5b17ce79e2a3ca39"
+  },
+  "operator-pizzeriababybar.html": {
+    "url": "https://www.pizzeriababybar.com/",
+    "fetched": "2026-12-17",
+    "modified": null,
+    "sha256": "2878c51f9ac1a607605434907cce94621037c83a9df113e3b4e8dd459d98b82e"
+  },
+  "operator-ilcentrosestriere.html": {
+    "url": "https://www.ilcentrosestriere.it/",
+    "fetched": "2026-12-17",
+    "modified": null,
+    "sha256": "2afd5b8b2820b3ef992739c10dd29b0ccaeae66550695ebaf4b76ca9538bf544"
+  },
+  "operator-lasttango.html": {
+    "url": "https://www.lasttango.it/",
+    "fetched": "2026-12-17",
+    "modified": null,
+    "sha256": "ba61189b5a55576302cfa897ff37fb0e5051d276b18252fe8c7335ba7013d34b"
+  },
+  "operator-cumale.html": {
+    "url": "https://cumale.com/",
+    "fetched": "2026-12-17",
+    "modified": null,
+    "sha256": "80c241b9f80e8f95ab3e9d9289035eae33a0951e7d3e3783e365f5e37cc20c05"
+  },
+  "operator-qbsestriere.html": {
+    "url": "https://www.qbsestriere.com/",
+    "fetched": "2026-12-17",
+    "modified": null,
+    "sha256": "8c636b633a663221758bc01c79e5300a2357adeede1b95b7731bb1724c35a801"
+  },
+  "operator-nest.html": {
+    "url": "https://www.nesthotel.it/contatti",
+    "fetched": "2026-12-17",
+    "modified": null,
+    "sha256": "46d085c3a14cda9962469400f2e465c79f88272cc7e5a01047b45243811e38b5"
+  },
+  "operator-passet.html": {
+    "url": "https://www.passetsport.com/contattaci/",
+    "fetched": "2026-12-17",
+    "modified": null,
+    "sha256": "6f301a0a7687a3b78d0ced19394cfe42aaa71dad84df97336f6eead85b32e776"
+  },
+  "operator-ada.html": {
+    "url": "https://adasport.it/",
+    "fetched": "2026-12-17",
+    "modified": null,
+    "sha256": "bfc497a0f55fdde2c8c0613c2e496674b8bc31d0807e9254321bd8c54d09966b"
+  },
+  "ses-eat.html": {
+    "url": "https://sestriere.it/dove-mangiare/",
+    "fetched": "2026-12-17",
+    "modified": null,
+    "sha256": "6111f3e91c0e445cbddd969caa3321e72f9144774a47c8123208b25c4522a96f"
+  },
+  "ses-shopping.html": {
+    "url": "https://sestriere.it/shopping-e-acquisti-a-sestriere/",
+    "fetched": "2026-12-17",
+    "modified": null,
+    "sha256": "78579916fe765fcef89ff1b579eabc386d173424c6877d52446475642cd38730"
   }
 }

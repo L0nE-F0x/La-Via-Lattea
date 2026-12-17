@@ -30,7 +30,7 @@ TAGS = {*FEATURES, 'height', 'min_height', 'ele', 'building:levels', 'building:c
         'opening_date', 'ruins', 'disused', 'level', 'indoor', 'construction', 'abandoned',
         'bus', 'parking:condition', 'parking:orientation', 'stars', 'cuisine', 'check_date'}
 # Include a generous collar, also for the street segments entering town.
-CROP = ALL.buffer(220)
+CROP = ALL.buffer(900)
 g.prepare(CROP)
 
 

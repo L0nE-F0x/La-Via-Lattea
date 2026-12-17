@@ -8,6 +8,7 @@ from dataclasses import dataclass
 import math
 
 import numpy as np
+from operators import UAPPALA, NEST, PRINCIPI, GRAND
 from inventory import number, mapped
 
 
@@ -54,7 +55,10 @@ SITES = {
     '001263/edifc/205': Observation(PALACE, 6, 'flat', 'palace', '72675c'),
     '001263/edifc/609': Observation(TOWER, 1, 'flat', 'portico', 'f4ead9'),
     '001263/edifc/605': Observation(DRUMS, 2, 'flat', 'modern', 'f4efdf'),
-    '001263/edifc/606': Observation(OLYMPIC, 2, 'flat', 'olympic-core', 'f5f1e9'),
+    '001263/edifc/50': Observation(GRAND, 5, 'flat', 'grand', 'b48645'),
+    '001263/edifc/614': Observation(NEST, 3, 'flat', 'nest', 'ac9e8d'),
+    '001263/edifc/603': Observation(PRINCIPI, 5, 'flat', 'principi', 'f5e6c7'),
+    '001263/edifc/606': Observation(UAPPALA, 2, 'flat', 'olympic-core', 'f5f1e9'),
     '001263/edifc/629': Observation(SAVOY, 1, 'gabled', 'church', '85786d'),
     **{
         '001263/edifc/' + fid: Observation(OLYMPIC, levels, 'flat', 'olympic', 'f1f2e9')
@@ -118,7 +122,7 @@ def towers(root, town):
                         radius=r,
                         floors=8,
                         pitch=3.05,
-                        photo=OLYMPIC,
+                        photo=UAPPALA,
                         checked='2026-12-17',
                         estimates=['center', 'radius', 'floors', 'pitch', 'facade', 'roof'],
                     )

@@ -14,7 +14,9 @@ PRAG = g.box(3930, -7180, 5560, -4740)
 JOUE = g.Polygon([(-3170, -7720), (-2110, -7720), (-1990, -7430), (-1989, -7320),
                   (-2050, -7140), (-1960, -6680), (-3170, -6680)])
 STUDY = {
-    'sestriere': g.box(-1160, -665, 535, 790),
+    # The national civic register locates the full hotel row along
+    # Via Principi di Piemonte beyond the old edge of the atlas inset.
+    'sestriere': g.union_all([g.box(-1160,-665,535,790), g.box(-552,741,-272,1210)]),
     'borgata': g.box(610, -1720, 1680, -695),
     'pragelato': g.union_all([PATTE, PRAG]),
     'sauze': g.box(-2110, -8440, -620, -6450).difference(JOUE),

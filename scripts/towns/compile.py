@@ -28,6 +28,7 @@ CREDITS = {
     'licence': 'https://opendatacommons.org/licenses/odbl/1-0/',
     'osm': '© OpenStreetMap contributors, 2026-12-16 via Geofabrik. https://www.openstreetmap.org/copyright',
     'piemonte': 'Regione Piemonte, BDTRE 2026, CC BY 4.0. https://igr.piemonte.it/scheda-informativa/bdtre-base-cartografica-riferimento',
+    'anncsu': 'Agenzia delle Entrate and Istat, ANNCSU Piemonte, CC BY 4.0. https://www.anncsu.gov.it/it/consultazione-dellarchivio/open-data/',
     'sestriere': 'Comune di Sestriere, CC BY 4.0. https://www.comune.sestriere.to.it/it-it/vivere-il-comune/shopping-aziende',
     'ign': 'IGN BD TOPO®, Licence Ouverte 2.0. https://www.data.gouv.fr/datasets/bd-topo-r',
 }
@@ -37,7 +38,8 @@ CUSTOM = {'church', 'du-col', 'louset', 'fraiteve', 'cinema', 'west', 'piste-sid
 NOTE = (
     'Metres east and south of 6.88 E 44.96 N. x=78900*(lon-6.88), z=111130*(44.96-lat). '
     'Source identifiers are OSM n/w/r + id + v + version, Piemonte municipality/layer/FID, '
-    'or IGN cleabs. Dates refer to source edits, review or retrieval. '
+    'ANNCSU municipality/access ID, or IGN cleabs. Civic access points are indirect location estimates. '
+    'Dates refer to source edits, review or retrieval. '
     'A rendered height or doorway can be estimated even when the source footprint is mapped. '
     'Data modified for terrain, simplification, joins, playability and artistic interpretation. '
     'Not a live business directory. A roof or sign does not indicate a playable entrance.'
@@ -195,6 +197,8 @@ def summary(rows, pois, unresolved, roads):
         estimated=dict(estimate),
         photo=sum('photo' in row.get('model', {}) for row in rows),
         businesses=len(points),
+        hosted=sum(q.host is not None and 'model' in rows[q.host] for q in points),
+        operator=sum('operator' in q.checks or bool(q.partner) for q in points),
         location=dict(Counter(q.accuracy for q in points)),
         unresolved=len(unresolved),
         places=len(pois),
@@ -212,7 +216,7 @@ def compile_town(root, town):
         k: v
         for k, v in CREDITS.items()
         if (k != 'sestriere' or town in ('sestriere', 'borgata'))
-        and (k != 'piemonte' or town != 'montgenevre')
+        and (k not in ('piemonte', 'anncsu') or town != 'montgenevre')
         and (k != 'ign' or town in ('claviere', 'montgenevre'))
     }
     data = dict(

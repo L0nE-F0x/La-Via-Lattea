@@ -12,6 +12,7 @@ FR = 'https://data.geopf.fr/wms-r/wms'
 # Match the centre and approximate ground width of the top views in views.mjs.
 FRAMES = {
     'sestriere': (-145, 215, 830), 'borgata': (1130, -1200, 620),
+    'sestriere-assietta': (-282, 167, 166), 'sestriere-principi': (-447, 1096, 123),
     'pragelato': (3105, -3270, 710), 'pragelato-village': (4680, -5700, 1450),
     'sauze': (-1530, -7350, 900), 'jouvenceaux': (-2440, -7120, 525),
     'sansicario': (-5050, -620, 1140), 'cesana': (-6920, 720, 1030),

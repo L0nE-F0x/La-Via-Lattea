@@ -69,6 +69,11 @@ def get(cache, name, url, params=None):
     return path
 
 
+def anncsu(root):
+    url = 'https://anncsu.open.agenziaentrate.gov.it/age-inspire/opendata/anncsu/getds.php?INDIR_PIEM'
+    return get(root, 'anncsu-piemonte.zip', url)
+
+
 def piemonte(root):
     for istat in TOWNS:
         zip_path = get(root, istat + '.zip', BDTRE.format(istat))
@@ -119,5 +124,5 @@ def osm(root):
 if __name__ == '__main__':
     cache = Path(sys.argv[1])
     cache.mkdir(exist_ok=True, parents=True)
-    for source in sys.argv[2:] or ['piemonte', 'ign', 'osm']:
-        {'piemonte': piemonte, 'ign': ign, 'osm': osm}[source](cache)
+    for source in sys.argv[2:] or ['piemonte', 'ign', 'osm', 'anncsu']:
+        {'piemonte': piemonte, 'ign': ign, 'osm': osm, 'anncsu': anncsu}[source](cache)
