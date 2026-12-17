@@ -856,7 +856,7 @@ relief.onload = () => {
 }
 
 export function drawRadar(a, pos) {
-  if (!relief.src) relief.src = './relief.png'
+  if (!relief.src) relief.src = './relief.webp'
   ensurePrepared(a)
   if (!radarCanvas || !radarCanvas.isConnected) {
     radarCanvas = document.querySelector('#radar canvas')
@@ -1699,7 +1699,7 @@ export function openMap(panel, a, pos, { icon, refresh, primary }) {
   const resizeObs = typeof ResizeObserver === 'function' ? new ResizeObserver(draw) : null
   resizeObs?.observe(chart)
 
-  if (!relief.src) relief.src = './relief.png'
+  if (!relief.src) relief.src = './relief.webp'
   relief.onload = draw
 
   renderPinHud()
