@@ -14,6 +14,34 @@ const kit = new Set(gltf.nodes.map((n) => n.name))
 const buffer = new Uint8Array(gunzipSync(read('districts.vl')))
 const data = decodeTowns(buffer.buffer)
 
+test('the playable threshold kit reuses the glass and lamp positions at both distances', () => {
+  const file = read('ingressi.vlm')
+  assert(file.byteLength < 200 * 1024)
+  const raw = gunzipSync(file)
+  const doc = JSON.parse(raw.subarray(20, 20 + raw.readUInt32LE(12)))
+  assert(!doc.images && !doc.textures)
+  const expected = new Set(['Sci', 'Caffe', 'Locanda', 'Bottega', 'Casa', 'Gradino', 'Usci'])
+  for (const node of doc.nodes) {
+    assert(expected.delete(node.name))
+    const [prim] = doc.meshes[node.mesh].primitives
+    const tris = doc.accessors[prim.indices].count / 3
+    assert(tris < (node.name === 'Usci' || node.name === 'Gradino' ? 300 : 2200))
+    assert(Object.hasOwn(prim.attributes, 'TEXCOORD_1'))
+    const {
+      min: [x, y, z],
+      max: [u, v, w],
+    } = doc.accessors[prim.attributes.POSITION]
+    if (node.name === 'Gradino') {
+      assert(Math.abs(w) < 0.001 && v < 0.01 && y < -0.61 && z < -0.47)
+      assert(x >= -1.35 && u <= 1.35)
+    } else {
+      assert(x <= -1.24 && u >= 1.24 && u <= 1.39 && x >= -1.39)
+      assert(y < 0 && z < 0 && w > 0.48 && w <= 0.68 && v < 2.8)
+    }
+  }
+  assert.equal(expected.size, 0)
+})
+
 test('Blender windows share finishes, fit their wall envelope and have no photographic textures', () => {
   assert(!gltf.images && !gltf.textures)
   assert.equal(gltf.materials.length, 1)

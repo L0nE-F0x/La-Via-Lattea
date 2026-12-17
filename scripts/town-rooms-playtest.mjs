@@ -1,6 +1,7 @@
 // Open real map entries and visit the rooms behind refitted game doors.
 import { strict as assert } from 'node:assert'
 import { readFile, mkdir } from 'node:fs/promises'
+import { execFileSync } from 'node:child_process'
 import { chromium } from 'playwright'
 
 const url = process.env.GAME_URL || 'http://127.0.0.1:4283/'
@@ -42,8 +43,18 @@ try {
   await until('mode', 'walk', 45000)
   for (const town of towns) {
     const data = JSON.parse(await readFile('public/towns/' + town + '.json', 'utf8'))
-    assert(data.rooms?.length)
-    for (const { index, wall, yaw } of data.rooms) {
+    const rooms =
+      data.rooms ??
+      JSON.parse(
+        execFileSync(process.execPath, ['scripts/towns/layout.mjs'], {
+          encoding: 'utf8',
+          maxBuffer: 16 * 1024 * 1024,
+        }),
+      )
+        .doors.map((d, index) => ({ ...d, index }))
+        .filter((d) => d.area === data.area)
+    assert(rooms.length)
+    for (const { index, wall, yaw } of rooms) {
       if (process.env.INDICES && !process.env.INDICES.split(' ').includes(String(index))) continue
       if (mobile) await select('#radar')
       else await page.keyboard.press('m')
