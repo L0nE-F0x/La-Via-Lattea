@@ -4,6 +4,7 @@ import { Batch, group, mesh, random } from './geometry.js'
 import { glassView, clad, wallUV } from './alpine-surface.js'
 import { darkness } from './daylight.js'
 import { matchShopfrontBay } from './sestriere-shops.js'
+import { releaseAfterUpload } from './texture-memory.js'
 
 const ATLAS_COLS = 4
 const ATLAS_ROWS = 6
@@ -14,9 +15,10 @@ const SIGN_ROWS = 2
 // bespoke glazing for Sestriere's Surf Shoppe (12-13) and Preskige (14-15).
 function displays() {
   const c = document.createElement('canvas')
-  c.width = 512 * ATLAS_COLS
-  c.height = 300 * ATLAS_ROWS
-  const ink = c.getContext('2d')
+  const paint = () => {
+    c.width = 512 * ATLAS_COLS
+    c.height = 300 * ATLAS_ROWS
+    const ink = c.getContext('2d')
   const rng = random(3849)
   const palette = ['#c94120', '#183e47', '#ebb744', '#e8e1cf', '#2f6b91', '#273142', '#b53537']
   const pick = () => palette[Math.floor(rng() * palette.length)]
@@ -471,19 +473,25 @@ function displays() {
     )
     ink.restore()
   }
+  }
+  paint()
   const atlas = new T.CanvasTexture(c)
   atlas.colorSpace = T.SRGBColorSpace
   atlas.anisotropy = 4
-  return atlas
+  return releaseAfterUpload(atlas, (tex) => {
+    paint()
+    tex.needsUpdate = true
+  })
 }
 
 // Single shared 2x2 atlas for all physical exterior partner signboards and
 // street plaques (Surf Shoppe + Preskige), staying bright at night via darkness.
 function partnerSignAtlas() {
   const c = document.createElement('canvas')
-  c.width = 1024
-  c.height = 512
-  const g = c.getContext('2d')
+  const paint = () => {
+    c.width = 1024
+    c.height = 512
+    const g = c.getContext('2d')
   const panel = (col, row, draw) => {
     g.save()
     g.translate(col * 512, row * 256)
@@ -586,11 +594,15 @@ function partnerSignAtlas() {
     g.font = '700 34px "Barlow Condensed", sans-serif'
     g.fillText('OFFICE · PIAZZA FRAITEVE 5/P', 256, 198, 440)
   })
-
+  }
+  paint()
   const atlas = new T.CanvasTexture(c)
   atlas.colorSpace = T.SRGBColorSpace
   atlas.anisotropy = 4
-  return atlas
+  return releaseAfterUpload(atlas, (tex) => {
+    paint()
+    tex.needsUpdate = true
+  })
 }
 
 // One draw for all shop glazing plus at most two batched static draws for the

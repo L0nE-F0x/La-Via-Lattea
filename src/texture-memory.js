@@ -63,8 +63,17 @@ export function resumeTextureRelease() {
   if (releasePauseDepth > 0) releasePauseDepth--
 }
 
+export function isTextureReleasePaused() {
+  return releasePauseDepth > 0
+}
+
 export function isTextureReleased(tex) {
   return Boolean(registry.get(tex)?.released)
+}
+
+export function markTextureRestored(tex) {
+  const entry = registry.get(tex)
+  if (entry) entry.released = false
 }
 
 // Decode an image off the main thread when ImageBitmapLoader is supported.
@@ -150,9 +159,13 @@ export function releaseAfterUpload(tex, restoreFn) {
   return tex
 }
 
-export function restoreTexture(tex) {
+export function restoreTexture(tex, { skipIfLive = false } = {}) {
   const entry = registry.get(tex)
   if (!entry) return Promise.resolve()
+  if (skipIfLive && !entry.released && hasLiveImage(tex)) {
+    tex.needsUpdate = true
+    return Promise.resolve()
+  }
   if (entry.restoring) return entry.restoring
   entry.restoring = Promise.resolve()
     .then(() => entry.restoreFn(tex))
@@ -171,7 +184,7 @@ export function restoreTexture(tex) {
 export async function restoreAllTextures() {
   const tasks = []
   for (const tex of registry.keys()) {
-    tasks.push(restoreTexture(tex))
+    tasks.push(restoreTexture(tex, { skipIfLive: true }))
   }
   await Promise.allSettled(tasks)
 }

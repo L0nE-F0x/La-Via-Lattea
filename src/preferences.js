@@ -14,9 +14,9 @@ export function validPreference(name, value) {
   )
 }
 
-function preferences(saved, env) {
+function preferences(saved) {
   const prefs = {
-    quality: env.matchMedia?.('(pointer:coarse)')?.matches ? 'Performance' : 'High',
+    quality: 'High',
     clockRate: '12',
     weather: 'Live',
     camera: 'Chase',
@@ -45,12 +45,12 @@ export function loadPreferences(env = globalThis) {
   } catch {
     // A privacy setting can block access to the storage object itself.
   }
-  return preferences(saved, env)
+  return preferences(saved)
 }
 
 export function savePreferences(prefs, env = globalThis) {
   try {
-    env.localStorage.setItem(storageKey, JSON.stringify(preferences(prefs, env)))
+    env.localStorage.setItem(storageKey, JSON.stringify(preferences(prefs)))
     return true
   } catch {
     return false

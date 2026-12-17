@@ -16,6 +16,8 @@ import {
   vec3,
 } from 'three/tsl'
 import { darkness, sunset, overcast } from './daylight.js'
+import { restoreEquipmentTexture } from './equipment.js'
+import { restoreReleasedModels } from './resort-models.js'
 import { detailMap, faceNormal, grainTile, loadDetail, scan } from './surface-detail.js'
 import {
   applyLoadedImage,
@@ -75,7 +77,7 @@ export function surfaceFiltering(samples) {
 // when they were already loaded by the main game and released after upload.
 // Does zero network work when opening the fitting room on the title screen.
 export async function restorePreviewTextures() {
-  const tasks = []
+  const tasks = [restoreEquipmentTexture(), restoreReleasedModels(['patrol-mitt', 'summit-pack'])]
   for (const map of [detailMap, peaks]) {
     if (isTextureReleased(map)) tasks.push(restoreTexture(map))
   }

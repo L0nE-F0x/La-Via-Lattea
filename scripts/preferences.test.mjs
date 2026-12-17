@@ -17,7 +17,7 @@ test('every menu choice round trips through viaSettings, including mute and a fr
   const env = browser()
   const prefs = loadPreferences(env)
   assert.equal(prefs.quality, 'High')
-  assert.equal(loadPreferences(browser(null, true)).quality, 'Performance')
+  assert.equal(loadPreferences(browser(null, true)).quality, 'High')
   prefs.audio = false
   for (const [key, choices] of Object.entries(settingOptions)) {
     for (const value of choices) {

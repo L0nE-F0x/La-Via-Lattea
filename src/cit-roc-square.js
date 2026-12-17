@@ -10,6 +10,7 @@ import { partnerShopByKey } from './sestriere-shops.js'
 import { bearing, distance, point } from './routes.js'
 import { outfits, trousers, yokes } from './snowgear.js'
 import { plank } from './terrace-life.js'
+import { releaseAfterUpload } from './texture-memory.js'
 import { builders, kinds } from './traffic-vehicles.js'
 
 // The walk from the shop row down to the Cit Roc chair: a small car park on
@@ -285,8 +286,9 @@ const tiles = {
 }
 function lettering() {
   const c = document.createElement('canvas')
-  c.width = c.height = 1024
-  const g = c.getContext('2d')
+  const paint = () => {
+    c.width = c.height = 1024
+    const g = c.getContext('2d')
   const rect = (fill, x, y, w, h) => {
     g.fillStyle = fill
     g.fillRect(x, y, w, h)
@@ -394,10 +396,15 @@ function lettering() {
     rect('#235f9c', x, y, w, h)
     write('P', x + w / 2, y + h / 2 + 8, 158, '#ffffff', w)
   }
+  }
+  paint()
   const map = new T.CanvasTexture(c)
   map.colorSpace = T.SRGBColorSpace
   map.anisotropy = 4
-  return map
+  return releaseAfterUpload(map, (tex) => {
+    paint()
+    tex.needsUpdate = true
+  })
 }
 
 // Printed faces with their own sway. Rigid signs have none.
