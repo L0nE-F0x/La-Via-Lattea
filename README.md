@@ -8,6 +8,8 @@ A work-in-progress Three.js snowboard game in the Cottian Alps. Start in Sestrie
 
 [Play Via Lattea on Netlify](https://la-via-lattea.netlify.app/) · [Browse the checkpoint gallery](https://la-via-lattea.netlify.app/progress/)
 
+To see the buildings at dusk, choose **Plan a trip → Streets → Sestriere → Park by Surf Shoppe**, get out and press **T** or tap the clock. Look up at the balconies, then step inside to see the workshop. [Compare morning and night across the villages](https://la-via-lattea.netlify.app/progress/#checkpoint-35).
+
 For a drive along the shop row, choose **Plan a trip → Streets → Sestriere → Drive through Kandahar**. Follow the blue parking lines past the wooden kiosk. The timber balconies above Surf Shoppe face the slopes. [See the roofline and car park](https://la-via-lattea.netlify.app/progress/#checkpoint-34).
 
 To find the cinema from the title screen, open **Piste map → Places**, search for **Cinema Fraiteve** and choose **Go here**. For the full walk, use **Plan a trip → Streets → Sestriere → Park by Surf Shoppe**. Step out at Piazzale Kandahar. Follow the shop row towards the roundabout and take Via Louset up to the pedestrian square. [See the route and the buildings](https://la-via-lattea.netlify.app/progress/#checkpoint-33).
@@ -118,6 +120,7 @@ For the moving equipment, ride Baby 1 without skipping the pickup. Watch the pla
 
 The project code uses the MIT license. The following data and assets have separate terms.
 
+- The village materials use four [CC0 scans from Poly Haven](https://polyhaven.com/license) and ten panoramas captured in the game. Six new Meshy models fitted in Blender used 210 credits. See [the material sources, model list and rebuild instructions](docs/phase7/materials.md).
 - Trail, lift, building, forest, road and boundary data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), via Geofabrik 2026-12-14 extracts and OpenStreetMap extracts for Sestriere from 15 and 17 December 2026. The [street guide](public/streets.json) and [selected village roads](src/village-drives.js) use OpenFreeMap and OpenMapTiles data from 14 December 2026. The street data, public/atlas.json and public/cover.vl are available under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
 - Regione Piemonte [ICE 2009–2011 DTM 5](https://www.geoportale.piemonte.it/geonetwork/auth/api/records/r_piemon%3A224de2ac-023e-441c-9ae0-ea493b217a8e) and [BDTRE 2026](https://www.geoportale.piemonte.it/geonetwork/geonetwork/api/records/r_piemon%3Ada9b12ba-866a-4f0f-8704-5b7b753e4f15), both [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). We resampled the terrain and simplified selected Sestriere building footprints.
 - French terrain © IGN [RGE ALTI®](https://www.data.gouv.fr/datasets/rge-alti-r), Géoplateforme, retrieved 2026-12-15 under [Licence Ouverte 2.0](https://www.etalab.gouv.fr/licence-ouverte-open-licence/). Resampled and blended into the regional grid.

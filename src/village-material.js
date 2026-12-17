@@ -1,5 +1,6 @@
 import * as T from 'three/webgpu'
-import { attribute, positionWorld, texture, vec3 } from 'three/tsl'
+import { attribute, mix, texture, vec2, vec3 } from 'three/tsl'
+import { finish, glassView, wallUV } from './alpine-surface.js'
 import { random } from './geometry.js'
 import { grain } from './craft.js'
 import { darkness } from './daylight.js'
@@ -25,7 +26,8 @@ function facadeMap() {
     return c
   }
   const c = create(2048),
-    lights = create(1024)
+    lights = create(1024),
+    regions = create(1024)
   const rng = random(31953)
   function box(color, x, y, w, h, ctx = c) {
     ctx.fillStyle = color
@@ -36,34 +38,6 @@ function facadeMap() {
     for (const [t, color] of stops) g.addColorStop(t, color)
     box(g, x, y, w, h)
   }
-  function masonry() {
-    box('#756a5e', 0, 0, 256, 256)
-    for (let j = 0; j < 11; j++) {
-      const y = 23 * j - 3
-      for (let x = -rng() * 48; x < 256;) {
-        const w = 23 + Math.floor(rng() * 44)
-        c.fillStyle = ['#b5a592', '#968e87', '#b8b3ac', '#c6beac', '#807971', '#aea08e'][
-          Math.floor(rng() * 6)
-        ]
-        c.beginPath()
-        c.roundRect(x, y, w - 1.5, 22, 2 + rng() * 4)
-        c.fill()
-        box('#fff9e04d', x + 3, y + 2, w - 7, 2)
-        box('#4a443a56', x + 1, y + 18, w - 3, 4)
-        x += w
-      }
-    }
-  }
-  function boards() {
-    box('#473229', 0, 0, 256, 256)
-    for (let j = 0; j < 13; j++) {
-      const y = j * 20
-      box(['#835331', '#a77248', '#915e3e', '#815135'][Math.floor(rng() * 4)], 0, y, 256, 18)
-      for (let n = 0; n < 60; n++)
-        box(rng() > 0.5 ? '#ffe9be27' : '#36231b26', rng() * 256 - 50, y + rng() * 19, rng() * 110, 1)
-      box('#fadaad8c', 0, y + 17, 256, 1)
-    }
-  }
   function pane(row, index) {
     const shop = row === stone || row === hotel,
       tall = row === balcony || row === hotel
@@ -71,6 +45,8 @@ function facadeMap() {
       h = tall ? 174 : 129
     const x = 128 - w / 2,
       y = shop ? 45 : 49
+    box('#000', x - 14, y - 13, w + 28, h + 30, regions)
+    box('#00ff00', x, y, w, h, regions)
     const active = (index * 5 + row * 3) % 8 < (row === stone ? 6 : 4)
     const warm = active && rng() < 0.32
     box('#46362d59', x - 15, y - 13, w + 30, h + 36)
@@ -119,6 +95,7 @@ function facadeMap() {
     const muntin = (x, y, w, h) => {
       box('#34251e', x, y, w, h)
       box('#000', x, y, w, h, lights)
+      box('#000', x, y, w, h, regions)
     }
     muntin(x, y + h * 0.294, w, 5)
     muntin(x + w * 0.5 - 3, y, 6, h)
@@ -127,6 +104,7 @@ function facadeMap() {
       for (const p of [x - 53, x + w + 12]) {
         const tint = row === wood ? '#623926' : row === attic ? '#324c4a' : '#6e3f29'
         box('#51302266', p + 3, y - 1, 45, h + 14)
+        box('#000', p, y - 4, 40, h + 9, regions)
         box(tint, p, y - 4, 40, h + 9)
         for (let j = 0; j < h; j += 7) {
           box('#ffe3b64f', p + 5, y + j, 30, 2)
@@ -143,15 +121,16 @@ function facadeMap() {
   }
   for (let j = 0; j < 8; j++)
     for (let i = 0; i < 8; i++) {
-      for (const ctx of [c, lights]) {
+      for (const ctx of [c, lights, regions]) {
         ctx.save()
         ctx.translate(i * 256, j * 256)
         ctx.beginPath()
         ctx.rect(0, 0, 256, 256)
         ctx.clip()
       }
-      if (j === basement || j === stone) masonry()
-      else if (j === wood || j === attic) boards()
+      box('#ff0000', 0, 0, 256, 256, regions)
+      if (j === basement || j === stone) box('#baad9c', 0, 0, 256, 256)
+      else if (j === wood || j === attic) box('#9e6843', 0, 0, 256, 256)
       else box('#f6ebdb', 0, 0, 256, 256)
       if (j !== basement) pane(j, i)
       fade(0, 0, 256, 256, [
@@ -163,6 +142,7 @@ function facadeMap() {
       ])
       c.restore()
       lights.restore()
+      regions.restore()
     }
   function map(ctx, srgb) {
     const tex = new T.CanvasTexture(ctx.canvas)
@@ -171,19 +151,58 @@ function facadeMap() {
     tex.anisotropy = 4
     return tex
   }
-  return [map(c, true), map(lights, true)]
+  return [map(c, true), map(lights, true), map(regions, false)]
 }
 
 function walls() {
-  const m = new T.MeshLambertNodeMaterial({ side: T.DoubleSide })
-  const [paint, lights] = facadeMap()
-  const uv = attribute('facade', 'vec2')
+  const m = new T.MeshStandardNodeMaterial({ side: T.DoubleSide })
+  const [paint, lights, masks] = facadeMap()
+  const uv = attribute('facade', 'vec2'),
+    tint = attribute('color', 'vec3')
   const present = uv.y.greaterThanEqual(0)
-  const albedo = present.select(texture(paint, uv).rgb, vec3(1))
-  const dirt = texture(grain, positionWorld.xz.add(positionWorld.y.mul(0.71)).mul(0.42))
-  const wear = dirt.r.mul(0.27).add(dirt.g.mul(0.236)).add(0.741)
-  m.colorNode = albedo.mul(attribute('color', 'vec3')).mul(wear)
-  m.emissiveNode = present.select(texture(lights, uv).rgb, vec3(0)).mul(darkness.mul(1.38).add(0.032))
+  const mask = present.select(texture(masks, uv).rg, vec2(1, 0))
+  const row = uv.y.oneMinus().mul(8).floor()
+  const stoneRow = row.equal(stone).or(row.equal(basement))
+  const woodRow = row.equal(wood).or(row.equal(attic))
+  const cut = attribute('cut', 'vec4')
+  const beam = cut.w.greaterThan(0.001)
+  const honey = tint.r.greaterThan(tint.b.mul(1.46)).and(tint.g.lessThan(0.36))
+  const kind = present.select(
+    stoneRow.select(2, woodRow.select(1, 3)),
+    honey.select(beam.and(cut.w.lessThan(0.54)).select(0, 1), 3),
+  )
+  const seed = cut.z.mul(7.44).add(cut.w.mul(19.52)).fract()
+  const size = kind.equal(0).select(1.38, kind.equal(2).select(2.42, 2.15))
+  const q = beam.select(cut.xy.add(seed), wallUV()).div(size)
+  const snow = tint.b.greaterThan(0.78).and(present.not())
+  const amount = mask.r.mul(snow.select(0.13, honey.select(0.7, 0.52)))
+  const stonework = finish(q, kind, amount)
+  // A small, worn arris picks up the sun at the edge of the joinery.
+  const delta = cut.zw.sub(cut.xy).min(cut.xy)
+  const rim = delta.x
+    .min(delta.y)
+    .smoothstep(0.001, 0.012)
+    .oneMinus()
+    .mul(beam.and(honey).select(0.34, 0))
+    .mul(q.fwidth().length().smoothstep(0.002, 0.029).oneMinus())
+  const weather = texture(grain, wallUV().mul(0.094)).g
+  const patina = weather.mul(0.37).add(0.79)
+  const albedo = present.select(texture(paint, uv).rgb, vec3(1)).mul(tint)
+  const { sky, fresnel } = glassView()
+  const lit = texture(lights, uv).rgb
+  const glow = present.select(lit, vec3(0)).mul(darkness.mul(1.58).add(0.037))
+  const cutGlass = uv.y.equal(-2)
+  const panes = cutGlass.select(1, mask.g)
+  const lamp = uv.y.equal(-3).or(cutGlass).select(uv.x, 0)
+  const bulbs = vec3(1, 0.555, 0.205).mul(lamp).mul(darkness.mul(1.35).add(0.03))
+  const woodTone = present
+    .not()
+    .and(honey)
+    .select(vec3(0.78, 0.78, 0.86).mul(seed.mul(0.36).add(0.84)), vec3(1))
+  m.colorNode = albedo.mul(stonework.albedo).mul(woodTone).mul(patina.add(rim)).mul(panes.mul(-0.77).add(1))
+  m.emissiveNode = glow.add(bulbs).add(sky.mul(panes).mul(fresnel.mul(0.39).add(0.26)))
+  m.normalNode = stonework.normal
+  m.roughnessNode = mix(stonework.rough, 0.19, panes)
   return m
 }
 export const lodgeMaterial = walls()

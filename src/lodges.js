@@ -31,6 +31,38 @@ export function buildingWindowFace(key, faceAngle, modelYaw) {
 
 export class Buildings extends Batch {
   uv = []
+  cuts = []
+  // Measure each box face in the axes it was made in. Running the long
+  // grain along the edge also works on a tilted roof or a rotated house.
+  box(c, x, y, z, w, h, d, ...angles) {
+    const start = this.p.length / 3
+    while (this.cuts.length < start * 4) this.cuts.push(0, 0, 0, 0)
+    super.box(c, x, y, z, w, h, d, ...angles)
+    for (const [a, b] of [
+      [d, h],
+      [w, d],
+      [w, h],
+    ]) {
+      for (let side = 0; side < 2; side++) {
+        for (let i = 0; i < 4; i++) {
+          const u = i % 2 ? a : 0,
+            v = i < 2 ? b : 0
+          if (a >= b) this.cuts.push(u, v, a, b)
+          else this.cuts.push(v, u, b, a)
+        }
+      }
+    }
+    return this
+  }
+  // Negative V keeps a solid part out of the repeating facade texture.
+  // Two more values distinguish actual panes and recessed lamps.
+  tag(start, v, value) {
+    this.fillUV()
+    for (let k = start * 2; k < this.uv.length; k += 2) {
+      this.uv[k] = value
+      this.uv[k + 1] = v
+    }
+  }
   // Solid joinery and roofs share a draw with the painted wall strips.
   fillUV() {
     const n = (this.p.length / 3) * 2
@@ -40,6 +72,9 @@ export class Buildings extends Batch {
     this.fillUV()
     const g = super.geom()
     g.setAttribute('facade', new T.Float32BufferAttribute(this.uv, 2))
+    const cuts = new Float32Array(g.attributes.position.count * 4)
+    cuts.set(this.cuts)
+    g.setAttribute('cut', new T.BufferAttribute(cuts, 4))
     return g
   }
 }

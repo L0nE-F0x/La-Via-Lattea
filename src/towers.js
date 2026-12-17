@@ -69,9 +69,11 @@ export function tower(b, color, radius, floors) {
       stucco(-edge, edge, y + h / 2, high, r, shade)
       const frame = red ? 0x573725 : 0x514a41
       panel(frame, 0, y, face - 0.105, w + 0.034, h + 0.034, 0.06)
+      const glassStart = b.p.length / 3
       const warm = rng() < 0.086
       panel(warm ? 0xffbd73 : 0x334351, 0, y, face - 0.067, w - 0.136, h - 0.109, 0.032)
       panel(warm ? 0xe79951 : 0x788d96, 0, y + h * 0.21, face - 0.046, w - 0.138, h * 0.4, 0.021)
+      b.tag?.(glassStart, -2, Number(warm))
       panel(iron, 0, y, face - 0.018, 0.058, h, 0.052)
       for (const s of [-1, 1])
         panel(red ? 0x985237 : 0xb39e86, s * (w / 2 - 0.032), y, face - 0.05, 0.076, h, 0.135)

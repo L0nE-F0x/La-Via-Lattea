@@ -1,3 +1,5 @@
+import { clad, wallUV } from './alpine-surface.js'
+import { streetLight } from './village-spill.js'
 import * as T from 'three/webgpu'
 import { attribute, mix as blend, positionWorld, texture, vec3 } from 'three/tsl'
 import { frontAxle, rearAxle } from './base-ground.js'
@@ -233,6 +235,7 @@ export function surfaceMesh(town, grain, owner, spaces = bays) {
   const ploughed = blend(lane, rolled, grit.mul(0.2).add(0.135))
   const base = blend(blend(lane, rolled, pack.min(1).mul(0.72)), ploughed, pack.sub(1).max(0))
   material.colorNode = blend(base, snowy, shoulder)
+  streetLight(material)
   const m = mesh(g, material, owner)
   m.name = 'Town streets'
   m.castShadow = false
@@ -428,7 +431,10 @@ export function createTownMotor(view, atlas, world, drive, valley) {
     }
   }
   const lotBoxes = uptown ? kandaharDetails(detail, ground) : []
-  detail.bake(root).name = 'Town street details'
+  const color = attribute('color', 'vec3')
+  const timber = color.r.greaterThan(color.b.mul(1.6)).and(color.g.lessThan(0.38))
+  const coat = clad(color, wallUV().div(1.75), timber.select(1, 3), timber.select(0.86, 0.32))
+  mesh(detail.geom(), coat, root).name = 'Town street details'
 
   // The marker posts that scenery.js plants every 35 m beside the SP23.
   const markers = []

@@ -1,3 +1,4 @@
+import { streetLight } from './village-spill.js'
 import { mountainRoad, openPortals } from './road.js'
 import { createElevation, detailBytes } from './elevation.js'
 import * as T from 'three/webgpu'
@@ -236,6 +237,7 @@ export async function mountains(scene, points) {
     .mul(face.dot(direction).smoothstep(-0.065, 0.49))
     .mul(exposed.mul(0.92).add(0.43))
   mat.emissiveNode = vec3(0.416, 0.126, 0.043).mul(glow).mul(snowCover.mul(0.72).add(0.28))
+  streetLight(mat)
   // The downhill derivatives share the height field used for snow cover.
   // Round them off in snow-filled couloirs and preserve hard rock edges.
   const fissures = spurs.gb.sub(128 / 255).mul(1.25)

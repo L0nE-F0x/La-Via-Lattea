@@ -1,9 +1,10 @@
 import * as T from 'three/webgpu'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-import { attribute, cameraPosition, mix, normalWorldGeometry, positionWorld, texture, vec3 } from 'three/tsl'
+import { attribute, normalWorldGeometry, texture } from 'three/tsl'
 import { Batch, group, mesh, random } from './geometry.js'
 import { point } from './routes.js'
-import { Craft, grain, powder, sheet, stone } from './craft.js'
+import { glassView } from './alpine-surface.js'
+import { Craft, powder, sheet, stone } from './craft.js'
 import { rubbleWall, wall } from './stonework.js'
 import { icicle } from './facade.js'
 import { darkness } from './daylight.js'
@@ -31,15 +32,8 @@ bulbs.colorNode = attribute('color', 'vec3').mul(darkness.mul(1.4).add(1.15))
 // the roof beams and the lit drive room are visible behind the reflected sky.
 function windows() {
   const m = new T.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide })
-  const ray = positionWorld.sub(cameraPosition).normalize().reflect(normalWorldGeometry)
-  const horizon = texture(grain, ray.xz.mul(1.74)).b.sub(0.48).mul(0.39).add(0.105)
-  const peaks = mix(
-    vec3(0.03, 0.052, 0.083),
-    vec3(0.22, 0.34, 0.57),
-    ray.y.sub(horizon).smoothstep(-0.03, 0.01),
-  )
-  const sky = mix(peaks, vec3(0.016, 0.071, 0.2), ray.y.smoothstep(0.12, 0.46))
-  m.colorNode = sky.mul(darkness.mul(-0.91).add(1))
+  const { sky, ray } = glassView()
+  m.colorNode = sky
   const grazing = ray.dot(normalWorldGeometry).abs().oneMinus()
   m.opacityNode = grazing.pow(2).mul(0.47).add(0.36).mul(darkness.mul(-0.46).add(1))
   return m

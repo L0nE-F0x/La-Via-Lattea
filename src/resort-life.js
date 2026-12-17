@@ -8,6 +8,7 @@ import { createPisteOperations, shiftFor } from './piste-operations.js'
 export function resortLife(view, atlas, world, clock) {
   const villages = createVillageLandmarks(view, atlas, world)
   world.places = villages.places
+  world.addCafes(villages.places)
   world.laneBoxes.push(...villages.boxes)
   const traffic = createRoadTraffic(view, atlas, world)
   const operations = createPisteOperations(view, atlas, world)

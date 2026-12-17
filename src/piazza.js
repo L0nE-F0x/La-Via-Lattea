@@ -1,3 +1,4 @@
+import { fittings } from './village-dressing.js'
 import { ridgeOf, alpineRoof } from './sestriere-roofs.js'
 import { arcadeGlass } from './arcade-glass.js'
 import { arcadeType, upperFloors } from './sestriere-architecture.js'
@@ -189,14 +190,15 @@ function frontage(b, building, seed, H, shops, wing, glass) {
 
 // Static detail survives a neighbourhood rebuild. Split the piazza into
 // blocks to keep most of the geometry outside the camera and shadow frusta.
-export function piazza(scene, quarter, H, towers) {
+export function piazza(scene, quarter, H, towers, bays) {
   // Keep both landmarks visible from the slopes when street detail is culled.
   for (const [x, z, color, radius, floors] of towers)
     mesh(tower(new Buildings(), color, radius, floors), lodgeMaterial, scene, x, H(x, z), z)
   const red = towers.find((t) => t[2] === rossa)
   const blocks = new Map()
-  const shops = shopfronts()
   const glass = arcadeGlass()
+  glass.fittings = fittings(scene)
+  const shops = shopfronts(bays, glass.fittings)
   for (const [i, b] of quarter.entries()) {
     if (b.use === 'church') continue
     const key = Math.floor(b.p[0][0] / 110) + 32 * Math.floor(b.p[0][1] / 95)
@@ -206,8 +208,10 @@ export function piazza(scene, quarter, H, towers) {
   }
   const meshes = [...blocks.values()].map((b) => mesh(b.geom(), lodgeMaterial, scene))
   meshes.push(shops.finish(scene), glass.finish(scene))
-  return ([x, z]) => {
+  function visit([x, z]) {
     const near = Math.hypot(x + 170, z - 440) < 2050
     for (const m of meshes) m.visible = near
   }
+  visit.focus = glass.fittings.focus
+  return visit
 }

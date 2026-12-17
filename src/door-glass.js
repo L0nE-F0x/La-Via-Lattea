@@ -1,5 +1,6 @@
 import * as T from 'three/webgpu'
-import { cameraPosition, normalWorld, positionWorld, texture, uv, vec2, vec3 } from 'three/tsl'
+import { normalWorld, texture, uv, vec2, vec3 } from 'three/tsl'
+import { glassView } from './alpine-surface.js'
 import { Batch } from './geometry.js'
 import { darkness } from './daylight.js'
 
@@ -90,15 +91,10 @@ function rooms() {
 
 export function doorGlass() {
   const material = new T.MeshBasicNodeMaterial()
-  const eye = cameraPosition.sub(positionWorld).normalize()
+  const { eye, sky, fresnel } = glassView()
   const side = normalWorld.cross(vec3(0, 1, 0)).dot(eye)
   const wall = texture(rooms(), uv().add(vec2(side.mul(0.062), eye.y.mul(-0.145))))
-  const reflected = eye.negate().reflect(normalWorld)
-  const peaks = reflected.x.mul(23).sin().mul(0.057).add(reflected.z.mul(42).sin().mul(0.023))
-  const sky = reflected.y.sub(peaks).smoothstep(0, 0.064)
-  const sheen = eye.dot(normalWorld).clamp().oneMinus().pow(3)
-  const reflection = sky.mul(0.29).add(0.062).add(sheen).mul(darkness.oneMinus())
-  material.colorNode = wall.rgb.mul(darkness.mul(0.29).add(0.46)).add(vec3(0.29, 0.48, 0.78).mul(reflection))
+  material.colorNode = wall.rgb.mul(darkness.mul(0.48).add(0.54)).add(sky.mul(fresnel.mul(0.62).add(0.24)))
   const panes = {}
   const pane = new T.PlaneGeometry(0.686, 1.316)
   const coords = pane.attributes.uv

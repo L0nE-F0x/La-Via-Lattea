@@ -1,6 +1,7 @@
 import * as T from 'three/webgpu'
-import { cameraPosition, positionWorld, normalWorld, texture, uv, vec3 } from 'three/tsl'
-import { Batch, group, mesh, random, solid } from './geometry.js'
+import { attribute, texture, uv, vec3 } from 'three/tsl'
+import { Batch, group, mesh, random } from './geometry.js'
+import { glassView, clad, wallUV } from './alpine-surface.js'
 import { darkness } from './daylight.js'
 import { matchShopfrontBay } from './sestriere-shops.js'
 
@@ -260,7 +261,7 @@ function displays() {
     ink.textAlign = 'center'
     ink.fillStyle = '#fff0cc'
     // The entrance already has a raised nameboard over this strip.
-    if (!isDoor) ink.fillText('RENTAL & WORKSHOP', 256, 40, 470)
+    if (!isDoor) for (const x of [58, 156, 256, 356, 454]) rect('#ce9744', x, 22, 4, 4)
     ink.restore()
   }
 
@@ -517,11 +518,8 @@ function partnerSignAtlas() {
     g.textAlign = 'center'
     g.textBaseline = 'middle'
     g.fillStyle = '#fff2d0'
-    g.font = '700 84px "Barlow Condensed", sans-serif'
-    g.fillText('SURF SHOPPE', 256, 102, 330)
-    g.fillStyle = '#f2c16b'
-    g.font = '700 34px "Barlow Condensed", sans-serif'
-    g.fillText('RENTAL · WORKSHOP · VIA PINEROLO 14/D', 256, 186, 456)
+    g.font = '700 146px "Barlow Condensed", sans-serif'
+    g.fillText('SURF SHOPPE', 256, 134, 323)
   })
 
   // Tile (1,0): Surf Shoppe street service plaque
@@ -597,7 +595,7 @@ function partnerSignAtlas() {
 
 // One draw for all shop glazing plus at most two batched static draws for the
 // two Sestriere partner facades (physical timber/brass props + illuminated signs).
-export function shopfronts() {
+export function shopfronts(bays = [], decor) {
   const positions = [],
     indices = [],
     coords = []
@@ -665,14 +663,22 @@ export function shopfronts() {
       box(oak, rx, 0.47, 0.37, 0.94, 0.035, 0.17)
       box(iron, rx, 1.32, 0.34, 0.86, 0.045, 0.11)
       box(brass, rx, 1.32, 0.405, 0.88, 0.026, 0.026)
-      for (const [off, col, h, tilt] of [
-        [-0.22, 0x1e7c7b, 1.56, -0.05],
-        [0.22, 0xe8983b, 1.48, 0.04],
+      // Stand the actual rideable Meshy decks up on their tails.
+      for (const [key, dx, scale, lean] of [
+        ['snowboard', -0.203, 0.943, 0.09],
+        ['freestyle', 0.203, 0.9, -0.052],
       ]) {
-        box(col, rx + off, 0.48 + h * 0.5, 0.42, 0.28, h, 0.036, -0.04, 0, tilt)
-        box(0xfff1d6, rx + off, 0.48 + h * 0.72, 0.446, 0.27, 0.09, 0.008, -0.04, 0, tilt)
-        box(0x1b2633, rx + off, 0.48 + h * 0.36, 0.464, 0.24, 0.14, 0.048, -0.04, 0, tilt)
-        box(0x1b2633, rx + off, 0.48 + h * 0.58, 0.464, 0.24, 0.14, 0.048, -0.04, 0, tilt)
+        const off = u + rx + dx
+        decor?.add(
+          key,
+          x + off * a + s * 0.403,
+          y + 0.49 + 0.84 * scale,
+          z - off * s + a * 0.403,
+          angle,
+          scale,
+          Math.PI / 2,
+          lean,
+        )
       }
       // Framed rental & workshop street plaque on the door-side pilaster.
       const px = w * 0.26
@@ -707,6 +713,7 @@ export function shopfronts() {
       s = Math.sin(angle)
     const bayX = x + u * a,
       bayZ = z - u * s
+    bays.push([bayX + s * 1.05, bayZ + a * 1.05])
     const partner = matchShopfrontBay(bayX, bayZ, angle)
     const isDoor = partner ? Math.hypot(partner.wall[0] - bayX, partner.wall[1] - bayZ) < 0.1 : tile < 3
     const square =
@@ -760,24 +767,21 @@ export function shopfronts() {
     geom.setIndex(indices)
     geom.computeVertexNormals()
     const mat = new T.MeshBasicNodeMaterial()
-    const eye = cameraPosition.sub(positionWorld).normalize()
-    const angle = normalWorld.dot(eye).clamp()
-    const reflected = eye.negate().reflect(normalWorld)
-    const horizon = reflected.x.mul(17).sin().mul(0.07).add(reflected.z.mul(41).cos().mul(0.04))
-    const sky = reflected.y
-      .sub(horizon)
-      .smoothstep(0.015, 0.095)
-      .mul(0.12)
-      .add(angle.oneMinus().pow(3))
-      .mul(darkness.oneMinus())
-    mat.colorNode = texture(displays(), uv())
-      .rgb.mul(darkness.mul(0.1).add(0.78))
-      .add(vec3(0.17, 0.24, 0.35).mul(sky))
+    const { sky, fresnel } = glassView()
+    const shop = texture(displays(), uv()).rgb
+    // A thinner silver coating at street level preserves the merchandise.
+    const top = uv().y.mul(ATLAS_ROWS).fract()
+    const reveal = top.smoothstep(0.78, 1).mul(-0.36).add(1)
+    mat.colorNode = shop
+      .mul(vec3(1.04, 0.982, 0.92))
+      .mul(darkness.mul(0.52).add(0.64))
+      .mul(reveal)
+      .add(sky.mul(fresnel.mul(0.54).add(0.2)).mul(reveal))
     const windows = mesh(geom, mat, holder)
     windows.castShadow = windows.receiveShadow = false
 
     if (hasPartnerFixtures) {
-      const detail = props.bake(holder)
+      const detail = mesh(props.geom(), clad(attribute('color', 'vec3'), wallUV().div(1.47), 0, 0.6), holder)
       detail.castShadow = detail.receiveShadow = true
       const signGeom = new T.BufferGeometry()
       signGeom.setAttribute('position', new T.Float32BufferAttribute(signPositions, 3))

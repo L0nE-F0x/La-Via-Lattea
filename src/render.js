@@ -12,6 +12,7 @@ import { groundFall } from './board-fall.js'
 import { cabinPivot, smooth } from './lift-system.js'
 import { pitchFlip } from './riding.js'
 import { darkness } from './daylight.js'
+import { prepareSurfaces, surfaceFiltering, focusGlass } from './alpine-surface.js'
 import { grain } from './craft.js'
 import { windowRenderer } from './window-view.js'
 
@@ -105,7 +106,7 @@ export async function createView(prefs, { houses, road }, onStage, kit = normali
   onStage?.('renderer')
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(58, 1, 0.11, 29500)
-  const [terrain, larches] = await Promise.all([mountains(scene, road), forestArt])
+  const [terrain, larches] = await Promise.all([mountains(scene, road), forestArt, prepareSurfaces()])
   // Both maps use grain.png. The terrain awaits its image, but the timber
   // material can still be loading when configure() requests a GPU upload.
   if (!grain.image) {
@@ -127,6 +128,7 @@ export async function createView(prefs, { houses, road }, onStage, kit = normali
       renderer.getMaxAnisotropy() || 1,
       quality === 'High' ? 16 : quality === 'Balanced' ? 8 : 4,
     )
+    surfaceFiltering(samples)
     for (const map of [terrain.grain, grain]) {
       if (map.anisotropy === samples) continue
       map.anisotropy = samples
@@ -222,6 +224,7 @@ export async function createView(prefs, { houses, road }, onStage, kit = normali
         if (fall) support = groundFall(a, fall, terrain.snowHeight)
       }
     }
+    focusGlass(p)
     terrain.focus(p, kind, rot + spin, carve?.cant, support)
     trees.sight.fit(camera, p, actors[kind])
     if (pipeline && prefs.quality === 'High') pipeline()
@@ -254,8 +257,7 @@ export async function createView(prefs, { houses, road }, onStage, kit = normali
       // cut. Wait for the new image, then draw in the readback frame too
       // so WebGL's non-preserved drawing buffer is populated.
       await presented(renderer)
-      if (!ready || drawing !== revision || !canvas.width || !canvas.height)
-        throw Error('Camera unavailable')
+      if (!ready || drawing !== revision || !canvas.width || !canvas.height) throw Error('Camera unavailable')
       redraw()
       return new Promise((resolve, reject) => {
         canvas.toBlob((png) => {

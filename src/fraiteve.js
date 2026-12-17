@@ -1,3 +1,4 @@
+import { streetLight } from './village-spill.js'
 import * as T from 'three/webgpu'
 import { attribute, mix, positionWorld, texture, vec3 } from 'three/tsl'
 import { villageSurface } from './base-ground.js'
@@ -60,6 +61,7 @@ function paving(root, terrain, snow, centre) {
       .smoothstep(0.64, 0.86)
       .max(attribute('pavement', 'float').smoothstep(-0.65, 0.28)),
   )
+  streetLight(mat)
   mesh(geo, mat, root).castShadow = false
 }
 

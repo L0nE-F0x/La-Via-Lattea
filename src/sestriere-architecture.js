@@ -19,6 +19,10 @@ function atWall(b, glass, [x, z, w, , yaw], y, offset = 0) {
   const f = frame(b, X, y, Z, yaw)
   return {
     ...f,
+    mount(key, u, h, d, size = 1) {
+      const [px, pz] = point(point([X, Z], yaw, d), yaw + Math.PI / 2, u)
+      glass.fittings.add(key, px, y + h, pz, yaw, size)
+    },
     w,
     pane: (u, h, d, width, height, lit = 0) => glass.add(X, Z, yaw, u, y + h, d, width, height, lit),
   }
@@ -82,6 +86,15 @@ export function duCol(b, glass, edges, roof) {
       box(finish, 0, 6.09, 0.073, w, 5.34, 0.27)
       const depth = centre ? 1.23 : 0.41
       box(cedar, 0, 3.36, 0.8, w - 0.018, 0.32, 1.93)
+      // Recessed brass strips point down at the windows. Keep them in
+      // the timber draw so dusk does not add a light per shop.
+      for (const r of [-1, 0, 1]) {
+        const u = r * w * 0.327
+        box(dark, u, 3.189, 0.95, 1.54, 0.046, 0.185)
+        const lamp = b.p.length / 3
+        box(0xffe1ad, u, 3.16, 0.95, 1.43, 0.026, 0.118)
+        b.tag(lamp, -3, 1.35)
+      }
       box(zinc, 0, 3.58, 0.85, w, 0.12, 1.97)
       if (centre) box(render, 0, 6.05, 0.694, w - 0.02, 5.17, 1.037)
       for (const sign of [-1, 1]) {
@@ -108,6 +121,19 @@ export function duCol(b, glass, edges, roof) {
         }
         if (!centre) balustrade(f, w - 0.68, h, 1.697, 10)
         else box(dark, 0, h - 0.07, 1.35, w - 0.72, 0.12, 0.25)
+      }
+      // Mount winter ornaments on the projecting beam, clear of the glazing.
+      f.mount('rosone', 0, 9.81, 2.009, centre ? 0.85 : 1)
+      for (const side of [-1, 1]) f.mount('festone', side * w * 0.22, 2.916, 1.83, 1.1)
+      if (!centre) {
+        f.mount('abete', (i % 2 ? -1 : 1) * w * 0.35, 3.65, 1.014, 0.93)
+        for (const side of [-1, 1]) {
+          const u = side * w * 0.122
+          const y = 3.66 + 1.17
+          box(dark, u, y - 0.068, 1.85, 1.45, 0.104, 0.412)
+          for (const k of [-1, 1]) box(zinc, u + 0.5 * k, y - 0.214, 1.86, 0.037, 0.49, 0.054, 0, -0.65)
+          f.mount('fioriera', u, y - 0.032, 1.864)
+        }
       }
       box(cedar, 0, 7.43, 1.76, 0.295, 7.65, 0.4)
       box(cedar, 0, 8.62, 1.584, w - 0.1, 0.255, 0.4)
@@ -150,6 +176,7 @@ function dormers(b, glass, edge, roof, count, depth) {
     f.box(base, 0, 1.22, -1.82, width, 1.78, 3.98)
     for (const side of [-1, 1]) {
       f.box(ivory, side * (width / 2 - 0.075), 1.22, -1.6, 0.18, 1.84, 3.83)
+      if (i % 4 !== 1) f.mount('scuro', side * width * 0.402, 0.58, 0.355, 0.92)
       f.box(dark, side * width * 0.348, 1.22, 0.219, 0.06, 1.61, 0.085)
     }
     if (i % 4 !== 1) casement(f, 0, 1.27, 0.23, width * 0.63, 1.38, 2, i % 3 === 0 ? 1 : 0)

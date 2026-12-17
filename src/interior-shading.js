@@ -9,6 +9,8 @@ export function finishMaterial(surface, grain, roughness) {
   material.normalNode = surface.normalNode
   const pores = texture(grain, attribute('fibre', 'vec4').xy.mul(0.72)).r
   material.roughnessNode = pores.oneMinus().sub(0.5).mul(0.3).add(roughness).clamp()
+  if (surface.roughnessNode)
+    material.roughnessNode = material.roughnessNode.mul(0.76).add(surface.roughnessNode.mul(0.24))
   return material
 }
 

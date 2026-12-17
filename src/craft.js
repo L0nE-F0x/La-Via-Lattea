@@ -1,3 +1,4 @@
+import { clad } from './alpine-surface.js'
 import * as T from 'three/webgpu'
 import {
   attribute,
@@ -155,7 +156,7 @@ function larch() {
     .smoothstep(0.31, 0.85)
     .mul(fibre.w)
   const base = mix(tint, vec3(tint.dot(vec3(0.37, 0.43, 0.2))).mul(vec3(1.16, 1.11, 1.06)), silver.mul(0.74))
-  return lambert(base.mul(mix(face, heart, fibre.z)), noise(q.mul(vec2(0.1, 1.46))).r, 0.0021)
+  return clad(base.mul(mix(face, heart, fibre.z)), q.div(1.16), 0, 0.76)
 }
 
 // Split mountain stone. Strata, grit, iron staining and grey-green lichen.
@@ -167,11 +168,7 @@ function rubble() {
   const lichen = stain.b.mul(0.62).add(grit.g.mul(0.5)).smoothstep(0.62, 0.79).mul(fibre.w)
   const shade = strata.r.mul(0.34).add(grit.r.mul(0.21)).add(grit.g.mul(0.46)).add(0.45)
   const warm = mix(vec3(0.93, 0.97, 1.05), vec3(1.13, 1.0, 0.83), stain.r.smoothstep(0.2, 0.75))
-  return lambert(
-    mix(tint.mul(warm), vec3(0.39, 0.37, 0.2), lichen.mul(0.4)).mul(shade),
-    noise(q.mul(0.83)).r.add(noise(q.mul(3.1)).r.mul(0.4)),
-    0.011,
-  )
+  return clad(mix(tint.mul(warm), vec3(0.39, 0.37, 0.2), lichen.mul(0.4)).mul(shade), q.div(0.79), 3, 0.92)
 }
 
 // Wind-packed snow with a cool fill on anything that faces away from the sky.

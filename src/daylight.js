@@ -5,6 +5,8 @@ import { skyDome } from './sky.js'
 
 // Shared by windows, station fixtures and their pools of light on the snow.
 export const darkness = uniform(0)
+export const sunset = uniform(0),
+  overcast = uniform(0)
 
 function smooth(a, b, v) {
   const x = clamp((v - a) / (b - a))
@@ -47,8 +49,11 @@ function practicals(scene) {
     return light
   })
   const terminals = []
-  let counter, hut
+  let counter,
+    hut,
+    lanterns = []
   function setResort(world, lifts) {
+    lanterns = world.lanterns ?? []
     counter = world.counter
     hut = world.hut
     terminals.length = 0
@@ -87,6 +92,35 @@ function practicals(scene) {
     if (desk) counter.localToWorld(lamp.position.set(0, 2.45, 2.1))
     else hut.localToWorld(lamp.position.set(0, 2.8, -1.52))
     lamp.intensity = (desk ? 11 : 17) * strength * (1 - smooth(30, 70, lamp.position.distanceTo(p)))
+    // Reuse the two station lamps only when closer to a street entrance.
+    // Weight by the next candidate to make a change of pair continuous.
+    let first,
+      second,
+      d1 = Infinity,
+      d2 = Infinity,
+      d3 = Math.min(22 ** 2, range)
+    for (const at of lanterns) {
+      const d = p.distanceToSquared(at)
+      if (!(d < d3)) continue
+      if (d < d1) {
+        d3 = Math.min(d3, d2)
+        d2 = d1
+        second = first
+        d1 = d
+        first = at
+      } else if (d < d2) {
+        d3 = Math.min(d3, d2)
+        d2 = d
+        second = at
+      } else d3 = d
+    }
+    for (let i = 0; i < 2; i++) {
+      const at = i ? second : first
+      if (!at) continue
+      const d = i ? d2 : d1
+      bulbs[i].position.copy(at)
+      bulbs[i].intensity = strength * 5.2 * smooth(0, 56, d3 - d) * (1 - smooth(11 ** 2, 22 ** 2, d))
+    }
   }
   return { setResort, focus }
 }
@@ -172,6 +206,8 @@ export function daylight(scene, grain, direction, dynamic, shadowStrength, wind)
     solar(hour, preset, light, moon)
     const y = light.y
     alpenglow.value = storm.value ? 0 : smooth(-0.06, 0.011, y) * (1 - smooth(0.14, 0.335, y))
+    sunset.value = alpenglow.value
+    overcast.value = storm.value
     const night = y < -0.06
     direction.value.copy(night ? moon : light)
     direction.value.y = Math.max(direction.value.y, 0.13)
@@ -186,12 +222,12 @@ export function daylight(scene, grain, direction, dynamic, shadowStrength, wind)
       k = clamp((y - a[0]) / (b[0] - a[0]))
     channels.forEach((color, j) => color.setHex(a[j + 1]).lerp(tint.setHex(b[j + 1]), k))
     sun.intensity = mix(a[8], b[8], k)
-    hemi.intensity = mix(a[9], b[9], k)
+    hemi.intensity = mix(a[9], b[9], k) * (1 - 0.055 * smooth(0, 0.31, y))
     density.value = mix(a[10], b[10], k) * 0.001
     darkness.value = 1 - smooth(-0.07, 0.14, y)
     const day = smooth(-0.17, 0.17, y)
     rim.color.setHex(0xa5bef7).lerp(tint.setHex(0xffe8ce), day)
-    rim.intensity = mix(0.265, 0.78, day) * smooth(0, 0.06, Math.abs(y + 0.06))
+    rim.intensity = mix(0.265, 0.51, day) * smooth(0, 0.06, Math.abs(y + 0.06))
     sunshine.value = smooth(-0.06, 0.045, y) * (1.4 - 0.4 * smooth(0.16, 0.36, y))
     stars.value = 1 - smooth(-0.24, -0.06, y)
     moonlight.value = 1 - smooth(-0.14, -0.04, y)

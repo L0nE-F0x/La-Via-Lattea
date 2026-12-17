@@ -1,10 +1,12 @@
 # Via Lattea handoff · 17 December 2026
 
-## Start here · Checkpoint 34
+## Start here · Checkpoint 35
 
-[Play Via Lattea](https://la-via-lattea.netlify.app/) · [Latest gameplay gallery](https://la-via-lattea.netlify.app/progress/#checkpoint-34) · [Phase 7 walkthrough](docs/phase7/README.md)
+[Play Via Lattea](https://la-via-lattea.netlify.app/) · [Latest gameplay gallery](https://la-via-lattea.netlify.app/progress/#checkpoint-35) · [Phase 7 walkthrough](docs/phase7/README.md)
 
-**Phase 7 · Sestriere centre** opens the full mapped car park. Choose **Plan a trip → Streets → Sestriere → Drive through Kandahar** to pass the kiosk with Hotel Du Col on your right. **Park by Surf Shoppe** places the car opposite the shop.
+**Phase 7 · Building materials** covers all nine bases. Choose **Plan a trip → Streets → Sestriere → Park by Surf Shoppe** and change the time with **T**. Check the glass from the street and the timber inside the shop. See [art sources, limitations and rebuild commands](docs/phase7/materials.md).
+
+Checkpoint 34 opens the full mapped car park. Choose **Plan a trip → Streets → Sestriere → Drive through Kandahar** to pass the kiosk with Hotel Du Col on your right. **Park by Surf Shoppe** places the car opposite the shop.
 
 The pedestrian route connects the Kandahar shop row, Via Louset, Piazza Fraiteve and the cinema. Choose **Plan a trip → Streets → Sestriere → Park by Surf Shoppe** for the full walk. **Piste map → Places → Cinema Fraiteve → Go here** starts in front of the cinema. See [survey references and limits](docs/phase7/sestriere.md).
 
@@ -26,7 +28,7 @@ The goal is a browser-playable ski holiday across all nine Via Lattea bases, fro
 | 4 · A living resort | **Live** · checkpoint 28 | Follow a guest on foot, in line, on the lift and down to a café at each of nine bases. Visit each village’s landmark, pass cars and shuttles on the road and follow an evening grooming shift. |
 | 5 · A ski holiday that carries over | **Pilot live** · checkpoint 29 | Sestriere trip planner, real provider links, model forecast, nine street maps, guided town drive, playable rentals and lesson, hotel, energy, wallet and journal. Remaining work is in the [pilot notes](docs/phase5/README.md). |
 | 6 · Multiplayer | **Deferred** | Once the solo holiday works, explore a small private group riding together. Prove joining, leaving and reconnecting on one run before expanding. |
-| 7 · Digital resort | **Sestriere centre** · checkpoint 34 | Mountain arrivals, free driving and parking, a walk to Cit Roc, homes and apartments in Sestriere and Pragelato, groceries and picnics. Extend the playable streets and ground surveys town by town. |
+| 7 · Digital resort | **Building materials** · checkpoint 35 | Mountain arrivals, free driving and parking, a walk to Cit Roc, homes and apartments in Sestriere and Pragelato, groceries and picnics. Extend the playable streets and ground surveys town by town. |
 
 ### Geographic detail and commercial integrations
 
@@ -48,6 +50,12 @@ Commit each completed checkpoint and push it to [GitHub main](https://github.com
 ## Checkpoint history
 
 Everything below is a record of the project at the time of each checkpoint. Earlier “Next” notes, spending limits, filenames and branch tips may have been superseded. Use the roadmap and integration notes above for current work.
+
+## Checkpoint 35 · Evening lights at Surf Shoppe
+
+- Shared sawn wood, boards, stone and plaster on buildings across the resort. Ten directional panoramas for exterior glass, ground contact and light spill, selective window glow, detailed storefronts and new lighting in the towers. Live indoor window cameras remain separate. The reflections approximate the surroundings and exclude moving objects.
+- Six original Meshy 7.5 jobs with 4K PBR texturing cost 210 credits. Each output passed through Blender and the material pipeline. The balance read 2,391 after this batch. All measured walls, street routes and gameplay remain in place.
+- All 694 tests passed. WebGPU and WebGL 2 covered morning and dusk across all nine bases, the Sestriere walk to the cinema, holiday and resort life. Keyboard and emulated touch covered travel and shopping. The timed walk uses keyboard movement. See [13 views](https://la-via-lattea.netlify.app/progress/#checkpoint-35). Evidence is in `~/.local/share/via-lattea/handoffs/phase7-eba8af2/lead`.
 
 ## Checkpoint 34 · The roofline above Surf Shoppe
 

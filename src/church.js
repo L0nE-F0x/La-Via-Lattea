@@ -1,3 +1,7 @@
+import * as T from 'three/webgpu'
+import { materialColor } from 'three/tsl'
+import { finish, wallUV } from './alpine-surface.js'
+
 // The entrance of Sant'Edoardo faces northeast toward the piazza.
 // Keep the loader out of the initial renderer bundle.
 export async function addChurch(scene, height) {
@@ -7,6 +11,11 @@ export async function addChurch(scene, height) {
   church.rotation.y = 2.46
   church.traverse((part) => {
     if (!part.isMesh) return
+    const coat = new T.MeshStandardNodeMaterial().copy(part.material)
+    const stone = finish(wallUV().div(1.22), 3, 0.8)
+    coat.colorNode = materialColor.rgb.mul(stone.albedo)
+    if (!part.material.normalMap) coat.normalNode = stone.normal
+    part.material = coat
     part.castShadow = part.receiveShadow = true
     if (part.material.map) part.material.map.anisotropy = 4
   })

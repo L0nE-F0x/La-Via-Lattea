@@ -2,6 +2,14 @@
 
 [Play on Netlify](https://la-via-lattea.netlify.app/) · These browser captures show builds on this branch, which can be ahead of the live game. Open any picture for the full view.
 
+## 35 · Evening lights at Surf Shoppe
+
+<a href="public/progress/35/du-col.webp"><img width="100%" src="public/progress/35/du-col.webp" alt="Timber gables and glass balconies above the rental shop" /></a>
+
+<a href="public/progress/35/morning.webp"><img width="49%" src="public/progress/35/morning.webp" alt="Piazzale Kandahar in the morning" /></a> <a href="public/progress/35/night.webp"><img width="49%" src="public/progress/35/night.webp" alt="The same spot after dark" /></a>
+
+Walk under the balconies and look up at the carved edelweiss. [See the workshop, the cinema and the village cafés at dusk](https://la-via-lattea.netlify.app/progress/#checkpoint-35).
+
 ## 34 · The roofline above Surf Shoppe
 
 <a href="public/progress/34/kandahar.webp"><img width="100%" src="public/progress/34/kandahar.webp" alt="In-game street view beside the timber kiosk and Hotel Du Col" /></a>

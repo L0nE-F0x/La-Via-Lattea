@@ -1,3 +1,4 @@
+import { glassView } from './alpine-surface.js'
 import * as T from 'three/webgpu'
 import {
   attribute,
@@ -152,11 +153,7 @@ function panes() {
     .add(vec3(1, 0.67, 0.3).mul(bulb))
   const facing = ray.z.abs()
   const mirror = float(1).sub(facing).pow(3).mul(0.64).add(0.085).mul(room.z)
-  const tree = texture(grain, vec2(ray.x.mul(1.7), 0.3))
-    .r.mul(0.2)
-    .add(0.01)
-  const sky = mix(vec3(0.6, 0.54, 0.66), vec3(0.18, 0.3, 0.62), ray.y.max(0).mul(1.9).clamp())
-  const outdoors = mix(vec3(0.06, 0.085, 0.13), sky, ray.y.smoothstep(tree, tree.add(0.03)))
+  const outdoors = glassView().sky
   const m = new T.MeshBasicNodeMaterial({ side: T.DoubleSide })
   m.colorNode = mix(lit, outdoors, mirror)
   return m

@@ -1,3 +1,4 @@
+import { clad, wallUV, glassView } from './alpine-surface.js'
 import * as T from 'three/webgpu'
 import {
   attribute,
@@ -598,8 +599,12 @@ export function createLandmarkMaterials(places) {
       .b.add(strand.r.mul(0.33))
       .smoothstep(0.31, 0.85)
       .mul(fibre.w)
-    const base = mix(tint, vec3(tint.dot(vec3(0.37, 0.43, 0.2))).mul(vec3(1.16, 1.11, 1.06)), silver.mul(0.74))
-    return lambert(base.mul(mix(face, heart, fibre.z)), noise(q.mul(vec2(0.1, 1.46))).r, 0.0021)
+    const base = mix(
+      tint,
+      vec3(tint.dot(vec3(0.37, 0.43, 0.2))).mul(vec3(1.16, 1.11, 1.06)),
+      silver.mul(0.74),
+    )
+    return clad(base.mul(mix(face, heart, fibre.z)), q.div(1.16), 0, 0.76)
   })()
 
   // 2. Mountain stone / gneiss / lauze slate (matches craft.js rubble)
@@ -611,11 +616,7 @@ export function createLandmarkMaterials(places) {
     const lichen = stain.b.mul(0.62).add(grit.g.mul(0.5)).smoothstep(0.62, 0.79).mul(fibre.w)
     const shade = strata.r.mul(0.34).add(grit.r.mul(0.21)).add(grit.g.mul(0.46)).add(0.45)
     const warm = mix(vec3(0.93, 0.97, 1.05), vec3(1.13, 1.0, 0.83), stain.r.smoothstep(0.2, 0.75))
-    return lambert(
-      mix(tint.mul(warm), vec3(0.39, 0.37, 0.2), lichen.mul(0.4)).mul(shade),
-      noise(q.mul(0.83)).r.add(noise(q.mul(3.1)).r.mul(0.4)),
-      0.011,
-    )
+    return clad(mix(tint.mul(warm), vec3(0.39, 0.37, 0.2), lichen.mul(0.4)).mul(shade), q.div(0.79), 3, 0.92)
   })()
 
   // 3. Wind-packed roof/drift snow (matches craft.js drifts)
@@ -640,7 +641,7 @@ export function createLandmarkMaterials(places) {
     const broad = noise(wp.mul(0.19))
     const fine = noise(wp.mul(1.45))
     const wear = broad.r.mul(0.18).add(fine.g.mul(0.16)).add(0.83)
-    return lambert(tint.mul(wear), fine.r, 0.0045)
+    return clad(tint.mul(wear), wallUV().div(1.8), 3, 0.86)
   })()
 
   // 5. Forged iron, bronze, copper patina, enamel & awning fabric
@@ -648,16 +649,22 @@ export function createLandmarkMaterials(places) {
     const wp = positionWorld.xz.add(positionWorld.y.mul(0.93))
     const grainSample = noise(wp.mul(1.8))
     const wear = grainSample.r.mul(0.14).add(grainSample.b.mul(0.1)).add(0.88)
-    return lambert(tint.mul(wear), grainSample.g, 0.0025)
+    const m = clad(tint.mul(wear), wallUV().div(0.72), 3, 0.24)
+    m.roughnessNode = grainSample.g.mul(0.22).add(0.38)
+    m.metalness = 0.24
+    return m
   })()
 
   // 6. Recessed glazed windows with selective per-pane warm night glow
   const windows = (() => {
     const m = new T.MeshLambertNodeMaterial({ side: T.DoubleSide })
     const glowAttr = attribute('glow', 'vec3')
-    const glint = noise(positionWorld.xz.add(positionWorld.y.mul(1.3)).mul(0.9)).b.mul(0.16).add(0.92)
+    const glint = noise(positionWorld.xz.add(positionWorld.y.mul(1.3)).mul(0.9))
+      .b.mul(0.16)
+      .add(0.92)
     m.colorNode = tint.mul(glint)
-    m.emissiveNode = glowAttr.mul(nightUniform.mul(1.42).add(0.14))
+    const { sky, fresnel } = glassView()
+    m.emissiveNode = glowAttr.mul(nightUniform.mul(1.42).add(0.14)).add(sky.mul(fresnel.mul(0.54).add(0.34)))
     return m
   })()
 

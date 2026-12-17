@@ -1,5 +1,6 @@
 import * as T from 'three/webgpu'
-import { cameraPosition, mix, normalWorld, positionWorld, uv, vec3 } from 'three/tsl'
+import { uv } from 'three/tsl'
+import { glassView } from './alpine-surface.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { Batch, mesh } from './geometry.js'
 import { darkness } from './daylight.js'
@@ -38,15 +39,10 @@ export function officeWindows(counter, trim) {
   const g = planes.geom()
   g.setAttribute('uv', new T.Float32BufferAttribute(coords, 2))
   const glass = new T.MeshBasicNodeMaterial({ transparent: true, depthWrite: false })
-  const ray = positionWorld.sub(cameraPosition).normalize()
-  const mirror = ray.reflect(normalWorld)
-  const ridge = mirror.x.mul(19).sin().mul(0.063).add(mirror.z.mul(38).cos().mul(0.043))
-  const sky = mirror.y.sub(ridge).smoothstep(0.02, 0.056)
+  const { sky, fresnel } = glassView()
   const frost = uv().sub(0.5).abs().max(0.38).sub(0.38)
   const rim = frost.x.max(frost.y).div(0.12).pow(2)
-  const outdoors = mix(vec3(0.047, 0.097, 0.158), vec3(0.43, 0.63, 0.91), sky)
-  const fresnel = ray.dot(normalWorld).add(1).clamp().pow(3)
-  glass.colorNode = outdoors.add(rim.mul(0.41)).mul(darkness.mul(-0.86).add(1))
+  glass.colorNode = sky.add(rim.mul(0.41).mul(darkness.mul(-0.86).add(1)))
   glass.opacityNode = fresnel.mul(0.66).add(0.23).add(rim.mul(0.3)).clamp()
   const windows = mesh(g, glass, counter)
   windows.castShadow = windows.receiveShadow = false

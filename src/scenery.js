@@ -26,6 +26,7 @@ import { buildCar } from './vehicle.js'
 import { baitaShell } from './lodges.js'
 import { townDetail } from './facades.js'
 import { village, ticketDetails, terrace } from './architecture.js'
+import { streetMap, sources } from './village-spill.js'
 import * as T from 'three/webgpu'
 import { V, Batch, group, mesh, solid, disposeGroup } from './geometry.js'
 import { point, bearing, distance, prepare, at, nearest, widthAt } from './routes.js'
@@ -150,7 +151,8 @@ export function scenery(view, a, snow) {
     counter = group(scene),
     buildings = group(scene),
     nearby = group(scene)
-  const townCenter = piazza(scene, a.quarter, H, a.towers)
+  const bays = []
+  const townCenter = piazza(scene, a.quarter, H, a.towers, bays)
   const inTown = townMask(a.quarter)
   addChurch(scene, H).catch((error) => console.warn('Sant’Edoardo model failed to load', error))
   const { road } = view.terrain,
@@ -213,6 +215,8 @@ export function scenery(view, a, snow) {
   a.doors = entrances(a, lines, H).map((door) => fitDoor(door, surfaceAt))
   const entries = new Map(a.doors.map((d) => [d.building, d]))
   const atDoor = approachMask(a.doors)
+  const { near: lanterns, lights, addCafes } = sources(a.doors, bays, H)
+  const spill = streetMap(lines, a.quarter, lights)
   const showDoors = storefronts(scene, a.doors)
   view.terrain.forestClear = (x, z) =>
     lines.liftClear(x, z) || inTown(x, z) || snow?.contains(x, z) || atDoor(x, z) || signs.clear(x, z)
@@ -223,6 +227,8 @@ export function scenery(view, a, snow) {
   const detail = townDetail(lines.buildings.length)
   const houses = village(buildings)
   function town([x, z]) {
+    showDoors.focus(x, z)
+    townCenter.focus(x, z)
     if (!detail.moved(x, z)) return
     townCenter([x, z])
     marks.doors(showDoors(x, z))
@@ -371,6 +377,7 @@ export function scenery(view, a, snow) {
     if (officeDistance < 65) office.animate(time)
     hut.visible = mode === 'meal' || Math.hypot(p[0] - hut.position.x, p[1] - hut.position.z) < 185
     if (mode === 'drive') vehicle.visible = true
+    spill(p)
     town(p)
     marks.update(officeDistance, mode === 'drive')
     lifts(p, clock, queue)
@@ -383,6 +390,8 @@ export function scenery(view, a, snow) {
     flexible,
     lanes,
     barriers,
+    addCafes,
+    lanterns,
     stations: lines.stations,
     traffic,
     buildings: lines.buildings,

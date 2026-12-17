@@ -1,3 +1,4 @@
+import { glassView } from './alpine-surface.js'
 import { loadModel } from './resort-models.js'
 import * as T from 'three/webgpu'
 import {
@@ -74,15 +75,9 @@ const hardware = openFinish()
 // head-on. Only the outer face contributes, so the passengers remain legible.
 export function glazing() {
   const mat = new T.MeshBasicNodeMaterial({ transparent: true, depthWrite: false })
-  const eye = cameraPosition.sub(positionWorld).normalize()
+  const { eye, sky } = glassView(normalWorld)
   const cos = normalWorld.dot(eye).abs()
-  const reflection = normalWorld.y.mul(cos).mul(2).sub(eye.y)
-  const tint = mix(
-    vec3(0.034, 0.065, 0.128),
-    vec3(0.39, 0.56, 0.84),
-    reflection.abs().smoothstep(0.025, 0.56),
-  )
-  mat.colorNode = tint.mul(mix(0.68, 1, reflection.smoothstep(-0.2, 0.1)))
+  mat.colorNode = sky.mul(vec3(0.83, 0.92, 1))
   mat.opacityNode = cos.oneMinus().pow(2.5).mul(0.52).add(0.31)
   return mat
 }

@@ -1,5 +1,6 @@
 import * as T from 'three/webgpu'
 import { attribute, float, materialColor, mix, texture, uv, vec3 } from 'three/tsl'
+import { finish, wallUV, glassView } from './alpine-surface.js'
 import { darkness } from './daylight.js'
 import { loadModel } from './resort-models.js'
 
@@ -131,7 +132,9 @@ export function facadeMaterial(baseMaterial, windowMask, key = '') {
   // Unlit windows darken cleanly after sunset (preventing warm daytime-painted
   // panes from reading lit under moonlight) while daylight remains untouched.
   const dim = float(1).sub(unlit.mul(darkness).mul(key === 'hotel' ? 0.35 : 0.78))
-  material.colorNode = materialColor.rgb.mul(dim)
+  const { sky, fresnel } = glassView()
+  const pore = finish(wallUV().div(1.48), key === 'hotel' ? 3 : 0, anyPane.oneMinus().mul(0.41))
+  material.colorNode = materialColor.rgb.mul(dim).mul(pore.albedo)
 
   const warmBase = mix(vec3(0.95, 0.48, 0.13), vec3(1, 0.64, 0.23), selection.w)
   const glow = warmBase
@@ -143,7 +146,7 @@ export function facadeMaterial(baseMaterial, windowMask, key = '') {
   // Match lodgeMaterial's darkness response (darkness * 1.38 + 0.032) at dusk
   // and night while staying strictly dark in full daylight (darkness === 0).
   const nightGain = darkness.mul(1.38).add(darkness.smoothstep(0, 0.08).mul(0.032))
-  material.emissiveNode = glow.mul(nightGain)
+  material.emissiveNode = glow.mul(nightGain).add(sky.mul(fresnel.mul(0.29).add(0.19)).mul(anyPane))
   return material
 }
 

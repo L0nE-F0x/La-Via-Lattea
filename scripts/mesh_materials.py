@@ -30,10 +30,13 @@ PROFILES = {
     "spruce fir": (384, 0.35, 0.77, 0.91),
     "chalet lodge hotel cabin": (512, 0.48, 0.78, 0.92),
 }
-METALS = {"car", "tow-reel", "polenta", "barista", "campana", "scarpone", "cervo"}
+METALS = {"car", "tow-reel", "polenta", "barista", "campana", "scarpone", "cervo", "lanterna"}
 ALPINE = {
     "celine-knit kenji-knit dario lucia": (384, .32, .63, .82),
     "summit-pack patrol-mitt": (512, .57, .48, .84),
+    "lanterna": (384, .54, .26, .71),
+    "abete rosone festone scuro": (384, .61, .47, .86),
+    "fioriera": (512, .68, .48, .89),
     "tow-reel red-stake": (256, .62, .28, .68),
     "gneiss quartzite cairn": (512, .66, .68, .96),
     "cembra peccio larice": (512, .44, .72, .94),
