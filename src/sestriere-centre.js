@@ -68,6 +68,15 @@ export function inRing(x, z, ring) {
   return inside
 }
 
+// A signed distance lets snow follow the actual outline of the square
+// between terrain vertices. Leave the walking and road masks unchanged.
+const outline = corridor([{ line: { p: fraiteveSquare }, half: 0 }])
+export function piazzaEdge(x, z) {
+  if (x > -55 || z > 255) return 99
+  const distance = outline(x, z)
+  return inRing(x, z, fraiteveSquare) ? -distance : distance
+}
+
 // The mapped pedestrian area stops at the edge of the paving. Short links
 // lead across the shop aprons and over the roundabout's western crossing.
 export const promenade = [

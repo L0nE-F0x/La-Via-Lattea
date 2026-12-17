@@ -1,11 +1,11 @@
+import { asphalt, grainTile } from './surface-detail.js'
 import { streetLight } from './village-spill.js'
 import * as T from 'three/webgpu'
 import { attribute, mix, positionWorld, texture, vec3 } from 'three/tsl'
 import { villageSurface } from './base-ground.js'
 import { Batch, group, label, mesh } from './geometry.js'
 import { point } from './routes.js'
-import { cinema, inRing, walkingSigns, squareLamps } from './sestriere-centre.js'
-import { fraiteveSquare } from './centre-survey.js'
+import { cinema, piazzaEdge, walkingSigns, squareLamps } from './sestriere-centre.js'
 
 // Use the same diagonals and near grid as the snow. Square paving, the
 // pedestrian street and the arcades follow the hillside without a flat slab.
@@ -22,8 +22,7 @@ function paving(root, terrain, snow, centre) {
     const x = i * step,
       z = j * step,
       index = positions.length / 3
-    const outside = x < -55 && z < 255 && inRing(x, z, fraiteveSquare) ? -1 : centre.paths(x, z)
-    edges.push(outside)
+    edges.push(Math.min(piazzaEdge(x, z), centre.paths(x, z)))
     positions.push(x, H(x, z) + 0.035, z)
     vertices.set(k, index)
     return index
@@ -32,7 +31,7 @@ function paving(root, terrain, snow, centre) {
     for (let j = Math.floor(128 / step); j < 390 / step; j++) {
       const x = (i + 0.5) * step,
         z = (j + 0.5) * step
-      const square = x < -55 && z < 255 && inRing(x, z, fraiteveSquare)
+      const square = piazzaEdge(x, z) < step
       const street = z < 344 && (x < 0 || x > 66) && centre.paths(x, z) < step * 0.8
       if (!square && !street) continue
       const a = vertex(i, j),
@@ -53,14 +52,11 @@ function paving(root, terrain, snow, centre) {
   const v = positionWorld.z.mul(0.81).add(positionWorld.x.mul(0.586)).mul(3.3)
   const joints = u.mul(1.75).add(v.floor().mul(0.5)).fract().min(v.fract()).smoothstep(0, 0.064)
   const stone = vec3(0.27, 0.25, 0.235).mul(grain.mul(0.68).add(0.56)).mul(joints.mul(0.33).add(0.67))
-  mat.colorNode = mix(
-    stone,
-    vec3(0.82, 0.87, 0.93),
-    snowpack
-      .add(grain.mul(0.19))
-      .smoothstep(0.64, 0.86)
-      .max(attribute('pavement', 'float').smoothstep(-0.65, 0.28)),
-  )
+  const edge = attribute('pavement', 'float').add(grain.sub(0.5).mul(0.71))
+  const cover = snowpack.add(grain.mul(0.19)).smoothstep(0.64, 0.86).max(edge.smoothstep(-0.86, 0.05))
+  mat.maskNode = edge.lessThan(0.13)
+  mat.colorNode = mix(stone, vec3(0.82, 0.87, 0.93), cover)
+  asphalt(mat, cover, grainTile.rock)
   streetLight(mat)
   mesh(geo, mat, root).castShadow = false
 }

@@ -1,3 +1,4 @@
+import { grainTile, relief } from './surface-detail.js'
 import { clad } from './alpine-surface.js'
 import * as T from 'three/webgpu'
 import {
@@ -178,13 +179,14 @@ function drifts() {
   const pack = noise(q.mul(0.47)),
     crust = noise(q.mul(2.3))
   const sky = normalWorldGeometry.y.smoothstep(-0.45, 0.75)
-  return lambert(
+  const m = lambert(
     tint
       .mul(mix(vec3(0.73, 0.81, 0.98), vec3(1), sky))
       .mul(crust.g.sub(0.5).mul(0.21).add(pack.g.sub(0.5).mul(0.23)).add(0.985)),
     noise(q.mul(0.47)).b.add(noise(q.mul(2.3)).g.mul(0.16)),
     0.05,
   )
+  return relief(m, q.div(1.1), grainTile.snow, 0.82)
 }
 
 export const timber = larch(),

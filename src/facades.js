@@ -1,3 +1,4 @@
+import { grainTile, relief } from './surface-detail.js'
 import * as T from 'three/webgpu'
 import { attribute, float, materialColor, mix, texture, uv, vec3 } from 'three/tsl'
 import { finish, wallUV, glassView } from './alpine-surface.js'
@@ -147,7 +148,12 @@ export function facadeMaterial(baseMaterial, windowMask, key = '') {
   // and night while staying strictly dark in full daylight (darkness === 0).
   const nightGain = darkness.mul(1.38).add(darkness.smoothstep(0, 0.08).mul(0.032))
   material.emissiveNode = glow.mul(nightGain).add(sky.mul(fresnel.mul(0.29).add(0.19)).mul(anyPane))
-  return material
+  return relief(
+    material,
+    wallUV(),
+    key === 'hotel' ? grainTile.rock : grainTile.timber,
+    anyPane.oneMinus().mul(0.51),
+  )
 }
 
 function instancedGeometry(source, capacity) {

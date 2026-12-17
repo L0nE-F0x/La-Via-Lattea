@@ -1,10 +1,10 @@
 # Via Lattea handoff · 17 December 2026
 
-## Start here · Checkpoint 36
+## Start here · Checkpoint 37
 
-[Play Via Lattea](https://la-via-lattea.netlify.app/) · [Latest gameplay gallery](https://la-via-lattea.netlify.app/progress/#checkpoint-36) · [Phase 7 walkthrough](docs/phase7/README.md)
+[Play Via Lattea](https://la-via-lattea.netlify.app/) · [Latest gameplay gallery](https://la-via-lattea.netlify.app/progress/#checkpoint-37) · [Phase 7 walkthrough](docs/phase7/README.md)
 
-**Piste map → Chalets → La Tana della Volpe → Visit chalet** opens the menu on the terrace. Close it, back down the steps and head right across the piste for the view of the new foundations.
+**Piste map → Chalets → La Tana della Volpe → Visit chalet** opens the menu on the terrace. Close it, back down the steps and walk right until the chalet marker reads 10 m. Look towards the stone wall to see the timber boards and their diagonal brace. See the [scan sources and rebuild instructions](docs/phase7/surfaces.md).
 
 **Phase 7 · Building materials** covers all nine bases. Choose **Plan a trip → Streets → Sestriere → Park by Surf Shoppe** and change the time with **T**. Check the glass from the street and the timber inside the shop. See [art sources, limitations and rebuild commands](docs/phase7/materials.md).
 
@@ -30,7 +30,7 @@ The goal is a browser-playable ski holiday across all nine Via Lattea bases, fro
 | 4 · A living resort | **Live** · checkpoint 28 | Follow a guest on foot, in line, on the lift and down to a café at each of nine bases. Visit each village’s landmark, pass cars and shuttles on the road and follow an evening grooming shift. |
 | 5 · A ski holiday that carries over | **Pilot live** · checkpoint 29 | Sestriere trip planner, real provider links, model forecast, nine street maps, guided town drive, playable rentals and lesson, hotel, energy, wallet and journal. Remaining work is in the [pilot notes](docs/phase5/README.md). |
 | 6 · Multiplayer | **Deferred** | Once the solo holiday works, explore a small private group riding together. Prove joining, leaving and reconnecting on one run before expanding. |
-| 7 · Digital resort | **Building materials** · checkpoint 35 | Mountain arrivals, free driving and parking, a walk to Cit Roc, homes and apartments in Sestriere and Pragelato, groceries and picnics. Extend the playable streets and ground surveys town by town. |
+| 7 · Digital resort | **Surface detail** · checkpoint 37 | Mountain arrivals, free driving and parking, a walk to Cit Roc, homes and apartments in Sestriere and Pragelato, groceries and picnics. Extend the playable streets and ground surveys town by town. |
 
 ### Geographic detail and commercial integrations
 
@@ -52,6 +52,12 @@ Commit each completed checkpoint and push it to [GitHub main](https://github.com
 ## Checkpoint history
 
 Everything below is a record of the project at the time of each checkpoint. Earlier “Next” notes, spending limits, filenames and branch tips may have been superseded. Use the roadmap and integration notes above for current work.
+
+## Checkpoint 37 · Timber, snow and stone
+
+- The same terrace serves 19 chalets. La Tana della Volpe has a full-height, timber-clad flight against the stone wall. La Baita on Via Louset uses the longer version. The walking ramp and mapped chalet positions are unchanged.
+- One 3072 × 2048 texture combines six CC0 scans. It supplies finer detail for buildings, equipment, lifts, rooms, vehicles, rock, snow and roads. New detail fades with distance. Mixed prop batches infer the finish from their vertex colours. Glass, lighting, printed artwork and effects keep separate shading. No generation credits spent.
+- All 699 automated tests passed. WebGPU and WebGL 2 covered the 10 m view, walking down and up and ordering lunch. Desktop and emulated touch covered a day on the slopes. Additional checks covered the town square, three shop interiors and driving in Claviere. The [gallery](https://la-via-lattea.netlify.app/progress/#checkpoint-37) has a draggable comparison. The two rock studies use a separate camera. Browser evidence is in `~/.local/share/via-lattea/handoffs/surfaces-d184a7b`.
 
 ## Checkpoint 36 · La Tana della Volpe
 

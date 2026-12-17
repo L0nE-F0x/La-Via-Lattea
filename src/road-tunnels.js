@@ -1,3 +1,4 @@
+import { equipment, grainTile, scan } from './surface-detail.js'
 import * as T from 'three/webgpu'
 import { attribute, texture, uv, vec3 } from 'three/tsl'
 import { Batch, mesh } from './geometry.js'
@@ -109,7 +110,12 @@ export function roadTunnels(scene, road, noise) {
     .cos()
     .mul(0.045)
     .add(0.145)
-  const concrete = vec3(0.78, 0.79, 0.78).mul(panel).mul(light).mul(seam.mul(-0.37).add(1))
+  const aggregate = scan(uv().add(y.mul(0.68)).div(2.4), grainTile.rock, 0.58)
+  const concrete = vec3(0.78, 0.79, 0.78)
+    .mul(panel)
+    .mul(aggregate.z.add(1))
+    .mul(light)
+    .mul(seam.mul(-0.37).add(1))
   const band = y.sub(1.24).abs().lessThan(0.16)
   const wall = band.select(vec3(0.02, 0.125, 0.16), concrete)
   const vault = wall.mul(y.smoothstep(3, 5).mul(-0.8).add(1))
@@ -124,7 +130,7 @@ export function roadTunnels(scene, road, noise) {
   const vaultMesh = mesh(geometry, lining, scene)
   vaultMesh.name = 'Road vaults'
   vaultMesh.castShadow = vaultMesh.receiveShadow = false
-  portals.bake(scene)
+  mesh(portals.geom(), equipment('rock', 0.82, 0, 0.75), scene)
 }
 
 function boreSign(length) {

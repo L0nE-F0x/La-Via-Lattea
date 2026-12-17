@@ -1,5 +1,6 @@
+import { relief, grainTile } from './surface-detail.js'
 import * as T from 'three/webgpu'
-import { attribute, uniform, vec3 } from 'three/tsl'
+import { attribute, uniform, vec2, vec3 } from 'three/tsl'
 import { terminal, returnRope } from './lift-hall.js'
 import { group, Batch, mesh, V } from './geometry.js'
 import { bearing, point, at, distance } from './routes.js'
@@ -201,8 +202,10 @@ export function stations(parent, H, ribbon) {
     belt = new T.MeshLambertNodeMaterial({ side: T.DoubleSide })
   const offset = uniform(0)
   const wheels = []
-  const tread = attribute('trailS', 'float').sub(offset).mul(59).sin().smoothstep(-0.88, -0.61)
+  const run = attribute('trailS', 'float').sub(offset)
+  const tread = run.mul(59).sin().smoothstep(-0.88, -0.61)
   belt.colorNode = vec3(0.034, 0.047, 0.061).mul(tread.mul(0.61).add(0.39))
+  relief(belt, vec2(attribute('stripe', 'float'), run).div(0.48), grainTile.weave, 0.7)
   function build(l, p, b) {
     if (l.carpet) return carpet(parent, l, H, ribbon, belt, glass)
     for (const node of l.poles) {

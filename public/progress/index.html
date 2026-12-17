@@ -124,6 +124,70 @@
         grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
         gap: 16px;
       }
+      .comparison {
+        --split: 44%;
+        position: relative;
+        display: block;
+        overflow: hidden;
+        border-radius: 9px;
+        background: #152c40;
+      }
+      .comparison img {
+        display: block;
+      }
+      .comparison img + img {
+        position: absolute;
+        inset: 0;
+        clip-path: inset(0 calc(100% - var(--split)) 0 0);
+      }
+      .comparison::before,
+      .comparison::after {
+        content: "";
+        position: absolute;
+        z-index: 1;
+        left: var(--split);
+        transform: translateX(-50%);
+        width: 2px;
+        height: 100%;
+        background: white;
+        box-shadow: 0 0 6px #09152599;
+        pointer-events: none;
+      }
+      .comparison::after {
+        content: "‹ ›";
+        top: 50%;
+        transform: translate(-50%, -50%);
+        display: grid;
+        place-items: center;
+        width: 38px;
+        height: 38px;
+        border-radius: 50%;
+        border: 2px solid white;
+        background: #0c1e31;
+        font: bold 21px/1 system-ui, sans-serif;
+      }
+      .comparison input {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        margin: 0;
+        opacity: 0;
+        cursor: ew-resize;
+        touch-action: pan-y;
+      }
+      .comparison:focus-within {
+        outline: 3px solid #fc8653;
+        outline-offset: 4px;
+      }
+      .comparison + figcaption {
+        margin-top: 10px;
+      }
+      .comparison + figcaption a {
+        display: inline;
+        color: #ffab80;
+        text-underline-offset: 0.18em;
+      }
     </style>
   </head>
   <body>
@@ -134,6 +198,60 @@
       Updates from the playable build. All the images on this page are browser captures. On a phone, turn sideways
       for the widest view.
     </p>
+    <section id="checkpoint-37">
+      <small>37 · Across the resort · Phase 7</small>
+      <h2>Timber, snow and stone</h2>
+      <p>
+        Drag the divider to compare the steps at La Tana della Volpe from 10 m away.
+        Follow the grain up the boards and along the diagonal brace. Look for the end grain
+        under the lip of each tread.
+      </p>
+      <figure>
+        <div class="comparison">
+          <img width="1440" height="810" src="37/timber.webp" alt="Larch boards and an iron-bolted brace beside the stone wall at La Tana della Volpe" />
+          <img width="1440" height="810" src="37/before.webp" alt="The same stairs in checkpoint 36 with smooth brown sides" />
+          <input type="range" value="44" min="0" max="100" aria-label="Percentage showing the old stairs" oninput="this.parentElement.style.setProperty('--split', this.value + '%')" />
+        </div>
+        <figcaption>
+          Left · <a href="37/before.webp">Before</a> &nbsp; Right · <a href="37/timber.webp">Rebuilt stairs</a>
+        </figcaption>
+      </figure>
+      <p>
+        Open <b>Piste map → Chalets → La Tana della Volpe → Visit chalet</b>. Close the menu,
+        back down the steps and walk right across the slope. Turn towards the wall.
+        The two close views of the rocks below use a separate camera in the game.
+      </p>
+      <div>
+        <figure>
+          <a href="37/steps.webp"><img width="1440" height="810" loading="lazy" src="37/steps.webp" alt="The rider stands at the foot of the chalet stairs with the ski racks behind him" /></a>
+          <figcaption>The front of the flight · Staggered joints and worn tread edges</figcaption>
+        </figure>
+        <figure>
+          <a href="37/terrace.webp"><img width="1440" height="810" loading="lazy" src="37/terrace.webp" alt="Sunlight catches the grain on the deck beside a table set for lunch" /></a>
+          <figcaption>Lunch on the terrace · Light across the floorboards</figcaption>
+        </figure>
+      </div>
+      <div>
+        <figure>
+          <a href="37/rock.webp"><img width="1440" height="810" loading="lazy" src="37/rock.webp" alt="A fractured outcrop below the chalet with a thin cap of snow" /></a>
+          <figcaption>Below the cellar wall · Fractures in exposed stone</figcaption>
+        </figure>
+        <figure>
+          <a href="37/snow.webp"><img width="1440" height="810" loading="lazy" src="37/snow.webp" alt="A deep mantle of bright snow over a rock beside the piste" /></a>
+          <figcaption>Above the piste · Wind crust and fine snow crystals</figcaption>
+        </figure>
+      </div>
+      <div>
+        <figure>
+          <a href="37/booth.webp"><img width="1440" height="810" loading="lazy" src="37/booth.webp" alt="Snow over the ticket office, with tyre tracks crossing the forecourt" /></a>
+          <figcaption>Sestriere · Snow on the roof and tracks by the ticket office</figcaption>
+        </figure>
+        <figure>
+          <a href="37/rental.webp"><img width="1440" height="810" loading="lazy" src="37/rental.webp" alt="Exposed beams, wood flooring and skis inside the rental workshop" /></a>
+          <figcaption>Surf Shoppe · Worn floorboards and timber framing</figcaption>
+        </figure>
+      </div>
+    </section>
     <section id="checkpoint-36">
       <small>36 · Borgata · Phase 7</small>
       <h2>La Tana della Volpe</h2>

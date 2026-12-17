@@ -1,3 +1,4 @@
+import { equipment } from './surface-detail.js'
 import * as T from 'three/webgpu'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { attribute, normalWorldGeometry, texture } from 'three/tsl'
@@ -24,7 +25,7 @@ const ink = 0x1b2631,
 const signs = new WeakMap()
 const templates = new Map()
 const sides = [-1, 1]
-const enamel = new T.MeshPhongMaterial({ vertexColors: true, shininess: 42, specular: 0x404753 })
+const enamel = equipment('metal', 0.37, 0.23, 0.64, { side: T.FrontSide })
 const bulbs = new T.MeshBasicNodeMaterial()
 bulbs.colorNode = attribute('color', 'vec3').mul(darkness.mul(1.4).add(1.15))
 
@@ -660,7 +661,9 @@ export async function loadCitRoc() {
   const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js')
   const { scene } = await new GLTFLoader().loadAsync('./cit-roc.glb')
   const parts = ['Canopy', 'CanopyDistant'].map((name) => scene.getObjectByName(name))
+  const shell = equipment('metal', 0.36, 0.26, 0.68)
   for (const part of parts) {
+    part.material = shell
     part.geometry.userData.shared = true
     part.castShadow = part.receiveShadow = true
   }

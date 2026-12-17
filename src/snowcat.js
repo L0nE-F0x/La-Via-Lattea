@@ -1,3 +1,4 @@
+import { equipment } from './surface-detail.js'
 import * as T from 'three/webgpu'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { Batch, V, clamp, group, mesh, random } from './geometry.js'
@@ -34,7 +35,8 @@ const paint = 0x138091,
 const tau = Math.PI * 2
 
 const soft = (w, h, d, r = 0.06) => new RoundedBoxGeometry(w, h, d, 2, r)
-const mat = (o) => new T.MeshStandardMaterial({ vertexColors: true, ...o })
+const mat = ({ roughness, metalness, side = T.FrontSide, ...options }) =>
+  equipment('metal', roughness, metalness, roughness > 0.65 ? 0.83 : 0.57, { side, ...options })
 // Shared once. Every rig reuses these.
 const materials = {
   paint: mat({ roughness: 0.42, metalness: 0.06 }),
@@ -508,8 +510,7 @@ export function buildSnowcat() {
   make(P.arms, materials.paint, hinge)
   const bladeFrame = group(hinge, 0, 0, cat.arm)
   // The plate is orange. Its vertex colours only darken the edge.
-  const plateTint = new T.MeshStandardMaterial({
-    vertexColors: true,
+  const plateTint = mat({
     color: orange,
     roughness: 0.44,
     metalness: 0.2,

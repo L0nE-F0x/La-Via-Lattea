@@ -2,7 +2,7 @@ import * as T from 'three/webgpu'
 import { Batch, V, mesh, random, group, label } from './geometry.js'
 import { person } from './people.js'
 import { rackSki } from './skipass-rack.js'
-import { Craft } from './craft.js'
+import { Craft, stone, powder } from './craft.js'
 import { officeWindows, furnish, staffWindow } from './skipass-office.js'
 export { terrace } from './baita.js'
 export { village } from './lodges.js'
@@ -14,6 +14,8 @@ const wood = 0x543323,
 
 export function ticketDetails(counter) {
   const b = new Craft(621),
+    masonry = new Craft(225),
+    caps = new Batch(),
     trim = new Batch(),
     bulbs = new Batch(),
     rng = random(621)
@@ -45,10 +47,10 @@ export function ticketDetails(counter) {
     }
     b.box(wood, 1.23 * s, 2.99, 0, 2.74, 0.17, 4.01, 0, 0, -s * 0.36)
     b.box(0xa66535, 1.23 * s, 2.99, 2.05, 2.74, 0.17, 0.13, 0, 0, -s * 0.36)
-    trim.box(snow, 1.23 * s, 3.19, 0, 2.78, 0.234, 4.24, 0, 0, -s * 0.36)
+    caps.box(snow, 1.23 * s, 3.19, 0, 2.78, 0.234, 4.24, 0, 0, -s * 0.36)
     for (let i = 0; i < 18; i++) {
       const u = 0.147 * i
-      trim.ball(snow, s * u, 3.665 - u * 0.375, 2.082, 0.285, 0.117 + 0.049 * rng(), 0.145, 0, 0, -s * 0.36)
+      caps.ball(snow, s * u, 3.665 - u * 0.375, 2.082, 0.285, 0.117 + 0.049 * rng(), 0.145, 0, 0, -s * 0.36)
       if (rng() < 0.46)
         trim.line(
           0xc2e0ff,
@@ -84,7 +86,7 @@ export function ticketDetails(counter) {
     b.box(i % 2 ? 0xba7540 : 0x96512c, 0, 0.47 + i * 0.122, 1.404, 3.59, 0.117, 0.054)
   for (let row = 0; row < 5; row++)
     for (let i = 0; i < 11; i++)
-      trim.box(
+      masonry.box(
         [0x988677, 0x786b61, 0x9b9184, 0x71635a][Math.floor(rng() * 4)],
         -1.85 + i * 0.36 + 0.115 * (row % 2),
         0.325 - row * 0.168,
@@ -121,6 +123,8 @@ export function ticketDetails(counter) {
     }
   }
   b.bake(counter)
+  masonry.bake(counter, stone)
+  mesh(caps.geom(), powder, counter)
   trim.bake(counter)
   const lights = bulbs.bake(counter)
   lights.material = new T.MeshBasicMaterial({ vertexColors: true })

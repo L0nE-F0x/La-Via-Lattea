@@ -1,5 +1,8 @@
 import * as T from 'three/webgpu'
+import { positionLocal } from 'three/tsl'
 import { Batch, mesh, random } from './geometry.js'
+import { Craft, powder } from './craft.js'
+import { grainTile, relief } from './surface-detail.js'
 
 // Reusable carved timber nameboard, a balcony planter, table settings
 // and a rail on the downhill edge of the deck.
@@ -13,7 +16,12 @@ export function dressChalet(hut) {
   texture.anisotropy = 4
   const sign = mesh(
     new T.PlaneGeometry(5.56, 0.804),
-    new T.MeshLambertMaterial({ map: texture }),
+    relief(
+      new T.MeshStandardNodeMaterial({ map: texture, roughness: 0.61 }),
+      positionLocal.xy.div(1.2),
+      grainTile.timber,
+      0.69,
+    ),
     hut,
     0,
     3.575,
@@ -21,6 +29,8 @@ export function dressChalet(hut) {
   )
   sign.castShadow = false
   const b = new Batch(),
+    posts = new Craft(824),
+    caps = new Batch(),
     rng = random(145)
   const larch = 0x794021,
     dark = 0x4d2719,
@@ -28,23 +38,25 @@ export function dressChalet(hut) {
     wine = 0xab2b23,
     brass = 0xe9a641,
     pine = 0x155338
-  b.box(dark, 0, 3.58, -2.4, 5.79, 0.91, 0.18)
-  b.box(0xf2f7ff, 0, 4.08, -2.39, 5.99, 0.12, 0.32)
+  posts.box(dark, 0, 3.58, -2.4, 5.79, 0.91, 0.18)
+  caps.box(0xf2f7ff, 0, 4.08, -2.39, 5.99, 0.12, 0.32)
   for (const s of [-1, 1]) {
-    b.box(larch, 4.35 * s, 3.34, -2.39, 2.54, 0.28, 0.32)
+    posts.box(larch, 4.35 * s, 3.34, -2.39, 2.54, 0.28, 0.32)
     for (let i = -7; i <= 7; i++) {
       const x = s * 4.35 + i * 0.167
       b.ball(i % 3 ? pine : 0x397041, x, 3.54, -2.31, 0.202, 0.13 + rng() * 0.08, 0.183)
-      b.ball(0xf4f8ff, x, 3.664 + rng() * 0.044, -2.313, 0.206, 0.072, 0.185)
+      caps.ball(0xf4f8ff, x, 3.664 + rng() * 0.044, -2.313, 0.206, 0.072, 0.185)
       b.ball(i % 4 ? wine : brass, x, 3.505, -2.14, 0.054, 0.055, 0.044)
     }
   }
   for (let i = 0; i <= 7; i++) {
-    b.box(larch, 6.8, 0.51, -3.53 + i * 1.04, 0.184, 1.06, 0.185)
-    b.box(dark, 6.8, 0.15, -3.53 + i * 1.04, 0.196, 0.305, 0.196)
+    posts.box(larch, 6.8, 0.51, -3.53 + i * 1.04, 0.184, 1.06, 0.185)
+    posts.box(dark, 6.8, 0.15, -3.53 + i * 1.04, 0.196, 0.305, 0.196)
   }
-  b.box(larch, 6.8, 1, 0, 0.24, 0.145, 7.94)
-  b.box(0xf6f8ff, 6.8, 1.107, 0, 0.251, 0.095, 7.94)
+  posts.box(larch, 6.8, 1, 0, 0.24, 0.145, 7.94)
+  caps.box(0xf6f8ff, 6.8, 1.107, 0, 0.251, 0.095, 7.94)
+  posts.bake(hut)
+  mesh(caps.geom(), powder, hut)
   function setTable(x) {
     // Woven bread basket, striped napkin, bread rolls and crust scoring.
     for (let i = 0; i < 6; i++)
@@ -91,9 +103,6 @@ export function dressChalet(hut) {
     hut.userData.paintShutters(color)
     ink.fillStyle = '#' + color.toString(16).padStart(6, '0')
     ink.fillRect(0, 0, 1536, 220)
-    ink.fillStyle = '#ffdc9c14'
-    const rng = random(seed)
-    for (let i = 0; i < 280; i++) ink.fillRect(rng() * 1536, rng() * 220, 15 + rng() * 405, 1 + rng())
     ink.fillStyle = '#ffebbe'
     ink.strokeStyle = '#eeb464'
     ink.lineWidth = 4

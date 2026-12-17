@@ -14,6 +14,7 @@ import {
 } from 'three/tsl'
 import { clamp, random } from './geometry.js'
 import { snowConditions } from './snow-surface.js'
+import { grainTile, scan } from './surface-detail.js'
 
 // Seed three successive waves of traffic in the RGB channels. Each turn
 // has a negative trough and positive displaced rim. The alpha channel
@@ -134,6 +135,14 @@ export function snowShader({
   }
   setHour(9)
   const trace = impressions(tracks, range)
+  // Two physical scales of the powder scan. Rotate the finer layer so
+  // its crystals never repeat on the same grid as the wind crust. Keep
+  // both in mountain coordinates as the terrain rings move past the rider.
+  const frostUV = w.xz.div(1.37).add(detail.rg.mul(0.14))
+  const crustScan = scan(frostUV, grainTile.snow)
+  const crystals = scan(vec2(w.z, w.x.negate()).div(0.47), grainTile.snow)
+  const granular = crustScan.xy.mul(0.52).add(vec2(crystals.y.negate(), crystals.x).mul(0.31))
+  const facets = crustScan.z.mul(0.57).add(crystals.z.mul(0.45))
   const near = range.smoothstep(39, 153).oneMinus()
   // Invert the screen-to-ground transform for wind drifts, the piste
   // direction and intersecting tracks. This keeps lighting fixed to the
@@ -183,15 +192,16 @@ export function snowShader({
     .mul(trace.untouched)
     .mul(sunlit)
     .mul(frost.mul(1.52).add(0.55))
-  const base = snow.mul(trace.tone)
+  const base = snow.mul(trace.tone).mul(facets.mul(0.47).add(1))
   const scoured = basin.sub(0.54).mul(0.21).add(blown.mul(0.81)).add(bankHeight.mul(0.184).mul(coverage))
   const loose = base.mul(
     scoured
       .mul(vec3(0.91, 0.74, 0.57))
       .add(0.987)
+      .add(facets.mul(0.43))
       .add(sparkle),
   )
-  const softBump = drift.sub(driftSlope).add(trace.tilt)
+  const softBump = drift.sub(driftSlope).add(trace.tilt).add(granular)
 
   const surface = new T.MeshLambertNodeMaterial({
     polygonOffset: true,
@@ -280,6 +290,7 @@ export function snowShader({
     .mul(frost.mul(0.25).add(0.75))
   const hardBump = drift
     .mul(roughness.add(0.48))
+    .add(granular.mul(0.57))
     .sub(side.mul(groove))
     .sub(cut)
     .add(vec2(churn, chips.mul(access)).mul(0.5))

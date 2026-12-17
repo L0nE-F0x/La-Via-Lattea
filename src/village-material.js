@@ -1,3 +1,4 @@
+import { grainTile, relief } from './surface-detail.js'
 import * as T from 'three/webgpu'
 import { attribute, mix, texture, vec2, vec3 } from 'three/tsl'
 import { finish, glassView, wallUV } from './alpine-surface.js'
@@ -203,6 +204,11 @@ function walls() {
   m.emissiveNode = glow.add(bulbs).add(sky.mul(panes).mul(fresnel.mul(0.39).add(0.26)))
   m.normalNode = stonework.normal
   m.roughnessNode = mix(stonework.rough, 0.19, panes)
-  return m
+  // Keep glazing smooth, and align the second scale of grain to each cut.
+  const timber = kind.lessThan(2)
+  const tile = snow.select(grainTile.snow, timber.select(grainTile.timber, grainTile.rock))
+  const grainUV = q.mul(timber.select(vec2(1.46, 2.65), vec2(1.37)))
+  const depth = snow.select(0.76, timber.select(0.74, stoneRow.select(0.87, 0.36)))
+  return relief(m, grainUV, tile, depth.mul(mask.r).mul(panes.oneMinus()))
 }
 export const lodgeMaterial = walls()

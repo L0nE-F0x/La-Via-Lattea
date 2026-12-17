@@ -1,3 +1,4 @@
+import { asphalt, equipment, faceUV, grainTile, relief } from './surface-detail.js'
 import * as T from 'three/webgpu'
 import {
   attribute,
@@ -480,6 +481,7 @@ function roadMaterial(grain) {
   const shoulder = verge.add(slush.mul(0.36)).add(grit.mul(0.2)).smoothstep(0.1, 0.5)
   const ploughed = vec3(0.83, 0.87, 0.93).mul(grit.mul(0.3).add(float(0.8)))
   material.colorNode = blend(painted, ploughed, shoulder)
+  asphalt(material, shoulder)
   material.positionNode = settled()
   return material
 }
@@ -494,7 +496,7 @@ function stoneMaterial(grain) {
   const face = blend(vec3(0.15, 0.145, 0.14), vec3(0.34, 0.32, 0.295), sample(1.3).g)
   material.colorNode = blend(face, vec3(0.5, 0.53, 0.58), joint.mul(0.5))
   material.positionNode = settled()
-  return material
+  return relief(material, faceUV().div(1.8), grainTile.rock, 1.05)
 }
 
 export function createMountainArrival(view, atlas, world) {
@@ -513,10 +515,7 @@ export function createMountainArrival(view, atlas, world) {
   root.name = 'MountainArrival'
   const asphalt = roadMaterial(terrain.grain),
     stone = stoneMaterial(terrain.grain),
-    iron = new T.MeshLambertMaterial({
-      vertexColors: true,
-      side: T.DoubleSide,
-    })
+    iron = equipment('metal', 0.49, 0.29, 0.87)
 
   // Safe speed in m/s from the bends, with room to brake before each one.
   const cruise = 20

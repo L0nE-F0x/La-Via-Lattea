@@ -1,3 +1,4 @@
+import { asphalt, equipment } from './surface-detail.js'
 import { loadModel } from './resort-models.js'
 import { pisteSigns } from './piste-signs.js'
 import { pisteThickness } from './snow-surface.js'
@@ -172,6 +173,7 @@ export function scenery(view, a, snow) {
     .mul(slush.r.add(0.51))
     .mul(gravel.mul(0.58).add(grooves.mul(0.52)).add(0.48))
   runMat.colorNode = lane.add(shoulder.mul(0.77)).mul(covered.oneMinus())
+  asphalt(runMat, shoulder)
   const pool = station
     .mul((2 * Math.PI) / 14)
     .cos()
@@ -284,7 +286,7 @@ export function scenery(view, a, snow) {
   const discs = pisteDiscs(a.runs)
   // Flexible piste markers can pass straight through a chase camera.
   // Clear the face and its backing together while the rider slips past.
-  const poles = new T.MeshLambertNodeMaterial({ vertexColors: true })
+  const poles = equipment('metal', 0.46, 0.12, 0.71, { side: T.FrontSide })
   const fade = interleavedGradientNoise(screenCoordinate.xy).mul(0.8).add(1.4)
   poles.maskNode = discs.material.maskNode = positionView.z.negate().greaterThan(fade)
   poles.maskShadowNode = bool(true)

@@ -1,3 +1,4 @@
+import { equipment } from './surface-detail.js'
 import * as T from 'three/webgpu'
 import {
   attribute,
@@ -352,12 +353,7 @@ export function food(kind, bites = 0) {
   })
 }
 // Bread keeps the fine weave's grain without its sheen.
-const crumb = new T.MeshStandardMaterial({
-  vertexColors: true,
-  side: T.DoubleSide,
-  roughness: 0.83,
-  metalness: 0,
-})
+const crumb = equipment('weave', 0.83, 0, 0.65)
 
 export const thermos = () =>
   piece('thermos', shell, (b) => {

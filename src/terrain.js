@@ -5,6 +5,7 @@ import * as T from 'three/webgpu'
 import { daylight } from './daylight.js'
 import { cloudProjection } from './sky.js'
 import { snowShader } from './snow-shader.js'
+import { grainTile, scan } from './surface-detail.js'
 import { terrainShade } from './terrainShade.js'
 import {
   positionWorld,
@@ -204,7 +205,11 @@ export async function mountains(scene, points) {
     .mul(distantShade)
     .mul(shade)
     .mul(localShade)
+  // On foot the original kilometre-scale relief has no fine fractures.
+  // Project across the strike of the rock, including near-vertical faces.
+  const split = scan(vec2(w.dot(strike), w.dot(dip)).div(2.68).add(outcrop.rg.mul(0.2)), grainTile.rock)
   const rocks = blend(vec3(0.041, 0.061, 0.103), vec3(0.32, 0.252, 0.21), granite.r.smoothstep(0.28, 0.76))
+    .mul(split.z.mul(1.32).add(1).max(0.16))
     .mul(outcrop.r.mul(1.11).add(0.38))
     .mul(shelves.r.add(0.36))
     .mul(recess.add(0.93))
@@ -246,7 +251,9 @@ export async function mountains(scene, points) {
     .add(dip.mul(shelves.b.sub(128 / 255)).mul(0.87))
     .mul(broken.mul(1.1).add(0.34))
     .mul(snowCover.mul(-0.54).add(1.18))
-  const bump = blend(vec3(snowpack.softBump.x, 0, snowpack.softBump.y), crag, distant)
+  const rockBump = strike.mul(split.x).add(dip.mul(split.y))
+  const nearBump = blend(rockBump, vec3(snowpack.softBump.x, 0, snowpack.softBump.y), snowCover)
+  const bump = blend(nearBump, crag, distant)
   mat.normalNode = transformNormalToView(face.add(bump).normalize())
 
   // Ring boundaries share their coarse neighbours' interpolated edge heights.

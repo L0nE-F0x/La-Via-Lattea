@@ -1,3 +1,4 @@
+import { faceUV, grainTile, relief } from './surface-detail.js'
 import { kitPrint } from './equipment.js'
 import { fitCrowd } from './crowd-lod.js'
 import * as T from 'three/webgpu'
@@ -115,6 +116,7 @@ export function guestTow(r, q, t) {
 
 export function passengers(scene, H, traffic = {}) {
   const material = new T.MeshLambertNodeMaterial({ vertexColors: true, transparent: true })
+  relief(material, faceUV().mul(2.6), grainTile.weave, 0.54)
   material.opacityNode = attribute('visibility', 'float').mul(
     cameraPosition.distance(positionWorld).smoothstep(315, 400).oneMinus(),
   )

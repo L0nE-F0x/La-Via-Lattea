@@ -1,8 +1,9 @@
-import { Batch, clamp, mesh, solid } from './geometry.js'
+import { clamp, mesh } from './geometry.js'
 import { Craft, stone } from './craft.js'
 import { quoins, rect, rubbleWall, wall } from './stonework.js'
 import { bearing, wrap } from './routes.js'
 import { dressChalet } from './chalet.js'
+import { stairFlight } from './terrace-stairs.js'
 import { fallLine } from './motion.js'
 
 // The same chalet moves between sites. On steep pitches the rear of the
@@ -119,28 +120,13 @@ export function terraceAccess(hut, H) {
       hut.remove(steps)
       steps.traverse((part) => part.geometry.dispose())
     }
-    // Each tread spans the full approach. Adjacent samples share the
-    // same top edge so the wood follows the cross slope without gaps.
-    const b = new Batch()
-    if (street) b.box(0x736b63, 0, -4.48, 0, 13.72, 1.72, 7.72)
-    for (let j = 0; j < Math.round(run / 0.3); j++) {
-      const v = 4.15 + j * 0.3
-      // Tuck the first riser behind the recessed stonework at the deck edge.
-      const lap = j === 0 ? 0.16 : 0
-      for (let u = -7; u < 7; u++) {
-        const start = b.p.length
-        b.box(j % 2 ? 0x98603c : 0x794527, u + 0.5, -0.5, v - lap / 2, 1, 1, 0.3 + lap)
-        for (let k = start; k < b.p.length; k += 3) {
-          const y = b.p[k + 1] < 0 ? ground(b.p[k], b.p[k + 2]) - 0.4 : stepHeight(b.p[k], v)
-          b.p[k + 1] = y - hut.position.y
-        }
-      }
+    steps = stairFlight(hut, ground, stepHeight, run)
+    if (street) {
+      new Craft().box(0x736b63, 0, -4.48, 0, 13.72, 1.72, 7.72).bake(steps, stone)
+    } else {
+      const base = foundations(ground, hut.position.y)
+      if (base) mesh(base, stone, steps)
     }
-    const treads = b.geom()
-    treads.computeVertexNormals()
-    steps = mesh(treads, solid, hut)
-    const base = !street && foundations(ground, hut.position.y)
-    if (base) mesh(base, stone, steps)
     boxes.length = 0
     const add = (u, v, w, d) => boxes.push([x + u * c + v * s, z - u * s + v * c, w, d, r])
     add(0, -7.44, 12, 8.6)

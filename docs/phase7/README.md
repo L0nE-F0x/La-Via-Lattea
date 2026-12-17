@@ -2,6 +2,10 @@
 
 [Play the game](https://la-via-lattea.netlify.app/) · [Checkpoint 35 gallery](https://la-via-lattea.netlify.app/progress/#checkpoint-35) · [Checkpoint 34 gallery](https://la-via-lattea.netlify.app/progress/#checkpoint-34) · [Checkpoint 33 gallery](https://la-via-lattea.netlify.app/progress/#checkpoint-33) · [Checkpoint 31 gallery](https://la-via-lattea.netlify.app/progress/#checkpoint-31) · [Checkpoint 30 gallery](https://la-via-lattea.netlify.app/progress/#checkpoint-30)
 
+## Timber, snow and stone
+
+Choose **Piste map → Chalets → La Tana della Volpe → Visit chalet**. Back down the steps and turn towards the exposed side of the stairs. [Compare the 10 m view](https://la-via-lattea.netlify.app/progress/#checkpoint-37) or read about [the surface scans and how to rebuild them](surfaces.md).
+
 ## Compare morning and night
 
 Choose **Plan a trip → Streets → Sestriere → Park by Surf Shoppe**, leave the car and look up at the glass above the rental shop. Tap the clock or press **T** and choose **Dusk**. Visit the cinema and look back across the square. Try the same hour at the nine café counters in the village guide. See [building materials and sources](materials.md).

@@ -1,3 +1,4 @@
+import { equipment } from './surface-detail.js'
 import * as T from 'three/webgpu'
 import {
   attribute,
@@ -288,12 +289,7 @@ loft(
   22,
 )
 const collar = snood.bake()
-collar.material = new T.MeshStandardMaterial({
-  vertexColors: true,
-  side: T.DoubleSide,
-  roughness: 0.76,
-  metalness: 0,
-})
+collar.material = equipment('weave', 0.76, 0, 0.93)
 collar.geometry.userData.shared = true
 
 export function cut(id, variant = 0) {

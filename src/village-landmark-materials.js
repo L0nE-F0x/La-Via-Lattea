@@ -1,3 +1,4 @@
+import { grainTile, relief, equipment } from './surface-detail.js'
 import { clad, wallUV, glassView } from './alpine-surface.js'
 import * as T from 'three/webgpu'
 import {
@@ -626,13 +627,14 @@ export function createLandmarkMaterials(places) {
     const pack = noise(q.mul(0.47)),
       crust = noise(q.mul(2.3))
     const sky = normalWorldGeometry.y.smoothstep(-0.45, 0.75)
-    return lambert(
+    const m = lambert(
       tint
         .mul(mix(vec3(0.73, 0.81, 0.98), vec3(1), sky))
         .mul(crust.g.sub(0.5).mul(0.21).add(pack.g.sub(0.5).mul(0.23)).add(0.985)),
       noise(q.mul(0.47)).b.add(noise(q.mul(2.3)).g.mul(0.16)),
       0.045,
     )
+    return relief(m, q.div(1.1), grainTile.snow, 0.82)
   })()
 
   // 4. Aged Piedmontese stucco, limestone & architectural concrete
@@ -649,9 +651,8 @@ export function createLandmarkMaterials(places) {
     const wp = positionWorld.xz.add(positionWorld.y.mul(0.93))
     const grainSample = noise(wp.mul(1.8))
     const wear = grainSample.r.mul(0.14).add(grainSample.b.mul(0.1)).add(0.88)
-    const m = clad(tint.mul(wear), wallUV().div(0.72), 3, 0.24)
-    m.roughnessNode = grainSample.g.mul(0.22).add(0.38)
-    m.metalness = 0.24
+    const m = equipment('metal', 0.46, 0.24, 0.85)
+    m.colorNode = m.colorNode.mul(wear)
     return m
   })()
 

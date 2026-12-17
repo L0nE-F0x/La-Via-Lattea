@@ -1,4 +1,5 @@
 import * as T from 'three/webgpu'
+import { mixedSurfaces } from './surface-detail.js'
 export const V = (x, y, z) => new T.Vector3(x, y, z)
 export const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(x, b))
 export const mix = (a, b, t) => a + (b - a) * t
@@ -16,7 +17,7 @@ export function group(owner, x = 0, y = 0, z = 0) {
   a.position.set(x, y, z)
   return a
 }
-export const solid = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide })
+export const solid = mixedSurfaces()
 const cube = new T.BoxGeometry(),
   orb = new T.SphereGeometry(1, 14, 10),
   rod = new T.CylinderGeometry(1, 1, 1, 10)

@@ -1,3 +1,4 @@
+import { faceUV, grainTile, relief } from './surface-detail.js'
 import { kitPrint } from './equipment.js'
 import { fitCrowd } from './crowd-lod.js'
 import * as T from 'three/webgpu'
@@ -27,8 +28,10 @@ import { guestJourneys } from './guest-journey.js'
 // Batch distant people by outfit. Never replace a skier with a different
 // guest when the animated model budget is reached.
 const farMaterial = new T.MeshLambertNodeMaterial({ vertexColors: true, transparent: true })
+relief(farMaterial, faceUV().mul(2.6), grainTile.weave, 0.54)
 farMaterial.opacityNode = cameraPosition.distance(positionWorld).smoothstep(315, 410).oneMinus()
 const walkerMaterial = new T.MeshLambertNodeMaterial({ vertexColors: true, transparent: true })
+relief(walkerMaterial, faceUV().mul(2.6), grainTile.weave, 0.54)
 walkerMaterial.opacityNode = cameraPosition.distance(positionWorld).smoothstep(99, 149).oneMinus()
 const orb = new T.IcosahedronGeometry(1, 1)
 function silhouette(kind, i, carry, variant) {

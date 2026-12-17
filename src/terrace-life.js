@@ -1,3 +1,4 @@
+import { faceUV, grainTile, relief } from './surface-detail.js'
 import * as T from 'three/webgpu'
 import {
   attribute,
@@ -438,6 +439,7 @@ export function company(owner, seats) {
   const g = b.geom()
   g.setAttribute('seat', new T.Float32BufferAttribute(phase, 4))
   const m = new T.MeshLambertNodeMaterial({ side: T.DoubleSide, vertexColors: true })
+  relief(m, faceUV().mul(2.6), grainTile.weave, 0.64)
   const seat = attribute('seat', 'vec4'),
     t = time.add(seat.x.mul(3.1))
   const twist = t

@@ -1,3 +1,4 @@
+import { asphalt } from './surface-detail.js'
 import { clad, wallUV } from './alpine-surface.js'
 import { streetLight } from './village-spill.js'
 import * as T from 'three/webgpu'
@@ -235,6 +236,7 @@ export function surfaceMesh(town, grain, owner, spaces = bays) {
   const ploughed = blend(lane, rolled, grit.mul(0.2).add(0.135))
   const base = blend(blend(lane, rolled, pack.min(1).mul(0.72)), ploughed, pack.sub(1).max(0))
   material.colorNode = blend(base, snowy, shoulder)
+  asphalt(material, shoulder.max(pack.min(1).mul(0.72)))
   streetLight(material)
   const m = mesh(g, material, owner)
   m.name = 'Town streets'

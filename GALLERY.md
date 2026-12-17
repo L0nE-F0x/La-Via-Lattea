@@ -2,6 +2,12 @@
 
 [Play on Netlify](https://la-via-lattea.netlify.app/) · These browser captures show builds on this branch, which can be ahead of the live game. Open any picture for the full view.
 
+## 37 · Timber, snow and stone
+
+<a href="public/progress/37/before.webp"><img width="49%" src="public/progress/37/before.webp" alt="Before · Flat brown stair ends at La Tana della Volpe" /></a> <a href="public/progress/37/timber.webp"><img width="49%" src="public/progress/37/timber.webp" alt="After · Larch boards, grain and bolted bracing from the same spot" /></a>
+
+[Slide between both views](https://la-via-lattea.netlify.app/progress/#checkpoint-37) and see how the snow, stone and timber catch the morning light. The two close views of rocks use a separate in-game camera.
+
 ## 36 · La Tana della Volpe
 
 <a href="public/progress/36/volpe.webp"><img width="100%" src="public/progress/36/volpe.webp" alt="The stone foundation under La Tana della Volpe meets the piste at Borgata" /></a>

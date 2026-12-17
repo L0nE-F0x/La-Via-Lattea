@@ -1,22 +1,13 @@
+import { equipment, faceUV, grainTile, relief } from './surface-detail.js'
 import { glassView } from './alpine-surface.js'
 import { loadModel } from './resort-models.js'
 import * as T from 'three/webgpu'
-import {
-  attribute,
-  texture,
-  vec2,
-  positionLocal,
-  normalWorld,
-  positionWorld,
-  cameraPosition,
-  mix,
-  vec3,
-} from 'three/tsl'
+import { attribute, normalWorld, positionWorld, cameraPosition, mix, vec3 } from 'three/tsl'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { assist, pivotY as hingeY, pivotZ as hingeZ } from './chair-pose.js'
 import { towEye, towSleeve } from './lift-tow.js'
 import { darkness } from './daylight.js'
-import { Batch, group, mesh, random, V } from './geometry.js'
+import { Batch, group, mesh, V } from './geometry.js'
 
 const steel = 0x93a3b4,
   silver = 0xd3deeb,
@@ -26,12 +17,7 @@ const steel = 0x93a3b4,
   tomato = 0xe8391d,
   gold = 0xffb11e,
   snow = 0xf5faff
-const enamel = new T.MeshPhongMaterial({
-  vertexColors: true,
-  side: T.DoubleSide,
-  shininess: 55,
-  specular: 0x455567,
-})
+const enamel = equipment('metal', 0.36, 0.21, 0.59)
 
 // A single shared finish for open carriers. Resolve the enamel, zinc and
 // vinyl in the shader to avoid another draw per cushion or steel fitting.
@@ -41,24 +27,16 @@ function openFinish() {
   const metal = albedo.b.min(albedo.g).smoothstep(0.11, 0.26)
   const paint = albedo.r.sub(albedo.b).smoothstep(0.18, 0.57)
   const pad = metal.max(paint).oneMinus()
-  const data = new Uint8Array(64 * 64 * 4)
-  const rng = random(9123)
-  for (let i = 0; i < data.length; i += 4) {
-    const value = 217 + 38 * rng()
-    data.set([value, value, value, 255], i)
-  }
-  const surface = new T.DataTexture(data, 64, 64)
-  surface.wrapS = surface.wrapT = T.RepeatWrapping
-  surface.generateMipmaps = true
-  surface.minFilter = T.LinearMipmapLinearFilter
-  surface.magFilter = T.LinearFilter
-  surface.anisotropy = 4
-  surface.needsUpdate = true
-  const uv = positionLocal.xy.add(positionLocal.zz.mul(vec2(0.39, 0.84))).mul(3.1)
-  const grain = texture(surface, uv).x.sub(0.924)
-  material.colorNode = albedo.mul(grain.mul(pad.mul(1.22).add(0.38)).add(1))
+  material.colorNode = albedo
   material.metalnessNode = metal.mul(0.48)
-  material.roughnessNode = metal.mul(0.29).add(paint.mul(0.4)).add(pad.mul(0.67)).add(grain)
+  material.roughnessNode = metal.mul(0.29).add(paint.mul(0.4)).add(pad.mul(0.67))
+  const seat = pad.greaterThan(0.5)
+  relief(
+    material,
+    faceUV().div(seat.select(0.48, 0.75)),
+    seat.select(grainTile.weave, grainTile.metal),
+    seat.select(0.63, 0.54),
+  )
   // Broad bands of snow and sky slide over polished tubes as they swing.
   const eye = cameraPosition.sub(positionWorld).normalize()
   const facing = normalWorld.dot(eye)

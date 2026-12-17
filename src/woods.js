@@ -1,10 +1,13 @@
 import * as T from 'three/webgpu'
+import { grainTile, relief } from './surface-detail.js'
 import { loadModel } from './resort-models.js'
 import { playerRadius } from './contacts.js'
 import { forest, kinds, nearStructure, species } from './forest.js'
 import { conifer, trunk } from './conifers.js'
 import {
   bool,
+  attribute,
+  materialColor,
   interleavedGradientNoise,
   positionGeometry,
   positionView,
@@ -140,9 +143,13 @@ export function woodland(scene, terrain, houses = [], contacts = [], art = {}) {
   const st = positionWorld.xz.add(positionWorld.y.mul(vec2(0.43, 1.67)))
   const crust = texture(terrain.grain, st.div(6.8))
   stoneMat.colorNode = vec3(crust.g.sub(0.5).mul(0.43).add(crust.r.sub(0.5).mul(0.31)).add(0.93))
-  const banks = instanced(snowbank(9311, false), stoneMat, 240, true)
+  const bankMat = stoneMat.clone()
+  const cap = attribute('color', 'vec3').b.greaterThan(0.63)
+  const q = st.div(cap.select(0.88, 1.68))
+  relief(bankMat, q, cap.select(grainTile.snow, grainTile.rock), cap.select(0.72, 1.15))
+  const banks = instanced(snowbank(9311, false), bankMat, 240, true)
   const rockLimit = 480
-  const rocks = instanced(snowbank(675, true), stoneMat, rockLimit, true)
+  const rocks = instanced(snowbank(675, true), bankMat, rockLimit, true)
   const outcrops = []
   let shrubs
   const detailLimit = small ? 20 : 48
@@ -204,7 +211,15 @@ export function woodland(scene, terrain, houses = [], contacts = [], art = {}) {
     const far = model?.getObjectByName('OutcropDistant')
     if (!near?.isMesh || !far?.isMesh) return
     function layer(mesh, limit) {
-      const group = instanced(mesh.geometry, mesh.material, limit, true)
+      // Keep the model's own normal map, adding snow crystals on the
+      // pale caps and smaller fractures to the exposed stone.
+      let material = mesh.material
+      if (mesh === near) {
+        material = new T.MeshStandardNodeMaterial().copy(material)
+        const ice = materialColor.b.greaterThan(0.48)
+        relief(material, st.div(1.28), ice.select(grainTile.snow, grainTile.rock), ice.select(0.59, 0.81))
+      }
+      const group = instanced(mesh.geometry, material, limit, true)
       group.name = key + '-' + mesh.name
       group.count = 0
       return group

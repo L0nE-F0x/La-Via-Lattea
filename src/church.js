@@ -1,3 +1,4 @@
+import { grainTile, relief } from './surface-detail.js'
 import * as T from 'three/webgpu'
 import { materialColor } from 'three/tsl'
 import { finish, wallUV } from './alpine-surface.js'
@@ -15,7 +16,7 @@ export async function addChurch(scene, height) {
     const stone = finish(wallUV().div(1.22), 3, 0.8)
     coat.colorNode = materialColor.rgb.mul(stone.albedo)
     if (!part.material.normalMap) coat.normalNode = stone.normal
-    part.material = coat
+    part.material = relief(coat, wallUV().div(1.6), grainTile.rock, 0.72)
     part.castShadow = part.receiveShadow = true
     if (part.material.map) part.material.map.anisotropy = 4
   })

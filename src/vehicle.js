@@ -1,3 +1,4 @@
+import { equipment } from './surface-detail.js'
 import { loadModel } from './resort-models.js'
 import { halfTrack, frontAxle, rearAxle } from './base-ground.js'
 import { darkness } from './daylight.js'
@@ -456,7 +457,7 @@ export function buildCar(scene) {
   cabin(b)
   roofRack(b)
   lights(b)
-  const mat = new T.MeshPhongMaterial({ vertexColors: true, shininess: 42, specular: 0x414657 })
+  const mat = equipment('metal', 0.37, 0.23, 0.4, { side: T.FrontSide })
   const fallback = mesh(b.geom(), mat, car)
   car.userData.gear = runningGear(car, scene)
   if (typeof document !== 'undefined')

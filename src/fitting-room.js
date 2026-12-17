@@ -1,5 +1,6 @@
 import * as T from 'three/webgpu'
 import { drawPrint, kitPrint } from './equipment.js'
+import { prepareSurfaces } from './alpine-surface.js'
 import { person } from './people.js'
 import { preparePlayer, removePlayer } from './player.js'
 
@@ -23,7 +24,7 @@ export function paintDecks(panel) {
 // game poses. Only render a frame when the selection, light or view changes.
 export async function fittingRoom(host) {
   const renderer = new T.WebGPURenderer({ alpha: true, antialias: true, forceWebGL: true })
-  await renderer.init()
+  await Promise.all([renderer.init(), prepareSurfaces()])
   renderer.toneMapping = T.NeutralToneMapping
   renderer.toneMappingExposure = 1
   const scene = new T.Scene()

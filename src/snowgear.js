@@ -1,5 +1,8 @@
+import { equipment, grainTile, relief, faceUV } from './surface-detail.js'
 import * as T from 'three/webgpu'
-import { Batch, V, clamp, mix, random } from './geometry.js'
+import { uv } from 'three/tsl'
+import { glassView } from './alpine-surface.js'
+import { Batch, V, clamp, mix } from './geometry.js'
 
 export const navy = 0x22364f,
   jet = 0x252b36,
@@ -10,51 +13,22 @@ export const navy = 0x22364f,
 export const outfits = [0xec4219, 0x018997, 0xffb315, 0xdb1935, 0x0c63d8, 0x71368e, 0x237169, 0xec6626]
 export const trousers = [0x314465, 0x24556a, 0x264b5c, 0x4c4460, 0x2659a8, 0x593d58, 0x33505e, 0x3d5272]
 export const yokes = [warm, 0x1f4f68, navy, warm, outfits[4], 0xb6496a, 0xcab38a, outfits[7]]
-export const faceMaterial = new T.MeshStandardMaterial({
-  vertexColors: true,
-  side: T.DoubleSide,
-  roughness: 0.78,
-  metalness: 0,
-})
-export const textile = new T.MeshStandardMaterial({
-  vertexColors: true,
-  side: T.DoubleSide,
-  map: weave(),
-  roughness: 0.72,
-  metalness: 0,
-})
-export const shell = new T.MeshStandardMaterial({
-  vertexColors: true,
-  side: T.DoubleSide,
-  roughness: 0.42,
-  metalness: 0.06,
-})
-export const lens = new T.MeshStandardMaterial({
-  vertexColors: true,
-  side: T.DoubleSide,
-  roughness: 0.14,
-  metalness: 0.18,
-})
-// A tile of spun fibres and wider warp threads. Oblique UV axes hide
-// projection seams on rounded sleeves and folded cloth.
-function weave() {
-  const rng = random(247)
-  const pixels = new Uint8Array(128 * 128 * 4)
-  for (let j = 0; j < 128; j++)
-    for (let i = 0; i < 128; i++) {
-      const twill = (j + (i >> 1)) % 3 === 0
-      const thread = j % 16 < 2 || i % 16 < 2
-      const v = 206 + rng() * 46 - (thread ? 24 : 0) - (twill ? 22 : 0)
-      pixels.set([v, v, v, 255], 4 * (i + j * 128))
-    }
-  const map = new T.DataTexture(pixels, 128, 128)
-  map.wrapS = map.wrapT = T.RepeatWrapping
-  map.generateMipmaps = true
-  map.minFilter = T.LinearMipmapLinearFilter
-  map.magFilter = T.LinearFilter
-  map.needsUpdate = true
-  return map
-}
+const finish = (roughness, metalness) =>
+  new T.MeshStandardNodeMaterial({ vertexColors: true, side: T.DoubleSide, roughness, metalness })
+// Soft, fine pores on uncovered faces. Cloth has its own UVs so the
+// weave follows a bending sleeve and stops at the edge of a hat.
+export const faceMaterial = relief(finish(0.78, 0), faceUV().mul(6), grainTile.weave, 0.09)
+const weave = uv()
+export const textile = relief(
+  finish(0.72, 0),
+  weave,
+  grainTile.weave,
+  weave.fwidth().length().greaterThan(0).select(0.83, 0),
+)
+export const shell = equipment('metal', 0.42, 0.06, 0.38)
+export const lens = finish(0.14, 0.18)
+const { sky, fresnel } = glassView()
+lens.emissiveNode = sky.mul(fresnel.mul(0.52).add(0.13))
 
 export function bake(b, owner, mat) {
   const mesh = b.bake(owner)

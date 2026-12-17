@@ -1,3 +1,4 @@
+import { asphalt, faceUV, grainTile, relief } from './surface-detail.js'
 import * as T from 'three/webgpu'
 import {
   attribute,
@@ -787,6 +788,7 @@ function coachwork(map) {
     is(metal).select(0.34, is(paint).or(is(livery)).select(0.36, 0.78)),
   )
   material.metalnessNode = is(metal).select(0.35, 0)
+  relief(material, faceUV().div(0.74), grainTile.metal, pane.select(0, is(paint).select(0.32, 0.72)))
   // Pools from the lamps in the vault slide along the roof every 14 m.
   const lamp = station
     .add(homeward.select(positionGeometry.z.negate(), positionGeometry.z))
@@ -1033,10 +1035,12 @@ export function trafficFleet(
   const slush = grain ? texture(grain, positionWorld.xz.div(35)) : vec3(0.5)
   const gravel = grain ? texture(grain, positionWorld.xz.div(4.5)).g : 0.5
   const grooves = stripe.sub(2.9).abs().sub(0.73).abs().smoothstep(0.02, 0.45)
+  const shoulder = stripe.add(slush.g.mul(0.73)).smoothstep(3.71, 4.86)
   apron.colorNode = vec3(0.096, 0.109, 0.134)
     .mul(slush.r.add(0.51))
     .mul(grooves.mul(0.52).add(0.48).add(vec3(0.58).mul(gravel)))
-    .add(stripe.add(slush.g.mul(0.73)).smoothstep(3.71, 4.86).mul(0.77))
+    .add(shoulder.mul(0.77))
+  asphalt(apron, shoulder)
   const circles = new T.Mesh(turningCircles(road, centres), apron)
   circles.name = 'Turning circles'
   circles.receiveShadow = true

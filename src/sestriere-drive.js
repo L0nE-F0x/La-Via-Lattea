@@ -1,3 +1,4 @@
+import { asphalt } from './surface-detail.js'
 import * as T from 'three/webgpu'
 import { attribute, float, mix as blend, positionWorld, texture, vec3 } from 'three/tsl'
 import { villageSurface } from './base-ground.js'
@@ -261,6 +262,7 @@ function streetMaterial(grain) {
   const shoulder = attribute('verge', 'float').add(slush.mul(0.7)).add(grit.mul(0.22)).smoothstep(-0.16, 0.42)
   const ploughed = vec3(0.83, 0.87, 0.93).mul(grit.mul(0.3).add(float(0.8)))
   material.colorNode = blend(lane, ploughed, shoulder)
+  asphalt(material, shoulder)
   return material
 }
 

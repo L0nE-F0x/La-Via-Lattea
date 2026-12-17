@@ -6,9 +6,7 @@ import {
   cameraPosition,
   float,
   mix,
-  normalViewGeometry,
   normalWorldGeometry,
-  positionView,
   positionWorld,
   texture,
   uniform,
@@ -16,6 +14,7 @@ import {
   vec3,
 } from 'three/tsl'
 import { darkness, sunset, overcast } from './daylight.js'
+import { detailMap, faceNormal, grainTile, loadDetail, scan } from './surface-detail.js'
 
 const paint = new T.Texture(),
   surface = new T.Texture(),
@@ -36,6 +35,7 @@ export function prepareSurfaces() {
   peaks.colorSpace = T.SRGBColorSpace
   // The two relief pages are data (including the square-root multiplier).
   load = Promise.allSettled([
+    loadDetail(loader),
     Promise.all([decode(paint, 'surfaces.webp'), decode(surface, 'relief.jpg')]).then(() => {
       available.value = 1
     }),
@@ -48,7 +48,7 @@ export function prepareSurfaces() {
   return load
 }
 export function surfaceFiltering(samples) {
-  for (const map of [paint, surface, peaks]) {
+  for (const map of [paint, surface, peaks, detailMap]) {
     if (map.anisotropy === samples) continue
     map.anisotropy = samples
     if (map.image) map.needsUpdate = true
@@ -137,24 +137,21 @@ export function finish(q, kind, strength = 1) {
   const albedo = mix(vec3(1), sample(paint).mul(2).pow(2).min(2.55), weight)
   // Build a tangent frame from the actual (occasionally mirrored) metre
   // coordinates. The geometry can share one draw without authored tangents.
-  const n = normalViewGeometry
-  const a = positionView.dFdy().cross(n),
-    b = n.cross(positionView.dFdx())
-  const t = a.mul(dx.x).add(b.mul(dy.x)),
-    bit = a.mul(dx.y).add(b.mul(dy.y))
-  const size = t.dot(t).max(bit.dot(bit)).max(1e-14).inverseSqrt()
   const slope = detail.xy.mul(2).sub(1).mul(weight)
-  const normal = n.add(t.mul(slope.x).add(bit.mul(slope.y)).mul(size)).normalize()
+  const normal = faceNormal(q, slope)
   return { albedo, normal, rough: mix(0.79, detail.z, weight) }
 }
 
 // Timber and split rock carry their own fibre coordinates. For individual
 // stones we want the grain of the cut, without painting extra mortar joints.
 export function clad(tone, q, kind, strength) {
-  const scan = finish(q, kind, strength)
+  const base = finish(q, kind, strength)
+  const wood = float(kind).lessThan(2)
+  const fine = q.mul(wood.select(vec2(1.53, 2.41), vec2(0.71)))
+  const surface = scan(fine, wood.select(grainTile.timber, grainTile.rock), wood.select(0.64, 0.86))
   const m = new T.MeshStandardNodeMaterial({ side: T.DoubleSide })
-  m.colorNode = tone.mul(scan.albedo)
-  m.normalNode = scan.normal
-  m.roughnessNode = scan.rough
+  m.colorNode = tone.mul(base.albedo).mul(surface.z.add(1))
+  m.normalNode = faceNormal(fine, surface.xy, base.normal)
+  m.roughnessNode = base.rough.sub(surface.z.mul(0.22)).clamp(0.24, 0.98)
   return m
 }
