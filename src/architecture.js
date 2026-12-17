@@ -4,6 +4,7 @@ import { person } from './people.js'
 import { rackSki } from './skipass-rack.js'
 import { Craft, stone, powder } from './craft.js'
 import { officeWindows, furnish, staffWindow } from './skipass-office.js'
+import { releaseAfterUpload } from './texture-memory.js'
 export { terrace } from './baita.js'
 export { village } from './lodges.js'
 
@@ -133,36 +134,43 @@ export function ticketDetails(counter) {
   // Painted enamel insert. The border and mountain mark stay legible at a distance.
   function enamel(fr) {
     const c = document.createElement('canvas')
-    c.width = 1024
-    c.height = 160
-    const ctx = c.getContext('2d')
-    const paint = ctx.createLinearGradient(0, 0, 0, 160)
-    paint.addColorStop(0, fr ? '#1d5786' : '#b82f18')
-    paint.addColorStop(0.6, fr ? '#184468' : '#a51e0f')
-    paint.addColorStop(1, fr ? '#0f293e' : '#731916')
-    ctx.fillStyle = paint
-    ctx.fillRect(0, 0, 1024, 160)
-    ctx.strokeStyle = ctx.fillStyle = '#fff3d6'
-    ctx.lineWidth = 4
-    ctx.strokeRect(10, 10, 1004, 140)
-    for (const s of [-1, 1]) {
-      ctx.save()
-      ctx.translate(512 + s * 372, 74)
-      ctx.beginPath()
-      ctx.moveTo(-78, 42)
-      ctx.lineTo(-16, -39)
-      ctx.lineTo(14, 1)
-      ctx.lineTo(33, -21)
-      ctx.lineTo(80, 42)
-      ctx.closePath()
-      ctx.fill()
-      ctx.restore()
+    const paint = () => {
+      c.width = 1024
+      c.height = 160
+      const ctx = c.getContext('2d')
+      const paintGrad = ctx.createLinearGradient(0, 0, 0, 160)
+      paintGrad.addColorStop(0, fr ? '#1d5786' : '#b82f18')
+      paintGrad.addColorStop(0.6, fr ? '#184468' : '#a51e0f')
+      paintGrad.addColorStop(1, fr ? '#0f293e' : '#731916')
+      ctx.fillStyle = paintGrad
+      ctx.fillRect(0, 0, 1024, 160)
+      ctx.strokeStyle = ctx.fillStyle = '#fff3d6'
+      ctx.lineWidth = 4
+      ctx.strokeRect(10, 10, 1004, 140)
+      for (const s of [-1, 1]) {
+        ctx.save()
+        ctx.translate(512 + s * 372, 74)
+        ctx.beginPath()
+        ctx.moveTo(-78, 42)
+        ctx.lineTo(-16, -39)
+        ctx.lineTo(14, 1)
+        ctx.lineTo(33, -21)
+        ctx.lineTo(80, 42)
+        ctx.closePath()
+        ctx.fill()
+        ctx.restore()
+      }
+      ctx.font = '700 137px "Barlow Condensed", sans-serif'
+      ctx.textAlign = 'center'
+      ctx.fillText(fr ? 'FORFAITS' : 'SKIPASS', 512, 128, 526)
     }
-    ctx.font = '700 137px "Barlow Condensed", sans-serif'
-    ctx.textAlign = 'center'
-    ctx.fillText(fr ? 'FORFAITS' : 'SKIPASS', 512, 128, 526)
+    paint()
     const map = new T.CanvasTexture(c)
     map.colorSpace = T.SRGBColorSpace
+    releaseAfterUpload(map, (tex) => {
+      paint()
+      tex.needsUpdate = true
+    })
     return new T.MeshBasicMaterial({ map })
   }
   const itSign = enamel(false),

@@ -40,6 +40,41 @@ function supportsWebGLReverseZ() {
   return webglReverseZSupport
 }
 
+// Three.js 0.187 ShadowNode allocates both an unused rgba8 ShadowMap color
+// target (16 MB at 2048²) and a ShadowDepthTexture (16 MB) even for standard
+// PCFShadowMap without transmitted shadows. Use a depth-only RenderTarget
+// (count: 0) to drop the unused color attachment (-20 MB VRAM across outdoor
+// + interior sun shadows) with bit-identical PCF shadow sampling.
+let depthOnlyShadowsInstalled = false
+function installDepthOnlyShadows() {
+  if (depthOnlyShadowsInstalled) return
+  const proto = T.ShadowNode?.prototype
+  if (typeof proto?.setupRenderTarget !== 'function') return
+  depthOnlyShadowsInstalled = true
+  const original = proto.setupRenderTarget
+  proto.setupRenderTarget = function (shadow, builder) {
+    const renderer = builder?.renderer
+    if (
+      renderer &&
+      renderer.shadowMap.type === T.PCFShadowMap &&
+      !renderer.shadowMap.transmitted &&
+      !shadow.isPointLightShadow
+    ) {
+      const depthTexture = new T.DepthTexture(shadow.mapSize.width, shadow.mapSize.height)
+      depthTexture.name = 'ShadowDepthTexture'
+      depthTexture.compareFunction = renderer.reversedDepthBuffer
+        ? T.GreaterEqualCompare
+        : T.LessEqualCompare
+      const shadowMap = builder.createRenderTarget(shadow.mapSize.width, shadow.mapSize.height, {
+        count: 0,
+      })
+      shadowMap.depthTexture = depthTexture
+      return { shadowMap, depthTexture }
+    }
+    return original.call(this, shadow, builder)
+  }
+}
+
 // Three.js 0.187 _getShadowNodes unconditionally compiles colorNode.a and map.a
 // into shadow pass fragment shaders even on strictly opaque materials (no alphaTest,
 // no transparency, no mask/transmission). Bypass colorNode in that case so all
@@ -156,6 +191,7 @@ export async function createView(prefs, { houses, road }, onStage, kit = normali
       forceWebGL,
     })
     await renderer.init()
+    installDepthOnlyShadows()
     installOpaqueShadowBypass(renderer)
     setActiveBackend(renderer.backend.isWebGPUBackend)
     setMainRenderer(renderer)
@@ -183,8 +219,10 @@ export async function createView(prefs, { houses, road }, onStage, kit = normali
         ready = true
       }
     } else {
-      const canvas = renderer.domElement
-      renderer.onDeviceLost = (info) => {
+      const current = renderer
+      const canvas = current.domElement
+      current.onDeviceLost = (info) => {
+        if (renderer !== current) return
         ready = false
         setMainRenderer(null)
         console.warn('WebGL context lost', info?.message ?? '')
@@ -193,6 +231,7 @@ export async function createView(prefs, { houses, road }, onStage, kit = normali
         'webglcontextlost',
         (event) => {
           event.preventDefault()
+          if (renderer !== current) return
           ready = false
           setMainRenderer(null)
         },
@@ -201,17 +240,27 @@ export async function createView(prefs, { houses, road }, onStage, kit = normali
       canvas.addEventListener(
         'webglcontextrestored',
         async () => {
-          if (restoringContext) return
+          if (restoringContext || renderer !== current) return
           restoringContext = true
           try {
+            const stale = current
+            const gl = stale?.backend?.gl
+            // On webglcontextrestored, all prior GL object handles belong to the
+            // lost context; calling stale.dispose() against the restored context
+            // emits deleteVertexArray/delete warnings. Detach stale callbacks,
+            // lose the discarded context so releasing window RT listeners is a
+            // silent no-op, skip stale.dispose(), and replace the canvas cleanly.
+            stale.onDeviceLost = () => {}
+            renderer = null
+            if (gl && !gl.isContextLost()) {
+              try {
+                gl.getExtension('WEBGL_lose_context')?.loseContext()
+              } catch {}
+            }
             if (activeInteriorWindows) {
               releaseWindowTargets(activeInteriorWindows, true)
               activeInteriorWindows = null
             }
-            const stale = renderer
-            try {
-              stale.dispose()
-            } catch {}
             canvas.remove()
             await setup(true)
             await restoreAllTextures()

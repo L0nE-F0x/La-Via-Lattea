@@ -17,6 +17,7 @@ import {
 import { Batch, mesh, random } from './geometry.js'
 import { Craft, glow, grain, powder, sheet, stone, timber } from './craft.js'
 import { arch, archStones, mortar, quoins, rect, rubbleWall, wall } from './stonework.js'
+import { releaseAfterUpload } from './texture-memory.js'
 
 // The baita's street face, in the hut frame. The front wall stays behind
 // z = -3.06 and everything bolted to it stays behind z = -2.82, inside the
@@ -35,10 +36,11 @@ const WALL = -3.2,
 // Paint two warm rooms: a bar with bottles and a table beside the stove.
 function interior() {
   const c = document.createElement('canvas')
-  c.width = 1024
-  c.height = 448
-  const ctx = c.getContext('2d'),
-    rng = random(912)
+  const paint = () => {
+    c.width = 1024
+    c.height = 448
+    const ctx = c.getContext('2d'),
+      rng = random(912)
   const fill = (color, x, y, w, h) => {
     ctx.fillStyle = color
     ctx.fillRect(x, y, w, h)
@@ -101,11 +103,16 @@ function interior() {
     ctx.fill()
   }
   fill('#9b6436', 716, 350, 280, 14)
+  }
+  paint()
   const map = new T.CanvasTexture(c)
   map.colorSpace = T.SRGBColorSpace
   map.generateMipmaps = false
   map.minFilter = T.LinearFilter
-  return map
+  return releaseAfterUpload(map, (tex) => {
+    paint()
+    tex.needsUpdate = true
+  })
 }
 
 // Trace each view ray into a furnished box behind the pane, so the lit room
@@ -161,16 +168,23 @@ function panes() {
 
 function halo() {
   const c = document.createElement('canvas')
-  c.width = c.height = 128
-  const ctx = c.getContext('2d'),
-    g = ctx.createRadialGradient(64, 64, 0, 64, 64, 64)
-  g.addColorStop(0, '#ffb65eb0')
-  g.addColorStop(0.35, '#ff9c3e42')
-  g.addColorStop(1, '#ff8a2000')
-  ctx.fillStyle = g
-  ctx.fillRect(0, 0, 128, 128)
+  const paint = () => {
+    c.width = c.height = 128
+    const ctx = c.getContext('2d'),
+      g = ctx.createRadialGradient(64, 64, 0, 64, 64, 64)
+    g.addColorStop(0, '#ffb65eb0')
+    g.addColorStop(0.35, '#ff9c3e42')
+    g.addColorStop(1, '#ff8a2000')
+    ctx.fillStyle = g
+    ctx.fillRect(0, 0, 128, 128)
+  }
+  paint()
   const map = new T.CanvasTexture(c)
   map.colorSpace = T.SRGBColorSpace
+  releaseAfterUpload(map, (tex) => {
+    paint()
+    tex.needsUpdate = true
+  })
   return new T.MeshBasicMaterial({ map, transparent: true, depthWrite: false, blending: T.AdditiveBlending })
 }
 

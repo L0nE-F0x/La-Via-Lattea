@@ -1,6 +1,7 @@
 import * as T from 'three/webgpu'
 import { random } from './geometry.js'
 import { loadModel } from './resort-models.js'
+import { isTextureReleased, releaseAfterUpload, restoreTexture } from './texture-memory.js'
 
 // One print per guest, independent of which pooled actor draws them.
 // The same palette follows their kit through the queue, chair and piste.
@@ -155,9 +156,8 @@ export function drawPrint(ctx, { base, accent, highlight, ink, slot }) {
 }
 
 let printed
-function printMaterial(source) {
-  if (printed) return printed
-  const canvas = document.createElement('canvas')
+let printedMap
+function paintPrintAtlas(canvas) {
   canvas.width = canvas.height = 1024
   const ctx = canvas.getContext('2d')
   for (const style of prints) {
@@ -169,10 +169,26 @@ function printMaterial(source) {
     drawPrint(ctx, style)
     ctx.restore()
   }
+}
+
+export function restoreEquipmentTexture() {
+  if (printedMap && isTextureReleased(printedMap)) return restoreTexture(printedMap)
+  return Promise.resolve()
+}
+
+function printMaterial(source) {
+  if (printed) return printed
+  const canvas = document.createElement('canvas')
+  paintPrintAtlas(canvas)
   const map = new T.CanvasTexture(canvas)
   map.flipY = false
   map.colorSpace = T.SRGBColorSpace
   map.anisotropy = 4
+  releaseAfterUpload(map, (tex) => {
+    paintPrintAtlas(canvas)
+    tex.needsUpdate = true
+  })
+  printedMap = map
   printed = source.clone()
   printed.map = map
   printed.vertexColors = true

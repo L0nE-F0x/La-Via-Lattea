@@ -10,7 +10,11 @@ export function windowViews(grain) {
     const centre = new T.Vector3(side * 5.385, side ? 2.14 : 1.52, side ? 0 : -3.599)
     const right = new T.Vector3(side ? 0 : 1, 0, side)
     const inward = new T.Vector3(-side, 0, side ? 0 : 1)
-    const street = new T.RenderTarget(1, 1)
+    const street = new T.RenderTarget(1, 1, {
+      resolveDepthBuffer: false,
+      storeMultisampledColorBuffer: false,
+      storeMultisampledDepthBuffer: false,
+    })
     const mirror = new T.RenderTarget(1, 1)
     const glass = new T.MeshBasicNodeMaterial()
     const st = uv()
@@ -67,7 +71,7 @@ function through(camera, target, system, bank, low, high, distance, x, y, far, r
   camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert()
 }
 
-export function releaseWindowTargets(windows, dispose = false) {
+export function releaseWindowTargets(windows, dispose = true) {
   if (!windows?.banks) return
   for (const bank of windows.banks) {
     bank.street.samples = 0
@@ -118,14 +122,24 @@ export function windowRenderer() {
         const y = local.y
         const distance = local.dot(inward)
         if (distance <= 0) continue
-        street.samples = quality === 'High' ? 4 : 0
+        const samples = quality === 'High' ? 4 : 0
         const pixels = quality === 'High' ? 214 : quality === 'Balanced' ? 164 : 108
-        const density = side ? pixels : pixels * 2.5
-        const sw = Math.round(density * width)
-        const sh = Math.round(density * height)
-        const mw = Math.round(density * width * 0.4)
-        const mh = Math.round(density * height * 0.4)
-        if (street.width !== sw || street.height !== sh) street.setSize(sw, sh)
+        const baseDensity = side ? pixels : pixels * 2.5
+        // Clamp window RT resolution to actual drawing-buffer coverage so smaller
+        // phone viewports keep crisp 1:1 texels without oversampling beyond screen pixels.
+        const drawingWidth = renderer.domElement?.width || (typeof innerWidth === 'number' ? innerWidth : 1920)
+        const drawingHeight = renderer.domElement?.height || (typeof innerHeight === 'number' ? innerHeight : 1080)
+        const maxHorizontal = side ? Math.max(drawingWidth, drawingHeight) : drawingWidth
+        const density = Math.min(baseDensity, maxHorizontal / width, drawingHeight / height)
+        const sw = Math.max(1, Math.round(density * width))
+        const sh = Math.max(1, Math.round(density * height))
+        const mw = Math.max(1, Math.round(density * width * 0.4))
+        const mh = Math.max(1, Math.round(density * height * 0.4))
+        if (street.samples !== samples || street.width !== sw || street.height !== sh) {
+          street.samples = samples
+          street.setSize(sw, sh)
+          street.dispose()
+        }
         const mirrorResized = mirror.width !== mw || mirror.height !== mh
         if (mirrorResized) {
           mirror.setSize(mw, mh)

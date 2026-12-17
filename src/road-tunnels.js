@@ -4,6 +4,7 @@ import { attribute, texture, uv, vec3 } from 'three/tsl'
 import { Batch, mesh } from './geometry.js'
 import { at, bearing, point } from './routes.js'
 import { tunnels } from './road.js'
+import { releaseAfterUpload } from './texture-memory.js'
 
 // Sweep a concrete vault with raised pavements along each bore. Keeping the
 // fixtures and expansion joints in surface coordinates costs no point lights.
@@ -135,31 +136,38 @@ export function roadTunnels(scene, road, noise) {
 
 function boreSign(length) {
   const canvas = document.createElement('canvas')
-  canvas.width = 1024
-  canvas.height = 144
-  const c = canvas.getContext('2d')
-  c.fillStyle = '#15426a'
-  c.fillRect(0, 0, 1024, 144)
-  c.strokeStyle = c.fillStyle = '#f6f9f9'
-  c.lineWidth = 5
-  c.strokeRect(6, 6, 1012, 132)
-  c.beginPath()
-  c.arc(88, 75, 41, Math.PI, 0)
-  c.lineTo(129, 109)
-  c.lineTo(47, 109)
-  c.fill()
-  c.fillStyle = '#15426a'
-  c.beginPath()
-  c.arc(88, 75, 24, Math.PI, 0)
-  c.lineTo(112, 112)
-  c.lineTo(64, 112)
-  c.fill()
-  c.fillStyle = '#f6f9f9'
-  c.font = 'bold 83px sans-serif'
-  c.fillText('GALLERIA', 177, 103)
-  c.textAlign = 'right'
-  c.fillText(length + ' m', 960, 103)
+  const paint = () => {
+    canvas.width = 1024
+    canvas.height = 144
+    const c = canvas.getContext('2d')
+    c.fillStyle = '#15426a'
+    c.fillRect(0, 0, 1024, 144)
+    c.strokeStyle = c.fillStyle = '#f6f9f9'
+    c.lineWidth = 5
+    c.strokeRect(6, 6, 1012, 132)
+    c.beginPath()
+    c.arc(88, 75, 41, Math.PI, 0)
+    c.lineTo(129, 109)
+    c.lineTo(47, 109)
+    c.fill()
+    c.fillStyle = '#15426a'
+    c.beginPath()
+    c.arc(88, 75, 24, Math.PI, 0)
+    c.lineTo(112, 112)
+    c.lineTo(64, 112)
+    c.fill()
+    c.fillStyle = '#f6f9f9'
+    c.font = 'bold 83px sans-serif'
+    c.fillText('GALLERIA', 177, 103)
+    c.textAlign = 'right'
+    c.fillText(length + ' m', 960, 103)
+  }
+  paint()
   const map = new T.CanvasTexture(canvas)
   map.colorSpace = T.SRGBColorSpace
+  releaseAfterUpload(map, (tex) => {
+    paint()
+    tex.needsUpdate = true
+  })
   return new T.Mesh(new T.PlaneGeometry(6, 0.84), new T.MeshLambertMaterial({ map }))
 }

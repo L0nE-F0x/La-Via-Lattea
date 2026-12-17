@@ -3,14 +3,16 @@ import { normalWorld, texture, uv, vec2, vec3 } from 'three/tsl'
 import { glassView } from './alpine-surface.js'
 import { Batch } from './geometry.js'
 import { darkness } from './daylight.js'
+import { releaseAfterUpload } from './texture-memory.js'
 
 // A shallow view past the two door leaves. Spare room around each view
 // lets the far wall move behind the joinery as the player walks past.
 function rooms() {
   const canvas = document.createElement('canvas')
-  canvas.width = 768
-  canvas.height = 192
-  const ctx = canvas.getContext('2d')
+  const paint = () => {
+    canvas.width = 768
+    canvas.height = 192
+    const ctx = canvas.getContext('2d')
   function rect(color, x, y, w, h, r = 0) {
     ctx.fillStyle = color
     ctx.beginPath()
@@ -84,9 +86,14 @@ function rooms() {
     ctx.restore()
     ctx.translate(256, 0)
   }
+  }
+  paint()
   const map = new T.CanvasTexture(canvas)
   map.colorSpace = T.SRGBColorSpace
-  return map
+  return releaseAfterUpload(map, (tex) => {
+    paint()
+    tex.needsUpdate = true
+  })
 }
 
 export function doorGlass() {

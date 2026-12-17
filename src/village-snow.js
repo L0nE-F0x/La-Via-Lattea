@@ -3,6 +3,7 @@ import { Batch, clamp, disposeGroup, group, mesh, random } from './geometry.js'
 import { powder, sheet } from './craft.js'
 import { darkness } from './daylight.js'
 import { halfTrack, rearAxle, frontAxle } from './base-ground.js'
+import { releaseAfterUpload } from './texture-memory.js'
 
 // One shared sheet for the ticket office, parking space and three kinds
 // of doorway. Coordinates within each tile are in metres from its fixture.
@@ -12,9 +13,13 @@ const approaches = [168, 504, 840].map((u) => [u, 654, 60, -2.75, -0.14, 2.75, 6
 
 function impressions(counter, skis) {
   const canvas = document.createElement('canvas')
-  canvas.width = canvas.height = 1024
-  const ctx = canvas.getContext('2d')
-  const rng = random(8382)
+  const skiX = skis.position.x
+  const skiZ = skis.position.z
+  const guestSpots = counter.userData.guests.map(({ root }) => [root.position.x, root.position.z])
+  const paint = () => {
+    canvas.width = canvas.height = 1024
+    const ctx = canvas.getContext('2d')
+    const rng = random(8382)
   function tile([u, v, scale, x, z, right, bottom]) {
     ctx.save()
     ctx.setTransform(scale, 0, 0, scale, u, v)
@@ -82,13 +87,13 @@ function impressions(counter, skis) {
     shade(s * 1.85, 1.5, 0.89, 0.71, 0.53)
     shade(0, s * 1.41, 3.34, 0.69, 0.69)
   }
-  const { x, z } = skis.position
+  const x = skiX,
+    z = skiZ
   shade(x, z + 0.15, 1.94, 0.74, 0.69)
-  for (const { root } of counter.userData.guests) {
-    const { x, z } = root.position
-    shade(x, z, 0.88, 0.69, 0.47)
-    for (const s of [-1, 1]) shade(x, z + s * 0.126, 0.277, 0.186, 0.74)
-    scuff(x, z, 0.77, 0.75, 68)
+  for (const [gx, gz] of guestSpots) {
+    shade(gx, gz, 0.88, 0.69, 0.47)
+    for (const s of [-1, 1]) shade(gx, gz + s * 0.126, 0.277, 0.186, 0.74)
+    scuff(gx, gz, 0.77, 0.75, 68)
   }
   shade(0, 2.09, 2.05, 1.42, 0.39, '#4b4141')
   shade(x, 1.85, 1.91, 1.06, 0.19, '#505b68')
@@ -147,9 +152,15 @@ function impressions(counter, skis) {
     scuff(0, 1.32, 1.65, 1.36, 491)
     ctx.restore()
   }
+  }
+  paint()
   const map = new T.CanvasTexture(canvas)
   map.colorSpace = T.SRGBColorSpace
   map.anisotropy = 4
+  releaseAfterUpload(map, (tex) => {
+    paint()
+    tex.needsUpdate = true
+  })
   // Multiply into the lit snow. White flecks lift the rim slightly,
   // without leaving self-lit boot prints in shadow or after dark.
   return new T.MeshBasicMaterial({
