@@ -132,7 +132,7 @@ def dimensions(b, candidates, y, town):
         if h < min_levels * 2.45:
             n = min_levels
     if view:
-        h = n * 3.04 if view.finish != 'church' else h
+        h = n * 3.04 if view.finish not in ('church', 'terrace') else h
     elif kind not in ('church', 'garage', 'utility') and (h < n * 2.45 or b.levels and h > n * 4.25):
         h = n * 3.04
     if kind == 'garage' and not b.levels:
@@ -144,7 +144,7 @@ def dimensions(b, candidates, y, town):
     # Garages built into a hillside open at the downhill end. A slab
     # above the median ground plus three metres would close the view at
     # the upper street where the 2012 aerial shows a terrace.
-    datum = lo if kind == 'garage' and not b.height else mid
+    datum = lo if kind == 'garage' and (not b.height or finish == 'terrace') else mid
     eave = round(max(high + clearance, datum + h), 2)
     foundation = round(lo - 0.68, 2)
     color = PALETTE.get(finish, STUCCO)[(seed // 7) % len(PALETTE.get(finish, STUCCO))]
@@ -180,4 +180,6 @@ def dimensions(b, candidates, y, town):
     if view:
         result['photo'] = view.url
         result['checked'] = view.checked
+        if view.landmark:
+            result['landmark'] = view.landmark
     return result

@@ -110,3 +110,38 @@ def observed_parts(town, rows, shapes, towers):
     tier(i, wing(8.21, 18.1, 40.6, 32.6), 2047.62, 4, 'hipped', 0.36, 'orologio', 'fcf8ed', CLOCK)
     tier(i, wing(32.7, 1.25, 47.32, 16.82), 2039.2, 1, 'hipped', 0.34, 'orologio', 'efece4', CLOCK)
     return towers
+
+
+def arrival_areas(rows, shapes, roads):
+    """Fit a short ploughed approach from the service road to a hotel door.
+
+    These are estimated walkable areas, separate from official roads and
+    parking counts. Leave the geometry and grade of each source unchanged.
+    """
+    aprons = []
+    for i, row in enumerate(rows):
+        m = row.get('model', {})
+        key = m.get('landmark')
+        if key != 'principi':
+            continue
+        road = next(r for r in roads if r.ref.startswith('w154207525v'))
+        # Arrival court visible in the 2012 aerial and operator view.
+        # Span the gap between the end of the regional surface and the
+        # canopy facing east, keeping the wooded bank east of the drive.
+        face = g.LineString(row.get('modelPolygons', row['polygons'])[0][0][42:49])
+        entrance = face.buffer(7.2, cap_style='square')
+        entry = [road.shape.interpolate(road.shape.project(g.Point(point)))
+                 for point in (face.coords[0], face.coords[-1])]
+        s = g.LineString(entry).buffer(5.3, cap_style='square')
+        shape = g.union_all([entrance, s]).convex_hull.difference(shapes[i], grid_size=0.01)
+        assert shape.area < 870 and shape.intersection(road.shape).length > 14
+        for poly in parts(shape, 5):
+            aprons.append(dict(
+                host=i,
+                rings=rings(poly),
+                source={row['ref']: row['day'], road.ref: road.day},
+                photo=m['photo'],
+                checked=m['checked'],
+                estimated=['extent', 'surface'],
+            ))
+    return aprons

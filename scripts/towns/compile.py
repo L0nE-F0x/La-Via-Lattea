@@ -13,7 +13,7 @@ import shapely as g
 
 from audit import game
 from clearance import extras, original_shapes, spaces
-from compounds import observed_parts
+from compounds import observed_parts, arrival_areas
 from coordinates import PROJECT
 from districts import STUDY, NAMES
 from furnish import plan
@@ -234,6 +234,7 @@ def compile_town(root, town):
         places=[q.data() for q in poi],
         unresolved=rejected,
         ways=[r.data() for r in road],
+        forecourts=arrival_areas(rows, shapes, road),
         furniture=[r.data() for r in fixtures],
     )
     plan(data, shapes)

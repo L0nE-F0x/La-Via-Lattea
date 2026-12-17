@@ -3,6 +3,7 @@ import { Buildings, frame } from './lodges.js'
 import { mesh } from './geometry.js'
 import { lodgeMaterial, rows } from './village-material.js'
 import { wallRow, joinery } from './town-fit.js'
+import { landmark } from './town-landmarks.js'
 import { bayLayout, bounds } from './town-massing.js'
 
 const snow = new T.Color(0xf4f8ff)
@@ -92,12 +93,13 @@ export function townBlocks(scene, plan, H, surface, doors, compact) {
     const { x, z, radius } = bounds(block)
     const i = Math.floor(x / size),
       j = Math.floor(z / size),
-      key = i + j * 1024
+      key = block.art ?? i + j * 1024
     if (!tiles.has(key))
       tiles.set(key, { x: (i + 0.5) * size, z: (j + 0.5) * size, reach: 0, items: [], object: null })
     const tile = tiles.get(key)
     tile.reach = Math.max(tile.reach, Math.hypot(x - tile.x, z - tile.z) + radius)
     tile.items.push(block)
+    if (block.art) Object.assign(tile, { x, z, reach: radius, art: block })
   }
   let visible = 0,
     loaded = 0
@@ -105,10 +107,15 @@ export function townBlocks(scene, plan, H, surface, doors, compact) {
     visible = loaded = 0
     for (const tile of tiles.values()) {
       const d = Math.hypot(tile.x - x, tile.z - z) - tile.reach
-      if (!tile.object && d < 1880) tile.object = buildCell(scene, tile.items, H)
+      if (!tile.object && d < 1880) {
+        tile.object = buildCell(scene, tile.items, H)
+        if (tile.art) tile.model = landmark(scene, tile.art, tile.object, compact)
+      }
       const object = tile.object
       if (!object) continue
       if (d > 2260) {
+        tile.model?.release()
+        tile.model = null
         object.removeFromParent()
         object.geometry.dispose()
         tile.object = null
@@ -118,6 +125,7 @@ export function townBlocks(scene, plan, H, surface, doors, compact) {
       object.visible = d < 1820
       object.castShadow = d < 118
       if (object.visible) visible += tile.items.length
+      tile.model?.focus(x, z)
     }
   }
   return {

@@ -20,6 +20,7 @@ class Observation:
     finish: str
     colour: str
     checked: str = '2026-12-17'
+    landmark: str = ''
 
 
 CLOCK = 'https://www.archilovers.com/projects/15828/torre-dell-orologio-progetto-delle-strutture.html'
@@ -55,9 +56,13 @@ SITES = {
     '001263/edifc/205': Observation(PALACE, 6, 'flat', 'palace', '72675c'),
     '001263/edifc/609': Observation(TOWER, 1, 'flat', 'portico', 'f4ead9'),
     '001263/edifc/605': Observation(DRUMS, 2, 'flat', 'modern', 'f4efdf'),
-    '001263/edifc/50': Observation(GRAND, 5, 'flat', 'grand', 'b48645'),
-    '001263/edifc/614': Observation(NEST, 3, 'flat', 'nest', 'ac9e8d'),
-    '001263/edifc/603': Observation(PRINCIPI, 5, 'flat', 'principi', 'f5e6c7'),
+    '001263/edifc/50': Observation(GRAND, 5, 'flat', 'grand', 'ce985a', landmark='grand'),
+    '001263/edifc/614': Observation(NEST, 3, 'flat', 'nest', 'ac9e8d', landmark='nest'),
+    '001263/edifc/603': Observation(PRINCIPI, 5, 'flat', 'principi', 'f5e6c7', landmark='principi'),
+    # The low street wing and the terraces below the hotel rooms.
+    '001263/edifc/616': Observation(PRINCIPI, 1, 'flat', 'annexe', 'c6b79f'),
+    '001263/edi_min/2': Observation(PRINCIPI, 1, 'flat', 'terrace', 'aaa198'),
+    '001263/edi_min/36': Observation(GRAND, 1, 'flat', 'terrace', 'c7b099'),
     '001263/edifc/606': Observation(UAPPALA, 2, 'flat', 'olympic-core', 'f5f1e9'),
     '001263/edifc/629': Observation(SAVOY, 1, 'gabled', 'church', '85786d'),
     **{

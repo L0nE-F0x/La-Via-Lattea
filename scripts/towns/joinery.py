@@ -302,7 +302,20 @@ def basement():
     p.finish()
 
 
+def parapet():
+    p = Part("Parapetto")
+    for x in (-1.48, 0, 1.48):
+        p.box(tin, x, 0.52, 0, 0.052, 1.16, 0.054)
+        p.box(steel, x, 0.085, 0, 0.165, 0.127, 0.12)
+    for y in (0.26, 0.69):
+        p.box(steel, 0, y, 0.033, 3.0, 0.036, 0.036)
+    p.box(walnut, 0, 1.098, 0, 3.0, 0.072, 0.124, 0.012)
+    p.box(snow, 0, 1.161, 0, 3.0, 0.068, 0.129, 0.019)
+    p.finish()
+
+
 reset()
+parapet()
 arcade()
 basement()
 light("Casement")

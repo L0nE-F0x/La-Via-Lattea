@@ -146,3 +146,12 @@ node --test scripts/town-objects.test.mjs
 ```
 
 The shipping models contain fitted, decimated meshes and their textures, so the build needs neither the private source art nor an API key. Place the original GLBs at `$MESHY_SOURCES/<asset>/source.glb` for an art rebuild. The two named meshes share a material. The full and simplified versions agree at the tyre and foot contacts. A square snow cap and a separate alpine spruce replace the original lumpy plant. The moving drive vehicles and player use separate rigs.
+
+
+## Individual street models
+
+Run `python scripts/towns/sculpt.py sestriere sestriere_hotels` after compiling the district. Each `.vlm` file contains a gzipped, self-contained GLB in metres with two meshes. Ground contacts follow the exact compiled ring. Both meshes use the same pivot and material atlas. The smaller version loads with the larger one. The renderer releases both geometries after leaving the area. An offline failure keeps the footprint, roof, window pattern and collision shell.
+
+Compare the [Grand Hotel galleries](https://www.crystalski.co.uk/ski-resorts/italy-ski-holidays/sestriere/grand-hotel-sestriere/), the [Nest lookout and terrace supports](https://www.nesthotel.it/contatti), the [entrance to Principi](https://www.gruppoabc.it/en/accommodation/hotel-principi-di-piemonte.html) and [its west front](https://www.booking.com/hotel/it/principi-di-piemonte-sestriere.en-gb.html) with the [in-game views](overnight/sestriere-hotels.webp). Two extra aerial frames in `aerial.py` cover Via Assietta and the upper hotel. A dated visual interpretation provides the ploughed approach at the end of Via Principi di Piemonte. The entrance width and band of cleared snow are estimates. Extra storeys on the centre of the hotel, the belvederes and the glass railings are also estimates. No photographs are in the models.
+
+The 1.41 MiB compressed total uses 36,571 / 4,293 triangles at Grand Hotel, 9,561 / 3,238 at Nest and 35,690 / 5,584 at Principi. Two Blender builds produced identical files. The large hotel walls have been checked in the game from the valley, on the terrace and from the upper roads. The geometry checks also compare roofline, ground datum and reduced triangles on both levels.

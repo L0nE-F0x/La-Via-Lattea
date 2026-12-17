@@ -107,6 +107,8 @@ def parcels(data):
                 style=info['finish'],
                 color=int(info['color'], 16),
             )
+            if info.get('landmark'):
+                out['art'] = info['landmark']
             if row.get('custom'):
                 out['original'] = row['quarter']
             else:
@@ -162,6 +164,8 @@ def surfaces(data):
                 )
             else:
                 extra.append((s, r['width'], 185 if kind == 'service' else 223))
+    for court in data.get('forecourts', []):
+        paths.append((g.Polygon(court['rings'][0], court['rings'][1:]), 111))
     road = g.union_all([s for s, k in official], grid_size=0.01)
     inside = road.buffer(1.65)
     g.prepare(inside)

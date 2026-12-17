@@ -254,3 +254,39 @@ test('a low terrace masks just the rooms below it, while projecting joinery clea
     }
   }
 })
+
+test('landmark GLBs have two aligned LODs on the same survey footing, with no photo textures', () => {
+  const files = new Set()
+  for (const district of sample.districts) {
+    const data = read('towns/' + district.id + '.json')
+    for (const b of district.blocks.filter((q) => q.art)) {
+      const row = data.buildings[b.i]
+      assert.equal(row.model.landmark, b.art)
+      assert(row.model.photo && row.model.checked && row.model.estimated.includes('facade'))
+      assert(!files.has(b.art))
+      files.add(b.art)
+      const file = readFileSync('public/towns/' + b.art + '.vlm')
+      const glb = gunzipSync(file)
+      assert.equal(glb.subarray(0, 4).toString(), 'glTF')
+      assert.equal(glb.length, glb.readUInt32LE(8))
+      const model = JSON.parse(glb.subarray(20, 20 + glb.readUInt32LE(12)))
+      assert.equal(model.images, undefined)
+      const variants = ['Street', 'Ridge'].map((id) => {
+        const node = model.nodes.find((q) => q.name === id)
+        const [primitive] = model.meshes[node.mesh].primitives
+        assert(Object.hasOwn(primitive.attributes, 'COLOR_0'))
+        assert(Object.hasOwn(primitive.attributes, 'TEXCOORD_1'))
+        const positions = model.accessors[primitive.attributes.POSITION]
+        const [x, y, z] = positions.min
+        const [u, v, w] = positions.max
+        assert(Math.abs(y + b.base - b.floor) < 0.012, b.art + ' footing')
+        assert(v + b.base >= b.y - 0.03, b.art + ' skyline')
+        assert(x < 0 && u > 0 && z < 0 && w > 0)
+        return { triangles: model.accessors[primitive.indices].count / 3, v }
+      })
+      assert(variants[1].triangles < variants[0].triangles * 0.55)
+      assert(Math.abs(variants[0].v - variants[1].v) < 0.3)
+    }
+  }
+  assert(files.has('nest') && files.has('principi') && files.has('grand'))
+})

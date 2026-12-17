@@ -10,7 +10,7 @@ export function wallRow(block, side, level, H) {
   const bottom = block.y + pitch * (level - block.n)
   const blank = !open || length < 2 || bottom + pitch * 0.5 < H(x, z) || bottom + 0.2 < side.above
   const stone = style === 'masonry' || style === 'chapel'
-  if (style === 'garage') return rows.basement
+  if (style === 'garage' || style === 'terrace') return rows.basement
   if (blank) return stone ? rows.basement : undefined
   if (style === 'orologio') return rows.plaster
   if (stone || (!level && !wide)) return rows.stone
@@ -147,6 +147,15 @@ export function equip(block, H, ground, doors) {
     const face = [Math.sin(angle), Math.cos(angle)]
     const depth = open === 2 ? 1 : 0.43
     roofTrim(block, side, add, timber)
+    if (block.style === 'terrace') {
+      if (open === 2 && !Number.isFinite(side.above)) {
+        for (let j = 0; j < count; j++) {
+          const [x, z] = onFace(side, (j + 0.5) * width - length / 2, -0.15)
+          add(138, placement('Parapetto', x, block.y + 0.12, z, angle, width / 3), face)
+        }
+      }
+      continue
+    }
     const rail = gallery(block, side)
     const street = !Number.isFinite(side.above)
     const arch = street && ['galleria', 'portico'].includes(block.style) && width > 2.24 && side.open === 2
@@ -214,13 +223,13 @@ export function equip(block, H, ground, doors) {
     }
     add(93, access)
   }
-  if (!garage && block.style !== 'olympic' && block.style !== 'chapel') flues(block, add)
+  if (!garage && !['olympic', 'chapel', 'terrace'].includes(block.style)) flues(block, add)
   return result
 }
 
 export function joinery(scene, plan, H, ground, doors, compact) {
   const layer = instanceLayer(scene)
-  const cells = plan.fronts.map((block) => ({
+  const cells = plan.fronts.filter((b) => !b.art).map((block) => ({
     block,
     ...bounds(block),
     items: null,

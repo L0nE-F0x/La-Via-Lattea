@@ -44,10 +44,10 @@ def reset():
     bpy.ops.wm.read_factory_settings(use_empty=True)
 
 
-def export(filename, quiet=False):
-    OUT.mkdir(exist_ok=True, parents=True)
+def export(filename, quiet=False, folder=OUT):
+    folder.mkdir(exist_ok=True, parents=True)
     bpy.ops.export_scene.gltf(
-        filepath=str(OUT / (filename + ".glb")),
+        filepath=str(folder / (filename + ".glb")),
         export_format="GLB",
         export_extras=False,
         export_animations=False,
