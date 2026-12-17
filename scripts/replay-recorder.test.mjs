@@ -252,6 +252,27 @@ test('a paid trick joins its jump, a crash is marked and old moments expire', ()
   assert.equal(replay.open({ moment: jump.id }), null)
 })
 
+test('the piste and area stay with each replay frame across a fast link', () => {
+  const view = standIn()
+  let route = 'Kandahar Agnelli', area = 'Sestriere'
+  const replay = createReplay({ view, meta: (out = {}) => Object.assign(out, { route, area }) })
+  for (let i = 0; i < 90; i++) {
+    if (i === 30) route = 'Baby sx'
+    if (i === 60) {
+      route = ''
+      area = 'Borgata'
+    }
+    view.draw(...drawArguments(basic(i / 60)))
+  }
+  replay.open({ last: 2 })
+  const clip = loadClip(structuredClone(replay.save()))
+  assert.equal(clip.sample(0.499).route, 'Kandahar Agnelli')
+  assert.equal(clip.sample(0.51).route, 'Baby sx')
+  assert.equal(clip.sample(0.9).area, 'Sestriere')
+  assert.equal(clip.sample(1.1).area, 'Borgata')
+  assert.equal(clip.sample(1.1).route, '')
+})
+
 test('a saved clip survives cloning and a change of channels', () => {
   const view = standIn()
   const replay = createReplay({ view, meta: () => ({ piste: '2' }) })

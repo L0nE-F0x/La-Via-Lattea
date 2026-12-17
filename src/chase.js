@@ -6,12 +6,13 @@ import { wrap } from './routes.js'
 
 // See a change of grade before it reaches the board. The longer baseline
 // filters small undulations without following the roll of a carving rider.
-export function slopeAhead(height, [x, z], angle) {
+export function slopeAhead(height, [x, z], angle, rush = 0) {
   const s = Math.sin(angle),
     c = Math.cos(angle)
   const back = height(x - s * 4, z - c * 4)
-  const ahead = height(x + s * 8, z + c * 8)
-  return Math.atan((back - ahead) / 12)
+  const distance = 8 + 9 * rush
+  const ahead = height(x + s * distance, z + c * distance)
+  return Math.atan((back - ahead) / (4 + distance))
 }
 
 export function followSlope(previous, target, dt) {
@@ -41,6 +42,7 @@ export function chaseView(
     desired,
     shoulder,
     speed = 0,
+    lower = 0,
     height,
     ground,
     air,
@@ -61,7 +63,7 @@ export function chaseView(
   const down = fall?.tilt ?? 0
   const base = ground + air + (walk ? 1.04 : 0.94 - 0.53 * down)
   const rise = Math.sin(slope) * 0.82
-  const high = ground + 2.13 + air * 0.62 + pullback * 0.32
+  const high = ground + 2.13 + air * 0.62 + pullback * 0.32 - lower
   const side = shoulder * (1 - 0.7 * down)
   // Try the open-slope composition first. If the shoulder would catch
   // a corner, tuck it in and sweep again along the corrected sight line.

@@ -5,6 +5,7 @@ import { avoid, playerRadius } from '../src/contacts.js'
 import { forest } from '../src/forest.js'
 import { V, clamp } from '../src/geometry.js'
 import { fallLine, fly, launch, motion, rideStep, tick } from '../src/motion.js'
+import { parkShape, parkSite } from '../src/park-shape.js'
 import { drawInputs } from '../src/replay-frames.js'
 import {
   boardRotation,
@@ -24,6 +25,9 @@ const read = (file) => readFileSync(new URL('../public/' + file, import.meta.url
 export const atlas = JSON.parse(read('atlas.json'))
 atlas.runs.forEach(prepare)
 const snow = createSnowSurface(atlas.runs)
+// The camera fixture uses hand-timed ollies on the bare survey. Keep the
+// same raked approach as the playable jump lane under those tricks.
+const park = parkShape(atlas.runs[parkSite.run], height)
 const mask = gunzipSync(read('cover.vl'))
 function land(x, z) {
   const i = Math.floor((x + 20000) / 5),
@@ -114,7 +118,7 @@ export function ride(
       const here = nearest(line, p)
       const ahead = bearing(p, at(line, here.s + 9 + m.speed * 0.5))
       const steer = keys.steer ?? clamp(wrap(ahead - m.yaw) * 2.4, -1, 1)
-      const slope = fallLine(height, p)
+      const slope = { ...fallLine(height, p), tilled: park.tilled(p) }
       const before = height(...p)
       if (fall) {
         if (fallStep(fall, tick, slope, snow.sample(p, hour))) fall = null

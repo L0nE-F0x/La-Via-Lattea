@@ -2,7 +2,7 @@ import * as T from 'three/webgpu'
 import { normalWorldGeometry, transformNormalToView, vec3 } from 'three/tsl'
 import { clamp, mix, random } from './geometry.js'
 import { darkness } from './daylight.js'
-import { snowContact } from './snow-contact.js'
+import { snowContact, snowRush } from './snow-contact.js'
 import { pisteThickness } from './snow-surface.js'
 import { releaseAfterUpload } from './texture-memory.js'
 
@@ -190,6 +190,7 @@ export function particles(scene, geometry, capacity, map = null) {
 export function powderSpray(scene, camera, terrain, prefs, pisteHeight) {
   const H = terrain.height
   const small = globalThis.matchMedia?.('(pointer:coarse)').matches
+  const reduced = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')
   const rng = random(92103)
   const clouds = particles(scene, new T.PlaneGeometry(1, 1), small ? 125 : 234, cloudMap())
   const chips = particles(scene, new T.IcosahedronGeometry(1, 0), small ? 1080 : 2240)
@@ -280,6 +281,7 @@ export function powderSpray(scene, camera, terrain, prefs, pisteHeight) {
     flurries(x, z, t)
     if (riding && !air && (speed > 1 || landing)) {
       const { loose, skid, load } = snowContact(edge, slip, surface)
+      const fast = landing || reduced?.matches || prefs.motion === 'Reduced' ? 0 : snowRush(speed)
       const quality = small || prefs.quality === 'Performance' ? 0.43 : 1
       let broadside, bias, kick
       if (landing) {
@@ -296,7 +298,9 @@ export function powderSpray(scene, camera, terrain, prefs, pisteHeight) {
         haze = Math.round((6 + 4 * loose) * amount)
         kick = 0.24 + 0.35 * impact + 0.12 * broadside
       } else {
-        const energy = clamp(speed / 15) * clamp(0.097 + load + 0.27 * loose)
+        // Shear a narrow wake off both sides of a fast, flat board.
+        // Keep a full brake inside the existing pooled particle budget.
+        const energy = clamp(speed / 15) * clamp(0.097 + load + 0.27 * loose + 0.32 * fast)
         cost += quality * (530 + 830 * loose) * energy * dt
         haze += quality * (75 + 55 * loose) * energy * dt
         // A carve sheds snow at the tail. A sideways stop engages the
@@ -317,14 +321,14 @@ export function powderSpray(scene, camera, terrain, prefs, pisteHeight) {
       // still support the rider where the snow has already turned loose.
       const rise = pisteHeight?.(x, z) ?? pisteThickness * surface.groomed
       const height = landing ? 0.035 : 0.05
-      const wake = landing ? clamp(landing.impact / 5) : load * clamp(speed / 10)
+      const wake = landing ? clamp(landing.impact / 5) : Math.max(load, fast * 0.58) * clamp(speed / 10)
       const moisture = surface.wetness
       const lifetime = (1 - 0.29 * moisture) * (landing ? 0.6 : 1)
       // Powder already sheds more particles. Give a firm edge a denser
       // fine spray but keep a clear view when the whole board digs in.
       const mistAlpha =
         (0.22 + 0.055 * loose + 0.22 * wake * (1 - loose)) * (1 - 0.35 * moisture) * (1 - 0.38 * broadside)
-      const crystal = (1 + 0.25 * loose) * (1 + 0.52 * broadside)
+      const crystal = (1 + 0.25 * loose) * (1 + 0.52 * broadside + 0.29 * fast)
       while (cost >= 1 || haze >= 1) {
         const dust = haze >= 1
         if (dust) haze--

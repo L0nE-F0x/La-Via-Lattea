@@ -29,7 +29,8 @@ import { belowRope, boardingView, lineAngle, openSpan, terminalAngle } from './l
 import { unloadPose, unloadTime, unloadSpeed } from './unload.js'
 import { bindingChange } from './bindings.js'
 import { chaseView, followSlope, slopeAhead } from './chase.js'
-import { clearRange, avoid, playerRadius, slideTree, sweepContact } from './contacts.js'
+import { clearRange, avoid, contactSteps, playerRadius, slideTree, sweepContact } from './contacts.js'
+import { crossingAhead, rideFeedback } from './ride-feedback.js'
 import {
   boardRotation,
   boardStep,
@@ -354,10 +355,15 @@ export async function createGame(a, prefs, ui) {
     posts: () => towers,
     markers: () => [...world.flexible, ...(park.flags ?? []), ...box.flags],
     surround,
-    calm: () => reducedMotion.matches,
-    meta: () => ({ route: pos().route?.name, area: closest(a.areas, p).name }),
+    calm: () => reducedMotion.matches || prefs.motion === 'Reduced',
+    meta: (into = {}) => {
+      into.route = !free && mode === 'ride' ? run?.name ?? '' : ''
+      into.area = closest(a.areas, p).name
+      return into
+    },
   })
-  const fx = replay.effects(effects(view, a, prefs, world, deck))
+  const liveEffects = effects(view, a, prefs, world)
+  const fx = replay.effects(liveEffects)
   const held = ui.paused
   ui = { ...ui, paused: () => replay.active || held() }
   ui.onStage?.('resort')
@@ -365,6 +371,9 @@ export async function createGame(a, prefs, ui) {
   view.terrain.snowHeight = (x, z) => (box.shape.deck(x, z) ?? deck.height(x, z)) + snow.pisteHeight(x, z)
   const hop = footJump()
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
+  const feedback = rideFeedback()
+  let traffic = null
+  let liveFov = view.camera.fov
   const wideShortcuts = matchMedia('(min-width: 1160px) and (pointer: fine)')
   wideShortcuts.addEventListener('change', () => {
     if (mode === 'ride') hudKeys()
@@ -494,6 +503,7 @@ export async function createGame(a, prefs, ui) {
   let telSlot = 0,
     lastTelMs = -Infinity,
     lastTelMode = '',
+    lastTelAttempt = -1,
     lastTelAir = false,
     lastTelFall = false,
     lastTelLanding = false,
@@ -510,6 +520,7 @@ export async function createGame(a, prefs, ui) {
     const urgent =
       lastTelMs < 0 ||
       mode !== lastTelMode ||
+      attempt !== lastTelAttempt ||
       inAir !== lastTelAir ||
       hasFall !== lastTelFall ||
       hasLanding !== lastTelLanding ||
@@ -519,6 +530,7 @@ export async function createGame(a, prefs, ui) {
     if (!urgent && nowMs - lastTelMs < (fast ? 32 : 100)) return
     lastTelMs = nowMs
     lastTelMode = mode
+    lastTelAttempt = attempt
     lastTelAir = inAir
     lastTelFall = hasFall
     lastTelLanding = hasLanding
@@ -528,6 +540,11 @@ export async function createGame(a, prefs, ui) {
     snap.p[0] = p[0]
     snap.p[1] = p[1]
     snap.rot = yaw
+    // The line judge needs all three from the same simulation tick.
+    // Keep this on the pooled path, including the first tick of a retry.
+    snap.attempt = attempt
+    snap.runIndex = run && !free ? a.runs.indexOf(run) : -1
+    snap.s = routeS
     snap.mode = mode
     snap.time = time
     snap.speed = speed
@@ -612,6 +629,8 @@ export async function createGame(a, prefs, ui) {
     wipeout: fall && { kind: fall.kind, age: fall.age, impact: fall.impact },
     height: mode === 'drive' ? asphalt(...p) : floorAtPlayer(),
     camYaw: camYaw + viewOffset,
+    fov: liveFov,
+    traffic,
     lookUp,
     hour: clock.hour,
     day: clock.day,
@@ -678,6 +697,8 @@ export async function createGame(a, prefs, ui) {
     clear(changingGear, changingGear)
     vehicle.userData.gear.rest()
     hop.reset()
+    feedback.reset()
+    traffic = null
     park.ride.clear()
     slide.clear(changingGear)
     if (outing) picnic.hide()
@@ -2152,9 +2173,17 @@ export async function createGame(a, prefs, ui) {
     }
   }
   function contacts(dt) {
+    const count = contactSteps(body.speed, dt)
+    if (count === 1) return moveToContact(dt, time - dt)
+    let travelled = 0
+    const step = dt / count
+    for (let i = 0; i < count && !fall; i++) travelled += moveToContact(step, time - dt + i * step)
+    return travelled
+  }
+  function moveToContact(dt, start) {
     const previous = p
     p = [p[0] + body.vx * dt, p[1] + body.vz * dt]
-    const hit = sweepContact(previous, p, view.trunks, fx.bodies, air, dt, time - dt)
+    const hit = sweepContact(previous, p, view.trunks, fx.bodies, air, dt, start)
     if (hit) {
       const { nx, nz } = hit
       const impact = impactSpeed(body, hit)
@@ -3051,9 +3080,14 @@ export async function createGame(a, prefs, ui) {
       lastGaugeSmall = null
       lastGaugeCharge = -1
     }
+    traffic = riding && !fall ? crossingAhead(liveEffects.visitors, p, body) : null
+    const warning = traffic
+      ? (traffic.kind === 'walk' ? 'Walker' : traffic.kind === 'ski' ? 'Skier' : 'Rider') + ' ahead'
+      : ''
+    if (warning !== gaugeEl.dataset.warning) gaugeEl.dataset.warning = warning
     if (driver || gateway)
       townRadar(radarCanvasEl, driver ?? { p, yaw }, driver ? road : motor, town, gateway ? road : null)
-    else ui.drawRadar(a, pos())
+    else ui.drawRadar(a, traffic ? { ...pos(), traffic } : pos())
   }
   function stopFollowing() {
     if (!following) return
@@ -3278,7 +3312,8 @@ export async function createGame(a, prefs, ui) {
           ? lineAngle(ride, onLine, t, panorama)
           : 0
     // Pass above the skier in the next lane on the way to chase view.
-    const aboveSkier = reducedMotion.matches ? 0 : 0.95 * Math.sin(Math.PI * swing) ** 2
+    const calm = reducedMotion.matches || prefs.motion === 'Reduced'
+    const aboveSkier = calm ? 0 : 0.95 * Math.sin(Math.PI * swing) ** 2
     const handoff = surfaceLift && !carpet ? smooth(5.4, 1.61, t) : 0
     // Track straight through the last hoop of a covered belt before
     // following the rider's turn and moving out over their shoulder.
@@ -3297,7 +3332,9 @@ export async function createGame(a, prefs, ui) {
               : unloading && carpet && prefs.camera !== 'First person'
                 ? wrap(ride.end.yaw - camYaw) * (1 - beltTurn)
                 : 0)
-    const pullback = fall && !reducedMotion.matches ? fall.tilt * (0.46 + 0.42 * fall.force) : 0
+    const pullback = fall && !calm ? fall.tilt * (0.46 + 0.42 * fall.force) : 0
+    feedback.update(dt, time, speed, mode === 'ride' && !fall ? body : null, air, calm, landingSpray?.impact)
+    if (feedback.pulse && prefs.vibration === 'On') navigator.vibrate?.(feedback.pulse)
     // Give the arrival square a little more headroom on foot. Ease
     // back to the normal walking distance on the way to the lifts.
     const square = walk ? smooth(17, 8, distance(p, area.p)) : 0
@@ -3318,8 +3355,8 @@ export async function createGame(a, prefs, ui) {
                   ? 2.65
                   : walk
                     ? 4.1 + 0.87 * square
-                    : 3.98 + 0.22 * clamp(speed / 25) + pullback)
-    const shoulder = (riding ? 1 : clearing * beltTurn) * Math.min(0.56, view.camera.aspect * 0.415)
+                    : 3.98 - 0.38 * feedback.rush + pullback)
+    const shoulder = (riding ? 1 : clearing * beltTurn) * Math.min(0.56 + 0.21 * feedback.rush, view.camera.aspect * 0.415)
     // The lift pose includes a ski boot clearance. The snowboard runs
     // directly on the snow and crosses both groomed and ungroomed patches.
     const tow = towPose(departure, t, true, tilt)
@@ -3334,7 +3371,7 @@ export async function createGame(a, prefs, ui) {
     view.setHour(clock.hour)
     surround(p)
     view.moveTrees(...p)
-    const grade = riding || unloading ? slopeAhead(H, p, r) * (riding ? 1 : clearing) : 0
+    const grade = riding || unloading ? slopeAhead(H, p, r, feedback.rush) * (riding ? 1 : clearing) : 0
     cameraSlope = followSlope(cameraSlope, grade, dt)
     const first = prefs.camera === 'First person' && !sitting
     const cam = camVec,
@@ -3345,7 +3382,7 @@ export async function createGame(a, prefs, ui) {
       const [x, z] = point(p, r, 8)
       const eye = lift && !surfaceLift && !chair ? point(p, yaw, tram ? 3.95 : 1.35) : p
       // Follow the shoulder down without rolling the horizon.
-      const drop = fall && !reducedMotion.matches ? 0.89 * fall.tilt : 0
+      const drop = fall && !calm ? 0.89 * fall.tilt : feedback.lower * 0.6
       const eyeHeight = car ? 2.44 : tram ? 1.57 : lift ? mix(1.32, 1.58, clearing) : 1.58 - drop
       cam.set(eye[0], h + air + eyeHeight, eye[1])
       aim.set(
@@ -3383,6 +3420,7 @@ export async function createGame(a, prefs, ui) {
         desired,
         shoulder,
         speed,
+        lower: feedback.lower,
         height: walk ? walkingFloor : boardFloor,
         ...framed,
         slope: cameraSlope,
@@ -3471,11 +3509,13 @@ export async function createGame(a, prefs, ui) {
       cam.y = mix(cam.y, Math.min(cam.y, soffit - 0.25), smooth(14, 9, gap))
     }
     const lens =
-      56 + widen + (riding ? clamp(speed / 28) * 7.5 + pullback * 7 : walk ? clamp(speed - 3) * 2.5 : 0)
+      56 + widen + (riding ? feedback.lens + pullback * 7 : walk && !calm ? clamp(speed - 3) * 2.5 : 0)
     if (Math.abs(lens - view.camera.fov) > 0.02) {
-      view.camera.fov = mix(view.camera.fov, lens, ease(widen ? 10 : 4, dt))
+      view.camera.fov = mix(view.camera.fov, lens, ease(widen ? 10 : lens < view.camera.fov ? 6 : 4, dt))
       view.camera.updateProjectionMatrix()
     }
+    // Replay and photo lenses do not change the frozen rider state.
+    liveFov = view.camera.fov
     if (hut.visible) world.dine(time, sitting ? bites : 0, sitting ? dish : 3)
     const teacherDistance = fx(
       p,

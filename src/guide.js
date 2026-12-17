@@ -35,7 +35,7 @@ const pages = [
     title: 'Riding',
     image: '14/heels',
     alt: 'Heel edge cutting across a slope',
-    tip: 'Point downhill to gather speed. Hold the brake to turn across the hill and keep holding to stay put.',
+    tip: 'Point downhill and tuck to carry speed across flats. Amber means someone may cross your line. Carve around them or brake early. Hold the brake to stay put.',
     moves: [
       ['Carve', 'A D', 'Steer stick'],
       ['Tuck', 'W', 'Push forward'],

@@ -209,8 +209,12 @@ function build(spec, line, offset, ground) {
   }
 }
 
+// Shapers rake softer snow into the approach and between the jumps.
+// Feather the transition so a fast entry can still overshoot a landing.
+const approach = (s, gate) => smooth(gate - 300, gate - 144, s)
+
 // Speed of a rider who lets the board run from the top, by distance.
-function coast(line, ground, end) {
+function coast(line, ground, end, gate) {
   const start = Math.min(20, line.len / 4)
   let p = at(line, start)
   const m = motion(bearing(p, at(line, start + 8)), 3.25)
@@ -220,7 +224,8 @@ function coast(line, ground, end) {
     if (s >= end) break
     if (s > speeds.at(-1)[0] + 1) speeds.push([s, m.groundSpeed])
     const turn = 2 * wrap(bearing(p, at(line, s + 14)) - m.yaw)
-    rideStep(m, tick, fallLine(ground, p), clamp(turn, -1, 1), false, false)
+    const slope = fallLine(ground, p)
+    rideStep(m, tick, { ...slope, tilled: approach(s, gate) }, clamp(turn, -1, 1), false, false)
     p = [p[0] + m.vx * tick, p[1] + m.vz * tick]
   }
   return (s) => speeds.findLast((v) => v[0] <= s)?.[1] ?? speeds[0][1]
@@ -240,7 +245,7 @@ function setOut(line, ground, site, jumps) {
   const room = Math.max(...jumps.map((j) => j.landWidth)) / 2 + 4.6
   const offset =
     site.offset ?? Math.min(9.6, width(site.gate, Math.min(site.gate + 170, line.len)) / 2 - room)
-  const speed = coast(line, ground, line.len - 5)
+  const speed = coast(line, ground, line.len - 5, site.gate)
   const features = []
   let s = site.gate
   for (const jump of jumps) {
@@ -360,9 +365,19 @@ export function parkShape(line, ground, site = parkSite, jumps = site.slim ? sli
   // Let it run out along the ramp until its last contact.
   function slope(surface, p, d = 1.45) {
     const hit = ramp(p)
-    if (!hit || hit.u < -d) return fallLine(surface, p, d)
-    const { f } = hit
-    return fallLine((x, z) => f.height(...f.local(x, z), ground(x, z), f.extended), p, d)
+    const groundAt = hit && hit.u >= -d
+      ? (x, z) => hit.f.height(...hit.f.local(x, z), ground(x, z), hit.f.extended)
+      : surface
+    const grade = fallLine(groundAt, p, d)
+    const amount = tilled(p)
+    return amount ? { ...grade, tilled: amount } : grade
+  }
+  function tilled(p) {
+    if (p[0] < minX - runIn || p[0] > maxX + runIn || p[1] < minZ - runIn || p[1] > maxZ + runIn)
+      return 0
+    const { s, d: across } = nearest(line, p)
+    const verge = widthAt(line, s) * 0.5
+    return smooth(verge + 1, verge - 1, across) * approach(s, spec.gate) * smooth(foot + 18, foot, s)
   }
   // Will this step carry the rider over the lip?
   function lip(p, { vx, vz }, dt) {
@@ -395,6 +410,7 @@ export function parkShape(line, ground, site = parkSite, jumps = site.slim ? sli
   // them clear of the snow. On a narrow piste they close in between jumps.
   const last = features.at(-1),
     foot = last.lip + last.exit
+  const runIn = Math.min(spec.gate, 300) + 32
   const gateEdge = spec.slim ? 6.4 : 8.6
   const keepOut = [strip(aside(spec.gate - 36, 8.9), aside(spec.gate - 7, -gateEdge), 0.5)]
   for (let s = spec.gate - 8; s < foot + 5;) {
@@ -424,6 +440,7 @@ export function parkShape(line, ground, site = parkSite, jumps = site.slim ? sli
     find,
     ramp,
     slope,
+    tilled,
     lip,
     bounds,
     axis,

@@ -2,6 +2,10 @@ import { clamp } from './math.js'
 
 export const playerRadius = 0.42
 
+// Static walls use a 33 cm margin and resolve to the nearer face.
+// A fast step must not cross their mid-plane before that test runs.
+export const contactSteps = (speed, dt) => Math.max(1, Math.ceil((speed * dt) / 0.30))
+
 // Sweep in the obstacle's frame. Trunk and rock entries include the rider
 // margin. Guest radii are just their own bodies and move during this tick.
 export function sweepContact(from, to, trees, bodies, air = 0, dt = 0, startTime = 0) {

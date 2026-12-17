@@ -30,7 +30,7 @@ export function createReplay({
   surround = () => {},
   // Where the snowpark announces its landings.
   events = globalThis.window,
-  meta = () => ({}),
+  meta = (into = {}) => into,
   calm = () => false,
   seconds = 45,
 }) {
@@ -56,6 +56,7 @@ export function createReplay({
     surface: null,
   }
   const drawIn = { first: false, fov: 50, effects: null, time: 0, visitors: null }
+  const location = { route: '', area: '' }
   const homePos = [0, 0]
   let run = null,
     scene = null
@@ -93,7 +94,14 @@ export function createReplay({
     // scene with a frozen clock, which overwrites nothing worth keeping.
     drawIn.time = drawIn.clock
     drawIn.visitors = scene?.visitors
-    if (drawIn.kind !== 'none' && Number.isFinite(drawIn.time)) recorder.frame(drawIn, surroundings)
+    if (drawIn.kind !== 'none' && Number.isFinite(drawIn.time)) {
+      // A fast rider can already be on the next piste by the time they
+      // press replay. Remember the names at the actual point of the shot.
+      const here = meta(location)
+      drawIn.route = here.route
+      drawIn.area = here.area
+      recorder.frame(drawIn, surroundings)
+    }
     run = null
     if (drawIn.p) {
       homePos[0] = drawIn.p.x

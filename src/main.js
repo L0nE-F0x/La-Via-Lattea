@@ -415,6 +415,7 @@ function settings() {
     'settings',
     'Settings',
     Object.entries(settingOptions)
+      .filter(([key]) => key !== 'vibration' || typeof navigator.vibrate === 'function')
       .map(([k, v]) =>
         row(
           {
@@ -422,6 +423,8 @@ function settings() {
             clockRate: 'Clock speed',
             weather: 'Weather & light',
             camera: 'Camera',
+            motion: 'Ride motion',
+            vibration: 'Board vibration',
             music: 'Music',
             voices: 'Spoken dialogue',
           }[k],

@@ -21,6 +21,8 @@ const groups = {
     time: 'lin',
     cut: 'flag',
     first: 'flag',
+    route: 'name',
+    area: 'name',
     fov: 'lin',
     kind: 'name',
     rot: 'angle',

@@ -1,5 +1,5 @@
 import { clamp, mix } from './geometry.js'
-import { ease, fallLine, releaseEdge, resetFlip } from './motion.js'
+import { boardDrag, pitchAcceleration, ease, fallLine, releaseEdge, resetFlip } from './motion.js'
 import { bearing, wrap } from './routes.js'
 
 const g = 9.81
@@ -12,7 +12,7 @@ const smooth = (a, b, x) => {
 // How the box rides. Distances in metres, angles in radians.
 export const boxFeel = {
   // Waxed plastic. A slide keeps the speed the same line keeps on the snow.
-  friction: 0.03,
+  friction: 0.013,
   scrape: 0.03,
   brake: 0.12,
   // Holding a direction turns the board this far across the box. Letting go
@@ -128,13 +128,13 @@ export function boxRide(shape, { now = () => 0 } = {}) {
     const sideways = Math.abs(Math.sin(m.slip))
     const speed = Math.hypot(a, b)
     const drag = boxFeel.friction + boxFeel.scrape * sideways + (brake ? boxFeel.brake : 0)
-    const loss = (g * drag) / stretch + (0.0066 - 0.0028 * m.tuck) * speed ** 2
+    const loss = (g * drag) / stretch + boardDrag(speed, m.tuck)
     const next = Math.max(0, speed - loss * dt)
     if (speed) {
       a *= next / speed
       b *= next / speed
     }
-    a += (dt * g * shape.grade) / stretch
+    a += dt * pitchAcceleration(shape.grade / stretch, clamp((speed - 5) / 4))
     // Guide the rider by turning the momentum, so it never adds any speed.
     const pull = clamp(-boxFeel.centre * v - boxFeel.settle * b, -boxFeel.hold, boxFeel.hold)
     const total = Math.hypot(a, b)

@@ -2,6 +2,7 @@ import { asphalt, equipment } from './surface-detail.js'
 import { loadModel } from './resort-models.js'
 import { pisteSigns } from './piste-signs.js'
 import { pisteThickness } from './snow-surface.js'
+import { parkSite } from './park-shape.js'
 import { entrances, approachMask } from './entrances.js'
 import { storefronts } from './storefronts.js'
 import { piazza } from './piazza.js'
@@ -462,10 +463,16 @@ export function scenery(view, a, snow) {
             cached = { mesh: m, low: cLow, high: cHigh }
             ribbonCache.set(entry.id, cached)
           }
-          for (let j = Math.ceil(low / 52) * 52; j < high; j += 52) {
+          // On faster pistes stagger intermediate reflectors on opposite
+          // verges. At 140 km/h a post passes every two thirds of a second.
+          // Reuse the post instances and keep the same clear width.
+          const spacing = r.diff >= 2 && entry.id !== parkSite.run ? 26 : 52
+          for (let j = Math.ceil(low / spacing) * spacing; j < high; j += spacing) {
+            const intermediate = j % 52 !== 0
             const rot = bearing(at(r, j - 7), at(r, j + 7)),
               halfWidth = widthAt(r, j) * 0.5
             for (const sign of [-1, 1]) {
+              if (intermediate && sign !== (j % 104 === 26 ? 1 : -1)) continue
               const [x, z] = point(at(r, j), rot + Math.PI / 2, halfWidth * sign),
                 y = H(x, z),
                 c = trailColors[r.diff]
@@ -480,7 +487,10 @@ export function scenery(view, a, snow) {
                 stakeColors.push(col.r, col.g, col.b)
               } else
                 b.line(c, x, y - 0.46, z, x, y + 2.1, z, 0.052).line(white, x, y + 1.61, z, x, y + 1.89, z, 0.059)
-              if (sign === 1 || j % 104 === 0) b.line(c, x, y - 0.15, z, x, y + 1, z, 0.17)
+              if (intermediate) {
+                b.line(white, x, y + 1.68, z, x, y + 1.93, z, 0.076)
+                b.line(0xff5a10, x, y + 1.34, z, x, y + 1.68, z, 0.076)
+              } else if (sign === 1 || j % 104 === 0) b.line(c, x, y - 0.15, z, x, y + 1, z, 0.17)
               if (j % 156 === 52 && sign === (j % 312 === 52 ? 1 : -1))
                 discs.add(b, faces, uv, r, x, y + 2.13, z, rot + Math.PI + sign * 0.31)
             }

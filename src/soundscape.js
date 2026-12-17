@@ -1,4 +1,4 @@
-import { snowContact } from './snow-contact.js'
+import { snowContact, snowRush } from './snow-contact.js'
 
 // Use the pressure and snow under the running edge, including on a
 // traverse in switch. A broadside skid moves more snow than a clean arc.
@@ -6,16 +6,17 @@ const unit = (x) => Math.min(1, Math.max(0, x))
 
 export function boardMix(speed, edge, slip, surface, sliding) {
   const travel = unit(speed / 22)
+  const fast = sliding ? 0 : snowRush(speed)
   const motion = unit(speed / 3) * (0.36 + 0.64 * Math.sqrt(travel))
   const { loose, load: pressure } = snowContact(edge, slip, surface)
   const load = sliding ? 0.85 : pressure
   const soft = sliding ? 1 : unit(loose + 0.16 * surface.wetness)
   return {
-    snow: motion * (0.32 + 0.47 * load + 0.14 * loose),
-    rate: 0.77 + 0.42 * travel + 0.09 * load - 0.19 * soft,
-    cutoff: 1250 + (1 - soft) * (2050 + 1600 * load),
-    grain: motion * (0.045 + 0.19 * load + 0.045 * loose),
-    frequency: 320 + (1 - soft) * (440 + 570 * load) + 270 * travel,
+    snow: motion * (0.32 + 0.47 * load + 0.14 * loose + 0.14 * fast * (1 - load)),
+    rate: 0.77 + 0.42 * travel + 0.09 * load - 0.19 * soft + 0.23 * fast,
+    cutoff: 1250 + (1 - soft) * (2050 + 1600 * load + 1100 * fast),
+    grain: motion * (0.045 + 0.19 * load + 0.045 * loose + 0.044 * fast),
+    frequency: 320 + (1 - soft) * (440 + 570 * load) + 270 * travel + 280 * fast,
   }
 }
 
@@ -37,6 +38,7 @@ export function resortMix({
   const enclosed = indoors || car || cabin
   const high = unit((altitude - 2100) / 330)
   const rush = unit(speed / 24)
+  const fast = mode === 'ride' ? snowRush(speed) : 0
   const exposed = storm ? 1 : high
   const flying = mode === 'ride' ? unit(air * 2) : 0
   const cable =
@@ -50,8 +52,8 @@ export function resortMix({
             ? 0.48
             : 0
   return {
-    wind: enclosed ? 0.21 : 0.84 + 0.44 * exposed + 0.55 * span + 0.64 * rush,
-    rush: enclosed ? 0 : 0.035 * exposed + 0.18 * rush + 0.055 * flying,
+    wind: enclosed ? 0.21 : 0.84 + 0.44 * exposed + 0.55 * span + 0.64 * rush + 0.42 * fast,
+    rush: enclosed ? 0 : 0.035 * exposed + 0.18 * rush + 0.055 * flying + 0.13 * fast,
     cable,
     road: car
       ? 0.31 + 0.43 * unit(speed / 30)

@@ -3,6 +3,8 @@ export const settingOptions = {
   clockRate: ['1', '6', '12', '30', '0'],
   weather: ['Live', 'Clear', 'Golden hour', 'Snowfall'],
   camera: ['Chase', 'Wide', 'First person'],
+  motion: ['System', 'Reduced'],
+  vibration: ['On', 'Off'],
   music: ['On', 'Off'],
   voices: ['On', 'Off'],
 }
@@ -20,6 +22,8 @@ function preferences(saved) {
     clockRate: '12',
     weather: 'Live',
     camera: 'Chase',
+    motion: 'System',
+    vibration: 'On',
     music: 'On',
     voices: 'On',
     audio: true,

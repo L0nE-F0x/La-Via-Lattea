@@ -683,6 +683,19 @@ dialog p small {
   font: 36px Anton;
   margin-right: 3px;
 }
+#gauge[data-warning]:not([data-warning='']):not(:empty)::before {
+  content: attr(data-warning);
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 5px);
+  padding: 5px 9px;
+  color: #12273c;
+  background: #ffce54;
+  white-space: nowrap;
+  border-radius: 6px;
+  font: 700 13px 'Barlow Condensed', sans-serif;
+  letter-spacing: 0.06em;
+}
 #gauge small {
   display: block;
   font-size: 0.78em;

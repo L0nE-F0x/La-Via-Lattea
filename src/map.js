@@ -788,6 +788,19 @@ function paint(c, a, x, z, scale, opts = {}) {
     }
   }
 
+  if (compact && pos?.traffic) {
+    const [u, v] = project(pos.traffic.p)
+    c.save()
+    c.beginPath()
+    c.arc(u, v, 7, 0, 2 * Math.PI)
+    c.fillStyle = '#ffce54'
+    c.fill()
+    c.strokeStyle = '#12273c'
+    c.lineWidth = 3
+    c.stroke()
+    c.restore()
+  }
+
   // 12. Player Position Arrow (always on top, exact -pos.rot orientation)
   if (pos?.p) {
     const [u, v] = project(pos.p)
@@ -842,6 +855,7 @@ const lastRadar = {
   w: -1,
   h: -1,
   reliefReady: false,
+  traffic: false,
 }
 const pinRouteCache = {
   atlas: null,
@@ -883,6 +897,7 @@ export function drawRadar(a, pos) {
     w === lastRadar.w &&
     h === lastRadar.h &&
     reliefReady === lastRadar.reliefReady &&
+    !pos.traffic && !lastRadar.traffic &&
     pos.route === lastRadar.route &&
     samePin &&
     Math.abs(px - lastRadar.x) < 1.0 &&
@@ -902,6 +917,7 @@ export function drawRadar(a, pos) {
   lastRadar.w = w
   lastRadar.h = h
   lastRadar.reliefReady = reliefReady
+  lastRadar.traffic = !!pos.traffic
 
   let pinRoute = null
   if (pin) {

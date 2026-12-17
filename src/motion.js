@@ -162,6 +162,21 @@ function settleBoard(m, dt, grip) {
   if (Math.abs(m.skidAngle) + Math.abs(m.spinRate) < 0.0001) m.skidAngle = m.spinRate = 0
 }
 
+// The box and the open piste share the same aerodynamic resistance.
+// Air resistance grows more sharply above 130 km/h, without clipping
+// speed on a pitch change, a landing or a long steep face.
+export function boardDrag(speed, tuck, stop = 0) {
+  const area = mix(0.00285 + 0.00075 * clamp((speed - 10) / 5), 0.00185, tuck)
+  return mix(area, 0.0086, stop) * speed ** 2 + 0.015 * Math.max(0, speed - 36) ** 2
+}
+
+// Emphasise the fall line once gliding. Use the signed pitch under the
+// board, so traverses get no boost and climbs pay it back.
+export function pitchAcceleration(pitch, glide) {
+  const steep = clamp((Math.abs(pitch) - 0.12) / 0.3)
+  return g * pitch * (1 + 0.2 * steep * glide)
+}
+
 export function rideStep(m, dt, slope, steer, tuck, brake, surface, charge = 0) {
   const { dx, dz } = slope
   const { grip, roughness, drag, powder, depth, wetness } = snowUnderfoot(surface)
@@ -223,7 +238,12 @@ export function rideStep(m, dt, slope, steer, tuck, brake, surface, charge = 0) 
   // Rotate momentum in the tangent plane. A finite sidecut radius limits
   // tight turns at low speed and available edge force limits them at speed.
   // Changing heading or pitch alone cannot create kinetic energy.
-  const radius = 2.1 + (speed * speed) / (12.8 * grip)
+  // Short turns at learning speed keep the original sidecut. At racing
+  // speeds a loaded edge bites harder, while a small input still trims
+  // the line without the abrupt scrub of a full carve.
+  const tilled = slope.tilled || 0
+  const fast = clamp((speed - 12) / 24) * (1 - tilled)
+  const radius = 2.1 + (speed * speed) / ((12.8 + 8.6 * fast) * grip)
   const angular = speed / radius + 0.92 * (1 - tracking)
   const rate = m.edge * angular * (1 - 0.58 * stop)
   const turn = (rate * dt * metric ** 2) / normalLength
@@ -240,7 +260,9 @@ export function rideStep(m, dt, slope, steer, tuck, brake, surface, charge = 0) 
   // Keep the braking edge planted through the last metre. Free lateral
   // drift here can swing the nose downhill in a single frame at rest.
   const bite = mix(tracking * clamp((0.79 + 0.24 * pressure) * grip), 1, stop * (1 - tracking))
-  const along = speed + dt * ((g * grade) / stretch)
+  const pitch = grade / stretch
+  const glide = clamp((speed - 5) / 4) * (1 - 0.8 * powder) * (1 - stop) * (1 - tilled)
+  const along = speed + dt * pitchAcceleration(pitch, glide)
   const lateral = (dt * normalLoad * cross * (1 - bite)) / stretch
   const vx = sx * along + ((sz + dz * grade) * lateral) / normalLength
   const vz = sz * along - ((sx + dx * grade) * lateral) / normalLength
@@ -249,10 +271,13 @@ export function rideStep(m, dt, slope, steer, tuck, brake, surface, charge = 0) 
   // Kinetic friction scales with normal force. Cutting a furrow in
   // unpacked snow costs speed even when running straight. The quadratic
   // term gives each grade a terminal speed without an artificial cap.
-  const base = normalLoad * mix(Math.min(0.016, drag), drag, tracking)
+  const base = normalLoad * mix(Math.min(0.016, drag), drag, tracking) * (1 - glide * 0.32)
   const plough = depth * speed * (0.118 + 0.046 * wetness + 0.0037 * speed)
-  const air = (0.0066 - 0.0028 * m.tuck + 0.002 * stop) * speed ** 2
-  const carve = pressure ** 2 * tracking * (0.71 + 0.96 * (1 - grip))
+  // Raked jump approaches retain their shaper's original speed curve.
+  // Never take speed off in one tick or clamp the entry to a kicker.
+  const resistance = boardDrag(speed, m.tuck, stop)
+  const air = tilled ? mix(resistance, (0.0066 - 0.0028 * m.tuck + 0.002 * stop) * speed ** 2, tilled) : resistance
+  const carve = pressure ** 2 * tracking * (0.71 + 0.96 * (1 - grip) + 3.25 * fast)
   // With a broadside stop the rider loads the uphill edge harder as the
   // pitch increases. Powder gives way under that edge but piles up in front.
   const dig = 0.45 * clamp(grade / stretch)
