@@ -7,7 +7,8 @@ import { rows } from './village-material.js'
 export function wallRow(block, side, level, H) {
   const { style } = block
   const { x, z, pitch, open, length, wide } = side
-  const blank = !open || length < 2 || block.y + pitch * (level - block.n + 0.5) < H(x, z)
+  const bottom = block.y + pitch * (level - block.n)
+  const blank = !open || length < 2 || bottom + pitch * 0.5 < H(x, z) || bottom + 0.2 < side.above
   const stone = style === 'masonry' || style === 'chapel'
   if (style === 'garage') return rows.basement
   if (blank) return stone ? rows.basement : undefined
@@ -120,7 +121,12 @@ function windowShape(row, side, block) {
     (row === rows.plaster && block.i % 4 === 0) ||
     (row === rows.wood && !(block.i % 3))
   const name = long ? 'Ribbon' : shutter ? (block.i % 3 ? 'Chestnut' : 'PineGreen') : 'Casement'
-  return { name, center, w: width / 1.5, h: ((height / 256 / 0.974) * side.pitch) / 1.5 }
+  return {
+    name,
+    center,
+    w: width / 1.5,
+    h: ((height / 256 / 0.974) * side.pitch) / 1.5,
+  }
 }
 
 export function equip(block, H, ground, doors) {
@@ -142,7 +148,8 @@ export function equip(block, H, ground, doors) {
     const depth = open === 2 ? 1 : 0.43
     roofTrim(block, side, add, timber)
     const rail = gallery(block, side)
-    const arch = ['galleria', 'portico'].includes(block.style) && width > 2.24 && side.open === 2
+    const street = !Number.isFinite(side.above)
+    const arch = street && ['galleria', 'portico'].includes(block.style) && width > 2.24 && side.open === 2
     const podium = block.y - pitch * block.n
     const layouts = Array.from({ length: block.n }, (_, k) => wallRow(block, side, k, H))
     for (let j = 0; j < count; j++) {
@@ -152,9 +159,10 @@ export function equip(block, H, ground, doors) {
       const unoccupied = free(x, z)
       // In a retaining wall the street may be a whole floor below the
       // building's main datum. Add high grille openings where exposed.
-      if (!garage && !block.upper && unoccupied && width >= 2.38 && podium - y > 3.28)
+      if (street && !garage && !block.upper && unoccupied && width >= 2.38 && podium - y > 3.28)
         add(108, placement('Cantina', x, podium - 1.05, z, angle, Math.min(1, width / 3), 1, depth), face)
       if (
+        street &&
         !arch &&
         !block.upper &&
         unoccupied &&
@@ -187,7 +195,7 @@ export function equip(block, H, ground, doors) {
         if (floor + pitch * 0.22 < y || (!unoccupied && floor < y + 3.07)) continue
         const { name, center, w, h } = windowShape(row, side, block)
         add(72, placement(name, x, floor + center, z, angle, w, h, depth), face)
-        if (!k || !rail || floor < y + 2.88) continue
+        if (!k || !rail || floor < y + 2.88 || floor < side.above) continue
         // No supports or undersides through an uphill footpath.
         if (
           floor - Math.max(H(...onFace(side, u - width * 0.46, 1)), H(...onFace(side, u + width * 0.46, 1))) <
@@ -212,7 +220,11 @@ export function equip(block, H, ground, doors) {
 
 export function joinery(scene, plan, H, ground, doors, compact) {
   const layer = instanceLayer(scene)
-  const cells = plan.fronts.map((block) => ({ block, ...bounds(block), items: null }))
+  const cells = plan.fronts.map((block) => ({
+    block,
+    ...bounds(block),
+    items: null,
+  }))
   let px = Infinity,
     pz = Infinity
   const scale = compact ? 0.68 : 1

@@ -84,6 +84,8 @@ The [street review](../scripts/towns/observations.py) records the building ID, r
 On the Italian side, the [ICE DSM catalogue](https://www.dati.gov.it/node/view-dataset/dataset?id=359ead97-80d9-4444-81cd-f4938bd1d40d) returned no download URL. The regional [accommodation register](https://www.dati.gov.it/node/view-dataset/dataset?id=cec52351-cf22-478a-b2ef-66ab50b02c5b) timed out. No facts are inferred from these unavailable files.
 
 
+The wall check distinguishes a whole party wall from a low garage against a taller hotel. It reserves the adjoining roof including ridge, snow and trim, then admits windows and balconies above that level. This exposed 112 wall segments on 38 buildings in the first Sestriere check. Playable doors stay on street-facing walls.
+
 The game loads the compressed `towns/districts.vl` extract alongside the height grids. Each district hides only its superseded boxes. The stable entrance order and the original road alignment remain available to the trip and lift systems. Footprint walls stop the player and feed the skier obstacle index. The ground shader and tree filter share a sparse texture made from the physical surfaces, sidewalks and mapped connectors. It is sampled on the same grid on both graphics backends. Grey road surfaces beyond the marked drives can be explored on foot. The car still follows the designated network.
 
 ## Fitting the street details

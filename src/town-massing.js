@@ -54,7 +54,11 @@ export function bounds(block) {
     x1 = Math.max(x, x1)
     z1 = Math.max(z, z1)
   }
-  return { x: (x0 + x1) / 2, z: (z0 + z1) / 2, radius: Math.hypot(x1 - x0, z1 - z0) / 2 }
+  return {
+    x: (x0 + x1) / 2,
+    z: (z0 + z1) / 2,
+    radius: Math.hypot(x1 - x0, z1 - z0) / 2,
+  }
 }
 
 // A chalet on a sloping street has one continuous eave and one storey
@@ -86,7 +90,21 @@ export function bayLayout(block) {
       const count = Math.max(1, Math.round(length / spacing))
       const width = length / count
       const open = Number(block.walls[r][j])
-      result.push({ x, z, angle, length, wide, pitch, count, width, open, ring: r, edge: j })
+      const above = block.above?.[r + '/' + j] ?? -Infinity
+      result.push({
+        x,
+        z,
+        angle,
+        length,
+        wide,
+        pitch,
+        count,
+        width,
+        open,
+        above,
+        ring: r,
+        edge: j,
+      })
     }
   }
   return result

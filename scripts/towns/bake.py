@@ -21,7 +21,7 @@ from clearance import spaces
 from compile import OUT
 from districts import NAMES, STUDY
 from furnish import rectangle
-from roofs import triangulate
+from roofs import frame, triangulate
 from streets import rings, PATHS
 
 STEP, PAD = 128, 2
@@ -34,10 +34,23 @@ def round2(p):
     return [round(float(t), 2) for t in p]
 
 
-def open_faces(p, tree, idx, shapes):
-    """Only put projecting frames and balconies on unobstructed wall segments."""
+def roof_limit(row, shape):
+    """An upper bound leaves room for snow and trim over a neighbour."""
+    if 'model' not in row:
+        return -math.inf
+    m = row['model']
+    peak = m['eave'] + (frame(shape.convex_hull)[3] * m['pitch'] if m['pitch'] else 0)
+    for wing in row.get('wings', []):
+        poly = g.Polygon(wing['rings'][0])
+        peak = max(peak, wing['eave'] + frame(poly)[3] * wing['pitch'])
+    return round(peak + 0.48, 2)
+
+
+def open_faces(p, tree, idx, shapes, tops, eave):
+    """A party wall may still have several floors above the next roof."""
+    clear = {}
     flags = []
-    for boundary in rings(p):
+    for r, boundary in enumerate(rings(p)):
         valid = []
         for a, b in zip(boundary, boundary[1:] + boundary[:1]):
             length = math.dist(a, b)
@@ -55,21 +68,30 @@ def open_faces(p, tree, idx, shapes):
                 valid.append(0)
                 continue
             span = q.buffer(1.15, single_sided=True, cap_style='flat')
-            blocking = [shapes[j] for j in tree.query(span) if idx != j]
-            if any(s.intersection(q).length > 0.18 for s in blocking):
-                valid.append(0)
-            elif any(s.intersection(span).area > 0.07 for s in [p, *blocking]):
-                valid.append(1)
+            depth = 1 if p.intersection(span).area > 0.07 else 2
+            blocking = [
+                j for j in tree.query(span)
+                if j != idx and (
+                    shapes[j].intersection(q).length > 0.18
+                    or shapes[j].intersection(span).area > 0.07
+                )
+            ]
+            cover = max((tops[j] for j in blocking), default=-math.inf)
+            if cover < eave - 2.35:
+                if blocking:
+                    clear[f'{r}/{len(valid)}'] = cover
+                valid.append(depth)
             else:
-                valid.append(2)
+                valid.append(0 if any(shapes[j].intersection(q).length > 0.18 for j in blocking) else 1)
         flags.append(''.join(map(str, valid)))
-    return flags
+    return {'walls': flags, **({'above': clear} if clear else {})}
 
 
 def parcels(data):
     models = []
     shapes = [g.union_all(polygons(row)) for row in data['buildings']]
     tree = g.STRtree(shapes)
+    tops = [roof_limit(row, s) for row, s in zip(data['buildings'], shapes)]
     for i, row in enumerate(data['buildings']):
         if 'model' not in row:
             continue
@@ -89,7 +111,7 @@ def parcels(data):
                 out['original'] = row['quarter']
             else:
                 out['roof'] = triangulate(p, info['roof'], info['pitch'])
-            out['walls'] = open_faces(p, tree, i, shapes)
+            out.update(open_faces(p, tree, i, shapes, tops, out['y']))
             for upper in row.get('wings', []):
                 poly = g.Polygon(upper['rings'][0], upper['rings'][1:])
                 if not p.covers(poly.representative_point()):
@@ -105,7 +127,7 @@ def parcels(data):
                         style=upper['finish'],
                         color=int(upper['color'], 16),
                         roof=triangulate(poly, upper['roof'], upper['pitch']),
-                        walls=open_faces(poly, tree, i, shapes),
+                        **open_faces(poly, tree, i, shapes, tops, upper['eave']),
                         upper=True,
                     )
                 )

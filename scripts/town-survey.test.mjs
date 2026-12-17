@@ -223,13 +223,34 @@ test('checked businesses retain their evidence and distinguish a civic estimate 
   assert.equal(places.filter((q) => q.name.startsWith('Passet Sport')).length, 2)
   assert(!places.some((q) => q.name === 'Bar Kandahar'))
   assert(unresolved.some((q) => q.name === 'Bar Kandahar' && q.reason))
-  assert.equal(coverage.businesses, Object.values(coverage.location).reduce((a, b) => a + b))
+  assert.equal(
+    coverage.businesses,
+    Object.values(coverage.location).reduce((a, b) => a + b),
+  )
   for (const q of places) {
     assert(q.estimated.includes('entrance'))
     if (q.accuracy !== 'point') assert(q.estimated.includes('position'))
     if (q.host !== undefined) assert(buildings[q.host] && q.estimated.includes('host'))
     if (Object.keys(q.source).some((k) => k.startsWith('anncsu/'))) {
-      assert(q.precision.some((s) => s.startsWith('ANNCSU method ')), q.name)
+      assert(
+        q.precision.some((s) => s.startsWith('ANNCSU method ')),
+        q.name,
+      )
+    }
+  }
+})
+
+test('a low terrace masks just the rooms below it, while projecting joinery clears the roof', async () => {
+  const { wallRow } = await import('../src/town-fit.js')
+  const building = sample.districts[0].blocks.find((b) => b.style === 'grand')
+  const side = bayLayout(building).find((s) => s.length > 10 && Number.isFinite(s.above))
+  assert(side && side.open)
+  const ground = () => building.base
+  assert.equal(wallRow(building, side, 0, ground), undefined)
+  assert.notEqual(wallRow(building, side, building.n - 1, ground), undefined)
+  for (const block of plan.fronts) {
+    for (const s of bayLayout(block)) {
+      if (Number.isFinite(s.above)) assert(s.open && s.above < block.y - 2.35)
     }
   }
 })
