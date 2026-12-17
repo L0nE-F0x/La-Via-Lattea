@@ -57,6 +57,7 @@ BANCHETTA = 'https://www.sestriere2000.com/index.htm'
 SCUOLA = 'https://www.scuolasciborgata.com/it/scuola-sci-sestriere-borgata-chi-siamo'
 SCIATORI = 'https://www.sciatorihotel.it/'
 TEIT = 'https://teit.it/'
+PIZZERIA = 'https://www.pizzeriaristoranteteit.com/'
 RESIDENCE = 'https://www.dltviaggi.it/it/montagna/piemonte/borgata-sestriere/residence-nube-dargento'
 CHISONETTO = 'https://www.jetcamp.com/nl/italie/camping-chisonetto/'
 
@@ -69,7 +70,15 @@ SITES = {
     '001263/edifc/624': Observation(BANCHETTA, 3, 'gabled', 'savoy', 'f1e4d2'),
     '001263/edifc/634': Observation(SCIATORI, 2, 'gabled', 'timber', '926f57'),
     '001263/edifc/175': Observation(SCUOLA, 2, 'gabled', 'timber', '68432f'),
-    '001263/edifc/177': Observation(TEIT, 2, 'gabled', 'stucco', 'cfbea4'),
+    # On the court, the basement is fully exposed below the lodgings.
+    '001263/edifc/177': Observation(
+        PIZZERIA, 3, 'gabled', 'stucco', 'd8caba', landmark='teit', eave=6.64, pitch=0.365
+    ),
+    # The low commercial building at the road, visible with the sign
+    # for L'Teit. No claim about the tenant of the roadside building.
+    '001263/edifc/152': Observation(
+        TEIT, 1, 'gabled', 'stucco', 'baaea0', landmark='corteteit', eave=4, pitch=0.443
+    ),
     '001263/edifc/341': Observation(RESIDENCE, 2, 'gabled', 'savoy', 'fffaf0'),
     '001263/edifc/639': Observation(
         DIOCESE, 1, 'gabled', 'church', 'f6efd9', landmark='visitazione', eave=4.45, pitch=0.495

@@ -113,3 +113,30 @@ test('the road material reaches each side of junctions between the two surveys',
     assert(grid.sample(x, z) > 143, x + ', ' + z)
   }
 })
+
+test('lettering on individual models comes from one dated listing and a reviewed facade', () => {
+  const panels = new Set()
+  for (const { id } of districts) {
+    const town = survey(id)
+    for (const place of town.places) {
+      const { sign, name, kind, host, walk } = place
+      if (!sign) continue
+      const b = town.buildings[host]
+      assert(b.model?.landmark && !place.partner && !place.front, name)
+      const key = b.ref + '/' + kind
+      assert(!panels.has(key))
+      panels.add(key)
+      assert.match(sign.day, /^\d{4}-\d\d-\d\d$/)
+      assert.match(sign.photo, /^https?:\/\//)
+      assert(sign.text && spelling(name).includes(spelling(sign.text)), name)
+      assert(place.estimated.includes('lettering') && place.estimated.includes('frontage'))
+      const ring = (b.modelPolygons ?? b.polygons)[0][0]
+      const [a, c] = sign.wall.map((i) => ring[i])
+      assert(a && c && a !== c)
+      if (!walk) continue
+      const target = Math.atan2((a[0] + c[0]) / 2 - walk.p[0], (a[1] + c[1]) / 2 - walk.p[1])
+      assert(Math.abs(walk.yaw - target) < 0.00001, name)
+    }
+  }
+  assert(panels.has('001263/edifc/177/restaurant'))
+})

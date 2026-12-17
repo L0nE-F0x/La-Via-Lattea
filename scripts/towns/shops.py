@@ -9,6 +9,7 @@ from collections import Counter, defaultdict
 from hashlib import sha256
 import json
 import math
+import re
 import subprocess
 
 import numpy as np
@@ -17,6 +18,7 @@ import shapely as g
 from audit import footprint, game, normal
 from coordinates import PROJECT
 from inventory import BUSINESS
+from observations import PIZZERIA
 from visits import surface
 
 # Photographic cues for fabric, timber and gold lettering. Original lettering
@@ -280,7 +282,36 @@ def facade_bays(data, hosts, shapes):
         yield i, p, panel, float(score), info
 
 
+# The wall is a choice for the model, not a measured entrance. Derive
+# every name from a matched listing. Failing to match a name requires a
+# new review before rebuilding a sign. Photos only guide its treatment.
+PANELS = {
+    ('teit', 'restaurant'): (18, 0, 8.2, 2.45, PIZZERIA, r"(L'Teit) Pizzeria Ristorante"),
+}
+
+
+def signboards(data):
+    for q in data['places']:
+        if 'host' not in q:
+            continue
+        model = data['buildings'][q['host']].get('model', {})
+        site = model.get('landmark')
+        sign = PANELS.get((site, q['kind']))
+        if not sign:
+            continue
+        a, b, show, aim, photo, pattern = sign
+        match = re.fullmatch(pattern, q['name'], flags=re.I)
+        if not match:
+            continue
+        assert not q.get('partner') and not q.get('front')
+        q['sign'] = dict(
+            text=match[1].upper(), wall=[a, b], distance=show, aim=aim, photo=photo, day=model['checked']
+        )
+        q['estimated'].extend(('frontage', 'lettering'))
+
+
 def frontages(data, shapes):
+    signboards(data)
     tenants = list(candidates(data))
     offered = defaultdict(list)
     for i, p, panel, score, info in facade_bays(data, {q['host'] for q in tenants}, shapes):

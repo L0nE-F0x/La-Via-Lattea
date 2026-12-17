@@ -26,7 +26,7 @@ def sculpt(town, script, names):
     with tempfile.TemporaryDirectory(prefix='via-lattea-') as tmp:
         folder = Path(tmp)
         chosen = {}
-        for b in data['buildings']:
+        for index, b in enumerate(data['buildings']):
             m = b.get('model', {})
             key = m.get('landmark')
             if not key or names and key not in names:
@@ -37,6 +37,11 @@ def sculpt(town, script, names):
             chosen[key] = dict(
                 ref=b['ref'],
                 model=m,
+                signs={
+                    place['kind']: place['sign']['text']
+                    for place in data['places']
+                    if place.get('host') == index and 'sign' in place
+                },
                 ring=ring,
                 grade=(ground(ring) - m['terrain'][1]).round(3).tolist(),
                 bounds=g.Polygon(ring).bounds,

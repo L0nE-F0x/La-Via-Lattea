@@ -35,8 +35,9 @@ class Axis:
         """Vertical closure under the two sloping planes. Split at the ridge."""
         p = self()
         for k in ids:
-            a = self.local(p.r[k])
-            b = self.local(p.r[(k + 1) % len(p.r)])
+            if isinstance(k, int):
+                k = p.r[k], p.r[(k + 1) % len(p.r)]
+            a, b = (self.local(pt) for pt in k)
             path = [a, b]
             if (a[0] - centre) * (b[0] - centre) < -1e-7:
                 path.insert(1, along(a, b, (centre - a[0]) / (b[0] - a[0])))

@@ -114,6 +114,15 @@ def visits(data, shapes):
         m = row['model'] if building else {}
         ref = m.get('landmark')
         front = place.get('front')
+        sign = place.get('sign')
+        if ref == 'teit' and place['kind'] == 'stay':
+            sign = {'wall': [18, 0], 'distance': 11.1, 'aim': 4.1}
+        if sign:
+            ring = row.get('modelPolygons', row['polygons'])[0][0]
+            a, b = (ring[k] for k in sign['wall'])
+            pin = g.LineString([a, b]).centroid
+            norm = math.dist(a, b)
+            face = (a[1] - b[1]) / norm, (b[0] - a[0]) / norm
         wide = place['kind'] in ('stay', 'church', 'landmark', 'building') and building
         towers = [t for t in data['parts'] if wide and t['host'] == host and 'radius' in t]
         shop = front and not towers and not wide
@@ -126,6 +135,8 @@ def visits(data, shapes):
             mass = g.MultiPoint([(p['x'], p['z']) for p in towers]).centroid
         else:
             show = min(28, max(10, m.get('floors', 1) * 3.5)) if wide else 6.5
+        if sign:
+            show = sign['distance']
         if ref == 'pacis':
             show = 6.4
         if ref == 'visitazione':
@@ -139,7 +150,12 @@ def visits(data, shapes):
         candidates = stops.query(sample, predicate='dwithin', distance=show + 13)
         for n in candidates:
             q = stops.geometries[n]
-            if ref == 'principi':
+            if sign:
+                target = pin
+                cosine = ((q.x - pin.x) * face[0] + (q.y - pin.y) * face[1]) / max(0.01, q.distance(pin))
+                if cosine < 0.35:
+                    continue
+            elif ref == 'principi':
                 target = g.Point(-454.62, 1072.25)
             elif ref == 'pacis':
                 a, u, b = row['polygons'][0][0][11:14]
@@ -188,7 +204,9 @@ def visits(data, shapes):
             if ref == 'nest' and q.x > -362:
                 continue
             cost = abs(reach - show) * 0.72 + high[n] * 11 + target.distance(pin) * (0.21 if wide else 1.0)
-            if not street[n] and place['kind'] != 'church':
+            if sign:
+                cost += 12.5 * (1 - cosine)
+            elif not street[n] and place['kind'] != 'church':
                 cost += 45
             if shop:
                 cost += 9.6 * (1 - cosine) + min(15, abs(level - levels[n]) * 2.8)
@@ -203,7 +221,9 @@ def visits(data, shapes):
             if best is not None and cost >= best[0]:
                 continue
             aim = max(2.25, min(14, m.get('eave', 0) - levels[n]) * 0.49) if wide else 2.35
-            if towers:
+            if sign:
+                aim = sign['aim']
+            elif towers:
                 aim = min(21, towers[0]['floors'] * towers[0]['pitch'] * 0.47)
             elif ref == 'pacis':
                 aim = 4.07

@@ -19,18 +19,18 @@ Estimated attributes are counted independently. Even a photo may show only one w
 | Base | Height estimates | Floor estimates | Roof estimates | Facade estimates | Photo references by building | Individual landmark files |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | [Sestriere](../public/towns/sestriere.json) | 146 | 333 | 334 | 334 | 30 | 5 |
-| [Borgata](../public/towns/borgata.json) | 133 | 247 | 247 | 247 | 7 | 1 |
-| **Total** | 279 | 580 | 581 | 581 | 37 | 6 |
+| [Borgata](../public/towns/borgata.json) | 133 | 247 | 247 | 247 | 8 | 3 |
+| **Total** | 279 | 580 | 581 | 581 | 38 | 8 |
 
 ## Business locations
 
 Counted after matching repeated records and checking for conflicting names and addresses. The map includes unverified historical listings. An operator check confirms a name or address on a published page, without guaranteeing the business is currently trading. Unresolved source rows may include duplicates. Their locations remain off the map. Signs count named displays on modelled facades. Playable partner doors are counted separately.
 
-| Base | In guide | Operator checks | Linked to shape | Signed windows | Partner doors | Unresolved records |
+| Base | In guide | Operator checks | Linked to shape | Signs | Partner doors | Unresolved records |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | [Sestriere](../public/towns/sestriere.json) | 154 | 14 | 141 | 75 | 2 | 10 |
-| [Borgata](../public/towns/borgata.json) | 17 | 5 | 15 | 6 | 0 | 0 |
-| **Total** | 171 | 19 | 156 | 81 | 2 | 10 |
+| [Borgata](../public/towns/borgata.json) | 17 | 5 | 15 | 7 | 0 | 0 |
+| **Total** | 171 | 19 | 156 | 82 | 2 | 10 |
 
 An address estimate uses the location of a street number. A site or point comes from the map. These figures describe location evidence and include no claim about the exact entrance.
 

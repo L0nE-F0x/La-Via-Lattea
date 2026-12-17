@@ -89,12 +89,12 @@ lines.push(
   '',
 )
 table(
-  ['In guide', 'Operator checks', 'Linked to shape', 'Signed windows', 'Partner doors', 'Unresolved records'],
+  ['In guide', 'Operator checks', 'Linked to shape', 'Signs', 'Partner doors', 'Unresolved records'],
   (d, c) => [
     c.businesses,
     c.operator,
     c.hosted,
-    d.places.filter((q) => q.front).length,
+    d.places.filter((q) => q.front || q.sign).length,
     d.places.filter((q) => q.partner).length,
     c.unresolved,
   ],
