@@ -175,7 +175,8 @@ function performers(scene, H, prefs, snow) {
     const budget = prefs.quality === 'Performance' ? 11 : 18
     let used = 0,
       created = 0
-    const cull = camPos !== null && camFwd !== null
+    const behindThresh = camPos !== null && camFwd !== null ? -(0.28 + Math.abs(camFwd.y) * 1.2) : -2
+    const cull = behindThresh > -0.99
     const cx = cull ? camPos.x : 0,
       cz = cull ? camPos.z : 0,
       fx = cull ? camFwd.x : 0,
@@ -191,7 +192,7 @@ function performers(scene, H, prefs, snow) {
       // Distant non-shadow-casting silhouettes strictly behind the camera need
       // no H()/tilt()/matrix work; analytical tracks stay frame-exact on turn.
       if (!full && !down && !g.journey && cull && d > 55) {
-        if ((x - cx) * fx + (z - cz) * fz < -d * 0.25) {
+        if ((x - cx) * fx + (z - cz) * fz < d * behindThresh) {
           g.full = false
           continue
         }
@@ -434,7 +435,11 @@ export function crowd({ scene, terrain, trunks, camera }, a, prefs, world) {
     }
     pedestrians(p, t, yaw, speed, mode === 'ride', trunks, emit)
     journeys.walk(t, p, mode === 'walk', emit)
-    const camTracks = Math.hypot(camera.position.x - p[0], camera.position.z - p[1]) < 40
+    world.traffic.observer = mode === 'observer'
+    const camTracks =
+      mode !== 'observer' &&
+      camera.position.lengthSq() > 0 &&
+      Math.hypot(camera.position.x - p[0], camera.position.z - p[1]) < 40
     render(visitors, locals, t, camTracks ? camera.position : null, camTracks ? forward : null)
     return teacher
   }

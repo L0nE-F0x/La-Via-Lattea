@@ -1000,12 +1000,12 @@ export function createPisteOperations(view, atlas, world, options = {}) {
     if (!allPlanned && !jumped && dt > 0) sinceJumpDt.push(dt)
     else if (allPlanned && sinceJumpDt.length) sinceJumpDt.length = 0
     nearby.sort((a, b) => a.d - b.d)
-    dress(nearby, player, hour, time, dt)
+    dress(nearby, player, hour, time, dt, observer)
     return nearby.length
   }
 
   // ---- drawing, only for the machines close enough to see
-  function dress(near, player, hour, time, dt) {
+  function dress(near, player, hour, time, dt, observer = false) {
     const wanted = near.filter((n) => n.d < range.rig).slice(0, 2)
     // Release rigs that are no longer wanted.
     for (const rig of rigs) {
@@ -1018,17 +1018,27 @@ export function createPisteOperations(view, atlas, world, options = {}) {
       }
     }
     const cam = view.camera
-    const useCull = cam && Math.hypot(cam.position.x - player[0], cam.position.z - player[1]) < 40
+    let useCull =
+      !observer &&
+      !world?.traffic?.observer &&
+      cam &&
+      (cam.position.x !== 0 || cam.position.y !== 0 || cam.position.z !== 0) &&
+      Math.hypot(cam.position.x - player[0], cam.position.z - player[1]) < 40
     let cx = 0,
       cz = 0,
       fx = 0,
-      fz = 0
+      fz = 0,
+      behindThresh = -2
     if (useCull) {
       cam.getWorldDirection(camFwd)
-      cx = cam.position.x
-      cz = cam.position.z
-      fx = camFwd.x
-      fz = camFwd.z
+      behindThresh = -(0.28 + Math.abs(camFwd.y) * 1.2)
+      if (behindThresh <= -0.99) useCull = false
+      else {
+        cx = cam.position.x
+        cz = cam.position.z
+        fx = camFwd.x
+        fz = camFwd.z
+      }
     }
     for (const { crew, d } of wanted) {
       let slot = rigs.find((r) => r.crew === crew)
@@ -1064,7 +1074,7 @@ export function createPisteOperations(view, atlas, world, options = {}) {
       }
       // Off-screen moving machine beyond shadow/audio reach: kinematics keep
       // running continuously, rig snaps back on the exact frame it re-enters.
-      if (!slot.fresh && useCull && d > 65 && (crew.x - cx) * fx + (crew.z - cz) * fz < -d * 0.28) {
+      if (!slot.fresh && useCull && d > 65 && (crew.x - cx) * fx + (crew.z - cz) * fz < d * behindThresh) {
         slot.culled = true
         if (slot.rig.sprayActive) stepSpray(slot.rig, null, surface, dt)
         continue

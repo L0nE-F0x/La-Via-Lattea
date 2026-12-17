@@ -805,7 +805,7 @@ export function createRoadTraffic(view, atlas, world, options = {}) {
     return liveRows
   }
   const playerBox = () => [focus[0], focus[1], drive.yaw, car.half, car.front, car.rear]
-  function show(rows, p, time) {
+  function show(rows, p, time, observer = false) {
     visible.length = 0
     fleet.begin(time)
     const px = p[0],
@@ -819,21 +819,27 @@ export function createRoadTraffic(view, atlas, world, options = {}) {
       fleet.finish()
       return
     }
-    const cam = !playback ? view.camera : null
-    const useCull = cam && Math.hypot(cam.position.x - px, cam.position.z - pz) < 40
+    const cam = !playback && !observer ? view.camera : null
+    let useCull =
+      cam &&
+      (cam.position.x !== 0 || cam.position.y !== 0 || cam.position.z !== 0) &&
+      Math.hypot(cam.position.x - px, cam.position.z - pz) < 40
     let cx = 0,
       cz = 0,
       fx = 0,
-      fz = 0
+      fz = 0,
+      behindThresh = -2
     if (useCull) {
       const { x: i, y: j, z: k, w } = cam.quaternion
       fx = -2 * (i * k + w * j)
+      const fy = -2 * (j * k - w * i)
       fz = -(1 - 2 * (i * i + j * j))
-      const flen = Math.hypot(fx, fz) || 1
-      fx /= flen
-      fz /= flen
-      cx = cam.position.x
-      cz = cam.position.z
+      behindThresh = -(0.28 + Math.abs(fy) * 1.2)
+      if (behindThresh <= -0.99) useCull = false
+      else {
+        cx = cam.position.x
+        cz = cam.position.z
+      }
     }
     for (let ri = 0; ri < rows.length; ri++) {
       const row = rows[ri]
@@ -842,7 +848,7 @@ export function createRoadTraffic(view, atlas, world, options = {}) {
       const d = Math.hypot(showPlaceBuf[0] - px, showPlaceBuf[1] - pz)
       if (d > sight) continue
       // Frustum-cull distant vehicles (>65 m) strictly behind the active lens.
-      if (useCull && d > 65 && (showPlaceBuf[0] - cx) * fx + (showPlaceBuf[1] - cz) * fz < -0.25 * d) continue
+      if (useCull && d > 65 && (showPlaceBuf[0] - cx) * fx + (showPlaceBuf[1] - cz) * fz < d * behindThresh) continue
       const s = ring.station(q)
       // The mountain hides everything deep inside either bore.
       if (tunnelDepth(s) > 60 && d > 60 && !(drive && tunnelDepth(drive.s) > -120)) continue
@@ -947,7 +953,7 @@ export function createRoadTraffic(view, atlas, world, options = {}) {
     }
     const rows = live(stepDt)
     record(rows, time)
-    show(rows, p, time)
+    show(rows, p, time, mode === 'observer' || !!world?.traffic?.observer)
     meet(time)
   }
 

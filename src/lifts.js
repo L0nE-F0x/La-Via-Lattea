@@ -139,16 +139,24 @@ export function liftScene(scene, a, H, ribbon, cable, traffic) {
       set.used = 0
     }
     const cam = traffic.camera
-    const useCull = cam && Math.hypot(cam.position.x - p[0], cam.position.z - p[1]) < 40
+    const useCull =
+      cam &&
+      !traffic.observer &&
+      cam.position.lengthSq() > 0 &&
+      Math.hypot(cam.position.x - p[0], cam.position.z - p[1]) < 40
     let cx = 0,
+      cy = 0,
       cz = 0,
       fx = 0,
+      fy = 0,
       fz = 0
     if (useCull) {
       cam.getWorldDirection(camFwd)
       cx = cam.position.x
+      cy = cam.position.y
       cz = cam.position.z
       fx = camFwd.x
+      fy = camFwd.y
       fz = camFwd.z
     }
     people.begin(p)
@@ -168,7 +176,13 @@ export function liftScene(scene, a, H, ribbon, cable, traffic) {
           if (t >= op.half) continue
           const q = carrierAt(r, t, cable)
           const d = Math.hypot(px - q.x, pz - q.z)
-          const behind = useCull && d > 55 && (q.x - cx) * fx + (q.z - cz) * fz < -d * 0.28
+          let behind = false
+          if (useCull && d > 55) {
+            const dx = q.x - cx,
+              dy = q.y - cy,
+              dz = q.z - cz
+            behind = dx * fx + dy * fy + dz * fz < -0.28 * Math.hypot(dx, dy, dz)
+          }
           if (!l.carpet && !behind) position(r, q, d, t)
           if (r.seats.length && d <= 400) {
             if (!behind) people.onBoard(r, q, t)

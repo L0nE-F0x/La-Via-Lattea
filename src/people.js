@@ -288,10 +288,23 @@ export function createNearPartPool(scene, capacity = 64) {
       const limbs = actor.limbs
       for (let i = 0; i < limbs.length; i++) {
         const { shoe, hand } = limbs[i]
-        if (shoe.children.length === 0) pushMesh(shoe)
+        let shoeChild = false
+        for (let c = 0; c < shoe.children.length; c++) {
+          if (shoe.children[c].visible) {
+            shoeChild = true
+            break
+          }
+        }
+        if (!shoeChild) pushMesh(shoe)
         else shoe.visible = true
-        const hasVisibleChild = hand.children.length > 0 && hand.children[0].visible
-        if (!hasVisibleChild) pushMesh(hand)
+        let handChild = false
+        for (let c = 0; c < hand.children.length; c++) {
+          if (hand.children[c].visible) {
+            handChild = true
+            break
+          }
+        }
+        if (!handChild) pushMesh(hand)
         else hand.visible = true
       }
     },
