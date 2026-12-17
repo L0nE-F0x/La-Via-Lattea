@@ -19,6 +19,7 @@ import {
   vec3,
 } from 'three/tsl'
 import { Batch, V, random, clamp } from './geometry.js'
+import { releaseAfterUpload } from './texture-memory.js'
 
 // A low bank at a tree well, or an exposed slab with a cornice hanging
 // over its edge. Warping the snow and stone together keeps the lip seated.
@@ -294,10 +295,40 @@ export function woodland(scene, terrain, houses = [], contacts = [], art = {}) {
     let loaderPromise
     const getLoader = () =>
       (loaderPromise ??= import('three/addons/loaders/GLTFLoader.js').then(({ GLTFLoader }) => new GLTFLoader()))
+    const mapSlots = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap']
+    function releaseTreeMaps(file, model) {
+      const mat = model?.getObjectByProperty('isMesh', true)?.material
+      if (!mat || Array.isArray(mat)) return
+      let restoring = null
+      const restore = () => {
+        if (!restoring) {
+          restoring = getLoader()
+            .then((loader) => loader.loadAsync('./' + file))
+            .then(({ scene: fresh }) => {
+              const freshMat = fresh?.getObjectByProperty('isMesh', true)?.material
+              if (!freshMat) return
+              for (const slot of mapSlots) {
+                if (mat[slot] && freshMat[slot]?.image) {
+                  mat[slot].image = freshMat[slot].image
+                  mat[slot].needsUpdate = true
+                }
+              }
+            })
+            .finally(() => {
+              restoring = null
+            })
+        }
+        return restoring
+      }
+      for (const slot of mapSlots) {
+        if (mat[slot]) releaseAfterUpload(mat[slot], restore)
+      }
+    }
     const treeTask = (file) => async () => {
       if (!available.has(file)) return
       const loader = await getLoader()
       const { scene: model } = await loader.loadAsync('./' + file)
+      releaseTreeMaps(file, model)
       sculpt(artMap[file.replace('.glb', '')], model)
     }
     const altTask = (key, kind) => async () => {

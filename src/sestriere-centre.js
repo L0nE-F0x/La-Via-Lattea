@@ -7,38 +7,73 @@ import { paveStreets } from './town-lanes.js'
 // Share an index between the asphalt mesh, tyres, and the street name.
 // Buckets include the snow shoulder. Never scan the full SP23 per vertex.
 function corridor(lanes) {
-  const cells = new Map(),
-    empty = []
-  const key = (x, z) => x + z * 65536
+  let minCX = Infinity,
+    maxCX = -Infinity,
+    minCZ = Infinity,
+    maxCZ = -Infinity
+  const entries = []
   for (const lane of lanes) {
     const p = lane.line.p
+    const half = lane.half
     for (let i = 1; i < p.length; i++) {
       const [a, b] = p[i - 1],
         [c, d] = p[i],
         u = c - a,
         v = d - b
-      const segment = { lane, a, b, u, v, inv: 1 / (u * u + v * v || 1) }
-      for (let x = Math.floor((Math.min(a, c) - 17) / 16); x <= Math.floor((Math.max(a, c) + 17) / 16); x++)
-        for (
-          let z = Math.floor((Math.min(b, d) - 17) / 16);
-          z <= Math.floor((Math.max(b, d) + 17) / 16);
-          z++
-        ) {
-          const k = key(x, z)
-          if (!cells.has(k)) cells.set(k, [])
-          cells.get(k).push(segment)
-        }
+      const segment = { lane, half, a, b, u, v, inv: 1 / (u * u + v * v || 1) }
+      const x0 = Math.floor((Math.min(a, c) - 17) / 16)
+      const x1 = Math.floor((Math.max(a, c) + 17) / 16)
+      const z0 = Math.floor((Math.min(b, d) - 17) / 16)
+      const z1 = Math.floor((Math.max(b, d) + 17) / 16)
+      if (x0 < minCX) minCX = x0
+      if (x1 > maxCX) maxCX = x1
+      if (z0 < minCZ) minCZ = z0
+      if (z1 > maxCZ) maxCZ = z1
+      entries.push(segment, x0, x1, z0, z1)
     }
   }
+  const spanX = maxCX - minCX + 1
+  const spanZ = maxCZ - minCZ + 1
+  const cells = entries.length ? new Array(spanX * spanZ) : null
+  for (let idx = 0; idx < entries.length; idx += 5) {
+    const seg = entries[idx],
+      x0 = entries[idx + 1],
+      x1 = entries[idx + 2],
+      z0 = entries[idx + 3],
+      z1 = entries[idx + 4]
+    for (let x = x0; x <= x1; x++)
+      for (let z = z0; z <= z1; z++) {
+        const k = x - minCX + (z - minCZ) * spanX
+        let bucket = cells[k]
+        if (!bucket) cells[k] = bucket = []
+        bucket.push(seg)
+      }
+  }
   return (x, z, hit) => {
+    if (!cells) return 99
+    const cx = Math.floor(x / 16)
+    if (cx < minCX || cx > maxCX) return 99
+    const cz = Math.floor(z / 16)
+    if (cz < minCZ || cz > maxCZ) return 99
+    const candidates = cells[cx - minCX + (cz - minCZ) * spanX]
+    if (!candidates) return 99
     let best = 99
-    const candidates = cells.get(key(Math.floor(x / 16), Math.floor(z / 16))) ?? empty
-    for (const { lane, a, b, u, v, inv } of candidates) {
-      const t = clamp(((x - a) * u + (z - b) * v) * inv)
-      const d = Math.sqrt((x - a - t * u) ** 2 + (z - b - t * v) ** 2) - lane.half
+    for (let i = 0; i < candidates.length; i++) {
+      const s = candidates[i]
+      const dx = x - s.a,
+        dz = z - s.b
+      let t = (dx * s.u + dz * s.v) * s.inv
+      if (t < 0) t = 0
+      else if (t > 1) t = 1
+      const ex = dx - t * s.u,
+        ez = dz - t * s.v
+      const d2 = ex * ex + ez * ez
+      const limit = best + s.half
+      if (limit <= 0 || d2 >= limit * limit) continue
+      const d = Math.sqrt(d2) - s.half
       if (d >= best) continue
       best = d
-      if (hit) hit.lane = lane
+      if (hit) hit.lane = s.lane
     }
     return best
   }
@@ -139,7 +174,8 @@ export function centreNetwork(height, snow, town, valley) {
   const paths = corridor([{ line: { p: promenade }, half: 2.25 }])
   const paved = (x, z) => Math.min(streets(x, z), lotEdge(x, z))
   const grid = paveStreets(height, snow, paved, { west: -408, north: -165, cols: 710, rows: 620 })
-  const { west, north, cols, level, near } = grid.mesh
+  const { west, north, cols, level } = grid.mesh
+  const { inner, base } = grid
   const link = {
     name: 'Via Pinerolo',
     half: 3.45,
@@ -153,13 +189,17 @@ export function centreNetwork(height, snow, town, valley) {
   const approach = corridor([link])
   // Taper the side streets into the same physical surfaces used by both
   // guided drives, including the entrance to the existing roundabout.
-  for (let k = 0; k < near.length; k++) {
-    if (!near[k]) continue
+  for (let idx = 0; idx < inner.length; idx++) {
+    const k = inner[idx]
     const x = west + (k % cols),
       z = north + Math.floor(k / cols)
     const d = approach(x, z)
-    const old = town.surface(x, z)
     if (d < 3) level[k] = mix(valley.road.asphalt(x, z) - 0.02, level[k], clamp((d + 0.4) / 3.4))
+    // Outside Via Fraiteve, townLanes and SP23, town.surface(x, z) equals
+    // ground(x, z) + 0.02, which can only lift level[k] where level[k] sits below base[k].
+    const nearTown = x <= 40 && z >= 135 && (z >= 290 || (x >= -180 && x <= -85))
+    if (!nearTown && level[k] > base[k] - 0.01) continue
+    const old = nearTown ? town.surface(x, z) : grid.fastGround(x, z) + 0.02
     if (old > height(x, z) - 0.08) level[k] = Math.max(level[k], old - 0.04)
   }
   const edge = (x, z) => Math.min(paved(x, z) - 0.4, approach(x, z))

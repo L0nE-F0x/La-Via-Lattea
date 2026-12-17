@@ -78,6 +78,92 @@ export const garage = (() => {
   }
 })()
 
+// Exact polyline distance with block-AABB pruning. Bit-identical to
+// nearest(line, [x, z]).d while avoiding full polyline scans when distant.
+export function polylineDist(line) {
+  const p = line.p
+  const segCount = p.length - 1
+  const ax = new Float64Array(segCount)
+  const az = new Float64Array(segCount)
+  const ux = new Float64Array(segCount)
+  const uz = new Float64Array(segCount)
+  const lenSq = new Float64Array(segCount)
+  const BLOCK = 8
+  const blockCount = Math.ceil(segCount / BLOCK)
+  const bMinX = new Float64Array(blockCount)
+  const bMaxX = new Float64Array(blockCount)
+  const bMinZ = new Float64Array(blockCount)
+  const bMaxZ = new Float64Array(blockCount)
+  let gMinX = Infinity,
+    gMaxX = -Infinity,
+    gMinZ = Infinity,
+    gMaxZ = -Infinity
+  for (let b = 0; b < blockCount; b++) {
+    let minX = Infinity,
+      maxX = -Infinity,
+      minZ = Infinity,
+      maxZ = -Infinity
+    const start = b * BLOCK
+    const end = Math.min(segCount, start + BLOCK)
+    for (let i = start; i < end; i++) {
+      const x0 = p[i][0],
+        z0 = p[i][1],
+        x1 = p[i + 1][0],
+        z1 = p[i + 1][1]
+      const du = x1 - x0,
+        dv = z1 - z0
+      ax[i] = x0
+      az[i] = z0
+      ux[i] = du
+      uz[i] = dv
+      lenSq[i] = du * du + dv * dv || 1
+      if (x0 < minX) minX = x0
+      if (x1 < minX) minX = x1
+      if (x0 > maxX) maxX = x0
+      if (x1 > maxX) maxX = x1
+      if (z0 < minZ) minZ = z0
+      if (z1 < minZ) minZ = z1
+      if (z0 > maxZ) maxZ = z0
+      if (z1 > maxZ) maxZ = z1
+    }
+    bMinX[b] = minX
+    bMaxX[b] = maxX
+    bMinZ[b] = minZ
+    bMaxZ[b] = maxZ
+    if (minX < gMinX) gMinX = minX
+    if (maxX > gMaxX) gMaxX = maxX
+    if (minZ < gMinZ) gMinZ = minZ
+    if (maxZ > gMaxZ) gMaxZ = maxZ
+  }
+  return function dist(x, z, limitSq = Infinity) {
+    let gx = x < gMinX ? gMinX - x : x > gMaxX ? x - gMaxX : 0
+    let gz = z < gMinZ ? gMinZ - z : z > gMaxZ ? z - gMaxZ : 0
+    if (gx * gx + gz * gz >= limitSq) return Infinity
+    let best = limitSq
+    for (let b = 0; b < blockCount; b++) {
+      const bx = x < bMinX[b] ? bMinX[b] - x : x > bMaxX[b] ? x - bMaxX[b] : 0
+      const bz = z < bMinZ[b] ? bMinZ[b] - z : z > bMaxZ[b] ? z - bMaxZ[b] : 0
+      if (bx * bx + bz * bz >= best) continue
+      const start = b * BLOCK
+      const end = Math.min(segCount, start + BLOCK)
+      for (let i = start; i < end; i++) {
+        const dx = x - ax[i],
+          dz = z - az[i]
+        const u = ux[i],
+          v = uz[i]
+        let t = (dx * u + dz * v) / lenSq[i]
+        if (t < 0) t = 0
+        else if (t > 1) t = 1
+        const ex = dx - t * u,
+          ez = dz - t * v
+        const d = ex * ex + ez * ez
+        if (d < best) best = d
+      }
+    }
+    return best < limitSq ? Math.sqrt(best) : Infinity
+  }
+}
+
 // Pure geometry shared by the game and the tests. `height` is the terrain as
 // the game sees it, `pass` the road to Montgenèvre, `town` Via Fraiteve.
 export function townLanes(height, pass, town, snow = { pisteHeight: () => 0 }) {
@@ -85,19 +171,49 @@ export function townLanes(height, pass, town, snow = { pisteHeight: () => 0 }) {
   const sp = prepare({
     p: Array.from({ length: (highway.to - highway.from) / 2 + 1 }, (_, i) => at(pass, highway.from + 2 * i)),
   })
-  const passDistance = (x, z) => (x > 40 || z < 290 || z > 440 ? 99 : nearest(sp, [x, z]).d)
-  const lanes = streets.map((s) => ({ ...s, line: prepare({ p: smoothRoad(s.p) }) }))
+  const spDist = polylineDist(sp)
+  const passDistance = (x, z) => (x > 40 || z < 290 || z > 440 ? 99 : spDist(x, z))
+  const lanes = streets.map((s) => {
+    const line = prepare({ p: smoothRoad(s.p) })
+    return { ...s, line, dist: polylineDist(line) }
+  })
   const tail = prepare({ p: [town.road.p.at(-1), [-157.4, 388.8]] })
   const spots = bays.map((b) => [...b.p, b.w, b.l, b.yaw])
-  const ringDistance = (x, z) =>
-    Math.abs(Math.hypot(x - roundabout.p[0], z - roundabout.p[1]) - roundabout.radius) - roundabout.half
+  const spotMeta = spots.map(([x, z, w, l, r]) => ({
+    x,
+    z,
+    hw: w / 2,
+    hl: l / 2,
+    c: Math.cos(r),
+    s: Math.sin(r),
+  }))
+  const rx0 = roundabout.p[0],
+    rz0 = roundabout.p[1],
+    rRad = roundabout.radius,
+    rHalf = roundabout.half
+  const ringDistance = (x, z) => Math.abs(Math.hypot(x - rx0, z - rz0) - rRad) - rHalf
 
   // Metres outside the kerb of the streets added here, negative inside.
   function added(x, z) {
     let d = ringDistance(x, z)
-    for (const l of lanes) d = union(d, nearest(l.line, [x, z]).d - l.half, fillet)
-    for (const b of spots)
-      if (Math.abs(b[0] - x) + Math.abs(b[1] - z) < 24) d = Math.min(d, boxDistance(b, x, z))
+    for (let i = 0; i < lanes.length; i++) {
+      const l = lanes[i]
+      const cutoff = d + fillet + l.half
+      if (cutoff <= 0) continue
+      const ld = l.dist(x, z, cutoff * cutoff)
+      if (ld < cutoff) d = union(d, ld - l.half, fillet)
+    }
+    for (let i = 0; i < spotMeta.length; i++) {
+      const b = spotMeta[i]
+      if (Math.abs(b.x - x) + Math.abs(b.z - z) < 24) {
+        const dx = x - b.x,
+          dz = z - b.z
+        const u = Math.abs(b.c * dx - b.s * dz) - b.hw
+        const v = Math.abs(b.s * dx + b.c * dz) - b.hl
+        const bd = Math.hypot(u > 0 ? u : 0, v > 0 ? v : 0) + Math.min(0, u > v ? u : v)
+        if (bd < d) d = bd
+      }
+    }
     return d
   }
   function fraiteve(x, z) {
@@ -173,6 +289,45 @@ export function paveStreets(height, snow, added, { west, north, cols, rows }, pa
     touch = villageSurface(height, snow, 2)
   const ground = (x, z) => Math.max(desktop(x, z), touch(x, z))
 
+  // Cache height(u, v) on the exact 1.5 m and 2 m near-terrain lattices during
+  // paving so millions of shared corner lookups evaluate height() once per node.
+  function cachedTri(s) {
+    const iu0 = Math.floor(west / s)
+    const iv0 = Math.floor(north / s)
+    const gw = Math.floor((west + cols) / s) + 2 - iu0
+    const gh = Math.floor((north + rows) / s) + 2 - iv0
+    const cache = new Float64Array(gw * gh)
+    cache.fill(NaN)
+    const getH = (iu, iv) => {
+      const idx = iu - iu0 + (iv - iv0) * gw
+      let h = cache[idx]
+      if (h !== h) {
+        h = height(iu * s, iv * s)
+        cache[idx] = h
+      }
+      return h
+    }
+    return (x, z) => {
+      const iu = Math.floor(x / s)
+      const iv = Math.floor(z / s)
+      const u = iu * s,
+        v = iv * s
+      const a = (x - u) / s,
+        b = (z - v) / s
+      const left = getH(iu, iv + 1),
+        right = getH(iu + 1, iv)
+      return a + b <= 1
+        ? getH(iu, iv) * (1 - a - b) + right * a + left * b
+        : getH(iu + 1, iv + 1) * (a + b - 1) + left * (1 - a) + right * (1 - b)
+    }
+  }
+  const tri15 = cachedTri(1.5),
+    tri20 = cachedTri(2)
+  const fastGround = (x, z) => {
+    const p = snow.pisteHeight(x, z)
+    return Math.max(tri15(x, z) + p, tri20(x, z) + p)
+  }
+
   // One square grid carries every junction, aisle and bay. The mesh and the
   // tyres read the same triangles, so they cannot disagree at a crossing.
   const n = cols * rows
@@ -183,30 +338,37 @@ export function paveStreets(height, snow, added, { west, north, cols, rows }, pa
     level = new Float32Array(n)
   const reach = 9
   const near = new Uint8Array(n)
-  for (let k = 0; k < n; k++) {
-    const x = west + (k % cols),
-      z = north + Math.floor(k / cols)
-    beyond[k] = added(x, z)
-    if (beyond[k] > reach + bank) continue
-    near[k] = 1
-    main_[k] = passDistance(x, z)
-    verge[k] = union(beyond[k], main_[k] - highway.half, fillet)
-    base[k] = ground(x, z)
-  }
   const inner = []
-  for (let k = 0; k < n; k++) if (near[k]) inner.push(k)
+  const cutoff = reach + bank
+  for (let row = 0, k = 0; row < rows; row++) {
+    const z = north + row
+    for (let col = 0; col < cols; col++, k++) {
+      const x = west + col
+      const d = added(x, z)
+      beyond[k] = d
+      if (d > cutoff) continue
+      near[k] = 1
+      inner.push(k)
+      const m = passDistance(x, z)
+      main_[k] = m
+      verge[k] = union(d, m - highway.half, fillet)
+      base[k] = fastGround(x, z)
+    }
+  }
   function blur(from, r, pick) {
     let a = from
     for (const d of [1, cols]) {
       const b = new Float32Array(n)
-      for (const k of inner) {
+      for (let idx = 0; idx < inner.length; idx++) {
+        const k = inner[idx]
         let sum = 0,
           total = 0
         for (let j = -r; j <= r; j++) {
           const q = k + j * d
           if (!near[q]) continue
-          if (pick) sum = Math.max(sum, a[q])
-          else {
+          if (pick) {
+            if (a[q] > sum) sum = a[q]
+          } else {
             const w = r + 1 - Math.abs(j)
             sum += a[q] * w
             total += w
@@ -220,9 +382,15 @@ export function paveStreets(height, snow, added, { west, north, cols, rows }, pa
   }
   // Ease the hillside, then raise the pavement over what the easing cut off.
   const eased = blur(base, 5)
-  const short = base.map((h, k) => Math.max(0, h + 0.05 - eased[k]))
+  const short = new Float32Array(n)
+  for (let idx = 0; idx < inner.length; idx++) {
+    const k = inner[idx]
+    const d = base[k] + 0.05 - eased[k]
+    if (d > 0) short[k] = d
+  }
   const lift = blur(blur(short, 3, true), 3)
-  for (const k of inner) {
+  for (let idx = 0; idx < inner.length; idx++) {
+    const k = inner[idx]
     const x = west + (k % cols),
       z = north + Math.floor(k / cols),
       d = main_[k]
@@ -233,31 +401,77 @@ export function paveStreets(height, snow, added, { west, north, cols, rows }, pa
   }
   const drawn = (k) => beyond[k] < 6 && verge[k] < bank && main_[k] > 3.2
   const cells = []
-  for (let k = 0; k < n - cols; k++)
-    if (k % cols < cols - 1 && (drawn(k) || drawn(k + 1) || drawn(k + cols) || drawn(k + cols + 1)))
-      cells.push(k)
+  for (let row = 0, k = 0; row < rows - 1; row++) {
+    for (let col = 0; col < cols - 1; col++, k++) {
+      if (drawn(k) || drawn(k + 1) || drawn(k + cols) || drawn(k + cols + 1)) cells.push(k)
+    }
+    k++
+  }
   const isCell = new Uint8Array(n)
-  for (const k of cells) isCell[k] = 1
+  for (let idx = 0; idx < cells.length; idx++) isCell[cells[idx]] = 1
   const plane = (k, a, b) =>
     a + b <= 1
       ? level[k] * (1 - a - b) + level[k + 1] * a + level[k + cols] * b
       : level[k + cols + 1] * (a + b - 1) + level[k + cols] * (1 - a) + level[k + 1] * (1 - b)
   const quarters = pass ? [0, 0.25, 0.5, 0.75, 1] : [0, 0.5, 1]
   // The terrain triangles cross this grid. Lift any corner they pierce.
+  const activeCells = []
+  for (let idx = 0; idx < cells.length; idx++) {
+    const k = cells[idx]
+    if (Math.min(verge[k], verge[k + 1], verge[k + cols], verge[k + cols + 1]) <= 0.4) activeCells.push(k)
+  }
+  const qLen = quarters.length
+  const qCount = qLen * qLen
+  const samples = pass ? new Float64Array(activeCells.length * qCount) : null
+  if (samples) {
+    for (let ci = 0; ci < activeCells.length; ci++) {
+      const k = activeCells[ci]
+      const x0 = west + (k % cols),
+        z0 = north + Math.floor(k / cols)
+      let off = ci * qCount
+      for (let ai = 0; ai < qLen; ai++) {
+        const x = x0 + quarters[ai]
+        for (let bi = 0; bi < qLen; bi++) {
+          samples[off++] = fastGround(x, z0 + quarters[bi]) + 0.035
+        }
+      }
+    }
+  }
   for (let pass_ = 0; pass_ < (pass ? 4 : 1); pass_++) {
     const raise = new Float32Array(n)
-    for (const k of cells) {
-      if (Math.min(verge[k], verge[k + 1], verge[k + cols], verge[k + cols + 1]) > 0.4) continue
+    for (let ci = 0; ci < activeCells.length; ci++) {
+      const k = activeCells[ci]
+      const x0 = west + (k % cols),
+        z0 = north + Math.floor(k / cols)
+      const l00 = level[k],
+        l10 = level[k + 1],
+        l01 = level[k + cols],
+        l11 = level[k + cols + 1]
       let most = 0
-      for (const a of quarters)
-        for (const b of quarters)
-          most = Math.max(
-            most,
-            ground(west + (k % cols) + a, north + Math.floor(k / cols) + b) + 0.035 - plane(k, a, b),
-          )
-      for (const q of [k, k + 1, k + cols, k + cols + 1]) raise[q] = Math.max(raise[q], most)
+      let off = ci * qCount
+      for (let ai = 0; ai < qLen; ai++) {
+        const a = quarters[ai]
+        const x = x0 + a
+        for (let bi = 0; bi < qLen; bi++) {
+          const b = quarters[bi]
+          const g = samples ? samples[off++] : fastGround(x, z0 + b) + 0.035
+          const pl =
+            a + b <= 1
+              ? l00 * (1 - a - b) + l10 * a + l01 * b
+              : l11 * (a + b - 1) + l01 * (1 - a) + l10 * (1 - b)
+          const diff = g - pl
+          if (diff > most) most = diff
+        }
+      }
+      if (most > raise[k]) raise[k] = most
+      if (most > raise[k + 1]) raise[k + 1] = most
+      if (most > raise[k + cols]) raise[k + cols] = most
+      if (most > raise[k + cols + 1]) raise[k + cols + 1] = most
     }
-    for (const k of inner) if (main_[k] > 4.6) level[k] += raise[k]
+    for (let idx = 0; idx < inner.length; idx++) {
+      const k = inner[idx]
+      if (main_[k] > 4.6) level[k] += raise[k]
+    }
   }
   // On the steepest hillside streets, fill the low side of the bench.
   // Limit the fill near house doors. Keep both the tyres and the visible
@@ -315,7 +529,7 @@ export function paveStreets(height, snow, added, { west, north, cols, rows }, pa
     return beyond[sample(x, z)] < 4.5
   }
   const mesh = { west, north, cols, rows, cells, level, verge, near }
-  return { grid, ground, clear, mesh }
+  return { grid, ground, fastGround, inner, base, clear, mesh }
 }
 
 // White poles where the ploughed bank is continuous.

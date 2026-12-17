@@ -4,15 +4,14 @@ import { clamp, mix, random } from './geometry.js'
 import { darkness } from './daylight.js'
 import { snowContact } from './snow-contact.js'
 import { pisteThickness } from './snow-surface.js'
+import { releaseAfterUpload } from './texture-memory.js'
 
 // Integrate a small, turbulent sphere of suspended powder along the view
 // ray. Reuse that optical depth for each billow instead of raymarching
 // each particle on the GPU. The denser core scatters less skylight.
 let mist
-export function cloudMap() {
-  if (mist) return mist
-  const n = 128,
-    pixels = new Uint8Array(n * n * 4)
+function buildCloudPixels(n) {
+  const pixels = new Uint8Array(n * n * 4)
   const rng = random(1161628)
   const field = Float32Array.from({ length: 32 ** 3 }, () => rng())
   const at = (x, y, z) => field[(x & 31) + ((y & 31) << 5) + ((z & 31) << 10)]
@@ -48,11 +47,20 @@ export function cloudMap() {
       pixels[index + 2] = 255 - 0.64 * depth
       pixels[index + 3] = (1 - Math.exp(-depth * 0.25)) * (212 + 43 * rng())
     }
-  const map = new T.DataTexture(pixels, n, n, T.RGBAFormat)
+  return pixels
+}
+export function cloudMap() {
+  if (mist) return mist
+  const n = 128
+  const map = new T.DataTexture(buildCloudPixels(n), n, n, T.RGBAFormat)
   map.magFilter = T.LinearFilter
   map.minFilter = T.LinearMipmapLinearFilter
   map.generateMipmaps = true
   map.needsUpdate = true
+  releaseAfterUpload(map, (tex) => {
+    tex.image.data = buildCloudPixels(n)
+    tex.needsUpdate = true
+  })
   mist = map
   return map
 }

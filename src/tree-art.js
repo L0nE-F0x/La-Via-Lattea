@@ -314,6 +314,13 @@ export function paintTree(species, limbs) {
   )
   const [bark, shade] = golden ? ['#4a3226', '#4a260a24'] : larch ? ['#463b36', '#1f1a2238'] : ['#654534']
   const distant = distantTree(limbs, sprigs, bark, shade)
-  if (larch) return { near: foliage(atlas, 0.29), far: foliage(distant, 0.19) }
+  for (const s of sprigs) s.width = s.height = 0
+  if (larch) {
+    const near = foliage(atlas, 0.29)
+    const far = foliage(distant, 0.19)
+    atlas.width = atlas.height = 0
+    distant.width = distant.height = 0
+    return { near, far }
+  }
   return { near: atlas, far: distant }
 }
