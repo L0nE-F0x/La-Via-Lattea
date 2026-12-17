@@ -99,6 +99,15 @@ function restoreAssetIfReleased(asset) {
   return restoreAssetTextures(asset)
 }
 
+export async function restoreReleasedModels(assets) {
+  const tasks = []
+  for (const asset of assets) {
+    const task = restoreAssetIfReleased(asset)
+    if (task) tasks.push(task)
+  }
+  if (tasks.length) await Promise.allSettled(tasks)
+}
+
 export function configureGLTFLoader(fn) {
   if (typeof fn !== 'function') return
   configurators.push(fn)

@@ -159,10 +159,10 @@ export function releaseAfterUpload(tex, restoreFn) {
   return tex
 }
 
-export function restoreTexture(tex) {
+export function restoreTexture(tex, { skipIfLive = false } = {}) {
   const entry = registry.get(tex)
   if (!entry) return Promise.resolve()
-  if (!entry.released && hasLiveImage(tex)) {
+  if (skipIfLive && !entry.released && hasLiveImage(tex)) {
     tex.needsUpdate = true
     return Promise.resolve()
   }
@@ -184,7 +184,7 @@ export function restoreTexture(tex) {
 export async function restoreAllTextures() {
   const tasks = []
   for (const tex of registry.keys()) {
-    tasks.push(restoreTexture(tex))
+    tasks.push(restoreTexture(tex, { skipIfLive: true }))
   }
   await Promise.allSettled(tasks)
 }
