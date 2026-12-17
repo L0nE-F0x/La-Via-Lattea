@@ -81,3 +81,35 @@ test('the directory distinguishes street names, aliases, addresses and same-name
   assert.equal(matches(entries, 'zzzznotaplace').length, 0)
   assert.match(first('combetta').note, /Game station/)
 })
+
+test('regional road names and OSM street spans keep their dates without drawing across a roof', () => {
+  const town = survey('sestriere')
+  const piave = town.ways.find((r) => r.ref === '001263/el_str_tp_str/260')
+  const w = town.ways.find((r) => r.ref === 'w436357303v4')
+  assert.equal(piave.name, 'VIA PIAVE')
+  assert(piave.traces)
+  assert.deepEqual(w.estimated, ['alignment'])
+  assert.deepEqual(w.aligned[0], w.p[0])
+  assert.deepEqual(w.aligned.at(-1), w.p.at(-1))
+  const { entries } = streetsIndex(town)
+  assert.deepEqual(town, survey('sestriere'), 'reopening the guide must not add extra paths')
+  const street = entries.find((q) => q.name === 'Via Piave')
+  assert(street.paths.length)
+  assert(!street.paths.includes(piave.p))
+  assert(entries.find((q) => q.name === 'Via Monterotta').paths.includes(w.aligned))
+  assert.equal(entries.find((q) => q.name === 'Via Monterotta').source[w.ref], w.day)
+})
+
+test('the road material reaches each side of junctions between the two surveys', () => {
+  const grid = decodeTowns(bytes.buffer)
+  for (const [x, z] of [
+    [-505.1, 916.7],
+    [-83.1, 253.3],
+    [-436.4, 943.3],
+    [-510.4, 326],
+    [-201, 410.3],
+    [-77.4, 492.5],
+  ]) {
+    assert(grid.sample(x, z) > 143, x + ', ' + z)
+  }
+})

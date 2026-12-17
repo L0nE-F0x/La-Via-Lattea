@@ -43,6 +43,13 @@ function label(name) {
     )
 }
 
+// A raw road-name axis can cut through a roof. Keep the original in the
+// database, and show only the spans supported by street or path geometry.
+export function wayLines(w) {
+  if (w.traces) return w.traces
+  return Array.isArray(w.p?.[0]) ? [w.aligned ?? w.p] : []
+}
+
 function midpoint(p) {
   let total = 0
   for (let j = 1; j < p.length; j++) total += distanceFrom(p[j - 1], p[j])
@@ -161,11 +168,11 @@ export function streetsIndex(town) {
     if (kind === 'parking') continue
     const site = kind === 'square'
     if (kind === 'surface' || (!site && !name)) continue
-    const path = rings?.[0] ?? (Array.isArray(way.p?.[0]) ? way.p : null)
-    if (!path?.length) continue
+    const lines = rings ? [rings[0]] : wayLines(way)
+    if (!lines.length) continue
     if (!name) continue
     const key = name && spelling(name).replaceAll(' ', '')
-    const mid = midpoint(path)
+    const mid = lines.map(midpoint).reduce((a, b) => (a.length >= b.length ? a : b))
     const match = site
       ? entries.find(
           (q) =>
@@ -176,7 +183,8 @@ export function streetsIndex(town) {
       : named.get(key)
     if (match) {
       match.paths ??= []
-      match.paths.push(path)
+      match.paths.push(...lines)
+      if (!site) match.source[ref] = day
       if (!site && mid.length > match.length) {
         match.length = mid.length
         match.p = mid.p
@@ -195,7 +203,7 @@ export function streetsIndex(town) {
       kind: site ? kind : 'street',
       p,
       length: mid.length,
-      paths: [path],
+      paths: lines.slice(),
     })
     if (!site) named.set(key, entry)
   }

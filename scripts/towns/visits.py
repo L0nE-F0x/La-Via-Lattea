@@ -38,7 +38,7 @@ def pavements(data):
                     if not piece.is_empty:
                         segments.extend(g.get_parts(piece.boundary))
         elif 'width' in r:
-            line = g.LineString(r['p'])
+            line = g.LineString(r.get('aligned', r['p']))
             if r['width'] <= 2.4 or r['kind'] == 'pedestrian':
                 segments.append(line)
             else:

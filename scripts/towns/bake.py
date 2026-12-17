@@ -22,7 +22,8 @@ from compile import OUT
 from districts import NAMES, STUDY
 from furnish import rectangle
 from roofs import frame, triangulate
-from streets import rings, PATHS
+from streets import rings
+from street_layout import surfaces as pavements
 from terminals import station_index
 
 STEP, PAD = 128, 2
@@ -139,46 +140,7 @@ def parcels(data):
 
 
 def surfaces(data):
-    official, extra, paths = [], [], []
-    for r in data['ways']:
-        if r.get('grade') == 'tunnel':
-            continue
-        kind = r['kind']
-        if r.get('rings'):
-            shape = g.Polygon(r['rings'][0], r['rings'][1:])
-            tone = 174 if kind == 'parking' else 143 if kind == 'square' else 229
-            if r.get('surface') == 'non pavimentato' and kind != 'parking':
-                tone = 87
-            if shape.is_valid and shape.area:
-                if kind in ('parking', 'square'):
-                    paths.append((shape, tone))
-                else:
-                    official.append((shape, tone))
-        elif 'width' in r:
-            s = g.LineString(r['p'])
-            if kind in PATHS:
-                paths.append(
-                    (
-                        s.buffer(r['width'] / 2, quad_segs=4),
-                        82 if kind in ('track', 'path') else 131 if kind == 'pedestrian' else 102,
-                    )
-                )
-            else:
-                extra.append((s, r['width'], 185 if kind == 'service' else 223))
-    for court in data.get('forecourts', []):
-        paths.append((g.Polygon(court['rings'][0], court['rings'][1:]), 111))
-    road = g.union_all([s for s, k in official], grid_size=0.01)
-    inside = road.buffer(1.65)
-    g.prepare(inside)
-    for shape, width, tone in extra:
-        if inside.contains(shape):
-            continue
-        # Connect to the physical road shell. Do not draw two parallel
-        # centre lines where the independent surveys differ by a metre.
-        diff = shape.difference(inside)
-        if diff.length > 1.65:
-            paths.append((diff.buffer(max(1.85, width / 2), quad_segs=4), tone))
-    layers = [(s, val) for s, val in sorted(paths + official, key=lambda v: v[1])]
+    layers = pavements(data)
     masks = spaces(data['id'])
     if 'piste' in masks:
         layers.append((masks['piste'], 0))

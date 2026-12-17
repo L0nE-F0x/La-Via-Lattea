@@ -3,7 +3,7 @@
 import { villageDrives } from './village-drives.js'
 import { streets, viaFraiteve } from './town-survey.js'
 import { centreLine, promenade } from './sestriere-centre.js'
-import { distanceFrom } from './street-index.js'
+import { distanceFrom, wayLines } from './street-index.js'
 
 const city = [...streets, ...centreLine, { p: viaFraiteve.nodes.map(([, x, z]) => [x, z]) }]
 const foot = new Set(['steps', 'footway', 'path', 'pedestrian', 'bridleway', 'cycleway', 'track'])
@@ -56,7 +56,7 @@ function geometry(data) {
           : ['primary', 'secondary'].includes(r.kind)
             ? main
             : osm
-      layer.addPath(path([r.p]))
+      layer.addPath(path(wayLines(r)))
     }
   }
   for (const court of data.forecourts ?? []) squares.addPath(path(court.rings, true))

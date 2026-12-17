@@ -122,6 +122,15 @@ async function visit(device) {
       await choose.selectOption('0')
       await search.waitFor()
     }
+    if (process.env.STREET) {
+      await gui.locator('[name=category]').selectOption('Streets')
+      await search.fill(process.env.STREET)
+      await search.press('Enter')
+      assert.equal(await gui.locator('.placeDetail strong').textContent(), process.env.STREET)
+      assert.equal(await gui.locator('.guideWalk').count(), 0)
+      await shot('street')
+      await click('.resultCount button')
+    }
     const text = process.env.PLACE ?? 'Principi di Piemonte'
     await search.fill(text)
     const active = gui.locator('.placeDetail strong')

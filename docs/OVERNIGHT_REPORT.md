@@ -127,6 +127,8 @@ A test trip exposed a wall across the Capret queue at the Borgata end. I turned 
 
 The [town hall at Via Europa 1](https://www.comune.sestriere.to.it/it-it/vivere-il-comune/scheda) now has its long stepped wing, curved chamber, glass blocks, rooflight and flags. Type **Municipio di Sestriere** in Streets. The entrance used to point you towards the back of the building. I extended Via Europa to the entrance with an estimated walk, using the road endpoint and the footprint. The model keeps all 49 corners. The regional height of 3 m alone did not describe the exposed levels on the slope. [See the town hall and the existing church](overnight/sestriere-civic.webp). I compared the church with [the town’s photo](https://www.comune.sestriere.to.it/it-it/vivere-il-comune/cosa-vedere/chiesa-parrocchiale-di-sant-edoardo-6475-1-f9e866f7cd2d2c60) and kept its three arches, statue and stonework.
 
+Sestriere’s map includes 29.88 km of OpenStreetMap roads and paths, counting each source line. I found and repaired about 517 m of gaps where the road-edge and centre-line surveys almost agreed. A short bend on Via Monterotta is estimated to keep it out of two buildings. Some mapped routes pass below buildings or under winter snow. The checks flag 51 m beneath buildings and 2.07 km shared with pistes. Those lengths are not open as separate streets in the game. The passage below the west arcade is one example. Drive on the gold route in Streets.
+
 ### Performance
 
 The paired Kandahar rides ran at 60 fps before and after, with 16.8 ms at the 95th percentile on both builds. The longest frame was 100 ms before and 117 ms after. In the fast build there was one frame over 100 ms. Screenshots were off for this test.

@@ -21,6 +21,7 @@ from inventory import inventory, polygonal, BUSINESS, iou
 from observations import towers
 from places import places
 from shops import frontages
+from street_layout import layout
 from streets import streets, furniture, rings, parts, parking_sites
 from terminals import station_contact
 from typology import heights, dimensions
@@ -240,6 +241,7 @@ def compile_town(root, town):
         forecourts=arrival_areas(rows, shapes, road),
         furniture=[r.data() for r in fixtures],
     )
+    layout(data, shapes)
     data['coverage']['parkingGroups'] = parking_sites(data['ways'])
     frontages(data, shapes)
     plan(data, shapes)

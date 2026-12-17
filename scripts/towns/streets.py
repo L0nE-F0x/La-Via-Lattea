@@ -49,6 +49,7 @@ class Way:
     measured: bool = False
     grade: str = ''
     surface: str = ''
+    layer: str = ''
 
     def data(self):
         attributes = dict(ref=self.ref, day=self.day, kind=self.kind)
@@ -60,6 +61,8 @@ class Way:
                 attributes['inferredWidth'] = True
         if self.grade:
             attributes['grade'] = self.grade
+        if self.layer:
+            attributes['layer'] = self.layer
         if self.surface:
             attributes['surface'] = self.surface
         if self.shape.area:
@@ -161,7 +164,18 @@ def streets(root, town):
             width = number(tags.get('width'))
             width = width if width and 0.4 <= width <= 16 else None
             for p in lines(geom):
-                yield Way(ref, day, p, highway, name, width or WIDTH[highway], bool(width), grade, surface)
+                yield Way(
+                    ref,
+                    day,
+                    p,
+                    highway,
+                    name,
+                    width or WIDTH[highway],
+                    bool(width),
+                    grade,
+                    surface,
+                    tags.get('layer', ''),
+                )
 
 
 def furniture(root, town):
@@ -212,7 +226,7 @@ def parking_sites(rows):
             a, b = head(i), head(j)
             parent[max(a, b)] = min(a, b)
     streets = [
-        (r['name'], g.LineString(r['p']))
+        (r['name'], g.LineString(r.get('aligned', r['p'])))
         for r in rows
         if 'name' in r and 'p' in r and isinstance(r['p'][0], list) and not r.get('grade')
     ]

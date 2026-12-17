@@ -210,7 +210,7 @@ def facade_bays(data, hosts, shapes):
     doors = g.STRtree([g.Point(d['wall']) for d in game()[1]['doors']])
     road = g.STRtree(
         [
-            g.LineString(w['p'])
+            g.LineString(w.get('aligned', w['p']))
             for w in data['ways']
             if 'width' in w and not w.get('grade') and len(w.get('p', [])) >= 2
         ]

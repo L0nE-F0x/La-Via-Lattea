@@ -81,7 +81,7 @@ def road_info(ways):
             if p.is_valid and w['kind'] == 'parking' and p.area > 30:
                 plots.append((w, p))
         elif w.get('p') and isinstance(w['p'][0], list):
-            q = g.LineString(w['p'])
+            q = g.LineString(w.get('aligned', w['p']))
             if q.length < 0.12:
                 continue
             if w['kind'] in PATHS:

@@ -13,6 +13,7 @@ from compile import OUT
 from clearance import offset, spaces
 from furnish import rectangle, restrictions
 from roofs import triangulate
+from street_layout import surfaces
 from typology import heights
 from visits import available, gradients
 
@@ -98,6 +99,27 @@ def check(name):
         assert np.all(np.isfinite(levels)) and np.all(high <= 0.33)
     for entry in data['ways'] + data['furniture']:
         assert entry['ref'] and entry['day']
+    # The colour map must cover every surface route right up to the
+    # junction, before snow covers the parts shared with a winter piste.
+    paved = g.union_all([p for p, tone in surfaces(data)], grid_size=0.01).buffer(0.09, quad_segs=3)
+    obstacles = g.union_all(shapes, grid_size=0.01)
+    g.prepare(paved)
+    g.prepare(obstacles)
+    for w in data['ways']:
+        if w.get('grade') == 'tunnel' or 'p' not in w or not isinstance(w['p'][0], list):
+            continue
+        route = w.get('aligned', w['p'])
+        path = g.LineString(route)
+        if 'width' in w:
+            assert paved.covers(path), (w['ref'], path.difference(paved).length)
+        if 'aligned' in w:
+            assert 'alignment' in w['estimated']
+            assert route[0] == w['p'][0] and route[-1] == w['p'][-1]
+            assert path.hausdorff_distance(g.LineString(w['p'])) < 0.5 * w['width']
+        for span in w.get('traces', [route]):
+            q = g.LineString(span)
+            if obstacles.intersects(q):
+                assert q.intersection(obstacles).length <= 0.05, (w['ref'], q)
     keep = restrictions(data, shapes)
     boxes = []
     sources = {(r['ref'], r['day']) for r in data['furniture'] + data['ways']}
