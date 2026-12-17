@@ -49,6 +49,7 @@ source "$CACHE/venv/bin/activate"
 uv pip install -r scripts/towns/requirements.txt
 python scripts/towns/sources.py "$CACHE/data"
 python scripts/towns/osm.py "$CACHE/data"
+python scripts/towns/places.py "$CACHE/data" sestriere
 python scripts/towns/check_inventory.py "$CACHE/data"
 python scripts/towns/audit.py "$CACHE/data"
 python scripts/towns/aerial.py "$CACHE/reference"
@@ -57,3 +58,21 @@ WEBGL=1 CAPTURES="$CACHE/webgl" node scripts/towns/views.mjs
 ```
 
 The camera script compiles an instrumented production build into a unique temporary directory with a local preview. It uses the game loader, terrain, lighting and scenery, with fixed cameras in place of player movement. No camera controls are compiled into the normal build. The standard playtests use the game’s normal controls.
+
+## Sestriere district build
+
+The original [Sestriere centre](phase7/sestriere.md) supplies the fitted arcades and playable shop bays. Compile the district after the audit, with the same checked input folder.
+
+```sh
+python scripts/towns/compile.py "$CACHE/data" sestriere
+python scripts/towns/check_models.py sestriere
+python scripts/towns/roofs.py
+```
+
+The [downloadable district](../public/towns/sestriere.json) separates each footprint's original polygons from changes for routes. Exterior rings are clockwise in east and south coordinates. Ring zero encloses the building, later rings enclose courts. A mapped tower can be a part of a larger complex. The [game clearance model](../scripts/towns/clearance.mjs) includes the actual boarding and unloading areas, pistes, roads, parked vehicle, ticket point, mission stops and chalet decks. The checker re-samples the ground along every wall at intervals of at most 80 cm, with a 1.25 m lattice inside. The underlying terrain is coarser. A stone foundation extends below the lowest sample and a roof must clear the highest one. The geometry tests cover the compiled massing. Artist-model decoration, arcades and shop awnings still need a visual pass.
+
+The [Comune di Sestriere directory](https://www.comune.sestriere.to.it/it-it/vivere-il-comune/shopping-aziende) uses the [municipal legal notices](https://www.comune.sestriere.to.it/it-it/note-legali). Import the public business name, its address and source link. Skip contacts. Match OSM points, address points and business names, then cross-check selected central hotel addresses at [Sestriere tourism](https://sestriere.it/dove-dormire/). Keep contradictory or unplaced records separate. A branch can share a name with another store. Co-located points and old names still need field verification. Do not send a player to an unlocated shop.
+
+The [street review](../scripts/towns/observations.py) records the building ID, reference and date for estimated silhouettes. The most important comparisons so far are [Du Col’s folded glazing](https://www.gruppoabc.it/en/accommodation/hotel-du-col/hotel.html), [Hotel Cristallo’s stacked balconies](https://www.hotelcristallosestriere.com/it/), [the arcades](https://sestriere.it/sestriere-sold-out/), [the two hotel drums](https://www.aurumhotels.it/hotel-torri/photogallery.html) and [the aqua balcony rails at the Olympic Village](https://www.lastampa.it/torino/2025/11/12/news/sestriere_villaggio_olimpico_in_vendita-15392581/). The two smaller towers at the village use circles fitted to the southern arcs of [the OSM complex](https://www.openstreetmap.org/way/217624788). Plate heights, colours and facade finishes are all estimates. The ground floor volume of a large building does not necessarily represent its full height. Records keep both values.
+
+On the Italian side, the [ICE DSM catalogue](https://www.dati.gov.it/node/view-dataset/dataset?id=359ead97-80d9-4444-81cd-f4938bd1d40d) returned no download URL. The regional [accommodation register](https://www.dati.gov.it/node/view-dataset/dataset?id=cec52351-cf22-478a-b2ef-66ab50b02c5b) timed out. No facts are inferred from these unavailable files.

@@ -41,6 +41,12 @@
     "modified": null,
     "sha256": "13167417e9849e48396f89ad4766c07a4e7597e2c37cf7239ffbf5120099c1dc"
   },
+  "comune-shops.html": {
+    "url": "https://www.comune.sestriere.to.it/it-it/vivere-il-comune/shopping-aziende",
+    "fetched": "2026-12-17",
+    "modified": null,
+    "sha256": "8026f37c7343a88d16abde6c5f67b0eeddbb95155ddd541c9428433014e1b360"
+  },
   "ign-batiment-0.json": {
     "url": "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=BDTOPO_V3%3Abatiment&outputFormat=application%2Fjson&SRSNAME=EPSG%3A4326&BBOX=6.692%2C44.914%2C6.750%2C44.946%2CCRS%3A84&count=1000&startIndex=0&sortBy=cleabs",
     "fetched": "2026-12-17",
@@ -118,5 +124,23 @@
     "fetched": "2026-12-17",
     "modified": null,
     "sha256": "5dccc2f1e2014e807663369472dd7c50b5c693cb8cace72bfa4ba0b7497a07c6"
+  },
+  "ses-school.html": {
+    "url": "https://preskige.com/contacts/",
+    "fetched": "2026-12-17",
+    "modified": null,
+    "sha256": "01bb685d95111edff994db9dbf7dd9a1d8e0cb8d8f50cc5da65d14acfce6de72"
+  },
+  "ses-stay.html": {
+    "url": "https://sestriere.it/dove-dormire/",
+    "fetched": "2026-12-17",
+    "modified": null,
+    "sha256": "d5f38c07bcdff470ea82736c3f0b0bd5c8e3e7833c083850a96dbfbe1b56b3b5"
+  },
+  "ses-surf.html": {
+    "url": "https://surfshoppe.com/",
+    "fetched": "2026-12-17",
+    "modified": null,
+    "sha256": "e68189859b94f21e9e8e3df168d1269b7d80b4909fb2759f41c292fe7757fb75"
   }
 }

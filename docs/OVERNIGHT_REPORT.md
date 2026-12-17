@@ -88,12 +88,20 @@ Sestriere comes first because it opens the game and hosts the holiday. The ranki
 | 5 | Borgata | Not started | 255 | 30 | 21 | 164 / 0 | 9 | [Before](overnight/borgata-before.webp) |
 | 6 | Jouvenceaux | Not started | 303 | 179 | 103 | 282 / 0 | 3 | [Before](overnight/jouvenceaux-before.webp) |
 | 7 | Claviere | Not started | 218 | 119 | 46 | 180 / 9 | 21 | [Before](overnight/claviere-before.webp) |
-| 8 | Sestriere | Not started | 336 | 208 | 166 | 296 / 1 | 92 | [Before](overnight/sestriere-before.webp) |
+| 8 | Sestriere | Partly done | 336 | 208 | 166 | 296 / 1 | 92 | [Before](overnight/sestriere-before.webp) |
 | 9 | Sansicario | Not started | 189 | 74 | 31 | 168 / 2 | 11 | [Before](overnight/sansicario-before.webp) |
 
 “Good overlap” requires one building per match with at least 50% intersection over union, measured against the old rectangles, town polygons and towers. 129 of the 4,296 outlines match within the stricter 90% threshold. These counts cover the [nine study areas](../scripts/towns/districts.py), not whole municipalities. They describe mapped features, not a census. A business name on a map does not confirm that it is trading today. The original 146 playable doors mainly use fictional names. They are not 146 verified businesses.
 
 The current [audit and source notes](TOWN_SURVEY.md) give the places, roads, parking areas, dates and biggest gaps. Sestriere has 296 buildings with a source height, but only one matched footprint with an explicit floor count. Across all nine areas only three matched outlines give a roof form. Facade and roof reconstructions need separate evidence or an estimate flag.
+
+### Sestriere work in progress
+
+The survey checkpoint is `21e9937`. The [municipal directory](https://www.comune.sestriere.to.it/it-it/vivere-il-comune/shopping-aziende) supplies additional names and addresses. Several street numbers share one regional address point. Those are approximate building locations. I am cross-checking names and keeping unresolved records off the street. The two existing playable partner doors remain approximate, checked against [Surf Shoppe](https://surfshoppe.com/) and [Preskige](https://preskige.com/contacts/).
+
+The OSM tower records have 13 and 17 levels. Those are parts of larger footprints, in addition to the single floor count for a whole matched building. The six registered lift buildings overlap operational lifts. Duplicating them as closed houses would block boarding. The [regional surface model](https://www.geoportale.piemonte.it/geonetwork/geonetwork/api/records/r_piemon%3A12a0bdd2-166a-4825-8645-1a4605b70f48) has no public file link in its catalogue entry. The service for the regional accommodation register timed out. The building volume heights can be lower than the visible upper floors. For instance, the 7 m record at [Hotel Cristallo](https://www.hotelcristallosestriere.com/it/) cannot describe all of its visible balconies. I am keeping the raw measurement separate from the estimated silhouette.
+
+The first [Sestriere data build](../public/towns/sestriere.json) has 326 building shapes, six working stations and one restaurant terrace. Three small structures were set aside to protect a piste or arrival. 322 shapes meet the 90% overlap test. 141 model heights, 325 floor counts and all roof and facade treatments are estimates. 21 have individual photographic references. The joined data contains 130 business locations and 20 unresolved listings. An unresolved listing can be a second or older record for the same business. These figures describe the data build. Rendering and street checks are in progress.
 
 ### Performance
 
@@ -117,4 +125,4 @@ Fixed cameras on this PC use Chromium WebGPU High at 1280 × 720 and WebGL 2 Bal
 
 The riding checkpoint has 717 passing tests. The external TypeScript comparison has 382 existing diagnostics and no new ones. The main WebGPU and WebGL 2 checks passed on desktop and emulated touch, including chair, gondola and tram rides, skating clear, switch landings, steering, braking and walking. The two-day holiday check also passed with keyboard and touch.
 
-No new Meshy credits used so far. Test records and the original production build are in `~/.local/share/via-lattea/handoffs/overnight-cd8d5ef/`.
+Seven Meshy jobs used **245 credits**, checked against receipts and the balance. These cover a bench, litter bin, planter, ski rack, café table, city car and minibus. Blender produced close and distant versions with shared materials. In-game review is pending. No credits purchased. Test records and the original production build are in `~/.local/share/via-lattea/handoffs/overnight-cd8d5ef/`.

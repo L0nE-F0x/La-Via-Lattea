@@ -1,0 +1,124 @@
+"""Visual interpretations. None of these overrides is a measured height.
+
+Use stable source features to select facades. Names, geometry and dates of
+the source features are read separately. Images are never packaged or baked.
+"""
+
+from dataclasses import dataclass
+import math
+
+import numpy as np
+from inventory import number, mapped
+
+
+@dataclass(frozen=True)
+class Observation:
+    url: str
+    levels: int
+    roof: str
+    finish: str
+    colour: str
+    checked: str = '2026-12-17'
+
+
+OLYMPIC = 'https://www.lastampa.it/torino/2025/11/12/news/sestriere_villaggio_olimpico_in_vendita-15392581/'
+DRUMS = 'https://www.aurumhotels.it/hotel-torri/photogallery.html'
+TOWER = 'https://sestriere.it/dove-dormire/'
+GRAN = 'https://www.gruppoabc.it/en/accommodation/hotel-gran-roc/hotel.html'
+PALACE = 'https://www.hoteles.com/en/ho341873/resort-palace-sestriere-1-e-2-sestriere-italy/'
+COL = 'https://www.gruppoabc.it/en/accommodation/hotel-du-col/hotel.html'
+PIAZZA = 'https://sestriere.it/sestriere-sold-out/'
+SAVOY = 'https://hotelsavoysestriere.com/en/story-of-sestriere/'
+FRAITEVE = (
+    'https://reserving.com/hotels/europe/italy/piedmont/turin/sestriere/il-fraitevino-hotel-bed-breakfast'
+)
+CRISTALLO = 'https://www.hotelcristallosestriere.com/it/'
+MUSEUM = 'https://www.museotorino2006.com/foto-gallery.html'
+
+# Estimated visible storeys of the street wing and roof above that wing.
+# The tall drums at three complexes have their own massing and survey.
+SITES = {
+    '001263/edifc/49': Observation(COL, 5, 'folded', 'du-col', '975638'),
+    '001263/edifc/96': Observation(PIAZZA, 2, 'gabled', 'cinema', 'a48163'),
+    '001263/edifc/164': Observation(PIAZZA, 5, 'gabled', 'louset', 'f1e1bb'),
+    '001263/edifc/166': Observation(PIAZZA, 2, 'gabled', 'fraiteve', '986f54'),
+    '001263/edifc/165': Observation(MUSEUM, 3, 'gabled', 'west', 'd6c7b6'),
+    '001263/edifc/612': Observation(FRAITEVE, 4, 'hipped', 'loggia', 'c3825d'),
+    '001263/edifc/163': Observation(CRISTALLO, 8, 'flat', 'cristallo', 'ac623b'),
+    '001263/edifc/625': Observation(SAVOY, 5, 'gabled', 'savoy', 'faf5e9'),
+    '001263/edifc/48': Observation(GRAN, 4, 'flat', 'gran-roc', 'd7d3c6'),
+    '001263/edifc/604': Observation(PALACE, 6, 'flat', 'palace', '71675e'),
+    '001263/edifc/205': Observation(PALACE, 6, 'flat', 'palace', '72675c'),
+    '001263/edifc/609': Observation(TOWER, 3, 'gabled', 'savoy', 'f4ead9'),
+    '001263/edifc/605': Observation(DRUMS, 2, 'flat', 'modern', 'f4efdf'),
+    '001263/edifc/606': Observation(OLYMPIC, 4, 'flat', 'olympic-core', 'f5f1e9'),
+    '001263/edifc/629': Observation(SAVOY, 1, 'gabled', 'church', '85786d'),
+    **{
+        '001263/edifc/' + fid: Observation(OLYMPIC, levels, 'flat', 'olympic', 'f1f2e9')
+        for fid, levels in [('610', 4), ('619', 4), ('620', 4), ('37', 4), ('623', 2), ('643', 2)]
+    },
+}
+
+
+def circle(points):
+    pts = np.array(points)
+    a, b, c = np.linalg.lstsq(
+        np.column_stack([pts * 2, np.ones(len(pts))]), np.sum(pts**2, axis=1), rcond=None
+    )[0]
+    return [round(float(a), 2), round(float(b), 2), round(math.sqrt(c + a * a + b * b), 2)]
+
+
+def towers(root, town):
+    if town != 'sestriere':
+        return []
+    result = []
+    for key, day, shape, tags in mapped(root, town):
+        way = key.split('v')[0]
+        if way in ('w217624706', 'w707051738'):
+            levels = int(number(tags['building:levels']))
+            x, z = shape.centroid.coords[0]
+            radius = math.sqrt(shape.area / math.pi)
+            result.append(
+                dict(
+                    kind='rossa' if way == 'w217624706' else 'bianca',
+                    ref=key,
+                    day=day,
+                    x=round(x, 2),
+                    z=round(z, 2),
+                    radius=round(radius, 2),
+                    floors=levels,
+                    pitch=3.05,
+                    photo=DRUMS,
+                    checked='2026-12-17',
+                    estimates=['pitch', 'facade', 'roof'],
+                )
+            )
+        elif way == 'w217624788':
+            # Two cylindrical upper wings over the irregular podium are
+            # indistinct in the ground-level polygon. Fit the two south arcs
+            # of the OSM building and compare to the public 2012 orthophoto.
+            coords = shape.exterior.coords[:-1]
+            for left in (True, False):
+                arc = [
+                    (x, z) for x, z in coords if (x < -383 and z >= 517 if left else x > -362 and z >= 510)
+                ]
+                assert len(arc) >= 5
+                x, z, r = circle(arc)
+                assert 8 < r < 14
+                result.append(
+                    dict(
+                        kind='atleti',
+                        ref=key,
+                        day=day,
+                        x=x,
+                        z=z,
+                        radius=r,
+                        floors=8,
+                        pitch=3.05,
+                        photo=OLYMPIC,
+                        checked='2026-12-17',
+                        estimates=['center', 'radius', 'floors', 'pitch', 'facade', 'roof'],
+                    )
+                )
+    assert len(result) == 4
+    return result
