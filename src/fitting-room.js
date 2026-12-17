@@ -1,5 +1,6 @@
 import * as T from 'three/webgpu'
 import { drawPrint, kitPrint } from './equipment.js'
+import { restorePreviewTextures } from './alpine-surface.js'
 import { person } from './people.js'
 import { preparePlayer, removePlayer } from './player.js'
 import { pauseTextureRelease, resumeTextureRelease } from './texture-memory.js'
@@ -26,7 +27,7 @@ export async function fittingRoom(host) {
   pauseTextureRelease()
   const renderer = new T.WebGPURenderer({ alpha: true, antialias: true, forceWebGL: true })
   try {
-    await renderer.init()
+    await Promise.all([renderer.init(), restorePreviewTextures()])
   } catch (err) {
     resumeTextureRelease()
     throw err

@@ -27,7 +27,13 @@ function buildStarField() {
   return { data: field, width: size, height: size }
 }
 
-function createDeferredStarMap(uvNode) {
+let activeEnsureStars = null
+
+export function ensureStars() {
+  activeEnsureStars?.()
+}
+
+function createDeferredStarMap(uvNode, stars) {
   const placeholder = new T.DataTexture(new Uint8Array(1), 1, 1, T.RedFormat)
   placeholder.generateMipmaps = false
   placeholder.minFilter = T.LinearFilter
@@ -54,10 +60,17 @@ function createDeferredStarMap(uvNode) {
       full.image = buildStarField()
       full.needsUpdate = true
     })
-    // Swap TextureNode.value onto a freshly sized 2048x2048 texture so WebGPU
-    // allocates a matching GPUTexture instead of writing 2048x2048 into 1x1.
+    // Swap TextureNode.value onto a freshly sized 2048x2048 texture outside
+    // any active render pass, and defer placeholder disposal to the next frame.
     starNode.value = full
-    placeholder.dispose()
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(() => placeholder.dispose())
+    } else {
+      placeholder.dispose()
+    }
+  }
+  activeEnsureStars = () => {
+    if (!populated && stars.value > 0.001) populate()
   }
   if (typeof window !== 'undefined') {
     if (typeof requestIdleCallback === 'function') {
@@ -103,7 +116,7 @@ export function skyDome(
   const disc = sunlight.smoothstep(0.999941, 0.999974).mul(3.2)
   const glow = sunTint.mul(aureole).add(disc).mul(sunshine)
 
-  const starChart = createDeferredStarMap(eye.xz.div(height.add(1)).mul(0.5).add(0.5))
+  const starChart = createDeferredStarMap(eye.xz.div(height.add(1)).mul(0.5).add(0.5), stars)
   const chart = starChart.node.r
   const heavens = vec3(0.75, 0.86, 1).mul(chart).mul(height.smoothstep(0.02, 0.24)).mul(stars)
   const alignment = eye.dot(lunarVector).clamp()
@@ -146,8 +159,5 @@ export function skyDome(
   mat.colorNode = blend(thin, billows, cover.mul(0.965)).add(glow.mul(cover.mul(0.84).oneMinus()))
   const skyMesh = new T.Mesh(new T.SphereGeometry(24300, 40, 24), mat)
   skyMesh.renderOrder = 100
-  skyMesh.onBeforeRender = () => {
-    if (stars.value > 0.001) starChart.ensure()
-  }
   return skyMesh
 }

@@ -15,6 +15,7 @@ import { prepareSurfaces, surfaceFiltering, focusGlass } from './alpine-surface.
 import { grain } from './craft.js'
 import { prepareVillageFacades } from './village-material.js'
 import { releaseWindowTargets, windowRenderer } from './window-view.js'
+import { ensureStars } from './sky.js'
 import {
   prepareGrain,
   restoreAllTextures,
@@ -167,7 +168,15 @@ export async function createView(prefs, { houses, road }, onStage, kit = normali
         console.warn('Switching to WebGL 2', info.message)
         ready = false
         setMainRenderer(null)
-        renderer.domElement.remove()
+        if (activeInteriorWindows) {
+          releaseWindowTargets(activeInteriorWindows, true)
+          activeInteriorWindows = null
+        }
+        const stale = renderer
+        try {
+          stale.dispose()
+        } catch {}
+        stale.domElement.remove()
         await setup(true)
         await restoreAllTextures()
         configure()
@@ -195,6 +204,14 @@ export async function createView(prefs, { houses, road }, onStage, kit = normali
           if (restoringContext) return
           restoringContext = true
           try {
+            if (activeInteriorWindows) {
+              releaseWindowTargets(activeInteriorWindows, true)
+              activeInteriorWindows = null
+            }
+            const stale = renderer
+            try {
+              stale.dispose()
+            } catch {}
             canvas.remove()
             await setup(true)
             await restoreAllTextures()
@@ -354,6 +371,7 @@ export async function createView(prefs, { houses, road }, onStage, kit = normali
     focusGlass(p)
     terrain.focus(p, kind, rot + spin, carve?.cant, support)
     trees.sight.fit(camera, p, actors[kind])
+    ensureStars()
     if (pipeline && prefs.quality === 'High') pipeline()
     else renderer.render(scene, camera)
   }
@@ -447,6 +465,7 @@ export async function createView(prefs, { houses, road }, onStage, kit = normali
       const auto = sun.shadow.autoUpdate
       sun.shadow.autoUpdate = false
       sun.shadow.needsUpdate = true
+      ensureStars()
       try {
         drawWindows(renderer, scene, room, prefs.quality)
       } finally {
@@ -457,7 +476,10 @@ export async function createView(prefs, { houses, road }, onStage, kit = normali
       } else renderer.render(room.scene, room.camera)
     },
     configure,
-    setHour: terrain.setHour,
+    setHour(hour) {
+      terrain.setHour(hour)
+      ensureStars()
+    },
     setResort: terrain.setResort,
     get backend() {
       return renderer.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL 2'

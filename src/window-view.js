@@ -67,13 +67,17 @@ function through(camera, target, system, bank, low, high, distance, x, y, far, r
   camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert()
 }
 
-export function releaseWindowTargets(windows) {
+export function releaseWindowTargets(windows, dispose = false) {
   if (!windows?.banks) return
   for (const bank of windows.banks) {
     bank.street.samples = 0
     bank.street.setSize(1, 1)
     bank.mirror.samples = 0
     bank.mirror.setSize(1, 1)
+    if (dispose) {
+      bank.street.dispose()
+      bank.mirror.dispose()
+    }
     bank._mirrorKey = ''
   }
 }

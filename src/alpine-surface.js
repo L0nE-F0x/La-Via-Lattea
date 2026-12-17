@@ -19,8 +19,10 @@ import { darkness, sunset, overcast } from './daylight.js'
 import { detailMap, faceNormal, grainTile, loadDetail, scan } from './surface-detail.js'
 import {
   applyLoadedImage,
+  isTextureReleased,
   loadBitmapImage,
   releaseAfterUpload,
+  restoreTexture,
   updateTextureAnisotropy,
 } from './texture-memory.js'
 
@@ -67,6 +69,17 @@ export function surfaceFiltering(samples) {
   for (const map of [paint, surface, detailMap]) {
     updateTextureAnisotropy(map, samples)
   }
+}
+
+// Re-hydrate rider-preview textures (detailMap & skyline reflection peaks) ONLY
+// when they were already loaded by the main game and released after upload.
+// Does zero network work when opening the fitting room on the title screen.
+export async function restorePreviewTextures() {
+  const tasks = []
+  for (const map of [detailMap, peaks]) {
+    if (isTextureReleased(map)) tasks.push(restoreTexture(map))
+  }
+  if (tasks.length) await Promise.allSettled(tasks)
 }
 
 const sites = [

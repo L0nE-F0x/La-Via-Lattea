@@ -68,17 +68,15 @@ export function isTextureReleased(tex) {
 }
 
 // Decode an image off the main thread when ImageBitmapLoader is supported.
-// Note: WebGL 2 ignores UNPACK_FLIP_Y_WEBGL on ImageBitmap inputs, so we pre-flip
-// via imageOrientation:'flipY' and store flipY=false on the texture for WebGL 2,
-// while WebGPU honors copyExternalImageToTexture flipY directly. To keep both
-// WebGPU and WebGL 2 100% consistent (zero upside-down mismatch, zero WebGL
-// warnings), we keep flipY=true with ImageBitmapLoader imageOrientation:'none' on
-// WebGPU OR pre-flip with flipY=false on WebGL 2 — configured per active backend
-// via setActiveBackend(), defaulting to WebGL-safe pre-flip when unknown.
-let activeBackendIsWebGPU = null
-
-export function setActiveBackend(isWebGPU) {
-  activeBackendIsWebGPU = Boolean(isWebGPU)
+// WebGL 2 ignores UNPACK_FLIP_Y_WEBGL on ImageBitmap inputs, while Three.js
+// WebGPU and WebGL 2 BOTH render pre-flipped ImageBitmaps (imageOrientation:
+// 'flipY') with tex.flipY = false identically (verified empirically on both
+// backends). Using one unified pre-flipped representation ensures shared
+// textures work cleanly even when a WebGPU main session opens fittingRoom's
+// secondary WebGL 2 preview renderer.
+export function setActiveBackend() {
+  // Kept as a no-op export for API compatibility; ImageBitmap orientation is
+  // unified across WebGPU and WebGL 2.
 }
 
 export async function loadBitmapImage(url, { flipY = true } = {}) {
@@ -86,12 +84,8 @@ export async function loadBitmapImage(url, { flipY = true } = {}) {
     const image = await getImageLoader().loadAsync(url)
     return { image, isBitmap: false, flipY }
   }
-  // On WebGL 2, UNPACK_FLIP_Y_WEBGL is ignored for ImageBitmap, so pre-flip in
-  // createImageBitmap and set texture.flipY = false.
-  // On WebGPU, WebGPUBackend copies ImageBitmap directly with texture.flipY.
-  const preFlip = flipY && activeBackendIsWebGPU !== true
-  const image = await getBitmapLoader(preFlip).loadAsync(url)
-  return { image, isBitmap: true, flipY: preFlip ? false : flipY }
+  const image = await getBitmapLoader(flipY).loadAsync(url)
+  return { image, isBitmap: true, flipY: false }
 }
 
 export function applyLoadedImage(tex, loaded) {
@@ -236,12 +230,11 @@ export function prepareGrain(existingImage = null) {
   }
   const adoptOrLoad = async () => {
     if (existingImage && canUseImageBitmap()) {
-      const preFlip = activeBackendIsWebGPU !== true
       const bitmap = await createImageBitmap(existingImage, {
         premultiplyAlpha: 'none',
-        imageOrientation: preFlip ? 'flipY' : 'none',
+        imageOrientation: 'flipY',
       })
-      applyLoadedImage(tex, { image: bitmap, isBitmap: true, flipY: !preFlip })
+      applyLoadedImage(tex, { image: bitmap, isBitmap: true, flipY: false })
       return tex
     }
     return loadGrain()
