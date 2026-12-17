@@ -10,6 +10,7 @@ import { at, bearing, distance, nearest, point, prepare, wrap } from './routes.j
 import { kandaharBays, kandaharDetails, kandaharStart } from './kandahar.js'
 import { centreNetwork, walkingSigns, squareLamps } from './sestriere-centre.js'
 import { bays, boxDistance, garage, highway, markerPoles, roundabout, townLanes } from './town-lanes.js'
+import { releaseAfterUpload } from './texture-memory.js'
 
 // The crossover's footprint and wheelbase, in metres.
 export const carSize = { half: 1.035, reach: 2.2, wheelbase: frontAxle - rearAxle }
@@ -183,23 +184,32 @@ export function signBatch(owner, plates, side = T.DoubleSide) {
   const slotW = 512,
     slotH = 96
   const canvas = document.createElement('canvas')
-  canvas.width = cols * slotW
-  canvas.height = rows * slotH
-  const ctx = canvas.getContext('2d')
-  ctx.font = '700 60px "Barlow Condensed",sans-serif'
-  ctx.textAlign = 'center'
-  ctx.textBaseline = 'middle'
-  for (let i = 0; i < entries.length; i++) {
-    const { text, bg, fg } = entries[i]
-    const cx = (i % cols) * slotW,
-      cy = Math.floor(i / cols) * slotH
-    ctx.fillStyle = bg
-    ctx.fillRect(cx, cy, slotW, slotH)
-    ctx.fillStyle = fg
-    ctx.fillText(text, cx + 256, cy + 46, 470)
+  const width = cols * slotW,
+    height = rows * slotH
+  function paintSigns(target) {
+    target.width = width
+    target.height = height
+    const ctx = target.getContext('2d')
+    ctx.font = '700 60px "Barlow Condensed",sans-serif'
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    for (let i = 0; i < entries.length; i++) {
+      const { text, bg, fg } = entries[i]
+      const cx = (i % cols) * slotW,
+        cy = Math.floor(i / cols) * slotH
+      ctx.fillStyle = bg
+      ctx.fillRect(cx, cy, slotW, slotH)
+      ctx.fillStyle = fg
+      ctx.fillText(text, cx + 256, cy + 46, 470)
+    }
   }
+  paintSigns(canvas)
   const map = new T.CanvasTexture(canvas)
   map.colorSpace = T.SRGBColorSpace
+  releaseAfterUpload(map, (tex) => {
+    paintSigns(tex.image)
+    tex.needsUpdate = true
+  })
   const mat = new T.MeshBasicMaterial({ map, side })
   const pos = [],
     norm = [],
@@ -254,37 +264,66 @@ export function surfaceMesh(town, grain, owner, spaces = bays) {
   const tileSize = 120
   const tileIdx = new Map()
   const tileBounds = new Map()
+  const spaceMeta = spaces.map((b) => ({
+    x: b.p[0],
+    z: b.p[1],
+    hw: b.w * 0.5,
+    hl: b.l * 0.5,
+    r: Math.hypot(b.w, b.l) * 0.5 + 0.5,
+    c: Math.cos(b.yaw),
+    s: Math.sin(b.yaw),
+  }))
+  const hit = { lane: null }
+  const rx0 = roundabout.p[0],
+    rz0 = roundabout.p[1],
+    rRad = roundabout.radius
   const vertex = (k) => {
-    if (index.has(k)) return index.get(k)
+    const existing = index.get(k)
+    if (existing !== undefined) return existing
     const x = west + (k % cols),
       z = north + Math.floor(k / cols)
     let d = Infinity,
       lot = 0
     if (town.streets) {
-      const hit = {}
+      hit.lane = null
       d = town.streets(x, z, hit) + (hit.lane?.half ?? 0)
       lot = +!!hit.lane?.lot
     } else
-      for (const l of town.lanes) {
-        const q = nearest(l.line, [x, z]).d
+      for (let i = 0; i < town.lanes.length; i++) {
+        const l = town.lanes[i]
+        const q = l.dist ? l.dist(x, z, d * d) : nearest(l.line, [x, z]).d
         if (q < d) {
           d = q
           lot = +!!l.lot
         }
       }
-    const ring = Math.abs(distance([x, z], roundabout.p) - roundabout.radius)
+    const ring = Math.abs(Math.hypot(x - rx0, z - rz0) - rRad)
     if (town.sp && ring < d) {
       d = ring
       lot = 0
     }
     if (town.lotEdge && town.lotEdge(x, z) < 0.5) lot = 2
-    else if (spaces.some((b) => boxDistance([...b.p, b.w, b.l, b.yaw], x, z) < 0.5)) lot = 1
+    else {
+      for (let i = 0; i < spaceMeta.length; i++) {
+        const b = spaceMeta[i]
+        const dx = x - b.x,
+          dz = z - b.z
+        if (Math.abs(dx) > b.r || Math.abs(dz) > b.r) continue
+        const u = Math.abs(b.c * dx - b.s * dz) - b.hw
+        const v = Math.abs(b.s * dx + b.c * dz) - b.hl
+        if (Math.hypot(u > 0 ? u : 0, v > 0 ? v : 0) + Math.min(0, u > v ? u : v) < 0.5) {
+          lot = 1
+          break
+        }
+      }
+    }
     pos.push(x, level[k], z)
     kerb.push(Math.min(verge[k], 3))
     track.push(d)
     packed.push(lot)
-    index.set(k, pos.length / 3 - 1)
-    return pos.length / 3 - 1
+    const id = pos.length / 3 - 1
+    index.set(k, id)
+    return id
   }
   for (const k of cells) {
     const a = vertex(k),

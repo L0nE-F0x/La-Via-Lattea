@@ -3,6 +3,7 @@ import { attribute, mix, texture, vec3 } from 'three/tsl'
 import { Batch, V, mesh } from './geometry.js'
 import { at, bearing, distance, point, widthAt, forkAngles, nextFork } from './routes.js'
 import { slideBox } from './contacts.js'
+import { releaseAfterUpload, restoreTexture } from './texture-memory.js'
 
 const width = 4.6,
   height = 0.86,
@@ -110,26 +111,34 @@ function paint(ctx, { run, angle }, index) {
 function signAtlas(signs) {
   const panels = signs.flatMap((b) => b.panels)
   const rows = Math.ceil(panels.length / columns)
-  const canvas = document.createElement('canvas')
-  canvas.width = columns * tileWidth
-  canvas.height = Math.max(1, rows) * tileHeight
-  const ctx = canvas.getContext('2d', { willReadFrequently: true })
+  const atlasW = columns * tileWidth
+  const atlasH = Math.max(1, rows) * tileHeight
   // The sign colour lives on the quad. Only the white lettering needs a
   // mipmapped texture, so a single coverage channel serves all four grades.
-  const coverage = new Uint8Array(canvas.width * canvas.height)
-  const map = new T.DataTexture(coverage, canvas.width, canvas.height, T.RedFormat)
+  function renderCoverage() {
+    const canvas = document.createElement('canvas')
+    canvas.width = atlasW
+    canvas.height = atlasH
+    const ctx = canvas.getContext('2d', { willReadFrequently: true })
+    panels.forEach((p, i) => paint(ctx, p, i))
+    const { data } = ctx.getImageData(0, 0, atlasW, atlasH)
+    const coverage = new Uint8Array(atlasW * atlasH)
+    for (let i = 0; i < coverage.length; i++) coverage[i] = data[4 * i + 3]
+    canvas.width = canvas.height = 0
+    return coverage
+  }
+  const map = new T.DataTexture(renderCoverage(), atlasW, atlasH, T.RedFormat)
   map.generateMipmaps = true
   map.minFilter = T.LinearMipmapLinearFilter
   map.magFilter = T.LinearFilter
   map.anisotropy = 4
-  function draw() {
-    panels.forEach((p, i) => paint(ctx, p, i))
-    const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height)
-    for (let i = 0; i < coverage.length; i++) coverage[i] = data[4 * i + 3]
-    map.needsUpdate = true
-  }
-  draw()
-  if (!document.fonts.check('700 36px "Barlow Condensed"')) document.fonts.ready.then(draw)
+  map.needsUpdate = true
+  releaseAfterUpload(map, (tex) => {
+    tex.image.data = renderCoverage()
+    tex.needsUpdate = true
+  })
+  if (!document.fonts.check('700 36px "Barlow Condensed"'))
+    document.fonts.ready.then(() => restoreTexture(map))
   const material = new T.MeshLambertNodeMaterial()
   material.colorNode = mix(attribute('color', 'vec3'), vec3(1), texture(map).r)
   const plate = new T.PlaneGeometry(width, height)

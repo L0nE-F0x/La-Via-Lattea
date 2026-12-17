@@ -304,21 +304,50 @@ export function parkShape(line, ground, site = parkSite, jumps = site.slim ? sli
     },
     [Infinity, Infinity, -Infinity, -Infinity],
   )
-  const outside = (x, z) => x < bounds[0] || x > bounds[2] || z < bounds[1] || z > bounds[3]
+  const [minX, minZ, maxX, maxZ] = bounds
   function find(x, z) {
-    if (outside(x, z)) return null
-    for (const f of features) {
-      const [u, v] = f.local(x, z)
-      if (f.covers(u, v)) return { f, u, v }
+    if (x < minX || x > maxX || z < minZ || z > maxZ) return null
+    for (let i = 0; i < features.length; i++) {
+      const f = features[i]
+      const dx = x - f.origin[0],
+        dz = z - f.origin[1]
+      const u = f.heading[0] * dx + f.heading[1] * dz
+      if (!(u > f.reach[0] && u < f.reach[1])) continue
+      const v = f.heading[1] * dx - f.heading[0] * dz
+      if (Math.abs(v) < f.half) return { f, u, v }
     }
     return null
   }
   function height(x, z) {
     const base = ground(x, z)
-    const hit = find(x, z)
-    return hit ? hit.f.height(hit.u, hit.v, base) : base
+    if (x < minX || x > maxX || z < minZ || z > maxZ) return base
+    for (let i = 0; i < features.length; i++) {
+      const f = features[i]
+      const dx = x - f.origin[0],
+        dz = z - f.origin[1]
+      const u = f.heading[0] * dx + f.heading[1] * dz
+      if (!(u > f.reach[0] && u < f.reach[1])) continue
+      const v = f.heading[1] * dx - f.heading[0] * dz
+      if (Math.abs(v) < f.half) return f.height(u, v, base)
+    }
+    return base
   }
-  const lift = (x, z) => height(x, z) - ground(x, z)
+  function lift(x, z) {
+    if (x < minX || x > maxX || z < minZ || z > maxZ) return 0
+    for (let i = 0; i < features.length; i++) {
+      const f = features[i]
+      const dx = x - f.origin[0],
+        dz = z - f.origin[1]
+      const u = f.heading[0] * dx + f.heading[1] * dz
+      if (!(u > f.reach[0] && u < f.reach[1])) continue
+      const v = f.heading[1] * dx - f.heading[0] * dz
+      if (Math.abs(v) < f.half) {
+        const base = ground(x, z)
+        return f.height(u, v, base) - base
+      }
+    }
+    return 0
+  }
 
   // The kicker under the board, until the moment it leaves the lip.
   function ramp([x, z], margin = 0.35) {

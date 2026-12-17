@@ -60,7 +60,6 @@ export function mountainRoad(points, survey) {
     return h / 81
   })
   const cell = (x) => Math.floor(x / 16)
-  const bins = new Map()
   const reach = 16
   // A dipped beam fans out to both sides of the lane. On a bend its
   // outer vertices can reach well past the tunnel wall.
@@ -69,37 +68,90 @@ export function mountainRoad(points, survey) {
     east = -Infinity,
     north = Infinity,
     south = -Infinity
+  for (let i = 0; i <= n; i++) {
+    const x = path[i][0],
+      z = path[i][1]
+    if (x < west) west = x
+    if (x > east) east = x
+    if (z < north) north = z
+    if (z > south) south = z
+  }
+  const minCX = cell(west - tunnelReach),
+    maxCX = cell(east + tunnelReach)
+  const minCZ = cell(north - tunnelReach),
+    maxCZ = cell(south + tunnelReach)
+  const gridW = maxCX - minCX + 1,
+    gridH = maxCZ - minCZ + 1
+  const useFlat = gridW > 0 && gridH > 0 && gridW * gridH <= 1_000_000
+  const aboveBins = useFlat ? new Array(gridW * gridH) : new Map()
+  const gradeBins = useFlat ? new Array(gridW * gridH) : new Map()
+  const pushBin = (store, a, b, seg) => {
+    const key = useFlat ? a - minCX + (b - minCZ) * gridW : a + b * 8192
+    if (useFlat) {
+      let bucket = store[key]
+      if (!bucket) store[key] = bucket = []
+      bucket.push(seg)
+    } else {
+      let bucket = store.get(key)
+      if (!bucket) {
+        bucket = []
+        store.set(key, bucket)
+      }
+      bucket.push(seg)
+    }
+  }
   for (let i = 0; i < n; i++) {
     const [x, z] = path[i],
       [X, Z] = path[i + 1]
-    west = Math.min(west, x, X)
-    east = Math.max(east, x, X)
-    north = Math.min(north, z, Z)
-    south = Math.max(south, z, Z)
     const u = X - x,
       v = Z - z
     const segment = { i, x, z, u, v, inv: 1 / (u * u + v * v) }
+    const x0 = x < X ? x : X,
+      x1 = x > X ? x : X
+    const z0 = z < Z ? z : Z,
+      z1 = z > Z ? z : Z
+    const a0 = cell(x0 - reach),
+      a1 = cell(x1 + reach)
+    const b0 = cell(z0 - reach),
+      b1 = cell(z1 + reach)
+    for (let a = a0; a <= a1; a++)
+      for (let b = b0; b <= b1; b++) pushBin(aboveBins, a, b, segment)
     const pad = tunnelDepth(i * step) >= -step ? tunnelReach : reach
-    for (let a = cell(Math.min(x, X) - pad); a <= cell(Math.max(x, X) + pad); a++)
-      for (let b = cell(Math.min(z, Z) - pad); b <= cell(Math.max(z, Z) + pad); b++) {
-        const key = a + b * 8192
-        if (!bins.has(key)) bins.set(key, [])
-        bins.get(key).push(segment)
-      }
+    const ga0 = cell(x0 - pad),
+      ga1 = cell(x1 + pad)
+    const gb0 = cell(z0 - pad),
+      gb1 = cell(z1 + pad)
+    for (let a = ga0; a <= ga1; a++)
+      for (let b = gb0; b <= gb1; b++) pushBin(gradeBins, a, b, segment)
   }
+  const boundWest = west - reach,
+    boundEast = east + reach,
+    boundNorth = north - reach,
+    boundSouth = south + reach
+  const reachSq = reach * reach,
+    tunnelReachSq = tunnelReach * tunnelReach
   function sample(x, z, above) {
     // Keep the distant terrain rings and the other resorts off the grid lookup.
-    if (z < north - reach || z > south + reach || x < west - reach || x > east + reach) return survey(x, z)
-    const bin = bins.get(cell(x) + cell(z) * 8192)
+    if (z < boundNorth || z > boundSouth || x < boundWest || x > boundEast) return survey(x, z)
+    const cx = Math.floor(x / 16),
+      cz = Math.floor(z / 16)
+    const bin = useFlat
+      ? (above ? aboveBins : gradeBins)[cx - minCX + (cz - minCZ) * gridW]
+      : (above ? aboveBins : gradeBins).get(cx + cz * 8192)
     if (!bin) return survey(x, z)
-    let best = (above ? reach : tunnelReach) ** 2,
+    let best = above ? reachSq : tunnelReachSq,
       k = -1,
       f = 0
-    for (const q of bin) {
+    for (let idx = 0; idx < bin.length; idx++) {
+      const q = bin[idx]
       const dx = x - q.x,
         dz = z - q.z
-      const t = clamp((dx * q.u + dz * q.v) * q.inv)
-      const d = (dx - t * q.u) ** 2 + (dz - t * q.v) ** 2
+      let t = (dx * q.u + dz * q.v) * q.inv
+      if (t < 0) t = 0
+      else if (t > 1) t = 1
+      const ex = dx - t * q.u,
+        ez = dz - t * q.v
+      const d = ex * ex + ez * ez
       if (d < best) {
         best = d
         k = q.i

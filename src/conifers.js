@@ -3,6 +3,7 @@ import { normalViewGeometry } from 'three/tsl'
 import { Batch, V, random } from './geometry.js'
 
 import { canvas, paintTree } from './tree-art.js'
+import { releaseAfterUpload } from './texture-memory.js'
 export { cutout } from './tree-art.js'
 
 function brush(c) {
@@ -12,9 +13,10 @@ function brush(c) {
   return tex
 }
 
-export function trunk(instanced) {
-  const c = canvas(256, 1024),
-    ctx = c.getContext('2d'),
+function paintBark(c) {
+  c.width = 256
+  c.height = 1024
+  const ctx = c.getContext('2d'),
     rng = random(1421)
   ctx.fillStyle = '#604236'
   ctx.fillRect(0, 0, c.width, c.height)
@@ -39,9 +41,18 @@ export function trunk(instanced) {
     ctx.strokeStyle = '#2f1f1caa'
     ctx.stroke()
   }
+}
+
+export function trunk(instanced) {
+  const c = canvas(256, 1024)
+  paintBark(c)
   const bark = brush(c)
   bark.wrapT = T.RepeatWrapping
   bark.repeat.y = 2
+  releaseAfterUpload(bark, (tex) => {
+    paintBark(tex.image)
+    tex.needsUpdate = true
+  })
   const wood = new T.CylinderGeometry(0.019, 0.225, 12, 16, 12, true)
   const p = wood.attributes.position
   for (let i = 0; i < p.count; i++) {
@@ -255,23 +266,45 @@ function shape(species) {
   return { rng, larch, limbs: boughs(rng, larch, loaded) }
 }
 
+const restoreCache = new Map()
+function repaintSpecies(species) {
+  let cached = restoreCache.get(species)
+  if (!cached) {
+    cached = paintTree(species, shape(species).limbs)
+    restoreCache.set(species, cached)
+    queueMicrotask(() => restoreCache.delete(species))
+  }
+  return cached
+}
+
+function coniferMaterial(species, larch, painted, slot, alphaTest, vertexColors = false) {
+  const map = larch ? foliage(painted) : brush(painted)
+  releaseAfterUpload(map, (tex) => {
+    const rebuilt = repaintSpecies(species)[slot]
+    if (larch) {
+      tex.image = rebuilt[0]
+      tex.mipmaps = rebuilt
+    } else {
+      tex.image = rebuilt
+    }
+    tex.needsUpdate = true
+  })
+  const mat = new T.MeshLambertNodeMaterial({ map, vertexColors, alphaTest, side: T.DoubleSide })
+  mat.normalNode = normalViewGeometry
+  return mat
+}
+
 export function conifer(instanced, species, small, crust, art) {
   const { rng, limbs, larch } = shape(species)
   const { leaves, branch } = nearTree(rng, limbs, larch)
   const maps = art ?? paintTree(species, limbs)
-  function material(painted, alphaTest, vertexColors = false) {
-    const map = larch ? foliage(painted) : brush(painted)
-    const mat = new T.MeshLambertNodeMaterial({ map, vertexColors, alphaTest, side: T.DoubleSide })
-    mat.normalNode = normalViewGeometry
-    return mat
-  }
   // The fullest view in the resort holds 11,500 golden and 9,700 bare
   // larches, or half that within the shorter range on a phone. Partition far
   // cards into 4 quadrants so ~70% behind the camera frustum-cull cleanly.
   const stand = larch ? (small ? 8000 : 16000) : small ? 16000 : 35000
-  const close = instanced(leaves, material(maps.near, 0.29, true), 215, true)
+  const close = instanced(leaves, coniferMaterial(species, larch, maps.near, 'near', 0.29, true), 215, true)
   const farGeo = distantTree()
-  const farMat = material(maps.far, 0.19)
+  const farMat = coniferMaterial(species, larch, maps.far, 'far', 0.19)
   // The close boughs darken inside the crown via vertex colours. Larch
   // cards bake that shade into the texture. Evergreen cards need it here.
   if (!larch) farMat.color.setScalar(0.5)

@@ -25,6 +25,7 @@ import {
 } from 'three/tsl'
 import { alpineRelief, reliefSize } from './alpine-relief.js'
 import { clamp, mix } from './geometry.js'
+import { prepareGrain, releaseAfterUpload } from './texture-memory.js'
 
 async function gridFile(name, length) {
   const response = await fetch('./' + name + '.vl')
@@ -38,7 +39,7 @@ async function gridFile(name, length) {
 export async function mountains(scene, points) {
   const [raw, grain, cover, fine] = await Promise.all([
     gridFile('height', 2048 * 2048 * 2),
-    new T.TextureLoader().loadAsync('./grain.png'),
+    prepareGrain(),
     gridFile('cover', (5600 * 4000) / 4),
     gridFile('detail', detailBytes),
   ])
@@ -115,6 +116,10 @@ export async function mountains(scene, points) {
   const elevation = new T.DataTexture(new Uint8Array(grid.buffer), 2048, 2048, T.RGFormat)
   elevation.minFilter = elevation.magFilter = T.LinearFilter
   elevation.needsUpdate = true
+  releaseAfterUpload(elevation, (tex) => {
+    tex.image.data = new Uint8Array(grid.buffer)
+    tex.needsUpdate = true
+  })
   const base = uv.add(vec2(32780, 24588))
   function riseAt(offset) {
     const texel = texture(elevation, base.add(offset).div(49152)).level(0)
@@ -147,6 +152,10 @@ export async function mountains(scene, points) {
   rockMap.minFilter = T.LinearMipmapLinearFilter
   rockMap.magFilter = T.LinearFilter
   rockMap.needsUpdate = true
+  releaseAfterUpload(rockMap, (tex) => {
+    tex.image.data = alpineRelief().data
+    tex.needsUpdate = true
+  })
   // Recover the measured fall line even on the 96 m outer mesh. Keep
   // some of the displaced mesh normal so silhouette and light still agree.
   const surveyWeight = range.smoothstep(320, 1780).mul(0.73)

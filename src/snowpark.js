@@ -6,6 +6,7 @@ import { pisteThickness } from './snow-surface.js'
 import { parkRun, parkShape, parkSite } from './park-shape.js'
 import { announce } from './park-events.js'
 import { parkRide } from './park-ride.js'
+import { releaseAfterUpload, restoreTexture } from './texture-memory.js'
 
 const navy = 0x112638,
   orange = 0xf0390c,
@@ -284,19 +285,20 @@ function paintAtlas(ctx, { spec, site, altitude }) {
 }
 function printedAtlas(shape) {
   const canvas = document.createElement('canvas')
-  canvas.width = canvas.height = atlasSize
-  const ctx = canvas.getContext('2d')
   const map = new T.CanvasTexture(canvas)
   map.colorSpace = T.SRGBColorSpace
   map.anisotropy = 4
   const draw = () => {
+    canvas.width = canvas.height = atlasSize
+    const ctx = canvas.getContext('2d')
     paintAtlas(ctx, shape)
     map.needsUpdate = true
   }
   draw()
+  releaseAfterUpload(map, draw)
   const fonts = ['400 92px "Anton"', '700 60px "Barlow Condensed"']
   if (fonts.some((f) => !document.fonts.check(f)))
-    Promise.allSettled(fonts.map((f) => document.fonts.load(f))).then(draw)
+    Promise.allSettled(fonts.map((f) => document.fonts.load(f))).then(() => restoreTexture(map))
   return map
 }
 
@@ -612,18 +614,33 @@ export function snowpark(view, atlas, world, { site = parkSite, now, tell = anno
   const { batch, prints, boxes, flags } = furnish(shape, shape.height)
   const props = mesh(batch.geom(), solid, root)
   props.name = 'ParkProps'
-  const cloth = new T.MeshLambertNodeMaterial({ map: printedAtlas(shape) })
+  props.visible = false
   const clock = uniform(0)
   const wave = attribute('wave', 'vec2')
   const flutter = wave.y
     .sub(clock.mul(5.1))
     .sin()
     .add(wave.y.mul(1.9).sub(clock.mul(8.3)).sin().mul(0.4))
-  cloth.positionNode = positionLocal.add(
+  const swayNode = positionLocal.add(
     vec3(Math.sin(shape.axis), 0, Math.cos(shape.axis)).mul(flutter.mul(wave.x).mul(0.15)),
   )
-  // On the props, so a banner never outlasts its posts in the distance.
-  mesh(prints.geometry(), cloth, props).name = 'ParkPrints'
+  const printsGeo = prints.geometry()
+  printsGeo.computeBoundingSphere()
+  // Lazily paint & upload the 1024² printed atlas when approaching or looking
+  // toward the snowpark so Sestriere boot avoids 5.3 MB VRAM & canvas upload.
+  const printsMesh = mesh(printsGeo, new T.MeshLambertNodeMaterial(), props)
+  printsMesh.name = 'ParkPrints'
+  let printsReady = false
+  const camFwd = new T.Vector3()
+  const { camera } = view
+  function ensurePrints() {
+    if (printsReady) return
+    printsReady = true
+    const cloth = new T.MeshLambertNodeMaterial({ map: printedAtlas(shape) })
+    cloth.positionNode = swayNode
+    printsMesh.material.dispose()
+    printsMesh.material = cloth
+  }
   // Keep the route for guests beside the jump lane.
   world.laneBoxes.push(...shape.keepOut)
   terrain.height = shape.height
@@ -655,8 +672,21 @@ export function snowpark(view, atlas, world, { site = parkSite, now, tell = anno
       return airBoxes
     },
     update(p, t) {
-      props.visible = distance(p, center) < 620
+      const d = distance(p, center)
+      const visible = d < 620
+      props.visible = visible
       clock.value = t % 628.318
+      if (!printsReady && visible) {
+        if (d < 380 || !camera) {
+          ensurePrints()
+        } else if (camera.position.lengthSq() > 0) {
+          camera.getWorldDirection(camFwd)
+          const dx = center[0] - camera.position.x,
+            dz = center[1] - camera.position.z
+          const dist = Math.hypot(dx, dz)
+          if (dist <= 120 || (dx * camFwd.x + dz * camFwd.z + 120) / dist > -0.35) ensurePrints()
+        }
+      }
     },
   }
 }

@@ -66,9 +66,63 @@ export function liftScene(scene, a, H, ribbon, cable, traffic) {
       far.count = 0
       far.visible = false
       scene.add(far)
-      stock.set(key, { far, near: [], used: 0 })
+      far.updateMatrix()
+      far.updateMatrixWorld(true)
+      far.matrixAutoUpdate = false
+      stock.set(key, {
+        far,
+        template: null,
+        nearParts: null,
+        nearCap: 0,
+        used: 0,
+        nearBounds: new T.Box3(),
+      })
     }
     return stock.get(key)
+  }
+  function createNearInst(part, cap) {
+    const inst = new T.InstancedMesh(part.geometry, part.material, cap)
+    inst.instanceMatrix.setUsage(T.DynamicDrawUsage)
+    inst.castShadow = part.castShadow
+    inst.receiveShadow = part.receiveShadow
+    inst.frustumCulled = true
+    inst.boundingBox = new T.Box3()
+    inst.boundingSphere = new T.Sphere()
+    inst.count = 0
+    inst.visible = false
+    scene.add(inst)
+    inst.updateMatrix()
+    inst.updateMatrixWorld(true)
+    inst.matrixAutoUpdate = false
+    return inst
+  }
+  function ensureNear(set, type, needed) {
+    if (!set.template) {
+      const template = equipment.passing(type)
+      const cap = Math.max(32, needed)
+      const parts = []
+      template.traverse((obj) => {
+        if (obj.isMesh) parts.push({ part: obj, inst: createNearInst(obj, cap) })
+      })
+      set.template = template
+      set.nearParts = parts
+      set.nearCap = cap
+      return
+    }
+    if (needed <= set.nearCap) return
+    let newCap = set.nearCap
+    while (newCap < needed) newCap *= 2
+    const copyLen = (set.used - 1) * 16
+    for (let i = 0; i < set.nearParts.length; i++) {
+      const entry = set.nearParts[i]
+      const old = entry.inst
+      const next = createNearInst(entry.part, newCap)
+      if (copyLen > 0) next.instanceMatrix.array.set(old.instanceMatrix.array.subarray(0, copyLen))
+      scene.remove(old)
+      old.dispose()
+      entry.inst = next
+    }
+    set.nearCap = newCap
   }
   function position(r, q, d, t) {
     const { type, l } = r
@@ -78,13 +132,9 @@ export function liftScene(scene, a, H, ribbon, cable, traffic) {
     temp.rotation.set(q.swing ?? 0, q.yaw, 0, 'YXZ')
     temp.scale.y = l.surface ? (q.h - q.y) / l.drop : 1
     if (d < 48) {
-      if (set.near.length <= set.used) {
-        const model = equipment.passing(type)
-        set.near.push(model)
-        scene.add(model)
-      }
-      const actor = set.near[set.used++]
-      actor.visible = true
+      const slot = set.used++
+      ensureNear(set, type, set.used)
+      const actor = set.template
       actor.position.copy(temp.position)
       actor.rotation.copy(temp.rotation)
       if (l.surface) {
@@ -108,6 +158,26 @@ export function liftScene(scene, a, H, ribbon, cable, traffic) {
         const door = smooth(-0.12, 0.59, t - l.ops.trip) * (1 - smooth(3.76, 4.89, t - l.ops.trip))
         const boarding = smooth(-5.45, -4.55, t - l.ops.half) * (1 - smooth(-0.79, -0.04, t - l.ops.half))
         movingDoor(actor, Math.max(door, boarding), l.tram && boarding > 0 ? -1 : 1)
+      }
+      actor.updateMatrixWorld(true)
+      const pad = l.tram ? 9 : l.surface ? 6 : 5
+      const b = set.nearBounds
+      if (q.x - pad < b.min.x) b.min.x = q.x - pad
+      if (q.x + pad > b.max.x) b.max.x = q.x + pad
+      const yBot = q.y - pad
+      const yTop = (q.h > q.y ? q.h : q.y) + pad
+      if (yBot < b.min.y) b.min.y = yBot
+      if (yTop > b.max.y) b.max.y = yTop
+      if (q.z - pad < b.min.z) b.min.z = q.z - pad
+      if (q.z + pad > b.max.z) b.max.z = q.z + pad
+      const parts = set.nearParts
+      for (let pi = 0; pi < parts.length; pi++) {
+        const entry = parts[pi]
+        const part = entry.part
+        const inst = entry.inst
+        if (inst.geometry !== part.geometry) inst.geometry = part.geometry
+        if (inst.material !== part.material) inst.material = part.material
+        inst.setMatrixAt(slot, part.matrixWorld)
       }
     } else if (set.far.count < set.far.instanceMatrix.count) {
       temp.updateMatrix()
@@ -137,6 +207,7 @@ export function liftScene(scene, a, H, ribbon, cable, traffic) {
     for (const set of stock.values()) {
       set.far.count = 0
       set.used = 0
+      set.nearBounds.makeEmpty()
     }
     const cam = traffic.camera
     const useCull =
@@ -210,14 +281,28 @@ export function liftScene(scene, a, H, ribbon, cable, traffic) {
     people.finish()
     terminals.move(now)
     for (const animate of gates) animate(clock, queue)
-    for (const { far, near, used } of stock.values()) {
+    for (const set of stock.values()) {
+      const { far, nearParts, used, nearBounds } = set
       far.visible = far.count > 0
       if (far.visible) {
         far.instanceMatrix.clearUpdateRanges()
         far.instanceMatrix.addUpdateRange(0, far.count * 16)
         far.instanceMatrix.needsUpdate = true
       }
-      for (let i = used; i < near.length; i++) near[i].visible = false
+      if (nearParts) {
+        for (let pi = 0; pi < nearParts.length; pi++) {
+          const inst = nearParts[pi].inst
+          inst.count = used
+          inst.visible = used > 0
+          if (used > 0) {
+            inst.boundingBox.copy(nearBounds)
+            inst.boundingBox.getBoundingSphere(inst.boundingSphere)
+            inst.instanceMatrix.clearUpdateRanges()
+            inst.instanceMatrix.addUpdateRange(0, used * 16)
+            inst.instanceMatrix.needsUpdate = true
+          }
+        }
+      }
     }
   }
 }

@@ -33,6 +33,7 @@ import { V, Batch, group, mesh, solid, disposeGroup } from './geometry.js'
 import { point, bearing, distance, prepare, at, nearest, widthAt } from './routes.js'
 import { liftScene } from './lifts.js'
 import { liftLines } from './lift-lines.js'
+import { releaseAfterUpload } from './texture-memory.js'
 
 const white = 0xfafaff,
   red = 0xdb3014,
@@ -88,34 +89,44 @@ function pisteDiscs(runs) {
     if (!labels.has(key(r))) labels.set(key(r), r)
   }
   const n = Math.ceil(Math.sqrt(labels.size))
-  const canvas = document.createElement('canvas')
-  canvas.width = canvas.height = n * 96
-  const ctx = canvas.getContext('2d')
   const tiles = new Map()
-  ctx.textAlign = 'center'
-  ctx.textBaseline = 'middle'
-  for (const [id, r] of labels) {
+  for (const [id] of labels) {
     const col = tiles.size % n,
       row = Math.floor(tiles.size / n)
     tiles.set(id, [col, row])
-    ctx.setTransform(1, 0, 0, 1, col * 96 + 48, row * 96 + 48)
-    ctx.fillStyle = '#' + trailColors[r.diff].toString(16).padStart(6, '0')
-    ctx.fillRect(-48, -48, 96, 96)
-    ctx.lineWidth = 3
-    ctx.strokeStyle = ctx.fillStyle = 'white'
-    ctx.beginPath()
-    ctx.arc(0, 0, 41, 0, Math.PI * 2)
-    ctx.stroke()
-    const [name, suffix] = r.name.toUpperCase().split(' ')
-    ctx.font = '700 ' + (name.length > 4 ? 19 : suffix ? 39 : 57) + 'px "Barlow Condensed",sans-serif'
-    ctx.fillText(name, 0, suffix ? -8 : 0, 65)
-    if (suffix) {
-      ctx.font = '700 17px "Barlow Condensed",sans-serif'
-      ctx.fillText(suffix, 0, 18, 54)
+  }
+  const canvas = document.createElement('canvas')
+  function paintDiscs(target) {
+    target.width = target.height = n * 96
+    const ctx = target.getContext('2d')
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    for (const [id, r] of labels) {
+      const [col, row] = tiles.get(id)
+      ctx.setTransform(1, 0, 0, 1, col * 96 + 48, row * 96 + 48)
+      ctx.fillStyle = '#' + trailColors[r.diff].toString(16).padStart(6, '0')
+      ctx.fillRect(-48, -48, 96, 96)
+      ctx.lineWidth = 3
+      ctx.strokeStyle = ctx.fillStyle = 'white'
+      ctx.beginPath()
+      ctx.arc(0, 0, 41, 0, Math.PI * 2)
+      ctx.stroke()
+      const [name, suffix] = r.name.toUpperCase().split(' ')
+      ctx.font = '700 ' + (name.length > 4 ? 19 : suffix ? 39 : 57) + 'px "Barlow Condensed",sans-serif'
+      ctx.fillText(name, 0, suffix ? -8 : 0, 65)
+      if (suffix) {
+        ctx.font = '700 17px "Barlow Condensed",sans-serif'
+        ctx.fillText(suffix, 0, 18, 54)
+      }
     }
   }
+  paintDiscs(canvas)
   const map = new T.CanvasTexture(canvas)
   map.colorSpace = T.SRGBColorSpace
+  releaseAfterUpload(map, (tex) => {
+    paintDiscs(tex.image)
+    tex.needsUpdate = true
+  })
   const material = new T.MeshLambertNodeMaterial({ map })
   const disc = new T.CircleGeometry(0.312, 24)
   const axis = V(0, 1, 0)
@@ -188,9 +199,11 @@ export function scenery(view, a, snow) {
   runMat.emissiveNode = vec3(1, 0.94, 0.85)
     .mul(pool.mul(gravel.add(0.57)).add(edgeLine))
     .mul(covered)
-  // Chunk the 42 km SP23 road, markings and roadside posts into 500 m segments
-  // so frustum culling discards ~90-95% of off-screen highway geometry.
-  const roadChunk = 500
+  // Chunk the 21 km SP23 highway into 2500 m asphalt ribbons (9 draws max) and
+  // 5250 m batches for markings & roadside posts (4 draws each). Enable post
+  // shadows only on the chunk overlapping the player's +-34 m sun shadow box.
+  const roadChunk = 2500
+  const detailChunk = 5250
   const roadGroup = group(scene)
   for (let start = 0; start < road.len; start += roadChunk) {
     const end = Math.min(road.len, start + roadChunk)
@@ -200,8 +213,8 @@ export function scenery(view, a, snow) {
     roadGroup.add(seg)
   }
   roadTunnels(scene, road, noise)
-  for (let start = 0; start < road.len; start += roadChunk) {
-    const end = Math.min(road.len, start + roadChunk)
+  for (let start = 0; start < road.len; start += detailChunk) {
+    const end = Math.min(road.len, start + detailChunk)
     const markings = new Batch()
     for (let s = Math.ceil(start / 12) * 12; s < end; s += 12) {
       const [x, z] = at(road, s),
@@ -215,16 +228,25 @@ export function scenery(view, a, snow) {
     }
   }
   const roadside = [],
-    flexible = []
-  for (let start = 0; start < road.len; start += roadChunk) {
-    const end = Math.min(road.len, start + roadChunk)
+    flexible = [],
+    postChunks = []
+  for (let start = 0; start < road.len; start += detailChunk) {
+    const end = Math.min(road.len, start + detailChunk)
     const edgePosts = new Batch()
+    let minX = Infinity,
+      maxX = -Infinity,
+      minZ = Infinity,
+      maxZ = -Infinity
     for (let d = Math.ceil(start / 35) * 35; d < end; d += 35) {
       if (tunnelDepth(d) > -2) continue
       const r = bearing(at(road, d), at(road, d + 2))
       for (const s of [-1, 1]) {
         const [x, z] = point(at(road, d), r + 1.57, 5.13 * s),
           y = H(x, z)
+        if (x < minX) minX = x
+        if (x > maxX) maxX = x
+        if (z < minZ) minZ = z
+        if (z > maxZ) maxZ = z
         roadside.push([x, z, 0.108, 0.136, r])
         edgePosts.box(white, x, y + 0.44, z, 0.108, 1.12, 0.136, 0, r)
         edgePosts.box(navy, x, y + 0.875, z, 0.115, 0.236, 0.143, 0, r)
@@ -233,7 +255,9 @@ export function scenery(view, a, snow) {
     }
     if (edgePosts.i.length) {
       const m = edgePosts.bake(roadGroup)
+      m.castShadow = false
       m.geometry.computeBoundingSphere()
+      postChunks.push({ mesh: m, minX, maxX, minZ, maxZ })
     }
   }
   roadGroup.updateMatrixWorld(true)
@@ -509,7 +533,13 @@ export function scenery(view, a, snow) {
     }
   }
   function update(p, time, ride, mode, clock, queue) {
-    const officeDistance = Math.hypot(p[0] - counter.position.x, p[1] - counter.position.z)
+    const px = p[0],
+      pz = p[1]
+    for (let i = 0; i < postChunks.length; i++) {
+      const c = postChunks[i]
+      c.mesh.castShadow = px >= c.minX - 50 && px <= c.maxX + 50 && pz >= c.minZ - 50 && pz <= c.maxZ + 50
+    }
+    const officeDistance = Math.hypot(px - counter.position.x, pz - counter.position.z)
     counter.visible = officeDistance < 265
     if (officeDistance < 65) office.animate(time)
     hut.visible = mode === 'meal' || Math.hypot(p[0] - hut.position.x, p[1] - hut.position.z) < 185

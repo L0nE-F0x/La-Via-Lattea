@@ -5,6 +5,7 @@ import { at, bearing, distance, nearest, point, widthAt } from './routes.js'
 import { boxSite, parkRun } from './park-shape.js'
 import { pisteThickness } from './snow-surface.js'
 import { boxFeel, boxRide } from './box-ride.js'
+import { releaseAfterUpload, restoreTexture } from './texture-memory.js'
 
 const navy = 0x112638,
   orange = 0xf0390c,
@@ -87,22 +88,45 @@ export function boxShape(line, ground, site = boxSite, size = boxSize) {
 
   const corners = [reach[0], length].flatMap((u) => [-side, side].map((v) => place(u, v)))
   const bounds = [Math.min, Math.max].flatMap((pick) => [0, 1].map((i) => pick(...corners.map((p) => p[i]))))
-  const outside = (x, z) => !(x > bounds[0] && x < bounds[2] && z > bounds[1] && z < bounds[3])
+  const [minX, minZ, maxX, maxZ] = bounds
+  const ox = origin[0],
+    oz = origin[1]
+  const reachMin = reach[0],
+    reachMax = reach[1]
 
   // The hill with the ramp on it. Everything in the game may use this one: it
   // is smooth, and only ever adds snow. The deck is not part of it, because a
   // rider beside the box would feel its edge through the board.
   function height(x, z) {
     const hill = ground(x, z)
-    if (outside(x, z)) return hill
-    const [u, v] = local(x, z)
-    return covers(u, v) ? snow(u, v, hill) : hill
+    if (!(x > minX && x < maxX && z > minZ && z < maxZ)) return hill
+    const dx = x - ox,
+      dz = z - oz
+    const u = sin * dx + cos * dz
+    if (!(u > reachMin && u < reachMax)) return hill
+    const v = cos * dx - sin * dz
+    return Math.abs(v) < side ? snow(u, v, hill) : hill
+  }
+  function lift(x, z) {
+    if (!(x > minX && x < maxX && z > minZ && z < maxZ)) return 0
+    const dx = x - ox,
+      dz = z - oz
+    const u = sin * dx + cos * dz
+    if (!(u > reachMin && u < reachMax)) return 0
+    const v = cos * dx - sin * dz
+    if (!(Math.abs(v) < side)) return 0
+    const hill = ground(x, z)
+    return snow(u, v, hill) - hill
   }
   // Height of the deck at a point, or null beside it.
   function deck(x, z) {
-    if (outside(x, z)) return null
-    const [u, v] = local(x, z)
-    return inside(u, v) ? plane(u) : null
+    if (!(x > minX && x < maxX && z > minZ && z < maxZ)) return null
+    const dx = x - ox,
+      dz = z - oz
+    const u = sin * dx + cos * dz
+    if (!(u >= 0 && u <= length)) return null
+    const v = cos * dx - sin * dz
+    return Math.abs(v) <= half ? plane(u) : null
   }
   // What carries a board that is lined up with the box.
   const support = (x, z) => deck(x, z) ?? height(x, z)
@@ -145,7 +169,7 @@ export function boxShape(line, ground, site = boxSite, size = boxSize) {
     plane,
     inside,
     height,
-    lift: (x, z) => height(x, z) - ground(x, z),
+    lift,
     deck,
     support,
     // Downhill gradient of the deck in world axes, as fallLine gives it.
@@ -360,19 +384,20 @@ function paintSheet(ctx, { site, size }) {
 }
 function printedSheet(shape) {
   const canvas = document.createElement('canvas')
-  ;[canvas.width, canvas.height] = sheet
-  const ctx = canvas.getContext('2d')
   const map = new T.CanvasTexture(canvas)
   map.colorSpace = T.SRGBColorSpace
   map.anisotropy = 8
   const draw = () => {
+    ;[canvas.width, canvas.height] = sheet
+    const ctx = canvas.getContext('2d')
     paintSheet(ctx, shape)
     map.needsUpdate = true
   }
   draw()
+  releaseAfterUpload(map, draw)
   const fonts = ['400 92px "Anton"', '700 60px "Barlow Condensed"']
   if (fonts.some((f) => !document.fonts.check(f)))
-    Promise.allSettled(fonts.map((f) => document.fonts.load(f))).then(draw)
+    Promise.allSettled(fonts.map((f) => document.fonts.load(f))).then(() => restoreTexture(map))
   return map
 }
 
@@ -522,6 +547,7 @@ export function parkBox(view, atlas, world, { site = boxSite, size = boxSize, no
   const { batch, prints, posts, flags } = boxModel(shape, ground)
   const root = group(scene)
   root.name = 'ParkBox'
+  root.visible = false
   mesh(rampMesh(shape, ground), rampSnow(terrain.surface, terrain.grain), root).name = 'BoxRamp'
   mesh(batch.geom(), solid, root).name = 'BoxFrame'
   const foot = {
@@ -529,7 +555,21 @@ export function parkBox(view, atlas, world, { site = boxSite, size = boxSize, no
     heading: uniform(new T.Vector2(0, 1)),
     strength: uniform(0),
   }
-  mesh(prints, deckPlastic(printedSheet(shape), foot), root).name = 'BoxPrints'
+  prints.computeBoundingSphere()
+  // Lazily paint & upload the 2048x512 printed deck sheet when approaching or
+  // looking toward the box so Sestriere boot avoids 5.3 MB VRAM & upload cost.
+  const printsMesh = mesh(prints, new T.MeshLambertNodeMaterial(), root)
+  printsMesh.name = 'BoxPrints'
+  let printsReady = false
+  const camFwd = new T.Vector3()
+  const { camera } = view
+  function ensurePrints() {
+    if (printsReady) return
+    printsReady = true
+    const mat = deckPlastic(printedSheet(shape), foot)
+    printsMesh.material.dispose()
+    printsMesh.material = mat
+  }
   world.laneBoxes.push(...shape.keepOut)
   terrain.height = shape.height
   // The contact shadow measures its gap from the survey. On the deck it moves
@@ -569,7 +609,20 @@ export function parkBox(view, atlas, world, { site = boxSite, size = boxSize, no
       return airPosts
     },
     update(p) {
-      root.visible = distance(p, middle) < 620
+      const d = distance(p, middle)
+      const visible = d < 620
+      root.visible = visible
+      if (!printsReady && visible) {
+        if (d < 380 || !camera) {
+          ensurePrints()
+        } else if (camera.position.lengthSq() > 0) {
+          camera.getWorldDirection(camFwd)
+          const dx = middle[0] - camera.position.x,
+            dz = middle[1] - camera.position.z
+          const dist = Math.hypot(dx, dz)
+          if (dist <= 60 || (dx * camFwd.x + dz * camFwd.z + 60) / dist > -0.35) ensurePrints()
+        }
+      }
     },
   }
 }

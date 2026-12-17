@@ -17,13 +17,13 @@ import {
 import { clamp, random } from './geometry.js'
 import { snowConditions } from './snow-surface.js'
 import { grainTile, scan } from './surface-detail.js'
+import { releaseAfterUpload } from './texture-memory.js'
 
 // Seed three successive waves of traffic in the RGB channels. Each turn
 // has a negative trough and positive displaced rim. The alpha channel
 // records wider patches of loose, skidded snow. Tiling happens in piste
 // metres rather than screen space, so the marks follow turns in the run.
-function trafficMap() {
-  const n = 1024
+function buildTrafficPixels(n) {
   const data = new Uint8Array(n * n * 4).fill(128)
   const rng = random(318126)
   for (let group = 0; group < 3; group++) {
@@ -63,13 +63,21 @@ function trafficMap() {
       }
     }
   }
-  const map = new T.DataTexture(data, n, n, T.RGBAFormat)
+  return data
+}
+function trafficMap() {
+  const n = 1024
+  const map = new T.DataTexture(buildTrafficPixels(n), n, n, T.RGBAFormat)
   map.wrapS = map.wrapT = T.RepeatWrapping
   map.generateMipmaps = true
   map.minFilter = T.LinearMipmapLinearFilter
   map.magFilter = T.LinearFilter
   map.anisotropy = 4
   map.needsUpdate = true
+  releaseAfterUpload(map, (tex) => {
+    tex.image.data = buildTrafficPixels(n)
+    tex.needsUpdate = true
+  })
   return map
 }
 
