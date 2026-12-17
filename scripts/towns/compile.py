@@ -20,8 +20,9 @@ from furnish import plan
 from inventory import inventory, polygonal, BUSINESS, iou
 from observations import towers
 from places import places
-from streets import streets, furniture, rings, parts
+from streets import streets, furniture, rings, parts, parking_sites
 from typology import heights, dimensions
+from visits import visits
 
 OUT = PROJECT / 'public' / 'towns'
 CREDITS = {
@@ -237,7 +238,9 @@ def compile_town(root, town):
         forecourts=arrival_areas(rows, shapes, road),
         furniture=[r.data() for r in fixtures],
     )
+    data['coverage']['parkingGroups'] = parking_sites(data['ways'])
     plan(data, shapes)
+    visits(data, shapes)
     print(town, data['coverage'])
     OUT.mkdir(exist_ok=True, parents=True)
     (OUT / (town + '.json')).write_text(

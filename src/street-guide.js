@@ -1,3 +1,5 @@
+/// <reference types="vite/client" />
+import './street-guide.css'
 import { centreLine } from './sestriere-centre.js'
 import { villageDrives } from './village-drives.js'
 import { streets as sestriere, viaFraiteve } from './town-survey.js'
@@ -13,29 +15,77 @@ async function load() {
   return streets
 }
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1])
+const names = [
+  'sestriere',
+  'borgata',
+  'pragelato',
+  'sauze',
+  'jouvenceaux',
+  'sansicario',
+  'cesana',
+  'claviere',
+  'montgenevre',
+]
+const files = new Set(Object.keys(import.meta.glob('/public/towns/*.json')).map((s) => s.split('/').at(-1)))
+
+function actions(i) {
+  const buttons = [
+    [i ? 'tour' + i : 'upper', 'Drive to parking'],
+    [i ? 'streets' + i : 'motor', 'Start at the bays'],
+    ...(!i
+      ? [
+          ['aisle', 'Drive through Kandahar'],
+          ['kandahar', 'Park by Surf Shoppe'],
+          ['centre0', 'Walk in Piazza Fraiteve'],
+        ]
+      : []),
+    ['areas' + i, 'Walk here'],
+  ]
+  return buttons
+    .map(
+      ([key, title], i) =>
+        `<button class="${i ? 'trip-alt' : 'trip-go'}" data-act="travel:${key}">${title} →</button>`,
+    )
+    .join('')
+}
+
 export async function streetGuide(root, player, data) {
   try {
-    const [places, a] = await Promise.all([load(), data()])
+    const places = await load()
     if (!root.isConnected) return
-    root.innerHTML = `<div class="trip-grid street-layout"><canvas width="1080" height="1080"></canvas><div>
-      <div class="trip-kicker">Western Alps · 9 bases</div>
-      <label class="trip-date">Base<select name="village"></select></label>
-      <div class="street-key">▤ Streets & buildings<br>┄ Tracks & paths<br><b>●</b> Village centre <i>●</i> Rider<br><span style="color:#ffcc69">▶ Town drive</span> · P Parking</div>
-      <small>North is up. Gold marks playable streets. Parking is simulated for the game.</small>
-      <div data-visit></div>
-      <div class="trip-links"><a target="_blank" rel="noopener noreferrer" data-google>Google Maps ↗</a>
-      <button data-act="villages" data-village>Village guide →</button></div>
-    </div></div>
-    <small class="street-sources"><a href="https://openfreemap.org/" target="_blank" rel="noopener">OpenFreeMap</a> · <a href="https://openmaptiles.org/" target="_blank" rel="noopener">© OpenMapTiles</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a> · <a href="/data.html" target="_blank" rel="noopener">Data & licences</a></small>`
-    const select = root.querySelector('select'),
-      canvas = root.querySelector('canvas')
+    root.innerHTML = `<div class="guideTools">
+      <label class="guideBase"><span>Base</span><select name="village"></select></label>
+      <div data-filters></div></div>
+      <div data-district></div>
+      <div class="guideDestinations" data-visit></div>
+      <div class="trip-links guideLinks">
+        <button data-act="villages" data-village>Village guide →</button>
+        <a target="_blank" rel="noopener noreferrer" data-google>Google Maps ↗</a>
+      </div>
+      <small class="street-sources">
+        <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>
+        <span data-credit></span> · <a href="/data.html" target="_blank" rel="noopener">Data &amp; licences</a>
+      </small>`
+    const select = root.querySelector('select')
+    const panel = root.querySelector('[data-district]')
+    const controls = root.querySelector('[data-filters]')
+    const credit = root.querySelector('[data-credit]')
     for (const [i, place] of places.entries()) select.add(new Option(place.name, String(i)))
     if (player)
       select.selectedIndex = places.reduce(
         (i, row, j) => (dist(row.p, player) < dist(places[i].p, player) ? j : i),
         0,
       )
-    select.onchange = () => {
+    let current, map
+    select.onchange = async () => {
+      current?.abort()
+      current = new AbortController()
+      const { signal } = current
+      map?.stop()
+      map = null
+      panel.textContent = 'Loading streets…'
+      controls.replaceChildren()
+      credit.textContent = ''
       const i = select.selectedIndex,
         place = places[i]
       root.querySelector('[data-village]').dataset.act = 'villages:' + i
@@ -44,10 +94,51 @@ export async function streetGuide(root, player, data) {
         encodeURIComponent(
           [44.96 - place.p[1] / 111130, 6.88 + place.p[0] / 78900].map((n) => n.toFixed(5)).join(','),
         )
-      root.querySelector('[data-visit]').innerHTML =
-        `<button class="trip-go" data-act="travel:${i ? 'tour' + i : 'upper'}">Drive to parking →</button><button class="trip-alt" data-act="travel:${i ? 'streets' + i : 'motor'}">Start at the bays →</button>${i === 0 ? '<button class="trip-alt" data-act="travel:aisle">Drive through Kandahar →</button><button class="trip-alt" data-act="travel:kandahar">Park by Surf Shoppe →</button><button class="trip-alt" data-act="travel:centre0">Walk in Piazza Fraiteve →</button>' : ''}<button class="trip-alt" data-act="travel:areas${i}">Walk here →</button>`
-      canvas.setAttribute('aria-label', place.name + ' street map')
-      draw(canvas, place, a, player, i)
+      root.querySelector('[data-visit]').innerHTML = actions(i)
+      const file = names[i] + '.json'
+      let missing = false
+      if (files.has(file)) {
+        try {
+          const [resp, tool] = await Promise.all([
+            fetch('./towns/' + file, { signal }),
+            import('./street-explorer.js'),
+          ])
+          if (!resp.ok) throw Error('Missing street guide')
+          const town = await resp.json()
+          if (!root.isConnected || signal.aborted) return
+          if (town.id !== names[i] || town.area !== i) throw Error('Street guide changed')
+          map = tool.explore(panel, controls, town, place, player)
+          credit.textContent = [
+            town.sources.piemonte && 'Regione Piemonte',
+            town.sources.ign && 'IGN',
+            town.sources.anncsu && 'ANNCSU',
+          ]
+            .filter(Boolean)
+            .map((s) => ' · ' + s)
+            .join('')
+          return
+        } catch (error) {
+          if (signal.aborted) return
+          controls.replaceChildren()
+          missing = true
+        }
+      }
+      try {
+        const a = await data()
+        if (signal.aborted || !root.isConnected) return
+        panel.innerHTML = `<div class="trip-grid street-layout"><canvas width="1080" height="1080"></canvas><div>
+        <div class="trip-kicker">Western Alps · 9 bases</div>
+        <div class="street-key">▤ Streets &amp; buildings<br>┄ Tracks &amp; paths<br><b>●</b> Village centre <i>●</i> Rider<br><span style="color:#ffcc69">▶ Town drive</span> · P Parking</div>
+        <small>${missing ? 'Detailed survey unavailable. Showing the original atlas. ' : ''}North is up. Gold marks playable streets. Parking is simulated for the game.</small></div></div>`
+        credit.innerHTML =
+          ' · <a href="https://openfreemap.org/" target="_blank" rel="noopener">OpenFreeMap</a> · <a href="https://openmaptiles.org/" target="_blank" rel="noopener">© OpenMapTiles</a>'
+        const canvas = panel.querySelector('canvas')
+        canvas.setAttribute('aria-label', place.name + ' street map')
+        draw(canvas, place, a, player, i)
+      } catch {
+        if (!signal.aborted)
+          panel.textContent = 'Unable to load the map. You can still choose a starting point.'
+      }
     }
     select.onchange()
   } catch {

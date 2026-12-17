@@ -4,6 +4,7 @@ import json
 import re
 import sys
 
+import numpy as np
 import shapely as g
 
 from audit import footprint, game
@@ -13,6 +14,7 @@ from clearance import spaces
 from furnish import rectangle, restrictions
 from roofs import triangulate
 from typology import heights
+from visits import available, gradients
 
 
 def polygons(row):
@@ -71,6 +73,13 @@ def check(name):
         assert not re.search(r'(?:@|\d{6,}|\+39)', place.get('address', '') + place['name'])
         if 'host' in place:
             assert 0 <= place['host'] < len(shapes)
+    stops = [q['walk'] for q in data['places'] if 'walk' in q]
+    if stops:
+        assert len(stops) == len({s['key'] for s in stops}) == data['coverage']['walks']
+        points = np.asarray([s['p'] for s in stops])
+        assert len(available(data, shapes, points)) == len(stops)
+        high, levels = gradients(data['area'], points)
+        assert np.all(np.isfinite(levels)) and np.all(high <= 0.33)
     for entry in data['ways'] + data['furniture']:
         assert entry['ref'] and entry['day']
     keep = restrictions(data, shapes)

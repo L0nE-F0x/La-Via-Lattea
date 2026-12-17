@@ -1,3 +1,4 @@
+import { visitKey } from './town-field.js'
 import { fraiteve } from './fraiteve.js'
 import { baseArrival } from './base-ground.js'
 import { guestCamera, journeyPanel } from './journey-view.js'
@@ -1607,6 +1608,21 @@ export async function createGame(a, prefs, ui) {
     dismiss()
     pin = exitLift = null
     if (currentMode !== holiday.mode || currentTrip !== holiday.trip) syncHoliday(true)
+    const street = visitKey(dest)
+    if (street) {
+      const town = view.terrain.towns?.districts.find((d) => d.area === street.area)
+      const stop = town?.visits?.[street.key]
+      if (!stop) {
+        visit(a.areas[street.area])
+        return toast('Street location unavailable · At the village base')
+      }
+      const [x, z, heading, pitch, name] = stop
+      setArea(a.areas[street.area])
+      reset('walk', [x, z], heading)
+      lookUp = pitch
+      toast(safe(name) + '<small>Nearby on foot · Estimated viewpoint</small>')
+      return
+    }
     if (dest === 'motor') return driveTown()
     if (/^(streets|tour)[1-8]$/.test(dest))
       return driveTown(null, Number(dest.at(-1)), dest.startsWith('tour'))

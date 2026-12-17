@@ -1,3 +1,4 @@
+import { visitKey } from './town-field.js'
 import {
   createIcons,
   ArrowRight,
@@ -503,7 +504,7 @@ async function start(dest) {
       const item = network[key]?.[n]
       const area = ['areas', 'streets', 'tour', 'square', 'guest', 'shift', 'night', 'road'].includes(key)
         ? network.areas[n]
-        : network.areas[item?.area ?? 0]
+        : network.areas[visitKey(dest)?.area ?? item?.area ?? 0]
       loadingH2.textContent = area.name
       onStage('engine')
       const instance = await engine.createGame(network, prefs, {

@@ -115,7 +115,9 @@ def italian_streets(root, town, code):
                 if tags['el_str_sta'] != 'in esercizio':
                     continue
                 for q in lines(geom):
-                    yield Way(ref, day, q, 'road', tags.get('tp_str_nom') or '', grade=grade, surface=surface)
+                    yield Way(
+                        ref, day, q, 'road', tags.get('tp_str_nom') or '', grade=grade, surface=surface
+                    )
                 continue
             kind = (
                 'square'
@@ -180,6 +182,50 @@ def furniture(root, town):
             'fountain',
         ):
             yield Way(ref, day, s.representative_point(), kind, tags.get('name', ''))
+
+
+def parking_sites(rows):
+    """Join overlapping parking outlines, keeping all dated source parts.
+
+    A group represents a piece of map for selection. This does not infer
+    capacity, access, prices or the number of separately operated lots.
+    """
+    parked = [r for r in rows if r['kind'] == 'parking']
+    shapes = [
+        g.Polygon(r['rings'][0], r['rings'][1:]) if 'rings' in r else g.Point(r['p']) for r in parked
+    ]
+    tree = g.STRtree(shapes)
+    parent = list(range(len(shapes)))
+
+    def head(i):
+        while parent[i] != i:
+            i = parent[i]
+        return i
+
+    for i, s in enumerate(shapes):
+        for j in tree.query(s, predicate='intersects'):
+            if j >= i or parked[i].get('grade') != parked[j].get('grade'):
+                continue
+            t = shapes[j]
+            if min(s.area, t.area) and s.intersection(t).area < 0.2 * min(s.area, t.area):
+                continue
+            a, b = head(i), head(j)
+            parent[max(a, b)] = min(a, b)
+    streets = [
+        (r['name'], g.LineString(r['p']))
+        for r in rows
+        if 'name' in r and 'p' in r and isinstance(r['p'][0], list) and not r.get('grade')
+    ]
+    nearby = g.STRtree([s for _, s in streets])
+    for i, shape in enumerate(shapes):
+        parked[i]['parkingGroup'] = int(head(i))
+        q = shape.representative_point()
+        parked[i]['labelPoint'] = [round(q.x, 2), round(q.y, 2)]
+        if streets:
+            j = nearby.nearest(q)
+            if streets[j][1].distance(q) < 55:
+                parked[i]['nearStreet'] = streets[j][0]
+    return len(set(r['parkingGroup'] for r in parked))
 
 
 if __name__ == '__main__':

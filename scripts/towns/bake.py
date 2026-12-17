@@ -223,6 +223,11 @@ def bake(books):
             area=data['area'],
             hides=data['replaces'],
             blocks=parcels(data),
+            visits={
+                place['walk']['key']: [*place['walk']['p'], place['walk']['yaw'],
+                                       place['walk']['look'], place['name']]
+                for place in data['places'] if 'walk' in place
+            },
             decor=[[o['asset'], *rectangle(o), o.get('variant', 0)] for o in data['decor']],
             crossings=[[*r['p'], r['yaw'], r['length']] for r in data['crossings']],
             parts=[

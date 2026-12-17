@@ -1,0 +1,168 @@
+"""Find a nearby public vantage point for a listed place, never an invented door.
+
+Use street edges and paths in the map. Reject close walls, street furniture,
+traffic lanes and the game's existing mission, lift and holiday clearances.
+Check the ground on both terrain grids before offering a walk in the guide.
+"""
+
+from hashlib import sha256
+import math
+import subprocess
+
+import numpy as np
+import shapely as g
+
+from audit import footprint
+from coordinates import PROJECT
+from furnish import restrictions, rectangle
+
+MARGIN = 1.12
+
+
+def pavements(data):
+    segments = []
+    for r in data['ways'] + data.get('forecourts', []):
+        if r.get('grade'):
+            continue
+        if 'rings' in r:
+            p = g.Polygon(r['rings'][0], r['rings'][1:])
+            if p.area > 0 and p.is_valid:
+                segments.extend(g.get_parts(p.boundary))
+                # Include squares and broad access courts, where the
+                # outer edge alone would run along the building wall.
+                inset = p.buffer(-3.4, quad_segs=3)
+                for piece in g.get_parts(inset):
+                    if not piece.is_empty:
+                        segments.extend(g.get_parts(piece.boundary))
+        elif 'width' in r:
+            line = g.LineString(r['p'])
+            if r['width'] <= 2.4 or r['kind'] == 'pedestrian':
+                segments.append(line)
+            else:
+                for side in (-1, 1):
+                    segments.extend(g.get_parts(line.offset_curve(side * (r['width'] / 2 + 0.82))))
+    if not segments:
+        return np.empty((0, 2))
+    return np.unique(np.round(g.get_coordinates(g.segmentize(segments, 1.55)), 2), axis=0)
+
+
+def surface(area, points, step):
+    data = np.asarray(points, dtype='<f8').reshape((-1, 2))
+    values = subprocess.check_output(
+        ['node', 'scripts/towns/pavement.mjs', str(area), str(step)], cwd=PROJECT, input=data.tobytes()
+    )
+    return np.frombuffer(values, dtype='<f4')
+
+
+def available(data, shapes, points, margin=MARGIN):
+    fixtures = [footprint(rectangle(o)) for o in data['decor']]
+    solids = g.STRtree([*restrictions(data, shapes).geometries, *fixtures])
+    clash, _ = solids.query(g.points(points), predicate='dwithin', distance=margin)
+    return np.delete(points, np.unique(clash), axis=0)
+
+
+def gradients(area, points):
+    offsets = np.array([[0, 0], [0.65, 0], [-0.65, 0], [0, 0.65], [0, -0.65]])
+    samples = points[:, None, :] + offsets
+    runs = [surface(area, samples, step).reshape((-1, 5)) for step in (1.5, 2.0)]
+    high = np.maximum(np.ptp(runs[0], axis=1), np.ptp(runs[1], axis=1))
+    return high, runs[0][:, 0]
+
+
+def visits(data, shapes):
+    data['coverage']['walks'] = 0
+    points = available(data, shapes, pavements(data))
+    if not len(points):
+        return
+    high, levels = gradients(data['area'], points)
+    take = np.isfinite(high) & (high <= 0.33)
+    points, levels, high = points[take], levels[take], high[take]
+    stops = g.STRtree(g.points(points))
+    sites = g.STRtree(shapes)
+    objects = g.STRtree([footprint(rectangle(o)).buffer(0.53) for o in data['decor']])
+    used = set()
+    for place in data['places']:
+        if place.get('partner') or any('different restaurant' in s for s in place.get('precision', [])):
+            continue
+        pin = g.Point(place['p'])
+        host = place.get('host')
+        building = host is not None and not shapes[host].is_empty
+        if not building and place['accuracy'] in ('address', 'block'):
+            continue
+        row = data['buildings'][host] if building else None
+        m = row['model'] if building else {}
+        ref = m.get('landmark')
+        wide = place['kind'] in ('stay', 'church', 'landmark', 'building') and building
+        towers = [t for t in data['parts'] if wide and t['host'] == host and 'radius' in t]
+        if towers:
+            show = max(48, min(76, towers[0]['floors'] * 4.85))
+            mass = g.MultiPoint([(p['x'], p['z']) for p in towers]).centroid
+        else:
+            show = min(28, max(10, m.get('floors', 1) * 3.5)) if wide else 6.5
+        best = None
+        # Prefer the actual street side for a point, a visible broad side
+        # for a mapped complex. Do not offer an arrival through another roof.
+        sample = mass if towers else shapes[host] if wide else pin
+        candidates = stops.query(sample, predicate='dwithin', distance=show + 13)
+        for n in candidates:
+            q = stops.geometries[n]
+            if ref == 'principi':
+                target = g.Point(-454.62, 1072.25)
+            elif towers:
+                if shapes[host].distance(q) < 6:
+                    continue
+                target = mass
+            elif building:
+                target = g.Point(g.shortest_line(q, shapes[host]).coords[-1])
+                if target.distance(pin) > 18 and not wide and place['accuracy'] != 'site':
+                    continue
+                if target.distance(q) < 2.92:
+                    continue
+            else:
+                target = pin
+            reach = target.distance(q)
+            if reach < 3 or reach > show + 13:
+                continue
+            view = g.LineString([q, target])
+            if any(j != host for j in sites.query(view, predicate='intersects')):
+                continue
+            # Stay on the observed approach to Principi and on the entrance
+            # side of Grand Hotel. The broad fan at Nest faces west.
+            if ref == 'principi' and (q.x < -430 or abs(q.y - 1067) > 18):
+                continue
+            if ref == 'grand' and q.y > 113:
+                continue
+            if ref == 'nest' and q.x > -362:
+                continue
+            cost = abs(reach - show) * 0.72 + high[n] * 11 + target.distance(pin) * (0.21 if wide else 1.0)
+            if len(objects.query(view, predicate='intersects')):
+                cost += 7.8
+            if towers and q.y < target.y and len(towers) > 1:
+                cost += 16
+            if ref == 'principi':
+                cost += abs(q.y - 1064) * 1.2
+            if ref == 'grand':
+                cost += abs(q.x + 229) * 0.57
+            if best is not None and cost >= best[0]:
+                continue
+            aim = max(2.25, min(14, m.get('eave', 0) - levels[n]) * 0.49) if wide else 2.35
+            if towers:
+                aim = min(21, towers[0]['floors'] * towers[0]['pitch'] * 0.47)
+            elif ref == 'principi':
+                aim = 10.6
+            # The walk camera sits behind and above the rider and normally
+            # looks down towards the boots. Lift its aim to the first row
+            # of windows and frame the towers from across the forecourt.
+            pitch = min(0.49, 0.17 + math.atan2(aim - 1.98, reach + 4.6))
+            yaw = math.atan2(target.x - q.x, target.y - q.y)
+            best = cost, n, yaw, pitch
+        if best:
+            _, n, yaw, look = best
+            token = sha256(
+                (data['id'] + '|' + next(iter(place['source'])) + '|' + place['name']).encode()
+            ).hexdigest()[:12]
+            assert token not in used
+            used.add(token)
+            place['walk'] = dict(key=token, p=points[n].tolist(), yaw=round(yaw, 5), look=round(look, 5))
+            place['estimated'].append('viewpoint')
+    data['coverage']['walks'] = len(used)

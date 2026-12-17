@@ -1,0 +1,83 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { gunzipSync } from 'node:zlib'
+import { decodeTowns, visitKey } from '../src/town-field.js'
+import { spelling, streetsIndex, matches, categories } from '../src/street-index.js'
+
+const read = (path) => readFileSync('public/towns/' + path)
+const bytes = new Uint8Array(gunzipSync(read('districts.vl')))
+const { districts } = decodeTowns(bytes.buffer)
+const survey = (id) => JSON.parse(read(id + '.json'))
+
+test('each map result has coordinates and dated sources, even anonymous parking areas', () => {
+  for (const { id } of districts) {
+    const town = survey(id)
+    const { entries, bounds } = streetsIndex(town)
+    assert(bounds.every(Number.isFinite))
+    assert(entries.length >= town.places.length)
+    const spaces = entries.filter((q) => q.kind === 'parking')
+    assert(spaces.length >= town.coverage.parkingGroups)
+    for (const [idx, q] of entries.entries()) {
+      const why = id + ' ' + q.name
+      assert.equal(q.index, idx, why)
+      assert(q.name && q.note && q.text, why)
+      assert(categories.includes(q.category), why)
+      assert(q.p.length === 2 && q.p.every(Number.isFinite), why)
+      assert(!q.paths || q.bounds.every(Number.isFinite), why)
+      const dates = Object.values(q.source)
+      assert(dates.length && dates.every((d) => /^\d{4}-\d\d-\d\d$/.test(d)), why)
+      if (q.anonymous) assert(!q.destination && q.note.includes('unconfirmed'), why)
+    }
+  }
+})
+
+test('all offered walks have the same town, place, viewpoint and heading on the mountain', () => {
+  const keys = new Set()
+  for (const d of districts) {
+    const town = survey(d.id)
+    const { entries } = streetsIndex(town)
+    const routes = entries.filter((q) => q.walk)
+    assert.equal(routes.length, town.coverage.walks)
+    assert.equal(routes.length, Object.keys(d.visits).length)
+    for (const q of routes) {
+      const { area, key } = visitKey(q.destination)
+      assert.equal(area, d.area)
+      assert(!keys.has(key), q.destination)
+      keys.add(key)
+      assert.equal(key, q.walk.key)
+      const { p, yaw, look } = q.walk
+      assert.deepEqual(d.visits[key], [...p, yaw, look, q.name], q.name)
+      assert(p.every(Number.isFinite) && Math.abs(yaw) <= Math.PI + 0.00001 && Math.abs(look) < 0.5, q.name)
+    }
+  }
+  for (const stale of [
+    'visit1-33',
+    'visit9-123456abcdef',
+    'visit0-123456abcdef0',
+    'visit0-123456abcdef/x',
+    'visit0-__proto__',
+    'motor',
+    'pilotsurf',
+    undefined,
+  ])
+    assert.equal(visitKey(stale), null)
+})
+
+test('the directory distinguishes street names, aliases, addresses and same-name shops', () => {
+  const { entries } = streetsIndex(survey('sestriere'))
+  assert.equal(spelling('Église de l’Étoile'), 'eglise de l etoile')
+  const first = (s, category = '') => matches(entries, s, category)[0]
+  assert.equal(first('principi di Piemonte').name, 'Hotel Principi di Piemonte')
+  assert.equal(first('via principi di piemonte').kind, 'street')
+  assert.equal(first('principi di piemonte', 'Streets').name, 'Via Principi di Piemonte')
+  assert.equal(first('Shackleton').name, 'Nest Hotel')
+  assert.equal(first('Preskige').destination, 'pilotschool')
+  assert.equal(first('Surf Shoppe').destination, 'pilotsurf')
+  assert(matches(entries, 'piazza fraiteve 5/P').some((q) => q.partner === 'school'))
+  const shops = matches(entries, 'pAsSeT spórt', 'Shopping')
+  assert.equal(shops.length, 2)
+  assert.notEqual(shops[0].destination, shops[1].destination)
+  assert.equal(matches(entries, 'zzzznotaplace').length, 0)
+  assert.match(first('combetta').note, /Game station/)
+})

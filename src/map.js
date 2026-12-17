@@ -1,4 +1,6 @@
 import './atlas.css'
+import { loadTowns, surveyedDistricts } from './town-field.js'
+import { villageDrives } from './village-drives.js'
 import { SESTRIERE_PARTNER_SHOPS } from './sestriere-shops.js'
 import { streets, viaFraiteve } from './town-survey.js'
 import { centreLine, promenade, squarePlaces } from './sestriere-centre.js'
@@ -10,6 +12,23 @@ import { boxSite, parkRun, parkSite } from './park-shape.js'
 
 const relief = new Image()
 const polyBounds = new WeakMap()
+const townBounds = new WeakMap()
+
+function limits(district) {
+  let box = townBounds.get(district)
+  if (!box) {
+    box = [Infinity, -Infinity, Infinity, -Infinity]
+    for (const b of district.blocks) {
+      const [x0, x1, z0, z1] = boundsOf(b.rings[0])
+      box[0] = Math.min(box[0], x0)
+      box[1] = Math.max(box[1], x1)
+      box[2] = Math.min(box[2], z0)
+      box[3] = Math.max(box[3], z1)
+    }
+    townBounds.set(district, box)
+  }
+  return box
+}
 function boundsOf(pts) {
   let b = polyBounds.get(pts)
   if (b) return b
@@ -356,9 +375,33 @@ function paint(c, a, x, z, scale, opts = {}) {
     }
     fill(fraiteveSquare, '#44867e')
     fill(kandaharLot, '#37597a')
-    for (const b of a.quarter) fill(b.p, '#162e44cb')
+    if (!surveyedDistricts()?.some((d) => d.area === 0))
+      for (const b of a.quarter) fill(b.p, '#162e44cb')
     for (const l of localStreets) path(l.p, '#f6d497', Math.max(1.4, 4 * scale))
     path(promenade, '#76ffce', Math.max(1.6, 2 * scale), [4, 3])
+  }
+
+  if (scale > 0.24) {
+    for (const district of surveyedDistricts() ?? []) {
+      const [x0, x1, z0, z1] = limits(district)
+      if (x1 < visMinX || x0 > visMaxX || z1 < visMinZ || z0 > visMaxZ) continue
+      c.beginPath()
+      for (const b of district.blocks) {
+        if (!visiblePoly(b.rings[0])) continue
+        for (const ring of b.rings) {
+          c.moveTo((ring[0][0] - x) * scale + halfW, (ring[0][1] - z) * scale + halfH)
+          for (let j = 1; j < ring.length; j++) {
+            c.lineTo((ring[j][0] - x) * scale + halfW, (ring[j][1] - z) * scale + halfH)
+          }
+          c.closePath()
+        }
+      }
+      c.fillStyle = '#162e44cb'
+      c.fill('evenodd')
+      if (district.area) {
+        for (const lane of villageDrives[district.area].lanes) path(lane.p, '#f6d497', Math.max(1.4, 4 * scale))
+      }
+    }
   }
 
   // 3. Downhill pistes (with frost casing for Black runs + optional filter dimming)
@@ -1717,6 +1760,11 @@ export function openMap(panel, a, pos, { icon, refresh, primary }) {
 
   if (!relief.src) relief.src = './relief.webp'
   relief.onload = draw
+  if (!surveyedDistricts()) {
+    loadTowns().then(() => {
+      if (chart.isConnected) draw()
+    }).catch(() => {}) // The original atlas remains usable offline.
+  }
 
   renderPinHud()
   list()

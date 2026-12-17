@@ -24,9 +24,32 @@ export function decodeTowns(buffer) {
   return { ...data, slot, grid, samples, sample }
 }
 
-export async function loadTowns() {
+async function readTowns() {
   const response = await fetch('./towns/districts.vl')
   if (!response.ok) throw Error('Missing district map')
   const stream = response.body.pipeThrough(new DecompressionStream('gzip'))
   return decodeTowns(await new Response(stream).arrayBuffer())
+}
+
+// A pre-ride piste map and the mountain renderer share the same decode.
+// A failed offline request may be retried the next time the guide opens.
+let pending, current
+export function loadTowns() {
+  return (pending ??= readTowns()
+    .then((data) => (current = data))
+    .catch((error) => {
+      pending = null
+      throw error
+    }))
+}
+
+export function surveyedDistricts() {
+  return current?.districts
+}
+
+// Use an opaque key from the compiled survey so a stale guide cannot send
+// the rider to a different business after the list has been reordered.
+export function visitKey(destination) {
+  const token = /^visit([0-8])-([0-9a-f]{12})$/.exec(destination)
+  return token && { area: Number(token[1]), key: token[2] }
 }
