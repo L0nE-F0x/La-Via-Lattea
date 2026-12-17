@@ -140,6 +140,8 @@ async function visit(device) {
       console.log(state.backend, 'walk', state.p, expected.walk.p)
       assert(Math.hypot(state.p[0] - x, state.p[1] - z) < 1.05)
       await shot('arrive')
+      await page.waitForTimeout(3400)
+      await shot('view')
       if (!mobile) {
         await page.keyboard.press('m')
         await page.waitForTimeout(650)

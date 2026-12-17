@@ -10,7 +10,7 @@ import shapely as g
 from audit import footprint, game
 from check_inventory import overlaps
 from compile import OUT
-from clearance import spaces
+from clearance import offset, spaces
 from furnish import rectangle, restrictions
 from roofs import triangulate
 from typology import heights
@@ -68,11 +68,27 @@ def check(name):
             continue
         model = row['model']
         assert model['foot'] < y[0] - 0.55 and model['eave'] >= y[2] + 0.47, row['ref']
+    faces = []
+    sites = g.STRtree(shapes)
     for place in data['places']:
         assert place['source'] and all(place['source'].values())
         assert not re.search(r'(?:@|\d{6,}|\+39)', place.get('address', '') + place['name'])
         if 'host' in place:
             assert 0 <= place['host'] < len(shapes)
+        if f := place.get('front'):
+            assert not place.get('partner')
+            assert {'frontage', 'lettering', 'display'} <= set(place['estimated'])
+            p, yaw, width = f['p'], f['yaw'], f['width']
+            assert g.Point(p).distance(shapes[place['host']].boundary) < 0.008, place['name']
+            assert 0.86 <= f['vertical'] <= 1 and 2.2 <= width <= 4.06
+            panel = footprint([*offset(p, yaw, 0.34), width, 0.62, yaw])
+            assert not len(sites.query(panel, predicate='intersects')), place['name']
+            if f.get('hood') in ('Bosco', 'Vino', 'Sole'):
+                shade = footprint([*offset(p, yaw, 0.63), width + 0.026, 1.19, yaw])
+                assert not len(sites.query(shade, predicate='intersects')), place['name']
+            faces.append(panel)
+    assert len(faces) == sum(data['coverage']['fronts'].values())
+    assert not overlaps(faces)
     stops = [q['walk'] for q in data['places'] if 'walk' in q]
     if stops:
         assert len(stops) == len({s['key'] for s in stops}) == data['coverage']['walks']

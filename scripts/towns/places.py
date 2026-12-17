@@ -53,6 +53,7 @@ class Place:
     precision: list = field(default_factory=list)
     checks: list = field(default_factory=list)
     partner: str = None
+    trade: str = ''
 
     def data(self):
         data = {k: v for k, v in vars(self).items() if v or v == 0}
@@ -417,6 +418,9 @@ def places(root, town, buildings):
                 'site' if shape.area else 'point',
                 address,
                 host,
+                trade=(t.get('shop') or t.get('amenity') or t.get('office') or '')
+                if kind in BUSINESS
+                else '',
             )
         )
     rejected = []
@@ -467,8 +471,7 @@ def places(root, town, buildings):
                     # calculated address is on the wrong end of the street.
                     and address_key(item.addr)
                     and any(
-                        shape.distance(g.Point(q.p)) < 12
-                        for shape in frontages[address_key(item.addr)[0]]
+                        shape.distance(g.Point(q.p)) < 12 for shape in frontages[address_key(item.addr)[0]]
                     )
                 )
                 or (d is not None and d < 75)
@@ -497,6 +500,11 @@ def places(root, town, buildings):
             continue
         if matches and (p or len(matches) == 1):
             q = points[min(matches)[2]]
+            if item.ref == 'comune.sestriere/37494' and 'n3721581844v1' in q.source:
+                # The municipal listing avoids the spelling error in the
+                # historic shop pin. Retain that spelling for searches.
+                q.aliases.append(q.name)
+                q.name = item.name
             if item.name != q.name and item.name not in q.aliases:
                 q.aliases.append(item.name)
             if item.partner:

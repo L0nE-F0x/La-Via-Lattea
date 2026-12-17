@@ -3,6 +3,7 @@ import { instanceColor, materialColor, mix, positionGeometry, positionLocal, uni
 import { instanceLayer, placement } from './town-kits.js'
 import { objectAt, seat } from './town-ground.js'
 import { streetInk } from './town-ink.js'
+import { streetWindows } from './town-shops.js'
 import { peekModel } from './resort-models.js'
 
 const paints = [0xa83026, 0x2e474d, 0xd3d8d6, 0x475b78, 0xd2d5de, 0x35353b, 0x8d908e, 0x76665e, 0x31516b].map(
@@ -47,6 +48,7 @@ function reach(o, compact) {
 }
 
 export function townObjects(scene, towns, ground, compact, calm) {
+  const windows = streetWindows(scene, towns, ground, compact)
   const objects = [],
     crossings = []
   for (const d of towns?.districts ?? []) {
@@ -99,7 +101,12 @@ export function townObjects(scene, towns, ground, compact, calm) {
       if (name === 'vasca') {
         metal('Brina', y + 0.568)
         const size = 0.099 + 0.016 * Math.cos(x)
-        props.show(placement('Peccio', x, y + 0.572, z, z, size * 1.3, size, size * 1.3), '/peccio', null, true)
+        props.show(
+          placement('Peccio', x, y + 0.572, z, z, size * 1.3, size, size * 1.3),
+          '/peccio',
+          null,
+          true,
+        )
       }
     }
     if (dist < (compact ? 33 : 67) && peekModel('towns/' + asset)) ink.add(o)
@@ -111,6 +118,7 @@ export function townObjects(scene, towns, ground, compact, calm) {
     pz = z
     stale = false
     props.start()
+    windows(x, z, props)
     for (const o of objects) {
       const d2 = (x - o.x) ** 2 + (z - o.z) ** 2
       if (d2 < o.range * o.range) dress(o, Math.sqrt(d2))
@@ -122,7 +130,8 @@ export function townObjects(scene, towns, ground, compact, calm) {
   }
   function solid(x, z, into) {
     for (const o of objects)
-      if ((x - o.x) ** 2 + (z - o.z) ** 2 < o.range * o.range && peekModel('towns/' + o.asset)) into.push(o.box)
+      if ((x - o.x) ** 2 + (z - o.z) ** 2 < o.range * o.range && peekModel('towns/' + o.asset))
+        into.push(o.box)
   }
   return { focus, solid, boxes: objects.map((o) => o.box), inspect: props.inspect }
 }

@@ -2,15 +2,12 @@
 // Load only when approaching their district. Keep the surveyed shell while
 // the download is pending and when the optional model is missing offline.
 import { mesh } from './geometry.js'
-import { getGLTFLoader } from './resort-models.js'
+import { readModel } from './resort-models.js'
 import { bounds } from './town-massing.js'
 import { alpineKit } from './town-kits.js'
 
 async function building(name) {
-  const [file, loader] = await Promise.all([fetch('./towns/' + name + '.vlm'), getGLTFLoader()])
-  if (!file.ok) throw Error('Missing landmark model')
-  const data = await new Response(file.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
-  const { scene } = await loader.parseAsync(data, '')
+  const { scene } = await readModel('towns/' + name + '.vlm')
   const variants = ['Street', 'Ridge'].map((id) => scene.getObjectByName(id)?.geometry)
   if (variants.some((g) => !g?.attributes.uv1 || !g.attributes.color)) throw Error('Incomplete ' + name)
   return variants

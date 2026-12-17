@@ -4,7 +4,7 @@ import { mesh } from './geometry.js'
 import { lodgeMaterial, rows } from './village-material.js'
 import { wallRow, joinery } from './town-fit.js'
 import { landmark } from './town-landmarks.js'
-import { bayLayout, bounds } from './town-massing.js'
+import { bayLayout, bounds, isShop, onFace } from './town-massing.js'
 
 const snow = new T.Color(0xf4f8ff)
 const a = new T.Vector3(),
@@ -56,6 +56,14 @@ function frontage(batch, block, side, H) {
   const { panel, quad } = frame(batch, x, block.y, z, angle)
   const start = block.y - pitch * block.n
   const meters = start - block.floor
+  const bays = []
+  if (block.shops) {
+    for (let j = 0; j < count; j++) {
+      const [u, v] = onFace(side, (j + 0.5 - count / 2) * side.width)
+      if (!isShop(block, u, v)) continue
+      bays[j] = H(u, v)
+    }
+  }
   if (meters > 0) panel(0xe5e1db, 0, length, block.floor - block.y, meters, rows.basement, count, block.i % 8)
   // At short returns a sliver of stretched window is more distracting
   // than an unbroken piece of the adjoining pier.
@@ -64,7 +72,19 @@ function frontage(batch, block, side, H) {
     const row = wallRow(block, side, k, H)
     const tint = row === rows.stone || row === rows.wood || row === rows.basement ? 0xffffff : block.color
     if (row === undefined) quad(block.color, 0, length, low, pitch)
-    else panel(tint, 0, length, low, pitch, row, count, (block.i + edge + k * 3) % 8)
+    else if (bays.some((h) => block.y + low < h + 3.07 && block.y + low + pitch > h)) {
+      // Do not paint half of an upstairs window behind a street sign.
+      // Split only intersected rows. Preserve the original UV offsets on
+      // both sides of the new opening, including at ski distance.
+      for (let j = 0; j < count; j++) {
+        const [u, v] = onFace(side, (j + 0.5 - count / 2) * side.width)
+        const piece = frame(batch, u, block.y, v, angle)
+        const h = bays[j]
+        if (h !== undefined && block.y + low < h + 3.07 && block.y + low + pitch > h)
+          piece.panel(0xebdfd3, 0, side.width, low, pitch, rows.basement, 1, (block.i + j) % 8)
+        else piece.panel(tint, 0, side.width, low, pitch, row, 1, (block.i + edge + k * 3 + j) % 8)
+      }
+    } else panel(tint, 0, length, low, pitch, row, count, (block.i + edge + k * 3) % 8)
   }
   quad(0x625649, 0, length, -0.003, 0.185)
 }

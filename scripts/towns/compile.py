@@ -20,6 +20,7 @@ from furnish import plan
 from inventory import inventory, polygonal, BUSINESS, iou
 from observations import towers
 from places import places
+from shops import frontages
 from streets import streets, furniture, rings, parts, parking_sites
 from typology import heights, dimensions
 from visits import visits
@@ -239,6 +240,7 @@ def compile_town(root, town):
         furniture=[r.data() for r in fixtures],
     )
     data['coverage']['parkingGroups'] = parking_sites(data['ways'])
+    frontages(data, shapes)
     plan(data, shapes)
     visits(data, shapes)
     print(town, data['coverage'])

@@ -49,10 +49,15 @@ function scans() {
     .add(positionWorld.xz.div(5).floor().dot(vec2(0.715, 0.381)))
     .fract()
   const lamp = glazed.and(flags.y.lessThan(0.24)).select(room.greaterThan(0.6).select(0.52, 0.02), flags.y)
+  // Negative exposure is the light received inside a display case.
+  // Keep the merchandise colour instead of turning it into a lamp.
+  const lit = flags.y
+    .lessThan(0)
+    .select(tint.mul(vec3(1, 0.783, 0.569)).mul(flags.y.negate()), vec3(1, 0.54, 0.24).mul(lamp))
   m.emissiveNode = sky
     .mul(glass)
     .mul(fresnel.mul(0.5).add(0.32))
-    .add(vec3(1, 0.54, 0.24).mul(lamp).mul(darkness.mul(1.46).add(0.025)))
+    .add(lit.mul(darkness.mul(1.46).add(0.025)))
   return m
 }
 export const alpineKit = scans()

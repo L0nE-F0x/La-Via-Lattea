@@ -463,14 +463,12 @@ function displays() {
     glassReflection()
     rect(frame, 0, 0, 512, 55)
     rect('#b99669', 0, 52, 512, 2)
-    ink.textAlign = 'center'
-    ink.font = '700 26px "Barlow Condensed", sans-serif'
-    ink.fillStyle = '#edd9af'
-    ink.fillText(
-      ['', 'P A N E    ·    D O L C I', 'C A F F È', 'L I B R I    ·    G I O R N A L I'][col],
-      256,
-      34,
-    )
+    // Keep unassigned bays anonymous. A real name only appears on one
+    // of the dated, separately modelled street displays.
+    if (col) for (const x of [86,256,426]){
+      glow(x,41,58)
+      rect('#ffebbc',x-17,38,34,3)
+    }
     ink.restore()
   }
   }
@@ -733,7 +731,7 @@ export function shopfronts(bays = [], decor) {
     const arcade =
       (bayX > 50 && bayX < 205 && Math.abs(angle - 0.97) < 0.03) ||
       (bayX < -20 && bayX > -139 && bayZ > 153 && bayZ < 322)
-    const index = Math.abs(Math.round(bayX * 0.217 - bayZ * 0.096))
+    const index = Math.abs(Math.round(bayX * 0.691 - bayZ * 0.575))
     const mappedTile =
       square && Math.abs(bayZ - 186.48) < 4
         ? Math.abs(bayZ - 186.48) < 1

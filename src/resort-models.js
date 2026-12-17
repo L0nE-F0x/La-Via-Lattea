@@ -58,14 +58,22 @@ function disposeTransientScene(scene) {
   for (const m of materials) m.dispose()
 }
 
+// A .vlm is a self-contained GLB with lossless compression. These are
+// local assets. A failed fetch leaves the same game shell as a missing GLB.
+export async function readModel(asset) {
+  if (!asset.endsWith('.vlm')) return (await getGLTFLoader()).loadAsync('./' + asset + '.glb')
+  const [loader, file] = await Promise.all([getGLTFLoader(), fetch('./' + asset)])
+  if (!file.ok) throw Error('Missing ' + asset)
+  const data = await new Response(file.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
+  return loader.parseAsync(data, '')
+}
+
 function restoreAssetTextures(asset) {
   const existing = assetTextures.get(asset)
   if (!existing?.length) return Promise.resolve()
   const inflight = restoringAssets.get(asset)
   if (inflight) return inflight
-  const path = './' + asset + '.glb'
-  const promise = getGLTFLoader()
-    .then((loader) => loader.loadAsync(path))
+  const promise = readModel(asset)
     .then(({ scene: fresh }) => {
       const { textures: freshTextures } = collectSceneTextures(fresh)
       const count = Math.min(existing.length, freshTextures.length)
@@ -131,11 +139,9 @@ export function peekModel(asset) {
 
 export function loadModel(asset) {
   if (!models.has(asset)) {
-    const path = './' + asset + '.glb'
     models.set(
       asset,
-      getGLTFLoader()
-        .then((loader) => loader.loadAsync(path))
+      readModel(asset)
         .then(({ scene }) => {
           scene.traverse((part) => {
             if (!part.isMesh) return

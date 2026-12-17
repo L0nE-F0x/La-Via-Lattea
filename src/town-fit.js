@@ -1,4 +1,4 @@
-import { bayLayout, bounds, onFace } from './town-massing.js'
+import { bayLayout, bounds, isShop, onFace } from './town-massing.js'
 import { instanceLayer, placement } from './town-kits.js'
 import { rows } from './village-material.js'
 
@@ -165,7 +165,8 @@ export function equip(block, H, ground, doors) {
       const u = (j + 0.5) * width - length / 2
       const [x, z] = onFace(side, u)
       const y = H(x, z)
-      const unoccupied = free(x, z)
+      const shop = isShop(block, x, z)
+      const unoccupied = !shop && free(x, z)
       // In a retaining wall the street may be a whole floor below the
       // building's main datum. Add high grille openings where exposed.
       if (street && !garage && !block.upper && unoccupied && width >= 2.38 && podium - y > 3.28)
@@ -193,7 +194,7 @@ export function equip(block, H, ground, doors) {
         }
       }
       if (garage) continue
-      if (arch && block.y - y >= 2.15) {
+      if (arch && block.y - y >= 2.15 && (!shop || block.y - pitch - y >= 2.88)) {
         add(188, placement('Arcata', x, block.y - pitch, z, angle, width / 3.2, pitch / 3.12), face)
       }
       for (let k = 0; k < block.n; k++) {
@@ -205,6 +206,9 @@ export function equip(block, H, ground, doors) {
         const { name, center, w, h } = windowShape(row, side, block)
         add(72, placement(name, x, floor + center, z, angle, w, h, depth), face)
         if (!k || !rail || floor < y + 2.88 || floor < side.above) continue
+        // A chestnut bracket drops 81 cm below its balcony. Do not put
+        // the joists through the nameboard or an awning on the floor below.
+        if (shop && floor < y + (rail === 'RailChestnut' ? 3.99 : 3.34)) continue
         // No supports or undersides through an uphill footpath.
         if (
           floor - Math.max(H(...onFace(side, u - width * 0.46, 1)), H(...onFace(side, u + width * 0.46, 1))) <
@@ -229,11 +233,13 @@ export function equip(block, H, ground, doors) {
 
 export function joinery(scene, plan, H, ground, doors, compact) {
   const layer = instanceLayer(scene)
-  const cells = plan.fronts.filter((b) => !b.art).map((block) => ({
-    block,
-    ...bounds(block),
-    items: null,
-  }))
+  const cells = plan.fronts
+    .filter((b) => !b.art)
+    .map((block) => ({
+      block,
+      ...bounds(block),
+      items: null,
+    }))
   let px = Infinity,
     pz = Infinity
   const scale = compact ? 0.68 : 1

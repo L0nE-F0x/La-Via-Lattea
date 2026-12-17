@@ -124,18 +124,30 @@ def edges(poly, point, distance):
     return sorted(faces)
 
 
-def restrictions(data, shapes):
+def restrictions(data, shapes, walking=False):
     study = data['id']
     _, old, _ = game()
     aux = extras()
     # Game doors, marked walking tour, driveways and chair exits take priority.
-    keep = [*shapes, *spaces(study).values()]
+    keep = [*shapes]
+    for kind, area in spaces(study).items():
+        # The walking tour is clear of fixtures so pedestrians can use it.
+        if not (walking and kind == 'promenade'):
+            keep.append(area)
     for p in data['parts']:
         if 'radius' in p:
             keep.append(g.Point(p['x'], p['z']).buffer(p['radius']))
     for d in old['doors']:
         if d['area'] == data['area']:
             keep.append(g.LineString([d['wall'], offset(d['wall'], d['yaw'], 4.2)]).buffer(1.74))
+    for q in data['places']:
+        f = q.get('front')
+        if not f:
+            continue
+        p, yaw, w = f['p'], f['yaw'], f['width']
+        keep.append(footprint([*offset(p, yaw, 0.47), w + 0.13, 1.04, yaw]))
+        if not walking:
+            keep.append(footprint([*offset(p, yaw, 1.52, w * 0.304), 1.44, 3.04, yaw]))
     if study == 'sestriere':
         keep.extend(footprint(b).buffer(0.46) for b in aux['bays'])
         keep.extend(footprint(b).buffer(0.65) for b in aux['lot'])
@@ -190,6 +202,13 @@ def plan(data, shapes, extra_people=True):
         if math.hypot(e - w, s - n) > 0.166:
             grade[tuple(point)] = math.atan2(w - e, n - s)
     keep = restrictions(data, shapes)
+    windows = g.STRtree(
+        [
+            footprint([*offset(f['p'], f['yaw'], 2.47), f['width'] + 1.96, 4.94, f['yaw']])
+            for q in data['places']
+            if (f := q.get('front'))
+        ]
+    )
     transit = g.STRtree(
         [q.buffer(max(0.74, min(3.03, w * 0.41))) for q, w in road] + [p.buffer(0.76) for p in paths]
     )
@@ -208,6 +227,8 @@ def plan(data, shapes, extra_people=True):
         p = footprint([*point, w, d, yaw])
         clearance = p.buffer(0.18 if asset in PEOPLE else 0.1, join_style='mitre')
         if len(keep.query(clearance, predicate='intersects')):
+            return None
+        if asset in CARS and len(windows.query(clearance, predicate='intersects')):
             return None
         if origin != 'mapped' and len(transit.query(p, predicate='intersects')):
             return None
@@ -319,7 +340,10 @@ def plan(data, shapes, extra_people=True):
         if s.is_empty:
             continue
         host = max((p for p in g.get_parts(s)), key=lambda f: f.area)
-        site = edges(host, g.Point(r['p']), 22)
+        if front := r.get('front'):
+            site = [(0, front['p'], front['yaw'], 4.95, 4.95)]
+        else:
+            site = edges(host, g.Point(r['p']), 22)
         source = {'place': i}
         if not site:
             continue
@@ -340,13 +364,17 @@ def plan(data, shapes, extra_people=True):
         if trading:
             fittings('terrazza', [-1.78, 1.78, -3.9, 3.9], 2.27, 0.036)
             fittings('terrazza', [1.83, -1.83, 4.03, -4.03], 2.25, -0.066)
-        sports = any(
-            k in r['name'].lower() for k in ['ski', 'sport', 'board', 'sci ', 'surf', 'neve', 'rental']
+        sports = (
+            front['display'] == 'Sport'
+            if front
+            else any(
+                k in r['name'].lower() for k in ['ski', 'sport', 'board', 'sci ', 'surf', 'neve', 'rental']
+            )
         )
         if sports or r['kind'] == 'stay':
             fittings('portasci', [-1.63, 1.62, -3, 3], 1.15)
         if trading or r['kind'] == 'stay':
-            fittings('vasca', [1.25, -1.22, 2.8, -2.8], 0.98)
+            fittings('vasca', [-1.65, 2.8, -2.8, 3.67, -3.67], 1.4 if front else 0.98)
         if extra_people and (trading or sports) and i % 4 != 0:
             visitor = ['gianni', 'marta', 'guida'][i % 3]
             fittings(visitor, [2.4, -2.4, 3.73, -0.73], 3.55, math.pi - 0.39)

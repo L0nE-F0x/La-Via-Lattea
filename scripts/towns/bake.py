@@ -17,7 +17,7 @@ import shapely as g
 
 from audit import footprint
 from check_models import polygons
-from clearance import spaces
+from clearance import offset, spaces
 from compile import OUT
 from districts import NAMES, STUDY
 from furnish import rectangle
@@ -185,6 +185,14 @@ def surfaces(data):
     foundations.extend(g.Point(p['x'], p['z']).buffer(p['radius']) for p in data['parts'] if 'radius' in p)
     aprons = [(shape.buffer(1.9, quad_segs=2), 20) for shape in foundations]
     aprons.extend((footprint(rectangle(o)).buffer(2.12, quad_segs=2), 10) for o in data['decor'])
+    # Keep tree branches out of the display and the walking camera's
+    # line of sight. This is a planting exclusion, not more asphalt.
+    for q in data['places']:
+        if f := q.get('front'):
+            centre = offset(f['p'], f['yaw'], 4.31)
+            aprons.append((footprint([*centre, f['width'] + 6.5, 9.4, f['yaw']]), 10))
+        if stop := q.get('walk'):
+            aprons.append((g.Point(stop['p']).buffer(2.22, quad_segs=3), 10))
     return aprons + layers + [(shape, 10) for shape in foundations]
 
 
@@ -223,10 +231,32 @@ def bake(books):
             area=data['area'],
             hides=data['replaces'],
             blocks=parcels(data),
+            shops=[
+                [
+                    q['host'],
+                    *a['p'],
+                    a['yaw'],
+                    a['width'],
+                    q['name'],
+                    a['display'],
+                    a['ink'],
+                    a.get('hood'),
+                    a['arcade'],
+                    a['vertical'],
+                    a['frame'],
+                ]
+                for q in data['places']
+                if (a := q.get('front'))
+            ],
             visits={
-                place['walk']['key']: [*place['walk']['p'], place['walk']['yaw'],
-                                       place['walk']['look'], place['name']]
-                for place in data['places'] if 'walk' in place
+                place['walk']['key']: [
+                    *place['walk']['p'],
+                    place['walk']['yaw'],
+                    place['walk']['look'],
+                    place['name'],
+                ]
+                for place in data['places']
+                if 'walk' in place
             },
             decor=[[o['asset'], *rectangle(o), o.get('variant', 0)] for o in data['decor']],
             crossings=[[*r['p'], r['yaw'], r['length']] for r in data['crossings']],

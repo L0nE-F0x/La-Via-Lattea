@@ -10,8 +10,14 @@ export function districtPlan(towns, quarter, lines) {
   const parts = []
   for (const district of towns?.districts ?? []) {
     for (const i of district.hides) replaces.add(i)
+    const shops = new Map()
+    for (const [i, x, z] of district.shops ?? []) {
+      if (!shops.has(i)) shops.set(i, [])
+      shops.get(i).push([x, z])
+    }
     for (const block of district.blocks) {
       block.area = district.area
+      if (shops.has(block.i)) block.shops = shops.get(block.i)
       for (const p of block.rings) rings.push({ p })
       if (block.original !== undefined) original.add(block.original)
       else blocks.push(block)
@@ -114,4 +120,8 @@ export function onFace(face, along, out = 0) {
   const c = Math.cos(face.angle),
     s = Math.sin(face.angle)
   return [face.x + along * c + out * s, face.z - along * s + out * c]
+}
+
+export function isShop(block, x, z) {
+  return block.shops?.some(([u, v]) => (u - x) ** 2 + (v - z) ** 2 < 0.01)
 }

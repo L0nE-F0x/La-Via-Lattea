@@ -13,6 +13,7 @@ import numpy as np
 import shapely as g
 
 from audit import footprint
+from clearance import extras, offset
 from coordinates import PROJECT
 from furnish import restrictions, rectangle
 
@@ -21,6 +22,8 @@ MARGIN = 1.12
 
 def pavements(data):
     segments = []
+    if not data['area']:
+        segments.append(g.LineString(extras()['promenade']))
     for r in data['ways'] + data.get('forecourts', []):
         if r.get('grade'):
             continue
@@ -43,6 +46,16 @@ def pavements(data):
                     segments.extend(g.get_parts(line.offset_curve(side * (r['width'] / 2 + 0.82))))
     if not segments:
         return np.empty((0, 2))
+    # A centreline can be all we have through a wide, walkable frontage.
+    # Sample the gap by the shop too, only where it connects directly to
+    # a street or path. These are estimated viewpoints like all the others.
+    network = g.STRtree(segments)
+    for q in data['places']:
+        if f := q.get('front'):
+            for d in (3.97, 5.6, 7.2):
+                line = g.LineString([offset(f['p'], f['yaw'], d, s) for s in (-2.4, 2.4)])
+                if len(network.query(line, predicate='dwithin', distance=5.3)):
+                    segments.append(line)
     return np.unique(np.round(g.get_coordinates(g.segmentize(segments, 1.55)), 2), axis=0)
 
 
@@ -56,7 +69,7 @@ def surface(area, points, step):
 
 def available(data, shapes, points, margin=MARGIN):
     fixtures = [footprint(rectangle(o)) for o in data['decor']]
-    solids = g.STRtree([*restrictions(data, shapes).geometries, *fixtures])
+    solids = g.STRtree([*restrictions(data, shapes, walking=True).geometries, *fixtures])
     clash, _ = solids.query(g.points(points), predicate='dwithin', distance=margin)
     return np.delete(points, np.unique(clash), axis=0)
 
@@ -80,6 +93,10 @@ def visits(data, shapes):
     stops = g.STRtree(g.points(points))
     sites = g.STRtree(shapes)
     objects = g.STRtree([footprint(rectangle(o)).buffer(0.53) for o in data['decor']])
+    # Sample the shop sill on the playable surface. Some of the arcades
+    # are a whole floor higher than the opposite side of the street.
+    sills = [offset(f['p'], f['yaw'], 0.23) for q in data['places'] if (f := q.get('front'))]
+    sill = dict(zip(sills, surface(data['area'], sills, 1.5))) if sills else {}
     used = set()
     for place in data['places']:
         if place.get('partner') or any('different restaurant' in s for s in place.get('precision', [])):
@@ -92,8 +109,14 @@ def visits(data, shapes):
         row = data['buildings'][host] if building else None
         m = row['model'] if building else {}
         ref = m.get('landmark')
+        front = place.get('front')
         wide = place['kind'] in ('stay', 'church', 'landmark', 'building') and building
         towers = [t for t in data['parts'] if wide and t['host'] == host and 'radius' in t]
+        shop = front and not towers and not wide
+        if shop:
+            face = math.sin(front['yaw']), math.cos(front['yaw'])
+            pin = g.Point(front['p'][0] + face[0] * 0.48, front['p'][1] + face[1] * 0.48)
+            level = sill[offset(front['p'], front['yaw'], 0.23)]
         if towers:
             show = max(48, min(76, towers[0]['floors'] * 4.85))
             mass = g.MultiPoint([(p['x'], p['z']) for p in towers]).centroid
@@ -112,6 +135,11 @@ def visits(data, shapes):
                 if shapes[host].distance(q) < 6:
                     continue
                 target = mass
+            elif shop:
+                target = pin
+                cosine = ((q.x - pin.x) * face[0] + (q.y - pin.y) * face[1]) / max(0.01, q.distance(pin))
+                if cosine < 0.46:
+                    continue
             elif building:
                 target = g.Point(g.shortest_line(q, shapes[host]).coords[-1])
                 if target.distance(pin) > 18 and not wide and place['accuracy'] != 'site':
@@ -135,6 +163,8 @@ def visits(data, shapes):
             if ref == 'nest' and q.x > -362:
                 continue
             cost = abs(reach - show) * 0.72 + high[n] * 11 + target.distance(pin) * (0.21 if wide else 1.0)
+            if shop:
+                cost += 9.6 * (1 - cosine) + min(15, abs(level - levels[n]) * 2.8)
             if len(objects.query(view, predicate='intersects')):
                 cost += 7.8
             if towers and q.y < target.y and len(towers) > 1:
@@ -150,10 +180,12 @@ def visits(data, shapes):
                 aim = min(21, towers[0]['floors'] * towers[0]['pitch'] * 0.47)
             elif ref == 'principi':
                 aim = 10.6
+            elif shop:
+                aim = 2.13 + (level - levels[n]) * 0.9
             # The walk camera sits behind and above the rider and normally
             # looks down towards the boots. Lift its aim to the first row
             # of windows and frame the towers from across the forecourt.
-            pitch = min(0.49, 0.17 + math.atan2(aim - 1.98, reach + 4.6))
+            pitch = max(0.02, min(0.49, 0.17 + math.atan2(aim - 1.98, reach + 4.6)))
             yaw = math.atan2(target.x - q.x, target.y - q.y)
             best = cost, n, yaw, pitch
         if best:
