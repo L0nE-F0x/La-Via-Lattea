@@ -2,6 +2,7 @@ import * as T from 'three/webgpu'
 import { Buildings, frame } from './lodges.js'
 import { mesh } from './geometry.js'
 import { lodgeMaterial, rows } from './village-material.js'
+import { wallRow, joinery } from './town-fit.js'
 import { bayLayout, bounds } from './town-massing.js'
 
 const snow = new T.Color(0xf4f8ff)
@@ -50,12 +51,8 @@ function roof(batch, block) {
 }
 
 function frontage(batch, block, side, H) {
-  const { x, z, length, angle, wide, pitch, count, open, edge } = side
+  const { x, z, length, angle, pitch, count, edge } = side
   const { panel, quad } = frame(batch, x, block.y, z, angle)
-  const style = block.style
-  const garage = style === 'garage'
-  const stone = style === 'masonry' || style === 'chapel'
-  const timber = style === 'timber' || style === 'loggia'
   const start = block.y - pitch * block.n
   const meters = start - block.floor
   if (meters > 0) panel(0xe5e1db, 0, length, block.floor - block.y, meters, rows.basement, count, block.i % 8)
@@ -63,21 +60,9 @@ function frontage(batch, block, side, H) {
   // than an unbroken piece of the adjoining pier.
   for (let k = 0; k < block.n; k++) {
     const low = -pitch * (block.n - k)
-    const blank = !open || length < 2 || block.y + low + pitch * 0.5 < H(x, z)
-    const row =
-      garage || blank
-        ? rows.basement
-        : stone || (!k && !wide)
-          ? rows.stone
-          : timber
-            ? rows.wood
-            : style === 'savoy'
-              ? rows.shutters
-              : wide
-                ? rows.hotel
-                : rows.plaster
+    const row = wallRow(block, side, k, H)
     const tint = row === rows.stone || row === rows.wood || row === rows.basement ? 0xffffff : block.color
-    if (blank && !garage && !stone) quad(block.color, 0, length, low, pitch)
+    if (row === undefined) quad(block.color, 0, length, low, pitch)
     else panel(tint, 0, length, low, pitch, row, count, (block.i + edge + k * 3) % 8)
   }
   quad(0x625649, 0, length, -0.003, 0.185)
@@ -99,7 +84,8 @@ function buildCell(scene, items, H) {
   return object
 }
 
-export function townBlocks(scene, plan, H) {
+export function townBlocks(scene, plan, H, surface, doors, compact) {
+  const fit = joinery(scene, plan, H, surface, doors, compact)
   const tiles = new Map()
   const size = 148
   for (const block of plan.blocks) {
@@ -134,5 +120,15 @@ export function townBlocks(scene, plan, H) {
       if (object.visible) visible += tile.items.length
     }
   }
-  return { focus, inspect: () => ({ visible, loaded, models: plan.blocks.length, walls: plan.walls.length }) }
+  return {
+    focus,
+    detail: fit.detail,
+    inspect: () => ({
+      parts: fit.inspect(),
+      visible,
+      loaded,
+      models: plan.blocks.length,
+      walls: plan.walls.length,
+    }),
+  }
 }

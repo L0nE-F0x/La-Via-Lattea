@@ -175,7 +175,6 @@ export function scenery(view, a, snow) {
   const bays = []
   const lines = liftLines(a, H)
   const plan = districtPlan(view.terrain.towns, a.quarter, lines)
-  const survey = townBlocks(scene, plan, H)
   const townCenter = piazza(scene, a.quarter, H, a.towers, bays, plan.original)
   const inTown = townMask(a.quarter)
   addChurch(scene, H).catch((error) => console.warn('Sant’Edoardo model failed to load', error))
@@ -276,6 +275,7 @@ export function scenery(view, a, snow) {
   const signs = pisteSigns(a, snow, lines, H)
   const surfaceAt = villageSurface(H, snow, view.terrain.nearStep)
   a.doors = entrances(a, lines, H).map((door) => fitDoor(door, surfaceAt))
+  const survey = townBlocks(scene, plan, H, surfaceAt, a.doors, view.terrain.nearStep>=2)
   const entries = new Map(a.doors.map((d) => [d.building, d]))
   const atDoor = approachMask(a.doors)
   const { near: lanterns, lights, addCafes } = sources(a.doors, bays, H)
@@ -292,6 +292,7 @@ export function scenery(view, a, snow) {
   function town([x, z]) {
     showDoors.focus(x, z)
     townCenter.focus(x, z)
+    survey.detail(x, z)
     if (!detail.moved(x, z)) return
     townCenter([x, z])
     survey.focus(x, z)

@@ -81,3 +81,17 @@ On the Italian side, the [ICE DSM catalogue](https://www.dati.gov.it/node/view-d
 
 
 The game loads the compressed `towns/districts.vl` extract alongside the height grids. Each district hides only its superseded boxes. The stable entrance order and the original road alignment remain available to the trip and lift systems. Footprint walls stop the player and feed the skier obstacle index. The ground shader and tree filter share a sparse texture made from the physical surfaces, sidewalks and mapped connectors. It is sampled on the same grid on both graphics backends. Grey road surfaces beyond the marked drives can be explored on foot. The car still follows the designated network.
+
+## Fitting the street details
+
+The [Blender workshop](../scripts/towns/blender_mesh.py) uses local metres, with +Z towards the street and Y up in the game. The second texture coordinates encode material type and window illumination. The renderer uses the same scanned grain, stone, plaster and reflection maps as the rest of the village. Only the small geometry library is new. Rebuild it from the project root with Blender 5.3 and the survey environment.
+
+```sh
+blender -b -t 6 --python-exit-code 1 -P scripts/towns/joinery.py
+python scripts/towns/pack.py joinery
+node --test scripts/town-survey.test.mjs
+```
+
+The solid trim follows the same pitch and bay spacing as the painted windows. A clearance check against neighbouring buildings limits deep balconies to free facades. The deck height also needs at least 2.76 m over the uphill pavement. The boiler flue uses a point inside a roof triangle, at its interpolated height. These details are architectural estimates, including the choice of shutters and handrails. Ordinary access doors are decoration. A game entrance keeps its operating handle and stair collision.
+
+A local inspection can be repeated with `NEARBY=20 CAMERAS='{"fraitevino":[-111.8,158.87,1.72,-114.07,143.57,7.6,66]}' CAPTURES=/tmp/via-towns node scripts/towns/views.mjs 0`. The JSON includes nearby named instances to help track a visual issue to the right model. The test page is built in a temporary directory. It never changes the production game.

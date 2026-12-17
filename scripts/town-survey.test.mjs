@@ -128,3 +128,47 @@ test('every rendered wall has a finite bay pitch and a consistently outward axis
     }
   }
 })
+
+test('Blender pieces reuse a named mesh, match the roof and stay out of doors and the uphill pavement', async () => {
+  const { equip } = await import('../src/town-fit.js')
+  const file = readFileSync('public/towns/joinery.glb')
+  const model = JSON.parse(file.subarray(20, 20 + file.readUInt32LE(12)))
+  const known = new Set(model.nodes.map((t) => t.name))
+  assert(file.length < 600 * 1024)
+  for (const mesh of model.meshes) {
+    const part = mesh.primitives[0]
+    assert.deepEqual(Object.keys(part.attributes).sort(), [
+      'COLOR_0',
+      'NORMAL',
+      'POSITION',
+      'TEXCOORD_0',
+      'TEXCOORD_1',
+    ])
+    assert(model.accessors[part.indices].count < 3 * 1250)
+  }
+  const doors = entrances(atlas, lines, ground).filter((d) => !d.area)
+  const used = new Set()
+  let balconies = 0
+  for (const block of plan.blocks.filter((b) => b.area === 0)) {
+    for (const { p } of equip(block, ground, ground, doors)) {
+      assert(known.has(p.name), p.name)
+      assert(p.matrix.every((v) => Number.isFinite(v)))
+      used.add(p.name)
+      const y = p.matrix[13]
+      if (p.name.startsWith('Rail')) {
+        assert(y - ground(p.x, p.z) > 2.87)
+        balconies++
+      }
+      if (p.name === 'Rafter' || p.name === 'Cornice') {
+        const max = block.y + Math.max(...block.roof[0].map((v) => v[2]))
+        assert(y > block.y + 0.16 && y < max + 0.18)
+      }
+      if (p.name.endsWith('Door') || p.name === 'Garage') {
+        assert(Math.abs(y - ground(p.x, p.z)) < 0.3)
+        for (const { wall } of doors) assert(Math.hypot(wall[0] - p.x, wall[1] - p.z) > 2.8)
+      }
+    }
+  }
+  assert.deepEqual(used, known)
+  assert(balconies > 500)
+})

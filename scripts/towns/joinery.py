@@ -1,0 +1,254 @@
+"""blender -b -t 6 --python-exit-code 1 -P scripts/towns/joinery.py"""
+
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from blender_mesh import (
+    GLASS,
+    IRON,
+    OAK,
+    STUCCO,
+    Part,
+    black,
+    brass,
+    brown,
+    dark,
+    export,
+    glass,
+    pine,
+    reset,
+    rock,
+    slate,
+    snow,
+    steel,
+    tin,
+    walnut,
+    white,
+    wood,
+)
+
+
+def light(name, multiple=False, shutter=False):
+    """Clear glass is 1.5 m square, centred at local (0, 0, 0)."""
+    part = Part(name)
+    box = part.box
+    frame = walnut if not multiple else dark
+    # Four bronze rebates around the illuminated opening. The glass and
+    # curtains remain on the wall, 85 mm behind the outer face.
+    for s in [-1, 1]:
+        box(frame, 0.815 * s, 0, 0.051, 0.132, 1.76, 0.121, 0.014)
+        box((OAK, 0x97643E), 0.754 * s, 0, 0.077, 0.026, 1.55, 0.079, 0.005)
+        box(frame, 0, 0.817 * s, 0.047, 1.515, 0.134, 0.112, 0.012)
+    box(frame, 0, 0, 0.062, 0.052, 1.51, 0.07, 0.009)
+    box(frame, 0, 0.308, 0.074, 1.51, 0.047, 0.058, 0.004)
+    if multiple:
+        for s in (-1, 1):
+            box(frame, s * 0.372, 0, 0.05, 0.028, 1.5, 0.04)
+    else:
+        box(wood, 0, 0.929, 0.091, 1.988, 0.142, 0.235, 0.012)
+        box(tin, 0, 1.009, 0.104, 2.015, 0.031, 0.26)
+        part.extrude_x(
+            snow, -1, 1, [(1.022, -0.015), (1.026, 0.246), (1.069, 0.241), (1.094, 0.189), (1.098, -0.015)]
+        )
+    box(slate, 0, -0.89, 0.117, 1.97, 0.109, 0.282, 0.026)
+    if not multiple:
+        part.extrude_x(
+            snow,
+            -0.977,
+            0.977,
+            [(-0.836, -0.016), (-0.856, 0.25), (-0.815, 0.267), (-0.785, 0.231), (-0.788, -0.016)],
+        )
+    if shutter:
+        for s in [-1, 1]:
+            x = 1.02 * s
+            part.at(x, 0, 0.127, yaw=s * 0.14)
+            shade = (OAK, 0x406052) if name == "PineGreen" else (OAK, 0x80422C)
+            box(shade, 0.23 * s, 0, 0.024, 0.52, 1.666, 0.065, 0.014)
+            for d in [-1, 1]:
+                box(shade, 0.23 * s + d * 0.232, 0, 0.08, 0.068, 1.645, 0.068)
+                box(dark, 0.23 * s, 0.626 * d, 0.104, 0.52, 0.066, 0.051)
+            for j in range(10):
+                y = -0.543 + 0.12 * j
+                part.extrude_x(
+                    shade,
+                    0.23 * s - 0.205,
+                    0.23 * s + 0.205,
+                    [(y, 0.052), (y - 0.047, 0.123), (y + 0.041, 0.117), (y + 0.08, 0.046)],
+                )
+            for d in [-1, 1]:
+                part.rod(brass, (0, d * 0.626, 0.121), (0, d * 0.626, 0.149), 0.032, count=6)
+    part.finish()
+
+
+def balcony(name, style):
+    # Three-metre bay with deck level at zero. Continuous hotel bays share
+    # the end posts visually. Chalet decks have individual side returns.
+    p = Part(name)
+    box = p.box
+    cottage = style == "chestnut"
+    solid = style == "render"
+    modern = style in ("aqua", "smoke")
+    end = 1.5 if not cottage else 1.475
+    tint = {
+        "aqua": (IRON, 0x7EB5B0),
+        "smoke": (IRON, 0x7F8382),
+        "iron": dark,
+        "render": (STUCCO, 0xE5D9AF),
+        "chestnut": walnut,
+        "ivory": white,
+    }[style]
+    rail = steel if modern else walnut if cottage else tint
+    floor = wood if cottage else white if modern or style == "ivory" else slate
+    box(floor, 0, -0.062, 0.513, 3, 0.175, 1.13, 0.018)
+    box(tin if not cottage else walnut, 0, -0.125, 1.077, 3, 0.083, 0.105)
+    if cottage:
+        for s in [-1, 1]:
+            box(walnut, s * 1.12, -0.202, 0.545, 0.177, 0.182, 1.252, 0.02)
+            p.extrude_x(
+                wood,
+                s * 1.12 - 0.069,
+                s * 1.12 + 0.069,
+                [(-0.815, -0.04), (-0.606, -0.04), (-0.23, 0.69), (-0.23, 0.945)],
+            )
+            box(wood, s * end, 0.81, 0.47, 0.085, 0.108, 0.99, 0.018)
+            for j in range(5):
+                box(brown, s * end, 0.396, 0.098 + j * 0.199, 0.08, 0.766, 0.172)
+    if solid:
+        box(tint, 0, 0.339, 0.949, 2.995, 0.695, 0.138, 0.016)
+        box(dark, 0, 0.734, 0.951, 2.99, 0.096, 0.173)
+    elif modern:
+        box(dark, 0, 0.424, 1.013, 2.94, 0.046, 0.062)
+        glass_tint = (GLASS, 0x6C9E99) if style == "aqua" else (GLASS, 0x3B586D)
+        box(glass_tint, 0, 0.478, 0.981, 2.939, 0.754, 0.042)
+        for u in [-0.734, 0.734]:
+            box(tint, u, 0.453, 1.022, 0.027, 0.809, 0.033)
+    elif cottage:
+        for j in range(14):
+            u = (j - 6.5) * 0.2075
+            plank = (OAK, [0x925234, 0x7D482E, 0x87472A, 0x8B5531][j % 4])
+            box(plank, u, 0.434 + (j % 2) * 0.014, 1.004, 0.183, 0.759, 0.093, 0.01)
+        box(walnut, 0, 0.112, 1.016, 2.964, 0.082, 0.115)
+    else:
+        for j in range(1, 18):
+            u = (j / 18 - 0.5) * 2.965
+            box(tint, u, 0.464, 0.997, 0.026, 0.845, 0.036)
+        box(tint, 0, 0.148, 0.991, 2.99, 0.047, 0.056)
+    for s in [-1, 1]:
+        box(rail, s * (end - 0.036), 0.493, 1.0, 0.07, 1.025, 0.081, 0.01)
+    if not solid:
+        box(rail, 0, 0.868, 0.995, 2.996, 0.073, 0.11, 0.011)
+    box(rail, 0, 1.005, 1.003, 3, 0.077, 0.124, 0.013)
+    p.extrude_x(
+        snow, -1.499, 1.499, [(1.043, 0.93), (1.043, 1.074), (1.069, 1.075), (1.102, 1.04), (1.111, 0.96)]
+    )
+    box(snow, 0, 0.04, 1.065, 2.991, 0.049, 0.104)
+    p.finish()
+
+
+def top(name, rustic=False):
+    # The top datum is the snow plane, and the rear lip intersects the
+    # actual pitched cap. This single beam follows any rake on the gable.
+    p = Part(name)
+    box = p.box
+    fascia = walnut if rustic else dark
+    box(fascia, 0, -0.242, 0.172, 3, 0.181, 0.435, 0.011)
+    box(wood if rustic else steel, 0, -0.197, 0.411, 3, 0.16, 0.076, 0.009)
+    p.extrude_x(
+        snow,
+        -1.5,
+        1.5,
+        [
+            (-0.142, -0.02),
+            (-0.154, 0.479),
+            (-0.132, 0.53),
+            (-0.064, 0.55),
+            (-0.022, 0.492),
+            (0.01, 0.243),
+            (0.018, -0.02),
+        ],
+    )
+    if rustic:
+        for i in [-1, 0, 1]:
+            box(wood, i, -0.333, 0.207, 0.139, 0.164, 0.559, 0.02)
+            box(pine, i, -0.356, 0.474, 0.068, 0.067, 0.04, 0.009)
+    else:
+        box(tin, 0, -0.309, 0.446, 3, 0.058, 0.051)
+    p.finish()
+
+
+def entrance(name, painted):
+    p = Part(name)
+    box = p.box
+    timber = (OAK, 0x526357) if painted else walnut
+    # Recessed pair of doors, fixed sidelights and a shallow fanlight.
+    box(black, 0, 1.247, 0.026, 2.05, 2.63, 0.105)
+    for s in (-1, 1):
+        x = 0.409 * s
+        box(timber, x, 1.102, 0.117, 0.805, 2.185, 0.119, 0.02)
+        for y in [0.424, 1.444]:
+            box(pine if not painted else steel, x, y, 0.175, 0.662, 0.56 if y < 1 else 1.297, 0.052, 0.01)
+            box(
+                wood if y < 1 else (GLASS, 0x3D4A50, 0.29),
+                x,
+                y,
+                0.194,
+                0.594,
+                0.498 if y < 1 else 1.214,
+                0.044,
+                0.012,
+            )
+        box(timber, x, 1.715, 0.223, 0.627, 0.046, 0.031)
+        box(timber, x, 1.473, 0.223, 0.044, 1.214, 0.031)
+        for y in (0.879, 1.282):
+            p.rod(brass, (0.088 * s, y, 0.172), (0.088 * s, y, 0.263), 0.031)
+        p.rod(brass, (0.088 * s, 0.847, 0.25), (0.088 * s, 1.314, 0.25), 0.018)
+        box(rock, s * 0.935, 1.2, 0.096, 0.196, 2.445, 0.313, 0.024)
+    box(timber, 0, 2.356, 0.114, 1.727, 0.318, 0.177, 0.02)
+    box((GLASS, 0x7F6751, 0.46), 0, 2.343, 0.203, 1.496, 0.174, 0.022)
+    for i in (-2, -1, 0, 1, 2):
+        box(brass, i * 0.24, 2.34, 0.222, 0.028, 0.2, 0.024)
+    box(timber, 0, 2.563, 0.201, 2.23, 0.193, 0.57, 0.025)
+    box(slate, 0, 2.663, 0.227, 2.31, 0.062, 0.612)
+    box(snow, 0, 2.751, 0.21, 2.36, 0.143, 0.638, 0.055)
+    box(slate, 0, 0.015, 0.19, 2.17, 0.162, 0.56, 0.025)
+    p.finish()
+
+
+def service():
+    p = Part("Garage")
+    box = p.box
+    box(black, 0, 1.199, 0.021, 2.978, 2.428, 0.079)
+    for j in range(12):
+        box((IRON, 0x6D6C64), 0, 0.113 + 0.186 * j, 0.064, 2.69, 0.18, 0.049, 0.008)
+    for s in [-1, 1]:
+        box(tin, s * 1.402, 1.173, 0.078, 0.14, 2.333, 0.236, 0.012)
+        box(glass, s * 0.716, 1.881, 0.112, 1.063, 0.222, 0.045)
+    box(tin, 0, 2.332, 0.091, 2.997, 0.128, 0.284)
+    box(snow, 0, 2.436, 0.101, 2.992, 0.098, 0.264, 0.025)
+    box(dark, 0, 0.828, 0.139, 0.38, 0.052, 0.12)
+    p.finish()
+    p = Part("Flue")
+    p.box(rock, 0, 0.65, 0, 0.68, 1.8, 0.65, 0.02)
+    p.box(slate, 0, 1.495, 0, 0.795, 0.122, 0.795, 0.018)
+    for x in [-0.25, 0.25]:
+        for z in [-0.25, 0.25]:
+            p.box(tin, x, 1.709, z, 0.089, 0.342, 0.089)
+    p.box(slate, 0, 1.907, 0, 0.921, 0.119, 0.9, 0.024)
+    p.box(snow, 0, 2.031, 0, 0.966, 0.154, 0.925, 0.046)
+    p.finish()
+
+
+reset()
+light("Casement")
+light("Ribbon", True)
+light("Chestnut", False, True)
+light("PineGreen", False, True)
+for style in ("iron", "chestnut", "ivory", "aqua", "smoke", "render"):
+    balcony("Rail" + style.title(), style)
+top("Cornice")
+top("Rafter", True)
+entrance("GreenDoor", True)
+entrance("LarchDoor", False)
+service()
+export("joinery")

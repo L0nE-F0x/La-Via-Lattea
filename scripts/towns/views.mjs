@@ -103,7 +103,17 @@ const observer = `
     }}
     globalThis.townStats = () => {
       const {memory,render}=view.surveyStats
-      return {intervals,cpu,memory:{...memory},render:{...render},backend:view.backend,
+      const instances=[]
+      if(${Number(process.env.NEARBY) || 0}) view.scene.traverseVisible(o=>{
+        if (!o.isInstancedMesh || !o.name) return
+        const a=o.instanceMatrix.array
+        for(let j=0;j<o.count*16;j+=16){
+          const u=a[j+12],v=a[j+14]
+          if(Math.hypot(u-x,v-z)<${Number(process.env.NEARBY) || 0})
+            instances.push([o.name,...[u,v,a[j+13]].map(n=>+n.toFixed(2))])
+        }
+      })
+      return {instances,intervals,cpu,memory:{...memory},render:{...render},backend:view.backend,
               position:[x,z],ground:h, buildings:world.buildings.length,
               visible:world.survey?.inspect?.() ?? null}
     }
@@ -222,6 +232,7 @@ try {
         heap: mb(usedSize),
         buffers: mb(backingStorageSize),
         visible: times.visible,
+        nearby: times.instances.length ? times.instances : undefined,
         requests: await page.evaluate(() =>
           performance.getEntriesByType('resource').reduce((s, r) => s + r.transferSize, 0),
         ),
