@@ -87,7 +87,7 @@ Sestriere comes first because it opens the game and hosts the holiday. The ranki
 | 2 | Montgenèvre | Not started | 928 | 402 | 293 | 801 / 320 | 40 | [Before](overnight/montgenevre-before.webp) |
 | 3 | Cesana Torinese | Not started | 530 | 255 | 132 | 494 / 0 | 20 | [Before](overnight/cesana-before.webp) |
 | 4 | Sauze d’Oulx | Not started | 580 | 339 | 206 | 518 / 7 | 78 | [Before](overnight/sauze-before.webp) |
-| 5 | Borgata | Not started | 255 | 30 | 21 | 164 / 0 | 9 | [Before](overnight/borgata-before.webp) |
+| 5 | Borgata | Partly done | 255 | 30 | 21 | 164 / 0 | 9 | [Before](overnight/borgata-before.webp) |
 | 6 | Jouvenceaux | Not started | 303 | 179 | 103 | 282 / 0 | 3 | [Before](overnight/jouvenceaux-before.webp) |
 | 7 | Claviere | Not started | 218 | 119 | 46 | 180 / 9 | 21 | [Before](overnight/claviere-before.webp) |
 | 8 | Sestriere | Partly done | 344 | 213 | 166 | 302 / 1 | 93 | [Before](overnight/sestriere-before.webp) · [After](overnight/sestriere-after.webp) |
@@ -130,6 +130,12 @@ The [town hall at Via Europa 1](https://www.comune.sestriere.to.it/it-it/vivere-
 Sestriere’s map includes 29.88 km of OpenStreetMap roads and paths, counting each source line. I found and repaired about 517 m of gaps where the road-edge and centre-line surveys almost agreed. A short bend on Via Monterotta is estimated to keep it out of two buildings. Some mapped routes pass below buildings or under winter snow. The checks flag 51 m beneath buildings and 2.07 km shared with pistes. Those lengths are not open as separate streets in the game. The passage below the west arcade is one example. Drive on the gold route in Streets.
 
 [Regina Pacis before and after](overnight/sestriere-pacis.webp) shows the new chapel with its arched windows, exposed stone, rafter ends and open belfry. Search **Regina Pacis** in Streets. The ordinary house windows are gone. The map footprint disagrees with the survey by several metres. I kept the regional walls, which line up better with the path and the aerial view. I estimated the roof, side porch and painted panel from [the town’s description and photo](https://www.comune.sestriere.to.it/it-it/vivere-il-comune/cosa-vedere/cappella-della-madonna-regina-pacis-6473-1-63118d095448cd112c232e2c8f679a47) and [centenary pictures](https://www.vitadiocesanapinerolese.it/chiesa/cronaca/a-sestriere-due-vescovi-per-i-100-anni-della-cappella-regina-pacis/). The optional café arrow no longer covers the tower when you arrive. Walk four metres to restore it. The bell and cross are visible on desktop and phone. This pass includes both churches but the memorial at the chapel is still a map pin.
+
+### Borgata · in progress
+
+The first pass has 247 shapes, five working lift sites and one existing playable restaurant terrace. Two small structures would close part of a lift approach. 244 shapes meet the 90% overlap check. 132 heights and all 247 roof, floor and facade choices are estimates. The campground alone accounts for 125 of the small buildings. Its [winter photo](https://www.jetcamp.com/nl/italie/camping-chisonetto/) shows dark, low timber cabins. The campsite and curved apartments behind [Hotel Hermitage](https://www.eurospin-viaggi.it/hotel_hermitage_6) use group estimates, separate from seven individual photo checks.
+
+Search **Il Capret** in the street guide to arrive beside the terrace. The map point lines up with the restaurant. The register puts number 48 a long way up the road. I kept the mapped site. There are 17 business locations with five direct operator checks. I kept [Dispensa del borgo](https://sestriere.it/servizi/market-and-food/) and Poloni at one address. [Iaya Sport](https://turismotorino.org/it/visita/cosa-fare-e-vedere/montagna-in-inverno/iaya-sport) and Yaya Sport have different numbers and may be two locations. The guide flags these conflicts. [L’Antica Spelonca](https://sestriere.it/dove-mangiare/) is on the mapped building. The local and [province](https://turismotorino.org/it/visita/dove-mangiare/ristorante-la-spelonca/) sources give numbers 23 and 32.
 
 ### Performance
 

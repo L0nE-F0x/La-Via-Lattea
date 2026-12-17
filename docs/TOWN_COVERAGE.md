@@ -9,7 +9,8 @@ Source counts include outbuildings. A shape is one source building represented b
 | Base | Source | Shapes | High overlap | Stations | Terraces | Skipped |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | [Sestriere](../public/towns/sestriere.json) | 344 | 334 | 330 | 6 | 1 | 3 |
-| **Total** | 344 | 334 | 330 | 6 | 1 | 3 |
+| [Borgata](../public/towns/borgata.json) | 255 | 247 | 244 | 5 | 1 | 2 |
+| **Total** | 599 | 581 | 574 | 11 | 2 | 5 |
 
 ## Model detail
 
@@ -18,7 +19,8 @@ Estimated attributes are counted independently. Even a photo may show only one w
 | Base | Height estimates | Floor estimates | Roof estimates | Facade estimates | Photo references by building | Individual landmark files |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | [Sestriere](../public/towns/sestriere.json) | 146 | 333 | 334 | 334 | 30 | 5 |
-| **Total** | 146 | 333 | 334 | 334 | 30 | 5 |
+| [Borgata](../public/towns/borgata.json) | 132 | 247 | 247 | 247 | 7 | 0 |
+| **Total** | 278 | 580 | 581 | 581 | 37 | 5 |
 
 ## Business locations
 
@@ -27,14 +29,16 @@ Counted after matching repeated records and checking for conflicting names and a
 | Base | In guide | Operator checks | Linked to shape | Signed windows | Partner doors | Unresolved records |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | [Sestriere](../public/towns/sestriere.json) | 154 | 14 | 141 | 75 | 2 | 10 |
-| **Total** | 154 | 14 | 141 | 75 | 2 | 10 |
+| [Borgata](../public/towns/borgata.json) | 17 | 5 | 15 | 6 | 0 | 0 |
+| **Total** | 171 | 19 | 156 | 81 | 2 | 10 |
 
 An address estimate uses the location of a street number. A site or point comes from the map. These figures describe location evidence and include no claim about the exact entrance.
 
 | Base | Points | Sites | Address estimates | Other positions | Shops | Bars | Restaurants | Stays | Services |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | [Sestriere](../public/towns/sestriere.json) | 57 | 36 | 59 | 2 | 69 | 21 | 20 | 26 | 18 |
-| **Total** | 57 | 36 | 59 | 2 | 69 | 21 | 20 | 26 | 18 |
+| [Borgata](../public/towns/borgata.json) | 4 | 6 | 7 | 0 | 2 | 2 | 4 | 6 | 3 |
+| **Total** | 61 | 42 | 66 | 2 | 71 | 23 | 24 | 32 | 21 |
 
 ## Street guide
 
@@ -43,7 +47,8 @@ The directory also lists named landmarks, parking groups and mapped streets. Wal
 | Base | Results | Walks | Parking groups | Named roads and paths | Surface lines, m | Under buildings, m | Under pistes, m |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | [Sestriere](../public/towns/sestriere.json) | 262 | 146 | 54 | 33 | 29881 | 51 | 2073 |
-| **Total** | 262 | 146 | 54 | 33 | 29881 | 51 | 2073 |
+| [Borgata](../public/towns/borgata.json) | 31 | 15 | 3 | 5 | 7480 | 4 | 1717 |
+| **Total** | 293 | 161 | 57 | 38 | 37361 | 55 | 3790 |
 
 ## Gaps to check
 
@@ -54,5 +59,9 @@ Each omitted feature still has an identifier, date, use, original outline and re
 Skipped `001263/edifc/54` (piste), `001263/edifc/92` (arrival, lift, piste), `001263/edi_min/33` (piste).
 
 Unresolved listings include Faraud bombole, Capricci, Lo Zio Giò, Robe di Kappa, Mimimarket Olimpico, Ada Sport, Marcellin, Multiski, Malan Stephen, Bar Kandahar.
+
+### Borgata
+
+Skipped `001263/edifc/9` (lift, piste), `001263/edifc/11` (lift).
 
 Regenerate the tables from the local survey files with `node scripts/towns/coverage.mjs`.

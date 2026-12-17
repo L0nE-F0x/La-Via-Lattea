@@ -4,6 +4,6 @@ export const surveyedLifts = new Map([
   [54611728, ['Baby', null]],
   [54611729, ['Baby', null]],
   [54621606, ['Capret', 'Capret']],
-  [322162954, [null, 'Combetta']],
+  [322162954, ['Combetta', 'Combetta']],
   [1258678037, ['Garnel', 'Garnel']],
 ])

@@ -21,6 +21,7 @@ from coordinates import features
 from districts import STUDY, MUNICIPALITIES, NAMES
 from operators import SPORT, checked_sites, tourism
 from inventory import BUSINESS, mapped, inventory, iso
+from references import facts
 from sources import get, write
 
 COMUNE = 'https://www.comune.sestriere.to.it/it-it/vivere-il-comune/shopping-aziende'
@@ -258,11 +259,14 @@ def nearest_host(index, point, radius=5):
         return int(min(zip(distances, ids))[1])
 
 
-def refine(root, town, points, addresses, tree, rejected):
+def refine(root, town, points, addresses, tree, rejected, buildings):
     def feature(site):
         if not site:
             return None
-        return next((q for q in points if any(k.split('v')[0] == site for k in q.source)), None)
+        return next(
+            (q for q in points if any(k == site or re.sub(r'v\d+$', '', k) == site for k in q.source)),
+            None,
+        )
 
     def attach(q, name, addr, url, source, observations):
         if q.name != name and q.name not in q.aliases:
@@ -315,6 +319,57 @@ def refine(root, town, points, addresses, tree, rejected):
             if slug == 'nest':
                 q.precision.append('operator photo and building shape preferred over civic point')
         q.checks.append('operator')
+
+    # Resolve an independently identified site before considering addresses.
+    # Civic pins on the approach road can be well away from a piste chalet.
+    for entry, name, addr, url, ref, day in facts(root, town, html):
+        site = entry.site
+        key = ref + '/' + normal(name)
+        q = feature(site)
+        if q:
+            if entry.preferred:
+                attach(q, name, addr, url, {key: day}, {})
+                q.links.remove(url)
+                q.links.insert(0, url)
+            else:
+                if name != q.name and name not in q.aliases:
+                    q.aliases.append(name)
+                if not q.address:
+                    q.address = addr
+                q.source[key] = day
+                if url not in q.links:
+                    q.links.append(url)
+        elif site:
+            # Additional named buildings such as a church often have a
+            # cadastral use but no name attached to the footprint itself.
+            host = next((i for i, b in enumerate(buildings) if b.ref == site), None)
+            if host is None:
+                source, date, shape, _ = next(r for r in mapped(root, town) if r[0].split('v')[0] == site)
+                host = nearest_host(tree, shape.representative_point())
+            else:
+                building = buildings[host]
+                source, date, shape = building.ref, building.day, building.geometry
+            p = shape.representative_point()
+            q = Place(
+                name,
+                entry.kind,
+                [round(p.x, 2), round(p.y, 2)],
+                {key: day, source: date},
+                'site' if shape.area else 'point',
+                addr,
+                host,
+                links=[url],
+            )
+            points.append(q)
+        else:
+            q = candidate(name, addr, entry.kind, key, day, url)
+            if q is None:
+                continue
+            points.append(q)
+        if entry.note:
+            q.precision.append(entry.note)
+        if 'directory' not in q.checks:
+            q.checks.append('directory')
 
     for slug, url, day, name, addr, kind in tourism(root, town, html):
         ref = 'sestriere.it/' + slug + '/' + normal(name)
@@ -543,7 +598,7 @@ def places(root, town, buildings):
         q.source.update({item.ref: item.day, **refs})
         if item.url not in q.links:
             q.links.append(item.url)
-    refine(root, town, points, addresses, tree, rejected)
+    refine(root, town, points, addresses, tree, rejected, buildings)
     # Public named buildings often lack a classified OSM shop or amenity.
     for i, b in enumerate(buildings):
         if not b.name or any(
@@ -582,4 +637,6 @@ if __name__ == '__main__':
             'unresolved',
         )
         print(Counter(p.accuracy for p in items))
-        write(root / (town + '-places.json'), dict(places=[p.data() for p in items], unresolved=unresolved))
+        write(
+            root / (town + '-places.json'), dict(places=[p.data() for p in items], unresolved=unresolved)
+        )

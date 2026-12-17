@@ -79,10 +79,46 @@ SESTRIERE = (
 )
 
 
+BORGATA = (
+    (
+        'banchetta',
+        'https://www.sestriere2000.com/index.htm',
+        'Hotel Banchetta',
+        'Via del Colle 28',
+        'stay',
+        'n2189750455',
+    ),
+    (
+        'sciatoritel',
+        'https://www.sciatorihotel.it/contatti/',
+        'Sciatori Hotel & SPA',
+        'Via San Filippo 5',
+        'stay',
+        'w1285097499',
+    ),
+    ('teit', 'https://teit.it/', "RESIDENZA L'TEIT", 'Via del Colle 10', 'stay', None),
+    (
+        'scuolaborgata',
+        'https://www.scuolasciborgata.com/',
+        'Scuola Sci Sestriere Borgata',
+        'Via del Colle,? 46',
+        'service',
+        None,
+    ),
+    (
+        'sciclub',
+        'https://sciclubborgata.it/info/',
+        'Sci Club Borgata Sestriere',
+        'Via del Colle 58',
+        'service',
+        None,
+    ),
+)
+
+
 def checked_sites(root, town, html):
-    if town != 'sestriere':
-        return
-    for slug, url, title, street, kind, site in SESTRIERE:
+    sites = {'sestriere': SESTRIERE, 'borgata': BORGATA}
+    for slug, url, title, street, kind, site in sites.get(town, ()):
         page, day = html(root, 'operator-' + slug, url)
         text = ' '.join(page.get_text(' ', strip=True).split())
         name = re.search(title, text, re.IGNORECASE)

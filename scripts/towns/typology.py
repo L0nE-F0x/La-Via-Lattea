@@ -9,7 +9,7 @@ import numpy as np
 import shapely as g
 
 from coordinates import PROJECT
-from observations import SITES
+from observations import SITES, CHISONETTO, HERMITAGE
 from roofs import frame
 
 
@@ -49,6 +49,14 @@ STUCCO = ['eee6d4', 'f0e4c8', 'fbf6e8', 'd3cbbc', 'e7d6c5', 'b89a81', 'e0c4a6', 
 TIMBER = ['a27756', '8e664a', '845337', '875e42', '764a37', '83512e', '9b6441']
 STONE = ['bcb6aa', 'c0bdb4', 'b4a897', 'a09385', 'aba698', 'baa997']
 PALETTE = {'masonry': STONE, 'timber': TIMBER, 'loggia': TIMBER, 'garage': STONE}
+
+
+# Segments of the same curved row of amber loggias behind Hermitage,
+# traced against the AGEA orthophoto. The west return sits on a podium.
+AMBER = {
+    '001263/edifc/' + str(n)
+    for n in (270, 282, 371, 379, 382, 403, 406, 409, 418, 430, 475, 547, 580, 601)
+}
 
 
 def use_group(b):
@@ -153,6 +161,17 @@ def dimensions(b, candidates, y, town):
     _, _, halfw, halfd = frame(max(g.get_parts(b.geometry), key=lambda p: p.area))
     flat = finish in ('modern', 'garage') or halfd < 1.75 or halfd > 16 or b.geometry.area > 1360
     guess = 'flat' if flat else 'hipped' if seed % 5 == 2 or halfw < 1.18 * halfd else 'gabled'
+    pattern = None
+    if b.use == 'campeggio':
+        pattern = CHISONETTO
+        finish = 'timber'
+        color = ['67442f', '69442c', '60422e', '593e2a', '886249'][seed % 5]
+        guess = 'gabled' if b.geometry.area > 10 else 'flat'
+    elif b.ref in AMBER:
+        pattern = HERMITAGE
+        n = max(3, n)
+        eave = round(max(eave, mid + n * 2.87), 2)
+        guess, finish, color = 'gabled', 'loggia', 'c0823c'
     roof = b.roof or (view.roof if view else guess)
     pitch = round(min((0.3 + (seed % 9) / 55), 3.8 / max(1, halfd)), 3) if roof != 'flat' else 0
     estimated = ['facade', 'terrainFit']
@@ -177,6 +196,8 @@ def dimensions(b, candidates, y, town):
     )
     if basis:
         result['neighbours'] = basis
+    if pattern:
+        result.update(groupReference=pattern, checked='2026-12-17')
     if view:
         result['photo'] = view.url
         result['checked'] = view.checked

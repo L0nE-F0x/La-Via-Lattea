@@ -9,6 +9,7 @@ import math
 
 import numpy as np
 from operators import UAPPALA, NEST, PRINCIPI, GRAND
+from references import DIOCESE
 from inventory import number, mapped
 
 
@@ -47,10 +48,26 @@ FRAITEVE = (
 )
 CRISTALLO = 'https://www.hotelcristallosestriere.com/it/'
 MUSEUM = 'https://www.museotorino2006.com/foto-gallery.html'
+HERMITAGE = 'https://www.eurospin-viaggi.it/hotel_hermitage_6'
+BANCHETTA = 'https://www.sestriere2000.com/index.htm'
+SCUOLA = 'https://www.scuolasciborgata.com/it/scuola-sci-sestriere-borgata-chi-siamo'
+SCIATORI = 'https://www.sciatorihotel.it/'
+TEIT = 'https://teit.it/'
+RESIDENCE = 'https://www.dltviaggi.it/it/montagna/piemonte/borgata-sestriere/residence-nube-dargento'
+CHISONETTO = 'https://www.jetcamp.com/nl/italie/camping-chisonetto/'
 
 # Estimated visible storeys of the street wing and roof above that wing.
 # The tall drums at three complexes have their own massing and survey.
 SITES = {
+    # Via del Colle. The camping pitches and adjoining amber apartments
+    # are district patterns rather than 125 individual photo matches.
+    '001263/edifc/221': Observation(HERMITAGE, 4, 'gabled', 'savoy', 'fff7e8'),
+    '001263/edifc/624': Observation(BANCHETTA, 3, 'gabled', 'savoy', 'f1e4d2'),
+    '001263/edifc/634': Observation(SCIATORI, 2, 'gabled', 'timber', '926f57'),
+    '001263/edifc/175': Observation(SCUOLA, 2, 'gabled', 'timber', '68432f'),
+    '001263/edifc/177': Observation(TEIT, 2, 'gabled', 'stucco', 'cfbea4'),
+    '001263/edifc/341': Observation(RESIDENCE, 2, 'gabled', 'savoy', 'fffaf0'),
+    '001263/edifc/639': Observation(DIOCESE, 1, 'gabled', 'church', 'f6efd9'),
     '001263/edifc/130': Observation(CLOCK, 2, 'flat', 'galleria', 'efecdf'),
     '001263/edifc/49': Observation(COL, 5, 'folded', 'du-col', '975638'),
     '001263/edifc/96': Observation(PIAZZA, 2, 'gabled', 'cinema', 'a48163'),
