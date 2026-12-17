@@ -1,0 +1,175 @@
+import { centreRoads, viaPinerolo, viaLouset, fraiteveSquare, kandaharLot } from './centre-survey.js'
+import { clamp, mix } from './geometry.js'
+import { bearing, point, prepare, smoothRoad } from './routes.js'
+import { boxDistance, paveStreets } from './town-lanes.js'
+
+// Share an index between the asphalt mesh, tyres, and the street name.
+// Buckets include the snow shoulder. Never scan the full SP23 per vertex.
+function corridor(lanes) {
+  const cells = new Map(),
+    empty = []
+  const key = (x, z) => x + z * 65536
+  for (const lane of lanes) {
+    const p = lane.line.p
+    for (let i = 1; i < p.length; i++) {
+      const [a, b] = p[i - 1],
+        [c, d] = p[i],
+        u = c - a,
+        v = d - b
+      const segment = { lane, a, b, u, v, inv: 1 / (u * u + v * v || 1) }
+      for (let x = Math.floor((Math.min(a, c) - 17) / 16); x <= Math.floor((Math.max(a, c) + 17) / 16); x++)
+        for (
+          let z = Math.floor((Math.min(b, d) - 17) / 16);
+          z <= Math.floor((Math.max(b, d) + 17) / 16);
+          z++
+        ) {
+          const k = key(x, z)
+          if (!cells.has(k)) cells.set(k, [])
+          cells.get(k).push(segment)
+        }
+    }
+  }
+  return (x, z, hit) => {
+    let best = 99
+    const candidates = cells.get(key(Math.floor(x / 16), Math.floor(z / 16))) ?? empty
+    for (const { lane, a, b, u, v, inv } of candidates) {
+      const t = clamp(((x - a) * u + (z - b) * v) * inv)
+      const d = Math.sqrt((x - a - t * u) ** 2 + (z - b - t * v) ** 2) - lane.half
+      if (d >= best) continue
+      best = d
+      if (hit) hit.lane = lane
+    }
+    return best
+  }
+}
+
+// Small fits at the two narrowest corners. Preserve raw ways for attribution.
+export function fittedRoads() {
+  return centreRoads.map((way) => {
+    const p = way.p.map(([x, z]) => {
+      if (way.way === 517994405 && z >= -44 && z <= -13 && x > 230) return [x + 1.55, z + 0.3]
+      if (way.way === 227834023 && x === 7.6) return [x + 1.55, z + 1.8]
+      if (way.way === 227834023 && x === 22.7) return [x + 1.2, z + 1.3]
+      if (way.way === 154207506 && x === 44.9) return [x + 1.3, z + 1.2]
+      return [x, z]
+    })
+    return { ...way, line: prepare({ p: smoothRoad(p) }) }
+  })
+}
+
+export function kandaharBays(first) {
+  const from = [194.1, 181.2],
+    yaw = bearing(from, [150.9, 245])
+  return Array.from({ length: 22 }, (_, i) => ({
+    name: 'Piazzale Kandahar',
+    kind: 'open',
+    number: first + i,
+    p: point(point(from, yaw, 7 + 2.62 * i), yaw + Math.PI / 2, 5.95),
+    yaw: yaw - Math.PI / 2,
+    w: 2.62,
+    l: 5.2,
+  }))
+}
+
+export function inRing(x, z, ring) {
+  let inside = false
+  for (let i = 1; i < ring.length; i++) {
+    const [a, b] = ring[i - 1],
+      [c, d] = ring[i]
+    if (z > b !== z > d && x < a + ((c - a) * (z - b)) / (d - b)) inside = !inside
+  }
+  return inside
+}
+
+// The mapped pedestrian area stops at the edge of the paving. Short links
+// lead across the shop aprons and over the roundabout's western crossing.
+export const promenade = [
+  [165, 199],
+  [161, 215],
+  [129, 264],
+  [93, 311],
+  [70, 344],
+  [55, 360],
+  [45, 371],
+  [31, 381],
+  [15, 375],
+  [-6, 369],
+  [-22, 373],
+  [-35, 365],
+  [-35, 349],
+  [-29, 334],
+  ...viaLouset.slice(3),
+  [-84, 222],
+  [-84, 206],
+  [-88, 194],
+  [-97, 182],
+]
+// A continuous set of matching enamel boards at walking decisions.
+export const walkingSigns = [
+  [[164, 215], 2.6, 'PIAZZA FRAITEVE  ↗'],
+  [[95.5, 312], 2.6, 'PIAZZA FRAITEVE  ↗'],
+  [[55, 356], 2.15, 'PIAZZA FRAITEVE  ↗'],
+  [[-33, 346], 0.25, 'VIA LOUSET   ↑'],
+  [[-49, 286], 0.34, 'CINEMA   ↑'],
+  [[-73, 244], 0.27, 'PIAZZA FRAITEVE'],
+  [[-89, 215], 0.25, 'CINEMA   ↖'],
+  [[-93, 184], -0.94, 'PIAZZA FRAITEVE'],
+]
+
+export const cinema = { name: 'Cinema Fraiteve', p: [-74.25, 186.48], yaw: -0.944629 }
+export const squarePlaces = [
+  { name: 'Piazza Fraiteve', p: [-94, 208], yaw: 2.28, kind: 'square' },
+  { ...cinema, p: point(cinema.p, cinema.yaw, 14), yaw: cinema.yaw + Math.PI, kind: 'cinema' },
+  { name: 'Piazzale Kandahar', p: [170, 209], yaw: -2.65, kind: 'parking' },
+  { name: 'Via Louset', p: [-32, 326], yaw: -2.74, kind: 'walk' },
+].map((item, i) => ({ ...item, area: 0, outdoor: true, destination: 'centre' + i }))
+
+export const centreLine = [...centreRoads, { name: 'Via Pinerolo', p: viaPinerolo, half: 3.55 }]
+
+export function centreNetwork(height, snow, town, valley, spaces) {
+  const lanes = fittedRoads()
+  const streets = corridor(lanes)
+  const paths = corridor([{ line: { p: promenade }, half: 2.25 }])
+  const bays = spaces.map((b) => [...b.p, b.w, b.l, b.yaw])
+  function paved(x, z) {
+    let d = streets(x, z)
+    if (x > 140 && x < 215 && z > 164 && z < 248) for (const b of bays) d = Math.min(d, boxDistance(b, x, z))
+    return d
+  }
+  const grid = paveStreets(height, snow, paved, { west: -408, north: -165, cols: 710, rows: 620 })
+  const { west, north, cols, level, near } = grid.mesh
+  const link = {
+    name: 'Via Pinerolo',
+    half: 3.45,
+    line: prepare({
+      p: [
+        ...viaPinerolo.slice(0, 2),
+        ...valley.road.p.filter((_, i) => valley.road.s[i] >= valley.road.len - 445).reverse(),
+      ],
+    }),
+  }
+  const approach = corridor([link])
+  // Taper the side streets into the same physical surfaces used by both
+  // guided drives, including the entrance to the existing roundabout.
+  for (let k = 0; k < near.length; k++) {
+    if (!near[k]) continue
+    const x = west + (k % cols),
+      z = north + Math.floor(k / cols)
+    const d = approach(x, z)
+    const old = town.surface(x, z)
+    if (d < 3) level[k] = mix(valley.road.asphalt(x, z) - 0.02, level[k], clamp((d + 0.4) / 3.4))
+    if (old > height(x, z) - 0.08) level[k] = Math.max(level[k], old - 0.04)
+  }
+  const edge = (x, z) => Math.min(paved(x, z) - 0.4, approach(x, z))
+  const surface = (x, z) =>
+    Math.max(grid.grid(x, z), approach(x, z) < 1.5 ? valley.road.asphalt(x, z) : -Infinity)
+  function street(x, z) {
+    const hit = {}
+    const d = streets(x, z, hit)
+    if (approach(x, z) < Math.min(d, 1)) return link.name
+    return d < 4 || (hit.lane?.lot && paved(x, z) < 1) ? hit.lane?.name : null
+  }
+  const clear = (x, z) =>
+    grid.clear(x, z) || paths(x, z) < 2 || inRing(x, z, fraiteveSquare) || inRing(x, z, kandaharLot)
+  return { lanes, mesh: grid.mesh, edge, paved, surface, street, clear, link, paths, streets }
+}

@@ -4,6 +4,7 @@ import { frontAxle, rearAxle } from './base-ground.js'
 import { playerRadius } from './contacts.js'
 import { Batch, clamp, disposeGroup, group, label, mesh, mix } from './geometry.js'
 import { at, bearing, distance, nearest, point, prepare, wrap } from './routes.js'
+import { centreNetwork, kandaharBays, walkingSigns } from './sestriere-centre.js'
 import { bays, boxDistance, garage, highway, markerPoles, roundabout, townLanes } from './town-lanes.js'
 
 // The crossover's footprint and wheelbase, in metres.
@@ -175,13 +176,18 @@ export function surfaceMesh(town, grain, owner, spaces = bays) {
       z = north + Math.floor(k / cols)
     let d = Infinity,
       lot = 0
-    for (const l of town.lanes) {
-      const q = nearest(l.line, [x, z]).d
-      if (q < d) {
-        d = q
-        lot = +!!l.lot
+    if (town.streets) {
+      const hit = {}
+      d = town.streets(x, z, hit) + (hit.lane?.half ?? 0)
+      lot = +!!hit.lane?.lot
+    } else
+      for (const l of town.lanes) {
+        const q = nearest(l.line, [x, z]).d
+        if (q < d) {
+          d = q
+          lot = +!!l.lot
+        }
       }
-    }
     const ring = Math.abs(distance([x, z], roundabout.p) - roundabout.radius)
     if (town.sp && ring < d) {
       d = ring
@@ -240,17 +246,33 @@ export function paintBays(detail, ground, bays) {
   }
 }
 
-export function createTownMotor(view, atlas, world, drive) {
+export function createTownMotor(view, atlas, world, drive, valley) {
   const { scene, terrain } = view
   const pass = world.road
   const town = townLanes(terrain.height, pass, drive, world.snow)
-  const { surface: ground, edge, passDistance } = town
+  const extra = valley ? kandaharBays(bays.length + 1) : []
+  const uptown = valley && centreNetwork(terrain.height, world.snow, town, valley, extra)
+  const network = !uptown
+    ? town
+    : {
+        ...town,
+        lanes: [...town.lanes, ...uptown.lanes, uptown.link],
+        edge: (x, z) => Math.min(town.edge(x, z), uptown.edge(x, z)),
+        paved: (x, z) => Math.min(town.paved(x, z), uptown.paved(x, z), uptown.edge(x, z) + 0.4),
+        street: (x, z) => uptown.street(x, z) ?? town.street(x, z),
+        surface: (x, z) => Math.max(town.surface(x, z), uptown.surface(x, z)),
+        walk: (x, z) => Math.max(town.walk(x, z), uptown.surface(x, z)),
+        clear: (x, z) => town.clear(x, z) || uptown.clear(x, z),
+      }
+  const { surface: ground, edge, passDistance } = network
+  const parking = [...bays, ...extra]
   const root = group(scene)
   root.name = 'TownMotor'
   surfaceMesh(town, terrain.grain, root)
+  if (uptown) surfaceMesh(uptown, terrain.grain, root, extra).name = 'Sestriere centre streets'
 
   const detail = new Batch()
-  const posts = []
+  const posts = uptown ? walkingSigns.map(([[x, z], yaw]) => [x, z, 0.1, 0.1, yaw]) : []
   const red = 0xdb3014,
     white = 0xfafaff,
     navy = 0x112638
@@ -261,7 +283,7 @@ export function createTownMotor(view, atlas, world, drive) {
     detail.line(red, x, y - 0.3, z, x, y + 1.55, z, 0.034, 0.034, 8)
     detail.line(white, x, y + 1.12, z, x, y + 1.36, z, 0.039, 0.039, 8)
   }
-  paintBays(detail, ground, bays)
+  paintBays(detail, ground, parking)
   // A dashed give-way line across the mouth of every street on the SP23.
   const mouths = []
   for (const l of town.lanes)
@@ -395,7 +417,7 @@ export function createTownMotor(view, atlas, world, drive) {
   const fixed = [...boxes, ...posts, ...markers, ...(drive.posts ?? [])]
 
   const wooded = terrain.forestClear
-  terrain.forestClear = (x, z) => town.clear(x, z) || !!wooded?.(x, z)
+  terrain.forestClear = (x, z) => network.clear(x, z) || !!wooded?.(x, z)
 
   // Follow the aisle towards the roundabout, with the square behind the car.
   const aisle = lane(359734973)
@@ -423,20 +445,21 @@ export function createTownMotor(view, atlas, world, drive) {
 
   return {
     start,
-    starts: { piazza: start, fraiteve: upper },
-    ...streetCar(view, atlas, world, town, { fixed, bays, start }),
+    starts: { piazza: start, fraiteve: upper, kandahar: extra[9] },
+    centre: uptown,
+    ...streetCar(view, atlas, world, network, { fixed, bays: parking, start }),
     ground,
-    walk: town.walk,
-    street: town.street,
+    walk: network.walk,
+    street: network.street,
     edge,
     pass: onPass,
-    bays,
+    bays: parking,
     posts,
     boxes,
     roof: { centre, size, yaw: along, soffit },
     mouths,
-    lanes: town.lanes,
-    sites: town,
+    lanes: network.lanes,
+    sites: network,
     note: 'Sestriere · Drive where you like',
     group: root,
     update(p) {

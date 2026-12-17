@@ -5,11 +5,11 @@ import { darkness } from './daylight.js'
 import { matchShopfrontBay } from './sestriere-shops.js'
 
 const ATLAS_COLS = 4
-const ATLAS_ROWS = 4
+const ATLAS_ROWS = 5
 const SIGN_COLS = 2
 const SIGN_ROWS = 2
 
-// Sixteen bays share one canvas (4x4): 12 classic alpine shop bays plus
+// Twenty bays share one atlas. Twelve classic alpine shop bays, the cinema, market and
 // bespoke glazing for Sestriere's Surf Shoppe (12-13) and Preskige (14-15).
 function displays() {
   const c = document.createElement('canvas')
@@ -230,7 +230,8 @@ function displays() {
     } else {
       // Quiver of directional freeride snowboards & splitboards on the left.
       const boardCols = ['#1f7a7a', '#e89b3c', '#cf4f2e', '#f2e4c9']
-      for (let j = 0; j < 4; j++) plank(62 + j * 52, 274, 42, 188 + (j % 2) * 14, boardCols[j], -0.05 + j * 0.025)
+      for (let j = 0; j < 4; j++)
+        plank(62 + j * 52, 274, 42, 188 + (j % 2) * 14, boardCols[j], -0.05 + j * 0.025)
       // Heated boot dryer shelf & alpine workshop pegboard on the right.
       rect('#34231c', 284, 86, 206, 146, 5)
       rect('#b98356', 292, 154, 190, 7)
@@ -337,6 +338,69 @@ function displays() {
     ink.restore()
   }
 
+  // Ground floor windows of the cinema and grocery on Piazzale Fraiteve.
+  // Each poster is an original illustration. No real screenings are implied.
+  for (let col = 0; col < 4; col++) {
+    ink.save()
+    ink.translate(col * 512, 1200)
+    ink.beginPath()
+    ink.rect(0, 0, 512, 300)
+    ink.clip()
+    rect('#211c1c', 0, 0, 512, 300)
+    if (col === 0) {
+      for (let x = 20; x < 512; x += 120) {
+        rect('#b69356', x, 18, 114, 268)
+        rect('#292735', x + 5, 23, 104, 258)
+        for (let i = 0; i < 12; i++) rect(i % 2 ? '#7d2226' : '#41141a', x + 6 + i * 8.5, 35, 9, 225)
+        rect('#c59a5b', x + 4, 149, 107, 9)
+        rect('#f2cc93', x + 92, 134, 6, 60)
+        glow(x + 54, 43, 70)
+      }
+    } else if (col === 1) {
+      for (let j = 0; j < 3; j++) {
+        const x = 18 + j * 161
+        rect('#af8850', x, 28, 150, 242)
+        rect(['#19405b', '#913226', '#b98a41'][j], x + 6, 34, 138, 230)
+        ink.fillStyle = '#ffe5ba'
+        ink.beginPath()
+        ink.arc(x + 77, 102, 31, 0, Math.PI * 2)
+        ink.fill()
+        for (let b = 0; b < 5; b++) {
+          ink.fillStyle = ['#f3dec3', '#bececf', '#58788c', '#25465a', '#142e3a'][b]
+          ink.beginPath()
+          ink.moveTo(x + 6, 145 + b * 15)
+          ink.lineTo(x + 30 + rng() * 90, 74 + b * 25)
+          ink.lineTo(x + 144, 145 + b * 12)
+          ink.lineTo(x + 144, 255)
+          ink.lineTo(x + 6, 255)
+          ink.fill()
+        }
+        ink.font = '700 22px "Barlow Condensed", sans-serif'
+        ink.textAlign = 'center'
+        ink.fillStyle = '#fff7dc'
+        ink.fillText(['IL COLLE', 'LA NEVE', 'TORINO'][j], x + 75, 220)
+        rect('#f6e4c7', x + 34, 235, 80, 2)
+        glow(x + 75, 22, 80)
+      }
+    } else {
+      for (let y = 100; y <= 275; y += 55) {
+        for (let x = 4; x < 508; x += 22) {
+          const h = 18 + rng() * 22
+          rect(['#b8432a', '#e1ae50', '#638046', '#eed3ae'][Math.floor(rng() * 4)], x, y - h, 20, h, 5)
+          rect('#fff2cc', x + 2, y - h * 0.64, 16, 7, 2)
+        }
+        rect('#84533a', 0, y, 512, 14)
+        rect('#ddad78', 0, y, 512, 3)
+      }
+      rect('#254535', 0, 0, 512, 46)
+      ink.font = '700 29px "Barlow Condensed", sans-serif'
+      ink.fillStyle = '#ffefc8'
+      ink.textAlign = 'center'
+      ink.fillText(col === 2 ? 'ALIMENTARI' : 'PANE   •   SALUMI   •   FORMAGGI', 256, 32)
+    }
+    glassReflection()
+    ink.restore()
+  }
   const atlas = new T.CanvasTexture(c)
   atlas.colorSpace = T.SRGBColorSpace
   atlas.anisotropy = 4
@@ -486,10 +550,7 @@ export function shopfronts() {
     ]) {
       const off = u + (i - 0.5) * w
       signPositions.push(x + off * a + s * d, y + v + (j - 0.5) * h, z - off * s + a * d)
-      signCoords.push(
-        (col + 0.008 + i * 0.984) / SIGN_COLS,
-        1 - (row + 0.014 + (1 - j) * 0.972) / SIGN_ROWS,
-      )
+      signCoords.push((col + 0.008 + i * 0.984) / SIGN_COLS, 1 - (row + 0.014 + (1 - j) * 0.972) / SIGN_ROWS)
     }
     signIndices.push(k, k + 1, k + 2, k, k + 2, k + 3)
   }
@@ -499,7 +560,18 @@ export function shopfronts() {
     const a = Math.cos(angle),
       s = Math.sin(angle)
     const box = (color, lu, lv, ld, bw, bh, bd, rx = 0, ry = 0, rz = 0) =>
-      props.box(color, x + (u + lu) * a + s * ld, y + lv, z - (u + lu) * s + a * ld, bw, bh, bd, rx, angle + ry, rz)
+      props.box(
+        color,
+        x + (u + lu) * a + s * ld,
+        y + lv,
+        z - (u + lu) * s + a * ld,
+        bw,
+        bh,
+        bd,
+        rx,
+        angle + ry,
+        rz,
+      )
     const walnut = 0x5c341f,
       oak = 0xb87d4b,
       brass = 0xe0ac58,
@@ -567,16 +639,27 @@ export function shopfronts() {
     const bayX = x + u * a,
       bayZ = z - u * s
     const partner = matchShopfrontBay(bayX, bayZ, angle)
-    const isDoor = tile < 3
-    const mappedTile = partner
-      ? partner.partner === 'surf'
-        ? isDoor
-          ? 13
-          : 12
-        : isDoor
-          ? 15
-          : 14
-      : tile
+    const isDoor = partner ? Math.hypot(partner.wall[0] - bayX, partner.wall[1] - bayZ) < 0.1 : tile < 3
+    const square =
+      Math.abs(angle + 0.944629) < 0.001 && Math.abs(bayX + 76.53) < 10 && Math.abs(bayZ - 183.33) < 16
+    const mappedTile =
+      square && Math.abs(bayZ - 186.48) < 4
+        ? Math.abs(bayZ - 186.48) < 1
+          ? 16
+          : 17
+        : square && bayZ < 179
+          ? bayZ < 175
+            ? 18
+            : 19
+          : partner
+            ? partner.partner === 'surf'
+              ? isDoor
+                ? 13
+                : 12
+              : isDoor
+                ? 15
+                : 14
+            : tile
     for (const [i, j] of [
       [0, 0],
       [1, 0],

@@ -1,12 +1,14 @@
 # Via Lattea handoff · 17 December 2026
 
-## Start here · Checkpoint 32
+## Start here · Checkpoint 33
 
-[Play Via Lattea](https://la-via-lattea.netlify.app/) · [Latest gameplay gallery](https://la-via-lattea.netlify.app/progress/#checkpoint-32) · [Phase 7 walkthrough](docs/phase7/README.md)
+[Play Via Lattea](https://la-via-lattea.netlify.app/) · [Latest gameplay gallery](https://la-via-lattea.netlify.app/progress/#checkpoint-33) · [Phase 7 walkthrough](docs/phase7/README.md)
 
-**Phase 7 · Digital resort** has live glass, fitted gear and new boarding animations. Start a free day in Sestriere, use the map to visit Caffè Stella, then ride Baby 1 and Cit Roc. In the café walk along the wall to see the changing view and the room reflected in the glass. Try the same spot after dark.
+**Phase 7 · Sestriere centre** now connects the Kandahar shop row, Via Louset, Piazza Fraiteve and the cinema. Choose **Plan a trip → Streets → Sestriere → Park by Surf Shoppe** for the full walk. **Piste map → Places → Cinema Fraiteve → Go here** starts in front of the cinema. See [survey references and limits](docs/phase7/sestriere.md).
 
-The game has playable streets at all nine bases. Start with **Plan a trip → Streets** and choose **Drive to parking** in Claviere. Follow Via Nazionale towards the P on the radar. **Start at the bays** skips the approach. Open **Plan a trip** and choose the approach via Pragelato or Cesana. In Sestriere, steer the car freely in the western streets, try parking at Possetto, or walk down from the shop row to the Cit Roc ski schools. Use **H** for the itinerary, **B** for the backpack. The market and kitchens are walk-in interiors. Groceries stay in the current local holiday save.
+Checkpoint 32 added live glass, fitted gear and new boarding animations. Start a free day in Sestriere, use the map to visit Caffè Stella, then ride Baby 1 and Cit Roc. In the café walk along the wall to see the changing view and the room reflected in the glass. Try the same spot after dark.
+
+The game has playable streets at all nine bases. Start with **Plan a trip → Streets** and choose **Drive to parking** in Claviere. Follow Via Nazionale towards the P on the radar. **Start at the bays** skips the approach. Open **Plan a trip** and choose the approach via Pragelato or Cesana. In Sestriere, steer the car freely in the central and western streets, try parking at Possetto, or walk down from the shop row to the Cit Roc ski schools. Use **H** for the itinerary, **B** for the backpack. The market and kitchens are walk-in interiors. Groceries stay in the current local holiday save.
 
 The owner wants to pitch a playable trip planner to Vialattea. The game is independent and transactions are simulated. Keep real provider links and current weather separate from game data. Priorities include verified street and piste geometry, venue-approved information and official booking and operations integrations. Keep online play deferred. Codex coordinates integration, credits, testing and publication. Preserve the department worktrees.
 
@@ -22,7 +24,7 @@ The goal is a browser-playable ski holiday across all nine Via Lattea bases, fro
 | 4 · A living resort | **Live** · checkpoint 28 | Follow a guest on foot, in line, on the lift and down to a café at each of nine bases. Visit each village’s landmark, pass cars and shuttles on the road and follow an evening grooming shift. |
 | 5 · A ski holiday that carries over | **Pilot live** · checkpoint 29 | Sestriere trip planner, real provider links, model forecast, nine street maps, guided town drive, playable rentals and lesson, hotel, energy, wallet and journal. Remaining work is in the [pilot notes](docs/phase5/README.md). |
 | 6 · Multiplayer | **Deferred** | Once the solo holiday works, explore a small private group riding together. Prove joining, leaving and reconnecting on one run before expanding. |
-| 7 · Digital resort | **Live windows and lift contact** · checkpoint 32 | Mountain arrivals, free driving and parking, a walk to Cit Roc, homes and apartments in Sestriere and Pragelato, groceries and picnics. Extend the playable streets and ground surveys town by town. |
+| 7 · Digital resort | **Sestriere centre** · checkpoint 33 | Mountain arrivals, free driving and parking, a walk to Cit Roc, homes and apartments in Sestriere and Pragelato, groceries and picnics. Extend the playable streets and ground surveys town by town. |
 
 ### Geographic detail and commercial integrations
 
@@ -44,6 +46,12 @@ Commit each completed checkpoint and push it to [GitHub main](https://github.com
 ## Checkpoint history
 
 Everything below is a record of the project at the time of each checkpoint. Earlier “Next” notes, spending limits, filenames and branch tips may have been superseded. Use the roadmap and integration notes above for current work.
+
+## Checkpoint 33 · From Surf Shoppe to Piazza Fraiteve
+
+- On base `64f84f0`, extended Sestriere from 26 to 126 regional building footprints. Replaced the old shop slots with entrances fitted to the Kandahar and Fraiteve frontages. The game uses Piemonte BDTRE 2026 and OpenStreetMap geometry. Business listings were checked separately on 17 December. The survey has a 31 March 2026 cutoff. Keep individual thresholds, parking bays and façades marked approximate.
+- New free driving covers about 2.8 km including the Via Pinerolo connection. The 22 playable Kandahar spaces sit inside the mapped lot. The pedestrian route from the rental shop to the far end of the square measures 502 m. The cinema is an exterior. Other towns still have the previous level of detail.
+- All 687 automated tests passed. The car controller drove 12 sections both ways with no collisions. WebGPU High and WebGL 2 Balanced passed the map, parking, shop visits and complete walk. The holiday and resort life suites passed on both renderers. Mobile checks used emulation, with keyboard input for the walk. No new Meshy jobs. Evidence is in `~/.local/share/via-lattea/handoffs/phase7-64f84f0/lead`. [See the seven captures](https://la-via-lattea.netlify.app/progress/#checkpoint-33).
 
 ## Checkpoint 32 · The view from Caffè Stella
 

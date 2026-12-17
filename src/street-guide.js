@@ -1,3 +1,4 @@
+import { centreLine } from './sestriere-centre.js'
 import { villageDrives } from './village-drives.js'
 import { streets as sestriere, viaFraiteve } from './town-survey.js'
 
@@ -44,7 +45,7 @@ export async function streetGuide(root, player, data) {
           [44.96 - place.p[1] / 111130, 6.88 + place.p[0] / 78900].map((n) => n.toFixed(5)).join(','),
         )
       root.querySelector('[data-visit]').innerHTML =
-        `<button class="trip-go" data-act="travel:${i ? 'tour' + i : 'upper'}">Drive to parking →</button><button class="trip-alt" data-act="travel:${i ? 'streets' + i : 'motor'}">Start at the bays →</button><button class="trip-alt" data-act="travel:areas${i}">Walk here →</button>`
+        `<button class="trip-go" data-act="travel:${i ? 'tour' + i : 'upper'}">Drive to parking →</button><button class="trip-alt" data-act="travel:${i ? 'streets' + i : 'motor'}">Start at the bays →</button>${i === 0 ? '<button class="trip-alt" data-act="travel:kandahar">Park by Surf Shoppe →</button><button class="trip-alt" data-act="travel:centre0">Walk in Piazza Fraiteve →</button>' : ''}<button class="trip-alt" data-act="travel:areas${i}">Walk here →</button>`
       canvas.setAttribute('aria-label', place.name + ' street map')
       draw(canvas, place, a, player, i)
     }
@@ -87,7 +88,11 @@ function draw(canvas, place, a, player, index) {
   })
   ctx.setLineDash([])
   const district = villageDrives[index]
-  const lanes = district?.lanes ?? [...sestriere, { p: viaFraiteve.nodes.map(([, x, z]) => [x, z]) }]
+  const lanes = district?.lanes ?? [
+    ...sestriere,
+    ...centreLine,
+    { p: viaFraiteve.nodes.map(([, x, z]) => [x, z]) },
+  ]
   for (const [color, width] of [
     ['#122d42', 21],
     ['#ffca5f', 12],

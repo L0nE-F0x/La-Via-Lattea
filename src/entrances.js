@@ -1,7 +1,7 @@
 import { slideBox } from './contacts.js'
 import { distance, point } from './routes.js'
 import { elevations } from './quarter.js'
-import { applyPartnerDoors } from './sestriere-shops.js'
+import { applyPartnerDoors, partnerShopByKey } from './sestriere-shops.js'
 import { applyAlpineRoomDoors } from './alpine-rooms.js'
 
 const names = {
@@ -62,7 +62,7 @@ export function entrances(a, lines, H) {
     }
     if (area === 0)
       for (const b of a.quarter) {
-        if (b.use === 'church') continue
+        if (b.use === 'church' || (b.survey && b.use !== 'residence') || b.site) continue
         const faces = []
         for (const [x, z, w, , yaw] of elevations(b.p)) {
           if (w < 5.5) continue
@@ -111,7 +111,26 @@ export function entrances(a, lines, H) {
       doors.push({ ...best, name, kind, area, building })
     }
   }
-  return applyAlpineRoomDoors(applyPartnerDoors(doors))
+  applyAlpineRoomDoors(applyPartnerDoors(doors))
+  // Use the same street-facing arcade bays as the signs, the map and the
+  // interior windows. Keep generated lodge entrances off the new shop rows.
+  for (const d of doors) {
+    if (d.area !== 0) continue
+    const bay =
+      d.service === 'market' ? { wall: [-83.36, 173.89], edgeYaw: -0.944629 } : partnerShopByKey(d.partner)
+    if (!bay) continue
+    const wall = [...bay.wall],
+      yaw = bay.edgeYaw
+    Object.assign(d, {
+      wall,
+      yaw,
+      p: point(wall, yaw, 1.95),
+      h: H(...wall),
+      arcade: true,
+      building: undefined,
+    })
+  }
+  return doors
 }
 
 export function doorAt(doors, p) {

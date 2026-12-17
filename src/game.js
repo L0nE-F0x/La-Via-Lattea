@@ -1,3 +1,4 @@
+import { fraiteve } from './fraiteve.js'
 import { baseArrival } from './base-ground.js'
 import { guestCamera, journeyPanel } from './journey-view.js'
 import { counterOrder, specials } from './resort-guide.js'
@@ -52,6 +53,7 @@ import { createMountainArrival } from './mountain-arrival.js'
 import { createCitRocSquare } from './cit-roc-square.js'
 import { townRadar } from './town-radar.js'
 import { villageMotors } from './village-motor.js'
+import { squarePlaces } from './sestriere-centre.js'
 import { createTownMotor } from './town-motor.js'
 import { createSnowPicnic, picnicSite } from './snow-picnic.js'
 import { stayOf, village } from './holiday.js'
@@ -154,7 +156,8 @@ export async function createGame(a, prefs, ui) {
   const { holiday } = ui
   const town = createTownDrive(view, a, world)
   const valley = createMountainArrival(view, a, world)
-  const motor = createTownMotor(view, a, world, town)
+  const motor = createTownMotor(view, a, world, town, valley)
+  const showFraiteve = fraiteve(view, world, motor)
   const districts = villageMotors(view, a, world)
   const picnic = createSnowPicnic(view, { kit: ui.getKit })
   const pantry = kitchen(holiday)
@@ -219,6 +222,7 @@ export async function createGame(a, prefs, ui) {
     town.update(q)
     valley.update(q)
     motor.update(q)
+    showFraiteve(q)
     districts.update(q, clock.hour)
     plaza.update(q, frameTime, clock)
     const drive = driver
@@ -934,9 +938,13 @@ export async function createGame(a, prefs, ui) {
       name: key === 'runs' ? routeName(item) : item.name,
     }
   }
+  function targetItem(key, n) {
+    if (key === 'centre') return squarePlaces[n]
+    return (key === 'summits' ? a.lifts : a[key])[n]
+  }
   function mark(dest) {
     const [, key, n] = dest.match(/(\D+)(\d+)/)
-    pin = landmark(key, (key === 'summits' ? a.lifts : a[key])[n])
+    pin = landmark(key, targetItem(key, n))
     dismiss()
     nextHUD = 0
   }
@@ -1336,6 +1344,7 @@ export async function createGame(a, prefs, ui) {
     if (dest === 'motor') return driveTown()
     if (/^(streets|tour)[1-8]$/.test(dest))
       return driveTown(null, Number(dest.at(-1)), dest.startsWith('tour'))
+    if (dest === 'kandahar') return driveTown(motor.starts.kandahar)
     if (dest === 'upper') return driveTown(motor.starts.fraiteve)
     if (dest === 'garage') {
       const bay = motor.bays.filter((b) => b.kind === 'covered').at(-2)
@@ -1404,9 +1413,13 @@ export async function createGame(a, prefs, ui) {
       toast(safe(target.name) + '<small>' + safe(target.note) + '</small>')
       return
     }
-    const item = a[key][n]
+    const item = targetItem(key, n)
     if (key === 'areas') return visit(item)
     setArea(a.areas[item.area])
+    if (item.outdoor) {
+      reset('walk', item.p, item.yaw)
+      return toast(item.name + '<small>Sestriere · On foot</small>')
+    }
     if (key === 'doors') return reset('walk', item.p, item.yaw + Math.PI)
     if (key === 'huts') return restaurant(item, true)
     if (key === 'lifts' || key === 'runs') {

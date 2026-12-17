@@ -1,4 +1,9 @@
 import './atlas.css'
+import { SESTRIERE_PARTNER_SHOPS } from './sestriere-shops.js'
+import { streets, viaFraiteve } from './town-survey.js'
+import { centreLine, promenade, squarePlaces } from './sestriere-centre.js'
+import { fraiteveSquare, kandaharLot } from './centre-survey.js'
+const localStreets = [...streets, ...centreLine, { p: viaFraiteve.nodes.map(([, x, z]) => [x, z]) }]
 import { displayName, ensurePrepared, planRoute, validPoint } from './navigation.js'
 import { distance, nearest, at } from './routes.js'
 import { boxSite, parkRun, parkSite } from './park-shape.js'
@@ -16,7 +21,15 @@ const travelLabels = {
   doors: 'Go to door',
 }
 const tabIcons = { areas: 'mountain-snow', huts: 'utensils', lifts: 'cable-car', doors: 'home' }
-const places = { shop: 'Ski shop', cafe: 'Café', lodge: 'Hotel lounge' }
+const places = {
+  square: 'Pedestrian square',
+  cinema: 'Cinema · Exterior',
+  parking: 'Parking',
+  walk: 'Pedestrian street',
+  shop: 'Ski shop',
+  cafe: 'Café',
+  lodge: 'Hotel lounge',
+}
 
 const PIN_COLOR = '#ffd43b'
 const PIN_DARK = '#081728'
@@ -285,6 +298,21 @@ function paint(c, a, x, z, scale, opts = {}) {
   const roadW = compact ? 4.2 : Math.min(3.5, 1.6 + scale * 4)
   path(a.road, 'rgba(8, 22, 37, 0.55)', roadW + (compact ? 2.5 : 1.6))
   path(a.road, '#ebd1a6', roadW)
+
+  if (scale > 0.24 && Math.abs(x) < 500 + w / scale && Math.abs(z - 200) < 500 + h / scale) {
+    function fill(p, color) {
+      c.fillStyle = color
+      c.beginPath()
+      for (const v of p) c.lineTo(...project(v))
+      c.closePath()
+      c.fill()
+    }
+    fill(fraiteveSquare, '#44867e')
+    fill(kandaharLot, '#37597a')
+    for (const b of a.quarter) fill(b.p, '#162e44cb')
+    for (const l of localStreets) path(l.p, '#f6d497', Math.max(1.4, 4 * scale))
+    path(promenade, '#76ffce', Math.max(1.6, 2 * scale), [4, 3])
+  }
 
   // 3. Downhill pistes (with frost casing for Black runs + optional filter dimming)
   const size = compact ? 5.6 : Math.min(4.6, 1.35 + scale * 7.2)
@@ -558,6 +586,29 @@ function paint(c, a, x, z, scale, opts = {}) {
       c.restore()
     }
 
+    if (scale > 0.42 && tab === 'doors') {
+      c.save()
+      c.font = '700 12px Barlow, sans-serif'
+      c.lineWidth = 3
+      c.strokeStyle = '#102637'
+      c.fillStyle = '#c4ffeb'
+      c.textBaseline = 'middle'
+      c.textAlign = 'left'
+      for (const d of a.doors) {
+        if (d.area || (!d.outdoor && !d.partner && d.service !== 'market') || d === active) continue
+        const [u, v] = project(d.p),
+          width = c.measureText(d.name).width
+        for (const left of [u + 9, u - width - 9]) {
+          if (!canPlace(left, v - 8, left + width, v + 8)) continue
+          c.strokeText(d.name, left, v)
+          c.fillText(d.name, left, v)
+          reserve(left, v - 8, left + width, v + 8)
+          break
+        }
+      }
+      c.restore()
+    }
+
     // Base village names
     c.save()
     c.textBaseline = 'middle'
@@ -749,6 +800,18 @@ export function drawRadar(a, pos) {
 }
 
 export function openMap(panel, a, pos, { icon, refresh, primary }) {
+  // The directory can also select outside landmarks. Only actual doors
+  // participate in interiors, service counters and pedestrian simulation.
+  const doors =
+    a.doors ??
+    SESTRIERE_PARTNER_SHOPS.map((d) => ({
+      ...d,
+      p: d.wall,
+      area: 0,
+      kind: 'shop',
+      destination: 'pilot' + d.partner,
+    }))
+  a = { ...a, doors: [...doors, ...squarePlaces] }
   ensurePrepared(a)
   // Both halves of Standard share a name. Label the park only in the map
   // so waypoints, route planning and ride history keep the atlas names.
@@ -1056,11 +1119,14 @@ export function openMap(panel, a, pos, { icon, refresh, primary }) {
       .join(' · ')
 
     if (tab === 'areas') guide.dataset.act = 'villages:' + selected
-    const travelBtn = primary(travelLabels[tab], 'travel:' + tab + selected)
+    const travelBtn = primary(
+      r.outdoor ? 'Go here' : travelLabels[tab],
+      'travel:' + (r.destination ?? tab + selected),
+    )
     const pinBtn = hasPos
       ? pinnedHere
         ? `<button type="button" class="pin-btn is-active" data-act="unpin" title="Remove waypoint"><span>${icon('map-pin')}Unpin</span></button>`
-        : `<button type="button" class="pin-btn" data-act="pin:${tab}${selected}" title="Set waypoint on map & radar"><span>${icon('map-pin')}Pin</span></button>`
+        : `<button type="button" class="pin-btn" data-act="pin:${r.destination ?? tab + selected}" title="Set waypoint on map & radar"><span>${icon('map-pin')}Pin</span></button>`
       : ''
 
     jumpEl.innerHTML = `<div class="jump-card">
@@ -1120,6 +1186,8 @@ export function openMap(panel, a, pos, { icon, refresh, primary }) {
         if (!query) return true
         const hay = [
           r.name,
+          r.address || '',
+          r.service === 'market' ? 'Supermarket Piazza Fraiteve' : '',
           mapName(tab, r),
           places[r.kind] || '',
           a.areas[r.area]?.name || '',
@@ -1136,6 +1204,10 @@ export function openMap(panel, a, pos, { icon, refresh, primary }) {
       filtered.sort((u, v) => (u.d ?? Infinity) - (v.d ?? Infinity))
     }
 
+    if (query)
+      filtered.sort(
+        (u, v) => Number(v.item.name?.toLowerCase() === query) - Number(u.item.name?.toLowerCase() === query),
+      )
     if (filtered.length) {
       listEl.innerHTML = filtered
         .map(({ item: r, i, d }) => {
@@ -1180,7 +1252,8 @@ export function openMap(panel, a, pos, { icon, refresh, primary }) {
     }
     const q = a[k][i].p
     const pts = Array.isArray(q[0]) ? q : [q]
-    if (animate) framePoints(pts, 0.36, 780)
+    if (animate && k === 'doors' && a[k][i].area === 0) framePoints(pts, 1.45, 300)
+    else if (animate) framePoints(pts, 0.36, 780)
     else {
       const w = canvas.clientWidth || 800
       const h = canvas.clientHeight || 500

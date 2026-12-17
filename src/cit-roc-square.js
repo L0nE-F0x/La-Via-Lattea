@@ -6,7 +6,8 @@ import { darkness } from './daylight.js'
 import { Batch, clamp, disposeGroup, group, mesh, solid } from './geometry.js'
 import { guestScale, person } from './people.js'
 import { distantHead } from './portraits.js'
-import { bearing, distance } from './routes.js'
+import { partnerShopByKey } from './sestriere-shops.js'
+import { bearing, distance, point } from './routes.js'
 import { outfits, trousers, yokes } from './snowgear.js'
 import { plank } from './terrace-life.js'
 import { builders, kinds } from './traffic-vehicles.js'
@@ -183,8 +184,17 @@ export function squarePlan(H, snow = null, steps = [1.5, 2]) {
   const look = (p, target) => ({ p, yaw: bearing(p, target) })
   const meet = toWorld(TEACHER, facing, 0, 3.1)
   const order = toWorld(KIOSK.p, KIOSK.yaw, 0, KIOSK.d / 2 + 1.25)
+  const surf = partnerShopByKey('surf')
+  const shops = [
+    [160, 215],
+    [130, 263],
+    [98, 309],
+    [80, 339],
+    [81, 360],
+    [93.09, 369.95],
+  ]
   const spots = {
-    shop: look([93.09, 369.95], at(STEPS.u, -V)),
+    shop: look(point(surf.wall, surf.edgeYaw, 1.95), shops[0]),
     parking: look(at(STEPS.u, -V + 0.7), landing),
     steps: look(landing, TEACHER),
     meeting: look(meet, TEACHER),
@@ -194,6 +204,7 @@ export function squarePlan(H, snow = null, steps = [1.5, 2]) {
   // A clear line on foot, in order, from the shop door to the lift queue.
   const route = [
     spots.shop.p,
+    ...shops,
     at(STEPS.u + 0.6, -V - 0.9),
     spots.parking.p,
     at(STEPS.u, V),
@@ -214,7 +225,7 @@ export function squarePlan(H, snow = null, steps = [1.5, 2]) {
   }
   // Keep trees and boulders out of the square and its sightlines.
   function clear(x, z) {
-    if (x < 76 || x > 112 || z < 366 || z > 430) return false
+    if (x < 72 || x > 172 || z < 190 || z > 430) return false
     const [u, v] = toLocal(PAD.p, PAD.yaw, x, z)
     if (Math.abs(u) < U + 3 && v > -V - 4 && v < reach + 3) return true
     return distance([x, z], [95, 394.5]) < 12.5 || corridor([x, z], 2.6)
@@ -864,7 +875,7 @@ export function createCitRocSquare(view, atlas, world = null, { near = 36 } = {}
   // Grit on the path people use. It lies on the snow without raising it.
   const path = new Batch()
   {
-    const points = [plan.landing, plan.spots.meeting.p, plan.route[5], plan.route[6]]
+    const points = [plan.landing, plan.spots.meeting.p, plan.route.at(-3), plan.route.at(-2)]
     const branches = [points, [plan.landing, plan.spots.coffee.p]]
     const grit = new T.TetrahedronGeometry(1, 0),
       { rng } = rock

@@ -2,6 +2,12 @@
 
 [Play on Netlify](https://la-via-lattea.netlify.app/) · These browser captures show builds on this branch, which can be ahead of the live game. Open any picture for the full view.
 
+## 33 · From Surf Shoppe to Piazza Fraiteve
+
+<a href="public/progress/33/piazza.webp"><img width="100%" src="public/progress/33/piazza.webp" alt="Looking across Piazza Fraiteve towards Cinema Fraiteve" /></a>
+
+Park at Piazzale Kandahar, rent a board and follow Via Louset to the cinema. [See the seven captures and the map of the walk](https://la-via-lattea.netlify.app/progress/#checkpoint-33).
+
 ## 32 · The view from Caffè Stella
 
 <a href="public/progress/32/vista.webp"><img width="100%" src="public/progress/32/vista.webp" alt="The view towards the lifts through Caffè Stella’s windows" /></a>

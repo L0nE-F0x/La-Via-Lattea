@@ -1,3 +1,4 @@
+import { arcadeEdge } from './sestriere-shops.js'
 import { shopfronts } from './shopfronts.js'
 import * as T from 'three/webgpu'
 import { mesh } from './geometry.js'
@@ -12,18 +13,20 @@ const timber = 0x714631
 const shades = [0xac4732, 0x324a47, 0x6a3442, 0x314664]
 const plaster = [0xeed1ac, 0xf8f1e0, 0xeab78e, 0xe1d4be]
 
-function arcade(box, length, seed, shops, x, y, z, angle, roof, height) {
+function arcade(wallBox, length, seed, shops, x, y, z, angle, roof, height) {
   const count = Math.max(1, Math.round(length / 3.8)),
     w = length / count
   const fabric = shades[seed % shades.length]
   for (let i = 0; i < count; i++) {
     const u = -length / 2 + (i + 0.5) * w
+    const sill = height(x + u * Math.cos(angle), z - u * Math.sin(angle))
+    const box = (color, dx, dy, ...rest) => wallBox(color, dx, dy + sill - y, ...rest)
     box(timber, u, 1.22, 0.1, w - 0.18, 2.52, 0.21)
     const door = i === Math.floor(count / 2)
     const tile = door ? seed % 3 : 3 + ((seed + i * 5) % 9)
-    shops.add(x, y, z, angle, u, w - 0.37, tile)
+    shops.add(x, sill, z, angle, u, w - 0.37, tile)
     for (const s of [-1, 1]) {
-      box(iron, u + s * w * 0.2, 1.315, 0.265, 0.062, 2.055, 0.08)
+      box(iron, u + s * w * 0.2, 1.085, 0.265, 0.062, 1.57, 0.08)
       if (door) box(0xdfb67e, u + s * w * 0.144, 1.04, 0.332, 0.03, 0.45, 0.044)
     }
     box(iron, u, 1.87, 0.26, w - 0.34, 0.07, 0.08)
@@ -34,12 +37,12 @@ function arcade(box, length, seed, shops, x, y, z, angle, roof, height) {
     // arcade the hem used to pass straight through the camera at the door.
     const c = Math.cos(angle),
       s = Math.sin(angle)
-    let pavement = y
+    let pavement = sill
     for (const a of [u - w / 2, u, u + w / 2])
       for (const d of [0, 1.35, 2.1])
         pavement = Math.max(pavement, height(x + c * a + s * d, z - s * a + c * d))
-    const hem = pavement + 2.88 - y
-    if (hem + 0.59 > roof - y) {
+    const hem = pavement + 2.88 - sill
+    if (hem + 0.59 > roof - sill) {
       // Keep the fabric rolled against the wall under a low eave.
       box(fabric, u, 2.53, 0.14, w - 0.11, 0.2, 0.2)
       continue
@@ -68,6 +71,7 @@ function frontage(b, building, seed, H, shops, wing) {
     // Step foundations with the hillside but share a single roof datum.
     const base = Math.min(H(x, z), roof - 2.66)
     const { box, panel } = frame(b, x, base, z, angle)
+    const shopRow = len > 5.5 && arcadeEdge(building, angle)
     const f = Math.max(1, Math.round((roof - base) / 3.1))
     const pitch = (roof - base) / f
     const n = Math.max(1, Math.round(len / 3.25))
@@ -85,6 +89,8 @@ function frontage(b, building, seed, H, shops, wing) {
                 ? rows.hotel
                 : rows.plaster
       panel(level ? tint : 0xffffff, 0, len, level * pitch, pitch, row, n, (j + level * 3 + seed) % 8)
+      // A short storey on the hotel block can put the balcony through a shop sign.
+      if (level && shopRow && level * pitch < 3.6) continue
       if (wing && level && len > 2.5) {
         // The stucco wing beside Torre Rossa has deep sills and timber eaves.
         for (let k = 0; k < n; k++) {
@@ -104,8 +110,7 @@ function frontage(b, building, seed, H, shops, wing) {
         }
       }
     }
-    if (shop && len > 5.5 && Math.abs(Math.cos(angle)) > 0.55)
-      arcade(box, len, seed + j, shops, x, base, z, angle, roof, H)
+    if (shopRow) arcade(box, len, seed + j, shops, x, base, z, angle, roof, H)
     box(timber, 0, roof - base - 0.19, 0.045, len + 0.095, 0.26, 0.38)
     box(iron, 0, roof - base, 0.05, len + 0.14, 0.16, 0.58)
     box(snow, 0, roof - base + 0.18, 0.05, len + 0.16, 0.26, 0.61)

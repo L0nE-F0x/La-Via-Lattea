@@ -1,5 +1,5 @@
-// Verified public Sestriere partner venues placed approximately on existing
-// surveyed arcade shop doors in central Sestriere. No affiliation or logos.
+// Shop bays fitted to BDTRE 2026 facades. The business addresses are public,
+// but individual thresholds have not been measured on site.
 // Source pages checked for spelling and real details:
 // - Surf Shoppe: https://surfshoppe.com/ (Via Pinerolo 14/D, 10058 Sestriere TO)
 // - Preskige: https://preskige.com/contacts/ (Piazza Fraiteve 5/P, 10058 Sestriere TO; lessons meet at Cit Roc)
@@ -15,11 +15,11 @@ export const SESTRIERE_PARTNER_SHOPS = Object.freeze([
     counterSign: 'RENTAL · WORKSHOP',
     sourceUrl: 'https://surfshoppe.com/',
     approximate: true,
-    // Surveyed Sestriere quarter[4] edge 14 (northeast Via Pinerolo approach).
-    wall: Object.freeze([94.26, 368.39]),
-    edgeMid: Object.freeze([93.03, 367.48]),
-    edgeYaw: -0.644,
-    edgeLength: 6.11,
+    // Kandahar frontage of the Du Col block, across from the parking aisle.
+    wall: Object.freeze([163.34, 198.29]),
+    edgeMid: Object.freeze([164.42, 196.7]),
+    edgeYaw: 0.9743,
+    edgeLength: 7.695,
   }),
   Object.freeze({
     partner: 'school',
@@ -33,11 +33,11 @@ export const SESTRIERE_PARTNER_SHOPS = Object.freeze([
     counterSign: 'LESSONS · MEET AT CIT ROC',
     sourceUrl: 'https://preskige.com/contacts/',
     approximate: true,
-    // Surveyed Sestriere quarter[0] edge 0 (central promenade toward Piazza Fraiteve).
-    wall: Object.freeze([7.87, 437.45]),
-    edgeMid: Object.freeze([10.16, 437.32]),
-    edgeYaw: -3.085,
-    edgeLength: 9.14,
+    // West-facing bays at the bend in the east side of Piazzale Fraiteve.
+    wall: Object.freeze([-66.07, 207.93]),
+    edgeMid: Object.freeze([-66.32, 209.84]),
+    edgeYaw: -1.701771,
+    edgeLength: 7.682,
   }),
 ])
 
@@ -45,8 +45,7 @@ export function partnerShopByKey(partner) {
   return SESTRIERE_PARTNER_SHOPS.find((shop) => shop.partner === partner) ?? null
 }
 
-// Match an existing Sestriere arcade shop door to its partner metadata without
-// altering door coordinates, clearances or the flagship doors[0] shop.
+// Preserve existing trip and directory slots across survey updates.
 export function matchPartnerDoor(door) {
   if (!door || door.area !== 0 || door.kind !== 'shop') return null
   for (const shop of SESTRIERE_PARTNER_SHOPS) {
@@ -56,8 +55,7 @@ export function matchPartnerDoor(door) {
   return null
 }
 
-// Apply partner fields onto selected Sestriere doors in place, preserving
-// door.kind = 'shop' and every surveyed position, normal and step datum.
+// The entrance builder fits the threshold after assigning its service.
 export function applyPartnerDoors(doors) {
   for (const door of doors) {
     const shop = matchPartnerDoor(door)
@@ -86,4 +84,12 @@ export function matchShopfrontBay(x, z, angle) {
     if (perp < 0.6 && along <= shop.edgeLength * 0.5 + 0.6) return shop
   }
   return null
+}
+
+// Upper floors belong to the hotel. The shops are at street level.
+// Along Via Louset and the square, retail fronts also face west.
+export function arcadeEdge(b, yaw) {
+  if (b.site === 'du-col') return Math.sin(yaw) > 0.65 && Math.cos(yaw) > 0
+  if (b.site === 'fraiteve' || b.site === 'louset') return Math.sin(yaw) < -0.55
+  return b.use === 'shop' && Math.abs(Math.cos(yaw)) > 0.55
 }

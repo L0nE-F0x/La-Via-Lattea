@@ -36,7 +36,7 @@ export const ALPINE_ROOM_DOORS = Object.freeze([
     service: 'market',
     name: 'Mercato Alpino',
     replaces: 'Tavole Sport',
-    wall: Object.freeze([-0.41, 423.0]),
+    wall: Object.freeze([-83.36, 173.89]),
   }),
   Object.freeze({
     area: 0,

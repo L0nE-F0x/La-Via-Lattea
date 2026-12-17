@@ -154,7 +154,8 @@ test('a normal body walks from the shop to the lift and back, and to each meetin
   }
   stroll([spots.steps.p, spots.meeting.p, spots.coffee.p, spots.lift.p], boxes)
   // The slope beside the terrace is still a way down without the steps.
-  stroll([surf.p, [99, 377], [100, 386], spots.coffee.p], boxes)
+  assert(distance(route[0], surf.p) < 0.05)
+  stroll([...route.slice(0, -7), [99, 377], [100, 386], spots.coffee.p], boxes)
   // Leaning on the parapet from above never drops the player through it.
   const p = plan.at(-2, 2)
   for (let i = 0; i < 200; i++) {

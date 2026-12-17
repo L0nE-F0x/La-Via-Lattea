@@ -1,5 +1,7 @@
 // Share the fitted centre lines as data alongside the original street guide.
 import { writeFileSync } from 'node:fs'
+import { centreLine, promenade } from '../src/sestriere-centre.js'
+import { fraiteveSquare, kandaharLot, viaLouset } from '../src/centre-survey.js'
 import { villageDrives } from '../src/village-drives.js'
 import { streets, viaFraiteve } from '../src/town-survey.js'
 
@@ -10,7 +12,15 @@ const drives = {
   towns: [
     {
       name: 'Sestriere',
-      lanes: [...streets, { name: viaFraiteve.name, p: viaFraiteve.nodes.map(([, x, z]) => [x, z]) }],
+      fraiteveSquare,
+      kandaharLot,
+      viaLouset,
+      promenade,
+      lanes: [
+        ...streets,
+        ...centreLine,
+        { name: viaFraiteve.name, p: viaFraiteve.nodes.map(([, x, z]) => [x, z]) },
+      ],
     },
     ...villageDrives.slice(1).map(({ name, lanes }) => ({ name, lanes })),
   ],

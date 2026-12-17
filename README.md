@@ -8,13 +8,15 @@ A work-in-progress Three.js snowboard game in the Cottian Alps. Start in Sestrie
 
 [Play Via Lattea on Netlify](https://la-via-lattea.netlify.app/) · [Browse the checkpoint gallery](https://la-via-lattea.netlify.app/progress/)
 
+To find the cinema from the title screen, open **Piste map → Places**, search for **Cinema Fraiteve** and choose **Go here**. For the full walk, use **Plan a trip → Streets → Sestriere → Park by Surf Shoppe**. Step out at Piazzale Kandahar. Follow the shop row towards the roundabout and take Via Louset up to the pedestrian square. [See the route and the buildings](https://la-via-lattea.netlify.app/progress/#checkpoint-33).
+
 Choose **Customize rider** before you start. Pick a man or woman, then use the arrows beside the name to try the four riders. Mix jacket style, colour, trousers and board print. Drag the preview or use the turn buttons. **Save rider** keeps the outfit in this browser. To change it later, pause and choose **Title screen**. You keep your pass and points when you return to Sestriere during the same visit.
 
 Switch off Music in Settings to hear the edge of your board cut through the snow and skiers pass on either side. Spoken dialogue has its own switch. Captions stay on. Voices and music are pre-rendered, and the browser mixes the sounds around you without an API account.
 
 ### Plan a trip
 
-Choose **Plan a trip** for a day visit or a 3, 7 or 14-day holiday. Stay with family, rent an apartment or check into a hotel. **Free ride** gives unlimited lifts. Try the mountain approach via Pragelato or Cesana. Select **Drive into town** at arrival to explore western Sestriere. Steer with **A/D** or the stick and hold back to brake and reverse. Stop in a marked space and use **E** to get out.
+Choose **Plan a trip** for a day visit or a 3, 7 or 14-day holiday. Stay with family, rent an apartment or check into a hotel. **Free ride** gives unlimited lifts. Try the mountain approach via Pragelato or Cesana. Select **Drive into town** at arrival to explore central and western Sestriere. Steer with **A/D** or the stick and hold back to brake and reverse. Stop in a marked space and use **E** to get out.
 
 Visit **Alimentari** for bread, salami, toma and tea. Prepare lunch at the counter or in your kitchen. When stopped off the piste, open **Backpack** with **B** or from **My day** to have a picnic. You can also ask the guide to find a clearing. [Try the route and see the map coverage](docs/phase7/README.md).
 
@@ -105,7 +107,7 @@ For the moving equipment, ride Baby 1 without skipping the pickup. Watch the pla
 
 - Covering the Italian and French sectors using OpenStreetMap trail centerlines. Segments include connectors and splits. Some runs are mapped only as areas. Segment counts and distances differ from the commercial ski map. This is a fictional game world and should never be used for navigation or current resort conditions.
 - Terrain uses regional height surveys on a 5 m game grid near the ski network, blending into the 24 m Copernicus backdrop. These are smoothed bare-earth measurements of different dates. Winter grooming, recent earthworks, buildings and bridge decks can change the actual line.
-- Around Sestriere, 51 mapped piste polygons guide the widths of 35 segments. They are approximated symmetrically around mapped lines, with fallback widths where coverage runs out. The town uses 26 surveyed building outlines, 22 with a height attribute. The towers use individual footprint radii and floor counts. Facades, the remaining buildings, stations, forests, ticketing, voices, menus and prices involve artistic assumptions.
+- Around Sestriere, 51 mapped piste polygons guide the widths of 35 segments. They are approximated symmetrically around mapped lines, with fallback widths where coverage runs out. The town uses 126 surveyed building outlines, 116 with a height attribute. The [centre survey](docs/phase7/sestriere.md) covers the new roads, landmark locations and approximate entrances. The towers use individual footprint radii and floor counts. Facades, the remaining buildings, stations, forests, ticketing, voices, menus and prices involve artistic assumptions.
 - Guests keep their routes and outfits across the near and far models. A skier can stop at the end of a run and start a new lap out of view. The simulation streams nearby areas and does not maintain a permanent saved identity for everyone on the mountain.
 - The long drives follow guided routes. Town drives have free steering on selected streets. Fast travel is available through the map. Open terrain allows exploration beyond trails. Collision, crowds and physics are simplified.
 - The nine mastered music tracks, voices and effects are in public/audio. With a local ELEVENLABS_API_KEY in .env, `npm run audio` generates **missing voices and effects** using account credits. Music is checked into Git. No API key belongs in the client or Netlify build.
@@ -114,7 +116,7 @@ For the moving equipment, ride Baby 1 without skipping the pickup. Watch the pla
 
 The project code uses the MIT license. The following data and assets have separate terms.
 
-- Trail, lift, building, forest, road and boundary data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), via Geofabrik 2026-12-14 extracts and a 2026-12-15 OpenStreetMap extract for Sestriere. The [street guide](public/streets.json) and [selected village roads](src/village-drives.js) use OpenFreeMap and OpenMapTiles data from 14 December 2026. The street data, public/atlas.json and public/cover.vl are available under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
+- Trail, lift, building, forest, road and boundary data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), via Geofabrik 2026-12-14 extracts and OpenStreetMap extracts for Sestriere from 15 and 17 December 2026. The [street guide](public/streets.json) and [selected village roads](src/village-drives.js) use OpenFreeMap and OpenMapTiles data from 14 December 2026. The street data, public/atlas.json and public/cover.vl are available under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
 - Regione Piemonte [ICE 2009–2011 DTM 5](https://www.geoportale.piemonte.it/geonetwork/auth/api/records/r_piemon%3A224de2ac-023e-441c-9ae0-ea493b217a8e) and [BDTRE 2026](https://www.geoportale.piemonte.it/geonetwork/geonetwork/api/records/r_piemon%3Ada9b12ba-866a-4f0f-8704-5b7b753e4f15), both [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). We resampled the terrain and simplified selected Sestriere building footprints.
 - French terrain © IGN [RGE ALTI®](https://www.data.gouv.fr/datasets/rge-alti-r), Géoplateforme, retrieved 2026-12-15 under [Licence Ouverte 2.0](https://www.etalab.gouv.fr/licence-ouverte-open-licence/). Resampled and blended into the regional grid.
 - Sant’Edoardo is an original Blender reconstruction based on the BDTRE footprint, [Vallesusa Tesori](https://www.vallesusa-tesori.it/en/luoghi/comune-di-sestriere/) and [Uappala Sestriere](https://www.uappalasestriere.com/le-nostre-escursioni/chiesa-di-sant%27edoardo) visual references. Its materials are generated locally.
@@ -149,6 +151,8 @@ node scripts/alignment.mjs CACHE_DIR
 ```
 
 The first step caches Piemonte GeoTIFFs and building data, French IGN tiles and the Sestriere map extract. The remaining commands run offline. For the church alone run `blender --background --factory-startup -P scripts/church.py`. No asset service account is needed.
+
+To regenerate the Sestriere centre streets, see the extract bounds and commands in [centre-streets.py](scripts/centre-streets.py). The file uses OpenStreetMap way IDs from 17 December 2026. Check for splits or changes in direction when updating it. The fitted corners remain separate in [sestriere-centre.js](src/sestriere-centre.js).
 
 ## Rebuilding the character, lift and scenery models
 

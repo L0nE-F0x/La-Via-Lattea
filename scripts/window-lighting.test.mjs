@@ -15,7 +15,7 @@ test('the chalet beside Standard gains detail before the park gate and keeps it 
   const atlas = JSON.parse(readFileSync('public/atlas.json', 'utf8'))
   const run = prepare(atlas.runs[55])
   const buildings = liftLines(atlas, height).buildings
-  const i = buildings.indexOf(atlas.houses[216])
+  const i = buildings.findIndex(([x, z]) => x === 290.7 && z === 521.5)
   assert(i >= 0)
   const town = townDetail(buildings.length)
   let detailed = false
@@ -349,19 +349,20 @@ test('fallback lighting faces match each GLB and foundation seams stay recessed 
       }
     }
   }
-  assert.equal(glbChecked, 2219)
+  assert.equal(glbChecked, 2161)
 
-  // Verify building 216 (lines.buildings[213], cabin.glb) near basement seam stays <= h + 0.02
+  // Verify the chalet beside Standard near basement seam stays <= h + 0.02
   // and loading fallback does not emit a duplicate basement below y = 0.
   const parent = new T.Group()
   const pending = new Promise(() => {})
   const town = village(parent, {
     loaders: { loadModel: () => pending, loadWindowMask: () => pending },
   })
-  const [X, Z, w, d, r, f] = lines.buildings[213]
+  const index = lines.buildings.findIndex(([x, z]) => x === 290.7 && z === 521.5)
+  const [X, Z, w, d, r, f] = lines.buildings[index]
   const h = height(X, Z)
   town.begin()
-  town.add(X, Z, h, w, d, r, f, 213, true, entries.get(213))
+  town.add(X, Z, h, w, d, r, f, index, true, entries.get(index))
   town.finish()
 
   // One loading fallback mesh (`nearby`) + one basement batch (`far`).

@@ -527,7 +527,7 @@ export function createMountainArrival(view, atlas, world) {
   for (let i = last - 1; i >= 0; i--) pace[i] = Math.min(pace[i], Math.sqrt(pace[i + 1] ** 2 + 2 * 4 * gap))
   const speedLimit = (s) => pace[row(s)]
   // Keep every wheel on the pavement with a hand's width to spare.
-  const limit = (s) => half(s) - halfCar - 0.15
+  const limit = (s) => half(s) - halfCar - 0.22
   const closed = (s) => openings.every((m) => Math.abs(s - m) > 7) && s < road.len - 24
 
   // Posts near the player. The whole list would cost every contact test.

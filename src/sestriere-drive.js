@@ -9,18 +9,24 @@ import { viaFraiteve } from './town-survey.js'
 export { viaFraiteve }
 
 // Game fit, not survey: metres from the SP23, sideways shift of the centre
-// line and half the paved width. The simplified walls of the game's houses
-// stand closer to the mapped line than the real ones do.
+// line and half the paved width. The usable gap between the two surveyed rows
+// narrows uphill of the turn onto Via Portici.
 const fit = [
   [0, 0, 2.75],
   [18, 0, 2.75],
   [23, -0.2, 2.4],
   [30, -1.25, 1.95],
   [35, -1.35, 1.95],
-  [42, -1.1, 2.6],
-  [54, -1.15, 2.75],
-  [74, -1.2, 2.75],
-  [92, 0, 2.75],
+  [42, -1.1, 2.28],
+  [54, -1.1, 2.28],
+  [69, -1.1, 2.28],
+  [75, -1.1, 2.28],
+  [83, -1.12, 2.04],
+  [91, -1.16, 1.98],
+  [97, -1.05, 2.08],
+  [108, -0.47, 2.22],
+  [124, -0.15, 2.55],
+  [141, 0, 2.75],
   [260, 0, 2.75],
 ]
 // The car stops here, on the shelf above the cut for the SP23. The last few
@@ -277,7 +283,7 @@ export function createTownDrive(view, atlas, world) {
   const posts = []
   for (let s = 9; s < road.len - 4; s += 18) {
     // No marker poles in the narrow passage between the shops.
-    if (half(s) < 2.7) continue
+    if (half(s) < 2.7 || s < 62 || Math.abs(s - 89) < 8) continue
     for (const side of [-1, 1]) {
       const { p, yaw } = place(s, side * (half(s) + bank(s) * 0.62))
       const [x, z] = p,

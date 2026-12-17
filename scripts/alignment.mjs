@@ -11,7 +11,9 @@ const { quarter, towers } = load(join(folder, 'quarter.json'))
 const widths = load(join(folder, 'widths.json'))
 a.quarter = quarter
 a.towers = towers
-a.houses = a.houses.filter(([x, z]) => !(x > -490 && x < 170 && z > 332 && z < 564))
+a.houses = a.houses.filter(
+  ([x, z]) => !(x > -490 && x < 170 && z > 332 && z < 564) && !(x > -440 && x < 310 && z > -200 && z <= 332),
+)
 for (const [i, values] of Object.entries(widths)) Object.assign(a.runs[i], values)
 for (const l of a.lifts) l.h = Math.round(height(...l.p.at(-1)))
 for (const h of a.huts) h.h = Math.round(height(...h.p))
