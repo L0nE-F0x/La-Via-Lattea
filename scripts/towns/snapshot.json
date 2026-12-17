@@ -1,0 +1,122 @@
+{
+  "001074.zip": {
+    "url": "https://www.datigeo-piem-download.it/static/regp01/BDTRE2026_VECTOR/BDTRE_DATABASE_GEOTOPOGRAFICO_2026-LIMI_COMUNI_10_GAIMSDWL-001074-EPSG32632-GPKG.zip",
+    "fetched": "2026-12-17",
+    "modified": "Thu, 30 Apr 2026 09:23:57 GMT",
+    "sha256": "caecffde1446b4f71d840499b2862255954a57b946d07f1b45d5e54be92c1fdc"
+  },
+  "001087.zip": {
+    "url": "https://www.datigeo-piem-download.it/static/regp01/BDTRE2026_VECTOR/BDTRE_DATABASE_GEOTOPOGRAFICO_2026-LIMI_COMUNI_10_GAIMSDWL-001087-EPSG32632-GPKG.zip",
+    "fetched": "2026-12-17",
+    "modified": "Thu, 30 Apr 2026 09:23:58 GMT",
+    "sha256": "bc78cf9fbd78c3d18ee5a1169b9e1a88008727f5302c3c6377b5882a26cff3b9"
+  },
+  "001175.zip": {
+    "url": "https://www.datigeo-piem-download.it/static/regp01/BDTRE2026_VECTOR/BDTRE_DATABASE_GEOTOPOGRAFICO_2026-LIMI_COMUNI_10_GAIMSDWL-001175-EPSG32632-GPKG.zip",
+    "fetched": "2026-12-17",
+    "modified": "Thu, 30 Apr 2026 09:24:05 GMT",
+    "sha256": "29b4226174573eee5ef15ea7e008b9ca97366aa6a5a860e40836ee20450c8cdf"
+  },
+  "001201.zip": {
+    "url": "https://www.datigeo-piem-download.it/static/regp01/BDTRE2026_VECTOR/BDTRE_DATABASE_GEOTOPOGRAFICO_2026-LIMI_COMUNI_10_GAIMSDWL-001201-EPSG32632-GPKG.zip",
+    "fetched": "2026-12-17",
+    "modified": "Thu, 30 Apr 2026 09:24:07 GMT",
+    "sha256": "fb7b51aec03a02613029efdde17174a9bb9f3a578c9f4d9aeaeb5ac72e7ce052"
+  },
+  "001258.zip": {
+    "url": "https://www.datigeo-piem-download.it/static/regp01/BDTRE2026_VECTOR/BDTRE_DATABASE_GEOTOPOGRAFICO_2026-LIMI_COMUNI_10_GAIMSDWL-001258-EPSG32632-GPKG.zip",
+    "fetched": "2026-12-17",
+    "modified": "Thu, 30 Apr 2026 09:24:12 GMT",
+    "sha256": "21ea509ff2a47715e1188695df77e99b9ea783516f135642c57dad14d9a4d4f7"
+  },
+  "001259.zip": {
+    "url": "https://www.datigeo-piem-download.it/static/regp01/BDTRE2026_VECTOR/BDTRE_DATABASE_GEOTOPOGRAFICO_2026-LIMI_COMUNI_10_GAIMSDWL-001259-EPSG32632-GPKG.zip",
+    "fetched": "2026-12-17",
+    "modified": "Thu, 30 Apr 2026 09:24:12 GMT",
+    "sha256": "20097059561590348a1718b1c919275383cec76cfc44791a4f6eee9bd7a0bcf6"
+  },
+  "001263.zip": {
+    "url": "https://www.datigeo-piem-download.it/static/regp01/BDTRE2026_VECTOR/BDTRE_DATABASE_GEOTOPOGRAFICO_2026-LIMI_COMUNI_10_GAIMSDWL-001263-EPSG32632-GPKG.zip",
+    "fetched": "2026-12-17",
+    "modified": null,
+    "sha256": "13167417e9849e48396f89ad4766c07a4e7597e2c37cf7239ffbf5120099c1dc"
+  },
+  "ign-batiment-0.json": {
+    "url": "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=BDTOPO_V3%3Abatiment&outputFormat=application%2Fjson&SRSNAME=EPSG%3A4326&BBOX=6.692%2C44.914%2C6.750%2C44.946%2CCRS%3A84&count=1000&startIndex=0&sortBy=cleabs",
+    "fetched": "2026-12-17",
+    "modified": null,
+    "sha256": "5a0a8457c301947265cb81a1fb62fa20a1448bd44a7cbe9e28638d7fdb48859d"
+  },
+  "ign-cimetiere-0.json": {
+    "url": "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=BDTOPO_V3%3Acimetiere&outputFormat=application%2Fjson&SRSNAME=EPSG%3A4326&BBOX=6.692%2C44.914%2C6.750%2C44.946%2CCRS%3A84&count=1000&startIndex=0&sortBy=cleabs",
+    "fetched": "2026-12-17",
+    "modified": null,
+    "sha256": "d6d85139d8291ef1997b3f5ff3fbe80eefc516360e0388ebeec88450411d08f4"
+  },
+  "ign-construction_surfacique-0.json": {
+    "url": "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=BDTOPO_V3%3Aconstruction_surfacique&outputFormat=application%2Fjson&SRSNAME=EPSG%3A4326&BBOX=6.692%2C44.914%2C6.750%2C44.946%2CCRS%3A84&count=1000&startIndex=0&sortBy=cleabs",
+    "fetched": "2026-12-17",
+    "modified": null,
+    "sha256": "819dafbc803e61854af2e44d0dd6bcfcc2b643558b7df36c05638a6d25bc853b"
+  },
+  "ign-equipement_de_transport-0.json": {
+    "url": "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=BDTOPO_V3%3Aequipement_de_transport&outputFormat=application%2Fjson&SRSNAME=EPSG%3A4326&BBOX=6.692%2C44.914%2C6.750%2C44.946%2CCRS%3A84&count=1000&startIndex=0&sortBy=cleabs",
+    "fetched": "2026-12-17",
+    "modified": null,
+    "sha256": "3403541aac024bc217d6b4bfc93278cdbf48428a6e5874f6c7c14ccf4ee8e60c"
+  },
+  "ign-erp-0.json": {
+    "url": "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=BDTOPO_V3%3Aerp&outputFormat=application%2Fjson&SRSNAME=EPSG%3A4326&BBOX=6.692%2C44.914%2C6.750%2C44.946%2CCRS%3A84&count=1000&startIndex=0&sortBy=cleabs",
+    "fetched": "2026-12-17",
+    "modified": null,
+    "sha256": "025fc97774413aecbbb535ff8c1a905605347b70f8a136841e27b22d6ca5e606"
+  },
+  "ign-terrain_de_sport-0.json": {
+    "url": "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=BDTOPO_V3%3Aterrain_de_sport&outputFormat=application%2Fjson&SRSNAME=EPSG%3A4326&BBOX=6.692%2C44.914%2C6.750%2C44.946%2CCRS%3A84&count=1000&startIndex=0&sortBy=cleabs",
+    "fetched": "2026-12-17",
+    "modified": null,
+    "sha256": "1a8fc1979ebea70458f3a8d78e8f32521d63a7746924455a5288773868464433"
+  },
+  "ign-toponymie-0.json": {
+    "url": "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=BDTOPO_V3%3Atoponymie&outputFormat=application%2Fjson&SRSNAME=EPSG%3A4326&BBOX=6.692%2C44.914%2C6.750%2C44.946%2CCRS%3A84&count=1000&startIndex=0",
+    "fetched": "2026-12-17",
+    "modified": null,
+    "sha256": "deae2a49049a479a7b5a657bc7a005c9e26e5f52ad3aec394dee727c9048f46e"
+  },
+  "ign-transport_par_cable-0.json": {
+    "url": "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=BDTOPO_V3%3Atransport_par_cable&outputFormat=application%2Fjson&SRSNAME=EPSG%3A4326&BBOX=6.692%2C44.914%2C6.750%2C44.946%2CCRS%3A84&count=1000&startIndex=0&sortBy=cleabs",
+    "fetched": "2026-12-17",
+    "modified": null,
+    "sha256": "d1830f838aad0c716e4d0732cb29e6e00b9d8b5c88e0f7a367d9e7ddca0d0ba8"
+  },
+  "ign-troncon_de_route-0.json": {
+    "url": "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=BDTOPO_V3%3Atroncon_de_route&outputFormat=application%2Fjson&SRSNAME=EPSG%3A4326&BBOX=6.692%2C44.914%2C6.750%2C44.946%2CCRS%3A84&count=1000&startIndex=0&sortBy=cleabs",
+    "fetched": "2026-12-17",
+    "modified": null,
+    "sha256": "b9c60f867f1b2e063c180a28435526a53f7309e97587afebeedbe94a0a01ca12"
+  },
+  "ign-troncon_de_route-1000.json": {
+    "url": "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=BDTOPO_V3%3Atroncon_de_route&outputFormat=application%2Fjson&SRSNAME=EPSG%3A4326&BBOX=6.692%2C44.914%2C6.750%2C44.946%2CCRS%3A84&count=1000&startIndex=1000&sortBy=cleabs",
+    "fetched": "2026-12-17",
+    "modified": null,
+    "sha256": "4c34adb773ba831c800a5fb2fa9b883bc20c0f9c5c22e7dd01b3b7084460b545"
+  },
+  "ign-zone_d_activite_ou_d_interet-0.json": {
+    "url": "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=BDTOPO_V3%3Azone_d_activite_ou_d_interet&outputFormat=application%2Fjson&SRSNAME=EPSG%3A4326&BBOX=6.692%2C44.914%2C6.750%2C44.946%2CCRS%3A84&count=1000&startIndex=0&sortBy=cleabs",
+    "fetched": "2026-12-17",
+    "modified": null,
+    "sha256": "39041c9cdfbc7b5cd27c6936e8d375dc89603ca50d35f7cd75517dd513114b03"
+  },
+  "nord-ovest-latest.osm.pbf": {
+    "url": "https://download.geofabrik.de/europe/italy/nord-ovest-latest.osm.pbf",
+    "fetched": "2026-12-17",
+    "modified": null,
+    "sha256": "ecd04790656e3312b986dbbe92edf2a9a894a6b8d460b98b577e75a41a21bb22"
+  },
+  "provence-alpes-cote-d-azur-latest.osm.pbf": {
+    "url": "https://download.geofabrik.de/europe/france/provence-alpes-cote-d-azur-latest.osm.pbf",
+    "fetched": "2026-12-17",
+    "modified": null,
+    "sha256": "5dccc2f1e2014e807663369472dd7c50b5c693cb8cace72bfa4ba0b7497a07c6"
+  }
+}

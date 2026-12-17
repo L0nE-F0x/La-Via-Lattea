@@ -1,0 +1,59 @@
+# Survey of the nine playable bases
+
+Survey started from local commit `1aae27f`. Its town layout is the one in `cd8d5ef`. See the [matched pictures and performance table](OVERNIGHT_REPORT.md). All counts below are from an automated comparison, including small auxiliary buildings. A mapped business may have closed or moved. The counts never establish that every business has been found.
+
+## Coordinates and boundaries
+
+One game unit is a metre. Use the same local projection for every layer as the existing terrain, with east equal to (longitude − 6.88) × 78,900 and south equal to (44.96 − latitude) × 111,130. The [survey window file](../scripts/towns/districts.py) separates the continuous urban fabric of Sauze and Jouvenceaux. These are practical extents around the named places in this game. They exclude outlying hamlets and mountainside refuges. The Pragelato window covers Pattemouche and Plan (353 outlines), the connecting settlements and the main village (604 more). The game’s eastern limit cuts through its far edge. A count here includes buildings beyond that current limit.
+
+Independently check the alignment against the Via Louset roundabout at (−28.9, 333.9) and the western edge of Piazzale Fraiteve at (−103.3, 201.7), then check the Kandahar parking aisle and the round towers. Their sources are recorded in the [centre survey](phase7/sestriere.md). A GPS location is unsuitable for correcting individual doorways by eye. The ground is the game’s smoothed 5 m survey of bare earth with a 24 m backdrop. Streets, cuts, terraces and roof ridges are not in that model.
+
+Keep the playable space open at the spawn, both ends of lifts, ticket office, promenade, parking bays, mission doors and drive lanes. During testing ride the steep run into town, travel to the street, get out and walk to a door. Keep the old door identities for saved games. Changes to a footprint for these routes must be counted separately from original survey geometry. Examine measured outlines, building height and shape at distance, then at 1.7 m above the pavement. Work on one town at a time. The first is Sestriere, followed by its neighbouring base Borgata.
+
+The first version of the Sauze boundary split the Hotel Miravalle complex across two windows, double-counting two OSM parts. The corrected survey includes the complex in Jouvenceaux. The inventory check tests the entire set for overlaps larger than 0.01 square metres, duplicate IDs, missing dates, scale errors and file changes.
+
+## Findings before editing
+
+The initial comparison uses each feature’s interior point to assign it to an area. Streets below count distinct named OSM roads and paths. Parking counts OSM parking sites. Lift counts include OSM stations and separate terminal objects. They do not count operating chairlifts. The two building columns often refer to the same structures. They must not be added.
+
+| Base | Official outlines | OSM outlines | Named streets | Parking | Lift station records | Biggest differences seen from the air and on the street |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| Sestriere | 330 | 221 | 20 | 30 | 6 | Surveyed centre is recognisable. Missing flanks west of town and north of the roundabout, repetitive apartment blocks, empty piazza and generic trades under arcades. |
+| Borgata | 255 | 35 | 3 | 2 | 5 | Almost the entire long strip of small buildings beside Via del Colle is absent. The real curved blocks at the southwest end are reduced to separated boxes. |
+| Pragelato | 936 | 886 | 44 | 44 | 2 | The original map cuts off east of Pattemouche. Scattered boxes interrupt the terraces and the main village is mostly absent. |
+| Sauze d’Oulx | 566 | 429 | 29 | 13 | 4 | Missing northern blocks and narrow connections between the dense centre and the road bends. Many chalet roofs repeat. |
+| Jouvenceaux | 300 | 198 | 7 | 6 | 1 | The closely spaced lower cluster, church surroundings and hairpins blend into the upper village. Old buildings do not follow the bends. |
+| Sansicario | 189 | 90 | 1 | 9 | 5 | Large connected residential slabs and looping roads on the terraces are mostly missing. The old street looks like an isolated hillside. |
+| Cesana Torinese | 524 | 262 | 33 | 12 | 4 | The lift base is south of the old centre. The compact old street fronts and river approaches largely disappear behind a few large roofs. |
+| Claviere | 262 | 138 | 16 | 11 | 3 | The national road and terraces dominate the valley. Repeated houses replace the close-packed main street, and the two national surveys overlap at the western end. |
+| Montgenèvre | 831 | 813 | 35 | 56 | 21 | Parking, paths and closely packed small buildings are scarce. The real slopeside frontage and eastern development are more continuous. |
+
+The old game filters out buildings below 48 m² and oriented rectangles over 3,200 m², normally shrinks each side to 90% of the bounding box and guesses floor counts by area. It also skips the buildings it would place across a piste or a lift. The comparison uses the resulting 2,970 eligible rectangles across the entire resort, plus 126 central outlines and two round towers. The table in the overnight report counts the subset inside the nine windows. [The audit](../scripts/towns/audit.py) independently matches these shapes to the source set with one-to-one intersection over union. A match does not establish a correct roof, active shop or doorway.
+
+## Evidence
+
+- The [Regione Piemonte BDTRE 2026 release](https://igr.piemonte.it/scheda-informativa/bdtre-base-cartografica-riferimento) is [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Use the feature ID inside the original municipality, layer and edition. The UUID column repeats across many different buildings. Use constructed buildings, including detached minor buildings, excluding cemetery tombs. Match the largest above-ground volume that covers more than a tenth of each outline. Recorded heights are attributes of the source and can be rounded or outdated. The layer dates include earlier surveys.
+- The French [IGN BD TOPO®](https://www.data.gouv.fr/datasets/bd-topo-r) records come from the public Géoplateforme WFS, under [Licence Ouverte 2.0](https://www.etalab.gouv.fr/licence-ouverte-open-licence/). The source ID is the IGN cleabs identifier. Keep the recorded height, floor-count field and material codes separate. On the Claviere seam, 52 overlapping records were cross-referenced to one retained building. This is a spatial match and needs visual review.
+- © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/), through Geofabrik’s [Nord-Ovest](https://download.geofabrik.de/europe/italy/nord-ovest.html) and [Provence-Alpes-Côte d’Azur](https://download.geofabrik.de/europe/france/provence-alpes-cote-d-azur.html) extracts. Both PBF headers give 16 December 2026, 21:21:18 UTC. Retain type, object ID, version and edit date. Use mapped names and attributes, not user account or contact details. Declared building tags are joined at 40% intersection over union or better. Additional largely disjoint outlines are retained. Possible duplicates with an ambiguous overlap stay out. Missing records and stale survey data make even this union an approximation.
+- [Italian national orthophotography](https://wms.pcn.minambiente.it/ogc?map=/ms_ogc/WMS_v1.3/raster/ortofoto_colore_12.map&SERVICE=WMS&REQUEST=GetCapabilities&VERSION=1.3.0) from AGEA 2012 and [IGN orthophotography](https://data.geopf.fr/wms-r/wms?SERVICE=WMS&REQUEST=GetCapabilities&VERSION=1.3.0) were used as visual comparisons only. Piemonte’s 2024 AGEA viewer timed out. Older images help check street patterns. They cannot establish present-day occupancy. A perspective game camera also shifts features on steep slopes relative to a vertical orthophoto. No aerial or third-party street photograph goes into the game.
+- The existing [Italian and French elevation pipeline](../scripts/regional.py) uses Piemonte ICE DTM and IGN RGE ALTI®. Refer to [game data credits](../public/data.html) for those and the wide-area grid.
+
+## Repeating the audit
+
+Use a separate cache for each edition. The [input ledger](../scripts/towns/snapshot.json) records the downloaded file hashes and exact requests. The French service and latest OSM files can change. The private overnight cache retains the checked files. New downloads should be reviewed as a new survey.
+
+```sh
+CACHE="$HOME/.cache/via-lattea/town-survey"
+uv venv "$CACHE/venv" --python 3.13
+source "$CACHE/venv/bin/activate"
+uv pip install -r scripts/towns/requirements.txt
+python scripts/towns/sources.py "$CACHE/data"
+python scripts/towns/osm.py "$CACHE/data"
+python scripts/towns/check_inventory.py "$CACHE/data"
+python scripts/towns/audit.py "$CACHE/data"
+python scripts/towns/aerial.py "$CACHE/reference"
+CAPTURES="$CACHE/webgpu" node scripts/towns/views.mjs
+WEBGL=1 CAPTURES="$CACHE/webgl" node scripts/towns/views.mjs
+```
+
+The camera script compiles an instrumented production build into a unique temporary directory with a local preview. It uses the game loader, terrain, lighting and scenery, with fixed cameras in place of player movement. No camera controls are compiled into the normal build. The standard playtests use the game’s normal controls.

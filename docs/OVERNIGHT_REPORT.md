@@ -14,7 +14,7 @@ The checkout was clean at `cd8d5ef`, checkpoint 39. The written roadmap ends at 
 
 The original production build and all 707 tests passed. There is no project type-check command. An external TypeScript check of the JavaScript found 383 existing diagnostics. I am comparing against that baseline and checking the new code separately.
 
-## Riding
+## Riding · local commit `1aae27f`
 
 **Try the 829 m Kandahar Agnelli.** Look down through the trees towards Sestriere. Build speed on the steep middle section and let the board run across the apron. Begin braking early near other riders. On Borgata’s piste 10, pass to the left of the chair tower about 308 m down.
 
@@ -77,10 +77,44 @@ The browser ride also exposed a pre-existing problem with the Standard challenge
 
 ## Towns
 
-The town audit follows the riding checkpoint. Sestriere is first because the game starts there and the holiday pilot uses it. Borgata, Pragelato, Sauze d’Oulx, Jouvenceaux, Sansicario, Cesana Torinese, Claviere and Montgenèvre are waiting for the audit.
+Sestriere comes first because it opens the game and hosts the holiday. The rankings below use the largest numbers of missing or badly shaped footprints. They include mapped garages, sheds and small detached structures. Each linked image pairs the original overhead view with a street view at eye height. These are matched test cameras in the actual game, with the HUD hidden.
+
+| Priority | Town | Rebuild | Source outlines | Old game | Good overlap | Height / floors on record | Named OSM businesses | Views |
+| ---: | --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
+| 1 | Pragelato | Not started | 957 | 247 | 84 | 860 / 7 | 41 | [Before](overnight/pragelato-before.webp) |
+| 2 | Montgenèvre | Not started | 928 | 402 | 293 | 801 / 320 | 40 | [Before](overnight/montgenevre-before.webp) |
+| 3 | Cesana Torinese | Not started | 530 | 255 | 132 | 494 / 0 | 20 | [Before](overnight/cesana-before.webp) |
+| 4 | Sauze d’Oulx | Not started | 580 | 339 | 206 | 518 / 7 | 78 | [Before](overnight/sauze-before.webp) |
+| 5 | Borgata | Not started | 255 | 30 | 21 | 164 / 0 | 9 | [Before](overnight/borgata-before.webp) |
+| 6 | Jouvenceaux | Not started | 303 | 179 | 103 | 282 / 0 | 3 | [Before](overnight/jouvenceaux-before.webp) |
+| 7 | Claviere | Not started | 218 | 119 | 46 | 180 / 9 | 21 | [Before](overnight/claviere-before.webp) |
+| 8 | Sestriere | Not started | 336 | 208 | 166 | 296 / 1 | 92 | [Before](overnight/sestriere-before.webp) |
+| 9 | Sansicario | Not started | 189 | 74 | 31 | 168 / 2 | 11 | [Before](overnight/sansicario-before.webp) |
+
+“Good overlap” requires one building per match with at least 50% intersection over union, measured against the old rectangles, town polygons and towers. 129 of the 4,296 outlines match within the stricter 90% threshold. These counts cover the [nine study areas](../scripts/towns/districts.py), not whole municipalities. They describe mapped features, not a census. A business name on a map does not confirm that it is trading today. The original 146 playable doors mainly use fictional names. They are not 146 verified businesses.
+
+The current [audit and source notes](TOWN_SURVEY.md) give the places, roads, parking areas, dates and biggest gaps. Sestriere has 296 buildings with a source height, but only one matched footprint with an explicit floor count. Across all nine areas only three matched outlines give a roof form. Facade and roof reconstructions need separate evidence or an estimate flag.
+
+### Performance
+
+The paired Kandahar rides ran at 60 fps before and after, with 16.8 ms at the 95th percentile on both builds. The longest frame was 100 ms before and 117 ms after. In the fast build there was one frame over 100 ms. Screenshots were off for this test.
+
+Fixed cameras on this PC use Chromium WebGPU High at 1280 × 720 and WebGL 2 Balanced at 844 × 390 with touch emulation. The baseline game took 3.23 s and 3.07 s respectively from Start to walking on a local server. The street timings below are from 85 frames after 50 warm-up frames. Memory is Three’s estimate of renderer resources in MiB at that view. It excludes browser overhead. Towns are visited in atlas order in the same session, so the totals include previous stops. A 60 Hz display caps measured frame rates.
+
+| Street | Baseline fps GPU / GL | Renderer MiB GPU / GL | CPU draw p95 ms GPU / GL | After |
+| --- | ---: | ---: | ---: | --- |
+| Sestriere | 60 / 60 | 233.9 / 201.2 | 3.7 / 3.2 | Pending |
+| Borgata | 60 / 60 | 270.5 / 237.8 | 2.7 / 2.9 | Pending |
+| Pragelato | 60 / 60 | 286.9 / 254.3 | 2.4 / 2.8 | Pending |
+| Sauze d’Oulx | 60 / 60 | 344.2 / 311.6 | 3.3 / 6.3 | Pending |
+| Jouvenceaux | 60 / 60 | 321.1 / 288.4 | 3.5 / 3.4 | Pending |
+| Sansicario | 60 / 60 | 297.3 / 264.6 | 3.2 / 3.8 | Pending |
+| Cesana Torinese | 60 / 60 | 316.4 / 283.7 | 3.1 / 3.5 | Pending |
+| Claviere | 60 / 60 | 338.2 / 305.5 | 3.3 / 4.6 | Pending |
+| Montgenèvre | 60 / 60 | 358.9 / 326.2 | 3.1 / 6.2 | Pending |
 
 ## Assets and checks
 
-The riding checkpoint has 717 passing tests. The external TypeScript comparison has 382 existing diagnostics and no new ones. The main WebGPU checks passed on desktop and emulated touch, including chair, gondola and tram rides, skating clear, switch landings, steering, braking and walking. The two-day holiday check also passed with keyboard and touch.
+The riding checkpoint has 717 passing tests. The external TypeScript comparison has 382 existing diagnostics and no new ones. The main WebGPU and WebGL 2 checks passed on desktop and emulated touch, including chair, gondola and tram rides, skating clear, switch landings, steering, braking and walking. The two-day holiday check also passed with keyboard and touch.
 
 No new Meshy credits used so far. Test records and the original production build are in `~/.local/share/via-lattea/handoffs/overnight-cd8d5ef/`.
