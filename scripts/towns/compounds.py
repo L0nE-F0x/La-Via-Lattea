@@ -113,7 +113,7 @@ def observed_parts(town, rows, shapes, towers):
 
 
 def arrival_areas(rows, shapes, roads):
-    """Fit a short ploughed approach from the service road to a hotel door.
+    """Fit a short ploughed approach from the nearest road to an entrance.
 
     These are estimated walkable areas, separate from official roads and
     parking counts. Leave the geometry and grade of each source unchanged.
@@ -122,26 +122,48 @@ def arrival_areas(rows, shapes, roads):
     for i, row in enumerate(rows):
         m = row.get('model', {})
         key = m.get('landmark')
-        if key != 'principi':
+        if key == 'municipio':
+            # The official centreline stops at the foot of the stairs.
+            # Infer the two arms of the approach up to the town hall and
+            # the long wing. Keep this out of the measured road inventory.
+            road = next(r for r in roads if r.ref == '001263/el_str_tp_str/291')
+            ring = row['polygons'][0][0]
+            steps = g.LineString(ring[16:18]).centroid
+            end = min(road.shape.coords, key=lambda q: steps.distance(g.Point(q)))
+            path = g.LineString([*road.shape.coords, steps.coords[0]])
+            side = g.LineString(ring[6:15]).offset_curve(4.55, quad_segs=3)
+            edge = min(side.coords, key=lambda q: math.dist(end, q))
+            branch = g.LineString([end, edge])
+            shape = g.union_all(
+                [path.buffer(2.22), steps.buffer(4.24), side.buffer(1.71), branch.buffer(1.73)]
+            )
+            shape = shape.difference(shapes[i], grid_size=0.01)
+            assert shape.is_valid and shape.area < 510 and shape.contains(road.shape)
+        elif key == 'principi':
+            road = next(r for r in roads if r.ref.startswith('w154207525v'))
+            # Arrival court visible in the 2012 aerial and operator view.
+            # Span the gap between the end of the regional surface and the
+            # canopy facing east, keeping the wooded bank east of the drive.
+            face = g.LineString(row.get('modelPolygons', row['polygons'])[0][0][42:49])
+            entrance = face.buffer(7.2, cap_style='square')
+            entry = [
+                road.shape.interpolate(road.shape.project(g.Point(point)))
+                for point in (face.coords[0], face.coords[-1])
+            ]
+            s = g.LineString(entry).buffer(5.3, cap_style='square')
+            shape = g.union_all([entrance, s]).convex_hull.difference(shapes[i], grid_size=0.01)
+            assert shape.area < 870 and shape.intersection(road.shape).length > 14
+        else:
             continue
-        road = next(r for r in roads if r.ref.startswith('w154207525v'))
-        # Arrival court visible in the 2012 aerial and operator view.
-        # Span the gap between the end of the regional surface and the
-        # canopy facing east, keeping the wooded bank east of the drive.
-        face = g.LineString(row.get('modelPolygons', row['polygons'])[0][0][42:49])
-        entrance = face.buffer(7.2, cap_style='square')
-        entry = [road.shape.interpolate(road.shape.project(g.Point(point)))
-                 for point in (face.coords[0], face.coords[-1])]
-        s = g.LineString(entry).buffer(5.3, cap_style='square')
-        shape = g.union_all([entrance, s]).convex_hull.difference(shapes[i], grid_size=0.01)
-        assert shape.area < 870 and shape.intersection(road.shape).length > 14
         for poly in parts(shape, 5):
-            aprons.append(dict(
-                host=i,
-                rings=rings(poly),
-                source={row['ref']: row['day'], road.ref: road.day},
-                photo=m['photo'],
-                checked=m['checked'],
-                estimated=['extent', 'surface'],
-            ))
+            aprons.append(
+                dict(
+                    host=i,
+                    rings=rings(poly),
+                    source={row['ref']: row['day'], road.ref: road.day},
+                    photo=m['photo'],
+                    checked=m['checked'],
+                    estimated=['extent', 'surface'],
+                )
+            )
     return aprons

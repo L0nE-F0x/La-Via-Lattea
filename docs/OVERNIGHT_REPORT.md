@@ -103,7 +103,7 @@ The survey checkpoint is `21e9937`. The [municipal directory](https://www.comune
 
 The OSM tower records have 13 and 17 levels. Those are parts of larger footprints, in addition to the single floor count for a whole matched building. The six registered lift buildings overlap operational lifts. Duplicating them as closed houses would block boarding. The [regional surface model](https://www.geoportale.piemonte.it/geonetwork/geonetwork/api/records/r_piemon%3A12a0bdd2-166a-4825-8645-1a4605b70f48) has no public file link in its catalogue entry. The service for the regional accommodation register timed out. The building volume heights can be lower than the visible upper floors. For instance, the 7 m record at [Hotel Cristallo](https://www.hotelcristallosestriere.com/it/) cannot describe all of its visible balconies. I am keeping the raw measurement separate from the estimated silhouette.
 
-I extended the survey along Via Principi di Piemonte to include [the hotel and its neighbours](https://www.gruppoabc.it/en/accommodation/hotel-principi-di-piemonte.html). The [Sestriere data build](../public/towns/sestriere.json) now has 334 building shapes, six working stations and one restaurant terrace. Three small structures were set aside to protect a piste or arrival. 330 shapes meet the 90% overlap test. 146 model heights, 333 floor counts and all roof and facade treatments are estimates. 28 have individual photographic references. The game keeps nine specially modelled buildings, removes 86 old boxes and draws 325 surveyed buildings in groups.
+I extended the survey along Via Principi di Piemonte to include [the hotel and its neighbours](https://www.gruppoabc.it/en/accommodation/hotel-principi-di-piemonte.html). The [Sestriere data build](../public/towns/sestriere.json) now has 334 building shapes, six working stations and one restaurant terrace. Three small structures were set aside to protect a piste or arrival. 330 shapes meet the 90% overlap test. 146 model heights, 333 floor counts and all roof and facade treatments are estimates. 29 have individual photographic references. The game keeps nine specially modelled buildings, removes 86 old boxes and draws 325 surveyed buildings in groups.
 
 The [national address register](https://www.anncsu.gov.it/it/consultazione-dellarchivio/open-data/index.html) helped locate more businesses. The register can put a street number at the wrong end of a square. There are **154 business locations** in the joined data. 57 are map pins, 36 are sites, 59 rely on street numbers and two are the playable partner doors. 141 have a likely building and 14 have direct operator checks. None of the shop entrances are surveyed to the metre. Ten listings remain unresolved, including possible old or duplicate names.
 
@@ -125,6 +125,8 @@ A test trip exposed a wall across the Capret queue at the Borgata end. I turned 
 
 [Two views through the evergreens, before on the left](overnight/evergreens.webp) show the difference beside the piste and in the woods. The three remaining fir, spruce and stone pine models now have branches, bark, individual sprays of needles and clumps of snow. The three downloads shrank from 1.42 MB to 0.96 MB. In the denser view the WebGPU renderer drew 3.59 million triangles, down from 4.32 million. It held 60 fps with the same trunk collisions. I checked 22 views on each renderer.
 
+The [town hall at Via Europa 1](https://www.comune.sestriere.to.it/it-it/vivere-il-comune/scheda) now has its long stepped wing, curved chamber, glass blocks, rooflight and flags. Type **Municipio di Sestriere** in Streets. The entrance used to point you towards the back of the building. I extended Via Europa to the entrance with an estimated walk, using the road endpoint and the footprint. The model keeps all 49 corners. The regional height of 3 m alone did not describe the exposed levels on the slope. [See the town hall and the existing church](overnight/sestriere-civic.webp). I compared the church with [the town’s photo](https://www.comune.sestriere.to.it/it-it/vivere-il-comune/cosa-vedere/chiesa-parrocchiale-di-sant-edoardo-6475-1-f9e866f7cd2d2c60) and kept its three arches, statue and stonework.
+
 ### Performance
 
 The paired Kandahar rides ran at 60 fps before and after, with 16.8 ms at the 95th percentile on both builds. The longest frame was 100 ms before and 117 ms after. In the fast build there was one frame over 100 ms. Screenshots were off for this test.
@@ -133,7 +135,7 @@ Fixed cameras on this PC use Chromium WebGPU High at 1280 × 720 and WebGL 2 Bal
 
 | Street | Baseline fps GPU / GL | Renderer MiB GPU / GL | CPU draw p95 ms GPU / GL | After |
 | --- | ---: | ---: | ---: | --- |
-| Sestriere | 60 / 60 | 233.9 / 201.2 | 3.7 / 3.2 | Pending |
+| Sestriere | 60 / 60 | 233.9 / 201.2 | 3.7 / 3.2 | 60 / 60 fps, 216.4 / 182.2 MiB, 3.1 / 2.6 ms |
 | Borgata | 60 / 60 | 270.5 / 237.8 | 2.7 / 2.9 | Pending |
 | Pragelato | 60 / 60 | 286.9 / 254.3 | 2.4 / 2.8 | Pending |
 | Sauze d’Oulx | 60 / 60 | 344.2 / 311.6 | 3.3 / 6.3 | Pending |

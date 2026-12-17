@@ -122,6 +122,8 @@ def visits(data, shapes):
             mass = g.MultiPoint([(p['x'], p['z']) for p in towers]).centroid
         else:
             show = min(28, max(10, m.get('floors', 1) * 3.5)) if wide else 6.5
+        if ref == 'municipio':
+            show = 21
         best = None
         # Prefer the actual street side for a point, a visible broad side
         # for a mapped complex. Do not offer an arrival through another roof.
@@ -131,6 +133,11 @@ def visits(data, shapes):
             q = stops.geometries[n]
             if ref == 'principi':
                 target = g.Point(-454.62, 1072.25)
+            elif ref == 'municipio':
+                # Frame the recessed entrance and flags along Via Europa.
+                target = g.LineString(row['polygons'][0][0][16:18]).centroid
+                if q.y < target.y + 6 or q.x < target.x - 3:
+                    continue
             elif towers:
                 if shapes[host].distance(q) < 6:
                     continue

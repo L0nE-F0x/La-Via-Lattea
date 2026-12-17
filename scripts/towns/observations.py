@@ -23,6 +23,11 @@ class Observation:
     landmark: str = ''
 
 
+HALL = 'https://www.comune.sestriere.to.it/it-it/vivere-il-comune/scheda'
+CHURCH = (
+    'https://www.comune.sestriere.to.it/it-it/vivere-il-comune/cosa-vedere/'
+    'chiesa-parrocchiale-di-sant-edoardo-6475-1-f9e866f7cd2d2c60'
+)
 CLOCK = 'https://www.archilovers.com/projects/15828/torre-dell-orologio-progetto-delle-strutture.html'
 PIAZZA_CLOCK = 'https://www.gilardi.it/project/torre-orologio-sestriere/'
 OLYMPIC = 'https://www.lastampa.it/torino/2025/11/12/news/sestriere_villaggio_olimpico_in_vendita-15392581/'
@@ -64,7 +69,8 @@ SITES = {
     '001263/edi_min/2': Observation(PRINCIPI, 1, 'flat', 'terrace', 'aaa198'),
     '001263/edi_min/36': Observation(GRAND, 1, 'flat', 'terrace', 'c7b099'),
     '001263/edifc/606': Observation(UAPPALA, 2, 'flat', 'olympic-core', 'f5f1e9'),
-    '001263/edifc/629': Observation(SAVOY, 1, 'gabled', 'church', '85786d'),
+    '001263/edifc/629': Observation(CHURCH, 1, 'gabled', 'church', '85786d'),
+    '001263/edifc/608': Observation(HALL, 3, 'flat', 'municipio', 'bbb9b3', landmark='municipio'),
     **{
         '001263/edifc/' + fid: Observation(OLYMPIC, levels, 'flat', 'olympic', 'f1f2e9')
         for fid, levels in [('610', 4), ('619', 4), ('620', 4), ('37', 4), ('623', 2), ('643', 2)]

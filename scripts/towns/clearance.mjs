@@ -34,7 +34,7 @@ const huts = a.huts.map((h) => {
   return {
     name: h.name,
     deck: [...point(h.p, yaw, -3.85), 14.35, 16.6, yaw],
-    stairs: [...point(h.p, yaw, h.front == null ? 5.5 : 7.45), 6, h.front == null ? 3.5 : 7.4, yaw],
+    stairs: [...point(h.p, yaw, h.front == null ? 5.5 : 7.45), 14.35, h.front == null ? 3.5 : 7.4, yaw],
   }
 })
 const passRoad = []
