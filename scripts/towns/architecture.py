@@ -129,6 +129,7 @@ class House(Part):
         self.pitch = self.eave / self.floors
         self.ref = site['ref']
         self.signs = site.get('signs', {})
+        self.annexes = site.get('annexes', {})
         self.paint = STUCCO, int(m['color'], 16)
         assert orient(self.r) is self.r
 

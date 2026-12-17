@@ -134,7 +134,12 @@ test('lettering on individual models comes from one dated listing and a reviewed
       const [a, c] = sign.wall.map((i) => ring[i])
       assert(a && c && a !== c)
       if (!walk) continue
-      const target = Math.atan2((a[0] + c[0]) / 2 - walk.p[0], (a[1] + c[1]) / 2 - walk.p[1])
+      const f = sign.frame ?? 0.5
+      assert(f >= 0 && f <= 1)
+      const target = Math.atan2(
+        a[0] + f * (c[0] - a[0]) - walk.p[0],
+        a[1] + f * (c[1] - a[1]) - walk.p[1],
+      )
       assert(Math.abs(walk.yaw - target) < 0.00001, name)
     }
   }

@@ -254,7 +254,7 @@ export function equip(block, H, ground, doors) {
 export function joinery(scene, plan, H, ground, doors, compact) {
   const layer = instanceLayer(scene)
   const cells = plan.fronts
-    .filter((b) => !b.art)
+    .filter((b) => !b.art && !b.annex)
     .map((block) => ({
       block,
       ...bounds(block),

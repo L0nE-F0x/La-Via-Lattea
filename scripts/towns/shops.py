@@ -18,7 +18,7 @@ import shapely as g
 from audit import footprint, game, normal
 from coordinates import PROJECT
 from inventory import BUSINESS
-from observations import BANCHETTA, PIZZERIA
+from observations import BANCHETTA, PIZZERIA, SCIATORI, NUBE
 from visits import surface
 
 # Photographic cues for fabric, timber and gold lettering. Original lettering
@@ -45,7 +45,7 @@ def candidates(data):
         m = b.get('model')
         if not m or m['finish'] in ('garage', 'terrace', 'church', 'cinema', 'piste-side'):
             continue
-        if m.get('landmark') or b.get('custom') in ('piste-side', 'church', 'cinema'):
+        if m.get('landmark') or m.get('annex') or b.get('custom') in ('piste-side', 'church', 'cinema'):
             continue
         if any('disagree' in s or 'different restaurant' in s for s in q.get('precision', [])):
             continue
@@ -286,9 +286,15 @@ def facade_bays(data, hosts, shapes):
 # every name from a matched listing. Failing to match a name requires a
 # new review before rebuilding a sign. Photos only guide its treatment.
 PANELS = {
+    ('sciatori', 'stay'): (14, 0, 16.5, 4.156, SCIATORI, r'(Sciatori Hotel) & SPA'),
+    ('nube', 'stay'): (1, 2, 15.7, 5.069, NUBE, r"(Residence Nube d'Argento)"),
     ('banchetta', 'stay'): (20, 21, 19.7, 5.4, BANCHETTA, r'(Hotel Banchetta)'),
     ('teit', 'restaurant'): (18, 0, 8.2, 2.45, PIZZERIA, r"(L'Teit) Pizzeria Ristorante"),
 }
+
+# Fraction of the frontage to centre in portrait as well as landscape.
+# Nube's tall sign is on the left side of the covered gallery.
+FRAMING = {('nube', 'stay'): 0.225}
 
 
 def signboards(data):
@@ -308,6 +314,8 @@ def signboards(data):
         q['sign'] = dict(
             text=match[1].upper(), wall=[a, b], distance=show, aim=aim, photo=photo, day=model['checked']
         )
+        if (site, q['kind']) in FRAMING:
+            q['sign']['frame'] = FRAMING[site, q['kind']]
         q['estimated'].extend(('frontage', 'lettering'))
 
 

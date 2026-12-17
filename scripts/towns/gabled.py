@@ -77,6 +77,17 @@ class Axis:
                     )
         p.box(timber, 0, ridge - 0.195, (front + back) / 2, 0.201, 0.227, depth + 0.20)
 
+    def shed_walls(self, path, bottom, back, high, pitch, finish):
+        """Continue angled survey walls up to the underside of an apron."""
+        p = self()
+        for a, b in zip(path, path[1:]):
+            x, z = self.local(a)
+            u, v = self.local(b)
+            y = high - 0.09 - pitch * (z - back)
+            t = high - 0.09 - pitch * (v - back)
+            assert min(y, t) > bottom
+            p.polygon(finish, [(x, bottom, z), (u, bottom, v), (u, t, v), (x, y, z)])
+
 
 def rainpipe(p, path, r=0.043, material=dark):
     if not p.close:
@@ -111,3 +122,28 @@ def hipped(p, x, z, width, depth, eave, pitch, timber=walnut):
         if p.close:
             p.rod(tin, (a[0], eave - 0.074, a[1]), (at[k][0], eave - 0.074, at[k][1]), 0.075, count=7)
     return rise
+
+
+def apron(p, x, width, back, front, high, pitch, trim=walnut):
+    """A continuous single slope above an entrance gallery, +Z downhill."""
+    from blender_mesh import slate, snow
+
+    assert front > back
+
+    def plank(a, b, y, h, material, extension=0):
+        z0, z1 = back - extension, front + extension
+        h0 = high + y + extension * pitch
+        h1 = high + y - (z1 - back) * pitch
+        p.extrude_x(material, x + a, x + b, [(h0, z0), (h1, z1), (h1 - h, z1), (h0 - h, z0)])
+
+    a, b = -width / 2, width / 2
+    plank(a, b, 0, 0.179, trim)
+    plank(a - 0.028, b + 0.028, 0.043, 0.059, slate, 0.027)
+    plank(a - 0.03, b + 0.03, 0.158, 0.124, snow, 0.028)
+    if p.close:
+        n = max(2, round(width / 1.32))
+        for j in range(n):
+            c = (j + 0.5) * width / n - width / 2
+            plank(c - 0.076, c + 0.076, -0.171, 0.144, trim)
+        end = high - (front - back) * pitch - 0.099
+        p.rod(tin, (x + a, end, front + 0.056), (x + b, end, front + 0.056), 0.073, count=7)

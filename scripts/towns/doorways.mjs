@@ -21,6 +21,7 @@ function entrance(block, bays) {
   if (
     block.original !== undefined ||
     block.art ||
+    block.annex ||
     ['garage', 'galleria', 'portico', 'terrace'].includes(block.style)
   )
     return null

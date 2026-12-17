@@ -120,7 +120,7 @@ def visits(data, shapes):
         if sign:
             ring = row.get('modelPolygons', row['polygons'])[0][0]
             a, b = (ring[k] for k in sign['wall'])
-            pin = g.LineString([a, b]).centroid
+            pin = g.LineString([a, b]).interpolate(sign.get('frame', 0.5), normalized=True)
             norm = math.dist(a, b)
             face = (a[1] - b[1]) / norm, (b[0] - a[0]) / norm
         wide = place['kind'] in ('stay', 'church', 'landmark', 'building') and building

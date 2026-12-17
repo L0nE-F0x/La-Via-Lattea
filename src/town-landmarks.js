@@ -13,7 +13,7 @@ async function building(name) {
   return variants
 }
 
-export function landmark(scene, block, shell, compact) {
+export function landmark(scene, block, shell, compact, reach) {
   const { x, z, radius } = bounds(block)
   const name = block.art
   let models,
@@ -30,7 +30,7 @@ export function landmark(scene, block, shell, compact) {
     }
   }
   function focus(px, pz) {
-    distance = Math.hypot(px - x, pz - z) - radius
+    distance = Math.hypot(px - x, pz - z) - (reach ?? radius)
     if (!requested && distance < (compact ? 990 : 1360)) {
       requested = true
       building(name)

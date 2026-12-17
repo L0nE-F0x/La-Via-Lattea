@@ -121,13 +121,22 @@ export function townBlocks(scene, plan, H, surface, doors, compact) {
     const { x, z, radius } = bounds(block)
     const i = Math.floor(x / size),
       j = Math.floor(z / size),
-      key = block.art ?? i + j * 1024
+      key = block.art ?? block.annex ?? i + j * 1024
     if (!tiles.has(key))
       tiles.set(key, { x: (i + 0.5) * size, z: (j + 0.5) * size, reach: 0, items: [], object: null })
     const tile = tiles.get(key)
     tile.reach = Math.max(tile.reach, Math.hypot(x - tile.x, z - tile.z) + radius)
     tile.items.push(block)
     if (block.art) Object.assign(tile, { x, z, reach: radius, art: block })
+  }
+  // A registered property can have several joined footprints. Keep their
+  // fallback geometry together until the shared exterior is ready.
+  for (const tile of tiles.values()) {
+    if (!tile.art || tile.items.length < 2) continue
+    for (const part of tile.items) {
+      const { x, z, radius } = bounds(part)
+      tile.reach = Math.max(tile.reach, Math.hypot(x - tile.x, z - tile.z) + radius)
+    }
   }
   let visible = 0,
     loaded = 0
@@ -137,7 +146,7 @@ export function townBlocks(scene, plan, H, surface, doors, compact) {
       const d = Math.hypot(tile.x - x, tile.z - z) - tile.reach
       if (!tile.object && d < 1880) {
         tile.object = buildCell(scene, tile.items, H)
-        if (tile.art) tile.model = landmark(scene, tile.art, tile.object, compact)
+        if (tile.art) tile.model = landmark(scene, tile.art, tile.object, compact, tile.reach)
       }
       const object = tile.object
       if (!object) continue

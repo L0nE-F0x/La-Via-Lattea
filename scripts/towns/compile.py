@@ -13,7 +13,7 @@ import shapely as g
 
 from audit import game
 from clearance import extras, original_shapes, spaces
-from compounds import observed_parts, arrival_areas
+from compounds import observed_parts, arrival_areas, shared_roofs
 from coordinates import PROJECT
 from districts import STUDY, NAMES
 from furnish import plan
@@ -232,7 +232,6 @@ def compile_town(root, town):
         sources=credits,
         notes=NOTE,
         extent=outline(STUDY[town]),
-        coverage=summary(rows, poi, rejected, road),
         buildings=rows,
         parts=observed_parts(town, rows, shapes, towers(root, town)),
         replaces=replaced(town, shapes),
@@ -242,7 +241,9 @@ def compile_town(root, town):
         forecourts=arrival_areas(rows, shapes, road),
         furniture=[r.data() for r in fixtures],
     )
+    shared_roofs(root, data, shapes)
     compare_positions(data)
+    data['coverage'] = summary(rows, poi, rejected, road)
     layout(data, shapes)
     data['coverage']['parkingGroups'] = parking_sites(data['ways'])
     frontages(data, shapes)

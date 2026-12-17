@@ -112,6 +112,8 @@ def parcels(data):
             )
             if info.get('landmark'):
                 out['art'] = info['landmark']
+            if info.get('annex'):
+                out['annex'] = info['annex']
             if row.get('custom'):
                 out['original'] = row['quarter']
             else:

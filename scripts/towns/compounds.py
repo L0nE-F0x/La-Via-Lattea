@@ -8,6 +8,7 @@ storey counts, roof pitches, heights and cuts are interpretations of photos.
 import math
 
 import shapely as g
+from inventory import mapped
 from observations import CLOCK, DRUMS, PIAZZA_CLOCK
 from streets import parts, rings
 from typology import ground
@@ -177,3 +178,41 @@ def arrival_areas(rows, shapes, roads):
                 )
             )
     return aprons
+
+
+# The regional register can divide one complex into several touching
+# structures. Preserve each wall and ID, but use a shared exterior. Only
+# allow an assembly when the mapped feature still covers the chosen group.
+COMPLEXES = {
+    'nube': ('w287737218', ('001263/edifc/424', '001263/edifc/514')),
+}
+
+
+def shared_roofs(root, data, shapes):
+    rows = data['buildings']
+    refs = {row['ref']: i for i, row in enumerate(rows)}
+    for anchor, b in enumerate(rows):
+        model = b.get('model', {})
+        name = model.get('landmark')
+        if name not in COMPLEXES:
+            continue
+        key, parts = COMPLEXES[name]
+        (parcel,) = [record for record in mapped(root, data['id']) if record[0].split('v')[0] == key]
+        ref, day, s, tags = parcel
+        ids = [anchor] + [refs[r] for r in parts]
+        group = g.union_all([shapes[i] for i in ids], grid_size=0.01)
+        assert group.geom_type == 'Polygon' and not group.interiors
+        model['joined'] = list(parts)
+        model['foot'] = min(rows[i]['model']['foot'] for i in ids)
+        for i in ids:
+            share = shapes[i].intersection(s).area / shapes[i].area
+            assert share > 0.65 and rows[i]['model']['photo']
+            rows[i].setdefault('related', {})[ref] = day
+            rows[i]['model']['estimated'].append('sharedRoof')
+            rows[i]['model']['siteOverlap'] = round(share, 4)
+            if i != anchor:
+                assert 'landmark' not in rows[i]['model']
+                rows[i]['model']['annex'] = name
+        places = [q for q in data['places'] if q.get('host') == anchor and ref in q['source']]
+        assert len(places) == 1 and tags['name'] in [places[0]['name'], *places[0].get('aliases', [])]
+        places[0]['siteBuildings'] = ids

@@ -6,6 +6,39 @@ import { matches, streetsIndex } from '../src/street-index.js'
 const district = JSON.parse(readFileSync('public/towns/borgata.json', 'utf8'))
 const { entries } = streetsIndex(district)
 
+test('one residence highlights all three verified parcels and preserves their separate source records', () => {
+  const found = matches(entries, 'Residence Nube')
+  assert.equal(found.length, 1)
+  const [q] = found
+  assert.equal(q.kind, 'stay')
+  assert.equal(q.siteBuildings.length, 3)
+  assert.equal(q.siteBuildings[0], q.host)
+  const parcels = q.siteBuildings.map((i) => district.buildings[i])
+  assert.deepEqual(
+    q.polys,
+    parcels.flatMap((b) => b.modelPolygons ?? b.polygons),
+  )
+  const [main, ...wings] = parcels
+  assert.equal(main.model.landmark, 'nube')
+  assert.deepEqual(
+    main.model.joined,
+    wings.map((b) => b.ref),
+  )
+  assert(wings.every((b) => b.model.annex === 'nube'))
+  const feature = Object.keys(q.source).find((id) => id.startsWith('w287737218v'))
+  assert(feature)
+  for (const b of parcels) {
+    assert.equal(b.related[feature], q.source[feature])
+    assert(b.model.siteOverlap >= 0.75)
+    assert(b.model.estimated.includes('sharedRoof'))
+    assert(b.model.foot >= main.model.foot)
+  }
+  assert.equal(
+    district.coverage.estimated.sharedRoof,
+    district.buildings.filter((b) => b.model?.estimated.includes('sharedRoof')).length,
+  )
+})
+
 test('Borgata preserves conflicting records as search terms and avoids guessed signs', () => {
   for (const [a, b] of [
     ['Poloni', 'Dispensa del borgo'],

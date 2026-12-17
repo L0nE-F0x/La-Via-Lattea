@@ -58,6 +58,7 @@ SCUOLA = 'https://www.scuolasciborgata.com/it/scuola-sci-sestriere-borgata-chi-s
 SCIATORI = 'https://www.sciatorihotel.it/'
 TEIT = 'https://teit.it/'
 PIZZERIA = 'https://www.pizzeriaristoranteteit.com/'
+NUBE = 'https://hoescape.com/hotels/nube-d-argento'
 RESIDENCE = 'https://www.dltviaggi.it/it/montagna/piemonte/borgata-sestriere/residence-nube-dargento'
 CHISONETTO = 'https://www.jetcamp.com/nl/italie/camping-chisonetto/'
 
@@ -70,7 +71,9 @@ SITES = {
     '001263/edifc/624': Observation(
         BANCHETTA, 3, 'gabled', 'savoy', 'f1e4d2', landmark='banchetta', pitch=0.377
     ),
-    '001263/edifc/634': Observation(SCIATORI, 2, 'gabled', 'timber', '926f57'),
+    '001263/edifc/634': Observation(
+        SCIATORI, 3, 'gabled', 'savoy', 'e2d7c1', landmark='sciatori', eave=7.786, pitch=0.449
+    ),
     '001263/edifc/175': Observation(SCUOLA, 2, 'gabled', 'timber', '68432f'),
     # On the court, the basement is fully exposed below the lodgings.
     '001263/edifc/177': Observation(
@@ -81,7 +84,11 @@ SITES = {
     '001263/edifc/152': Observation(
         TEIT, 1, 'gabled', 'stucco', 'baaea0', landmark='corteteit', eave=4, pitch=0.443
     ),
-    '001263/edifc/341': Observation(RESIDENCE, 2, 'gabled', 'savoy', 'fffaf0'),
+    '001263/edifc/341': Observation(
+        RESIDENCE, 3, 'gabled', 'savoy', 'f7efdb', landmark='nube', eave=8.51, pitch=0.338
+    ),
+    '001263/edifc/424': Observation(NUBE, 3, 'gabled', 'savoy', 'f7efdb', eave=9.02, pitch=0.338),
+    '001263/edifc/514': Observation(NUBE, 2, 'gabled', 'savoy', 'e9e3d8', eave=6.02, pitch=0.337),
     '001263/edifc/639': Observation(
         DIOCESE, 1, 'gabled', 'church', 'f6efd9', landmark='visitazione', eave=4.45, pitch=0.495
     ),

@@ -11,7 +11,7 @@ import { entrances } from '../src/entrances.js'
 import { point, prepare } from '../src/routes.js'
 import { promenade } from '../src/sestriere-centre.js'
 import { decodeTowns } from '../src/town-field.js'
-import { bayLayout, districtPlan, onFace } from '../src/town-massing.js'
+import { bayLayout, bounds, districtPlan, onFace } from '../src/town-massing.js'
 
 const read = (path) => JSON.parse(readFileSync('public/' + path, 'utf8'))
 const atlas = read('atlas.json')
@@ -259,8 +259,17 @@ test('landmark GLBs have two aligned LODs on the same survey footing, with no ph
   const files = new Set()
   for (const district of sample.districts) {
     const data = read('towns/' + district.id + '.json')
+    for (const wing of district.blocks.filter((q) => q.annex)) {
+      assert(!wing.art)
+      const main = district.blocks.find((q) => q.art === wing.annex)
+      assert(main && main.floor <= wing.floor)
+      assert(data.buildings[main.i].model.joined.includes(data.buildings[wing.i].ref))
+    }
     for (const b of district.blocks.filter((q) => q.art)) {
       const row = data.buildings[b.i]
+      const wings = district.blocks.filter((q) => q.annex === b.art)
+      assert.equal(wings.length, row.model.joined?.length ?? 0)
+      const center = bounds(b)
       assert.equal(row.model.landmark, b.art)
       assert(row.model.photo && row.model.checked && row.model.estimated.includes('facade'))
       assert(!files.has(b.art))
@@ -282,6 +291,12 @@ test('landmark GLBs have two aligned LODs on the same survey footing, with no ph
         assert(Math.abs(y + b.base - b.floor) < 0.012, b.art + ' footing')
         assert(v + b.base >= b.y - 0.03, b.art + ' skyline')
         assert(x < 0 && u > 0 && z < 0 && w > 0)
+        for (const wing of wings) {
+          for (const [a, c] of wing.rings[0]) {
+            assert(a - center.x >= x - 0.01 && a - center.x <= u + 0.01, b.art + ' east extent')
+            assert(c - center.z >= z - 0.01 && c - center.z <= w + 0.01, b.art + ' south extent')
+          }
+        }
         return { triangles: model.accessors[primitive.indices].count / 3, v }
       })
       assert(variants[1].triangles < variants[0].triangles * 0.55)

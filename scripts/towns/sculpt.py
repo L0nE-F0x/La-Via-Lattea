@@ -26,6 +26,7 @@ def sculpt(town, script, names):
     with tempfile.TemporaryDirectory(prefix='via-lattea-') as tmp:
         folder = Path(tmp)
         chosen = {}
+        records = {b['ref']: b for b in data['buildings']}
         for index, b in enumerate(data['buildings']):
             m = b.get('model', {})
             key = m.get('landmark')
@@ -34,7 +35,14 @@ def sculpt(town, script, names):
             (poly,) = b.get('modelPolygons', b['polygons'])
             (ring,) = poly
             assert key not in chosen
+            annexes = {}
+            for ref in m.get('joined', []):
+                row = records[ref]
+                ((outer,),) = row.get('modelPolygons', row['polygons'])
+                assert row['model']['annex'] == key
+                annexes[ref] = outer
             chosen[key] = dict(
+                annexes=annexes,
                 ref=b['ref'],
                 model=m,
                 signs={

@@ -106,7 +106,10 @@ export function streetsIndex(town) {
     if (q.host != null) {
       const host = town.buildings[q.host]
       if (host?.model) {
-        item.polys = host.modelPolygons ?? host.polygons
+        item.polys = (q.siteBuildings ?? [q.host]).flatMap((index) => {
+          const b = town.buildings[index]
+          return b.modelPolygons ?? b.polygons
+        })
         item.individual = !!host.model.photo
       }
     }
