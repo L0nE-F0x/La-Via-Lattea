@@ -1,6 +1,7 @@
 // Probe the same asphalt, groomed snow and near ground triangles as scenery.
 // Read [x,z] pairs from stdin as Float64. Write one Float32 height per point.
 import { readFileSync, writeFileSync } from 'node:fs'
+import { approachMask, entrances } from '../../src/entrances.js'
 import { objectAt, seat } from '../../src/town-ground.js'
 import { height } from '../height.mjs'
 import { prepare } from '../../src/routes.js'
@@ -37,7 +38,24 @@ function street() {
 }
 const ground = street()
 const input = readFileSync(0)
-if (process.argv.includes('--fit')) {
+if (process.argv.includes('--trees')) {
+  // The terminal's runtime clearance uses grid cells beyond the footprint.
+  // Compare the bare ground used by woodland to both pavement grids.
+  const lines = liftLines(a, H)
+  const approach = approachMask(entrances(a, lines, H))
+  const points = JSON.parse(input.toString('utf8'))
+  const reject = []
+  for (const [index, [x, z]] of points.entries()) {
+    if (
+      snow.contains(x, z) ||
+      lines.liftClear(x, z) ||
+      approach(x, z) ||
+      Math.abs(H(x, z) - ground(x, z)) > 0.18
+    )
+      reject.push(index)
+  }
+  writeFileSync(1, JSON.stringify(reject))
+} else if (process.argv.includes('--fit')) {
   const groups = JSON.parse(input.toString('utf8'))
   const reject = []
   for (const [i, row] of groups.entries()) {

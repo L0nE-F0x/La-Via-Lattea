@@ -162,6 +162,19 @@ table(
   },
 )
 lines.push(
+  '## Trees near buildings',
+  '',
+  'A mapped point comes from OpenStreetMap. Canopy peaks come from [WRI and Meta CHMv2](https://registry.opendata.aws/dataforgood-fb-forestsv2/). Photo estimates use the positions of buildings and garden edges. Each inferred trunk has a source and estimate flags. These counts exclude the wider forest.',
+  '',
+)
+table(['OSM points', 'Points used', 'Canopy estimates', 'Photo estimates', 'Total in game'], (d, c) => [
+  c.trees?.sourcePoints ?? 0,
+  c.trees?.mapped ?? 0,
+  c.trees?.canopy ?? 0,
+  c.trees?.photo ?? 0,
+  d.trees?.length ?? 0,
+])
+lines.push(
   '## Gaps to check',
   '',
   'Each omitted feature still has an identifier, date, use, original outline and reason in the town file. The lists below are review leads. They are not signs in the game.',

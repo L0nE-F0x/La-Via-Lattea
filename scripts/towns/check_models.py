@@ -12,6 +12,7 @@ from check_inventory import overlaps
 from compile import OUT
 from clearance import offset, spaces
 from furnish import rectangle, restrictions
+from gardens import exclusions, safe
 from roofs import triangulate
 from street_layout import surfaces
 from typology import heights
@@ -136,6 +137,17 @@ def check(name):
         assert not len(keep.query(shape, predicate='intersects')), r
         boxes.append(shape)
     assert not overlaps(boxes)
+    if grove := data.get('trees'):
+        keep = exclusions(data, shapes)
+        pts = []
+        for t in grove:
+            p = g.Point(t['p'])
+            assert safe(keep, p, t['h'], t['placement'] == 'photo'), t
+            assert t['source']['day'] and t['source']['ref']
+            assert ('position' in t['estimated']) == (t['placement'] != 'mapped')
+            pts.append(p)
+        index = g.STRtree(pts)
+        assert all(len(index.query(p, predicate='dwithin', distance=2.8)) == 1 for p in pts)
     for r in data['crossings']:
         assert (r['ref'], r['day']) in sources and r['estimated']
     if name == 'sestriere':

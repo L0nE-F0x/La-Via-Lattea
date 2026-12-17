@@ -50,6 +50,16 @@ The directory also lists named landmarks, parking groups and mapped streets. Wal
 | [Borgata](../public/towns/borgata.json) | 32 | 18 | 3 | 5 | 7480 | 4 | 1717 |
 | **Total** | 294 | 169 | 57 | 38 | 37361 | 55 | 3790 |
 
+## Trees near buildings
+
+A mapped point comes from OpenStreetMap. Canopy peaks come from [WRI and Meta CHMv2](https://registry.opendata.aws/dataforgood-fb-forestsv2/). Photo estimates use the positions of buildings and garden edges. Each inferred trunk has a source and estimate flags. These counts exclude the wider forest.
+
+| Base | OSM points | Points used | Canopy estimates | Photo estimates | Total in game |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| [Sestriere](../public/towns/sestriere.json) | 15 | 10 | 393 | 0 | 403 |
+| [Borgata](../public/towns/borgata.json) | 0 | 0 | 62 | 5 | 67 |
+| **Total** | 15 | 10 | 455 | 5 | 470 |
+
 ## Gaps to check
 
 Each omitted feature still has an identifier, date, use, original outline and reason in the town file. The lists below are review leads. They are not signs in the game.

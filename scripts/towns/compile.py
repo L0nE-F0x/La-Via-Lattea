@@ -17,6 +17,7 @@ from compounds import observed_parts, arrival_areas
 from coordinates import PROJECT
 from districts import STUDY, NAMES
 from furnish import plan
+from gardens import plant
 from inventory import inventory, polygonal, BUSINESS, iou
 from observations import compare_positions, towers
 from places import places
@@ -247,6 +248,7 @@ def compile_town(root, town):
     frontages(data, shapes)
     plan(data, shapes)
     visits(data, shapes)
+    plant(root, data, shapes)
     print(town, data['coverage'])
     OUT.mkdir(exist_ok=True, parents=True)
     (OUT / (town + '.json')).write_text(

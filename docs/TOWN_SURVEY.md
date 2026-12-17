@@ -128,6 +128,12 @@ done
 node --test scripts/larches.test.mjs scripts/alpine-assets.test.mjs
 ```
 
+### Individual garden trees
+
+The [Meta and World Resources Institute CHMv2](https://registry.opendata.aws/dataforgood-fb-forestsv2/) release from 2026 covers these towns in quadkey `1202230011`. Source imagery for CHM © 2016 Vantor. Accessed 17 December 2026, adapted under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The private cache stores the one regional GeoTIFF and its hash. Existing caches can add it with `python scripts/towns/sources.py "$CACHE/data" canopy`. The [dataset notebook](https://github.com/facebookresearch/dinov3/blob/main/notebooks/chmv2_dataset_exploration.ipynb) documents the metre units.
+
+[The planting pass](../scripts/towns/gardens.py) reads the local raster tiles. It keeps survey dates and the pixel column, row and original height proxy. A point in a BDTRE garden or vegetated plot gets the plot ID and date as well. Each putative crown must remain distinct from nearby peaks and clear of gameplay corridors. These are inferred positions above ground. The census of OSM tree points is separate and takes precedence. The game stores only the accepted trunk position, estimated height and species variant in its small binary. The forest renderer handles the rest. Photographs informed both green margins of Banchetta’s drive, where CHMv2 misses most of the visible trees.
+
 ### Street furniture and traffic
 
 [The placement pass](../scripts/towns/furnish.py) reads mapped nodes and uses the segment tangent for most orientations. A nearby path takes priority for a bench. On sloping ground the seat faces downhill. The database records the original point, the displayed position and any displacement. Real positions have no invented opening hours, contents, service schedules or capacity. The estimated decoration beside a business refers back to its place record. A parked vehicle refers back to a parking polygon, or to a reserved game space if it belongs to a player. OSM nodes and regional surfaces can describe the same road or parking lot.

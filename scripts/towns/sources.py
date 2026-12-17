@@ -1,6 +1,6 @@
 """Collect public survey material once into a local, non-game cache.
 
-    python scripts/towns/sources.py /path/outside/repo [piemonte ign osm]
+    python scripts/towns/sources.py /path/outside/repo [piemonte ign osm anncsu canopy]
 """
 import hashlib
 import json
@@ -111,6 +111,15 @@ def ign(root):
             time.sleep(0.8)
 
 
+# All nine study areas fit in this one WRI / Meta zoom-10 quadkey.
+CANOPY = '1202230011'
+
+
+def canopy(root):
+    prefix = 'https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/'
+    return get(root, 'wri2-' + CANOPY + '.tif', prefix + CANOPY + '.tif')
+
+
 def osm(root):
     for region in REGIONS:
         name = region.split('/')[-1] + '-latest.osm.pbf'
@@ -124,5 +133,5 @@ def osm(root):
 if __name__ == '__main__':
     cache = Path(sys.argv[1])
     cache.mkdir(exist_ok=True, parents=True)
-    for source in sys.argv[2:] or ['piemonte', 'ign', 'osm', 'anncsu']:
-        {'piemonte': piemonte, 'ign': ign, 'osm': osm, 'anncsu': anncsu}[source](cache)
+    for source in sys.argv[2:] or ['piemonte', 'ign', 'osm', 'anncsu', 'canopy']:
+        {'piemonte': piemonte, 'ign': ign, 'osm': osm, 'anncsu': anncsu, 'canopy': canopy}[source](cache)

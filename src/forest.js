@@ -61,9 +61,15 @@ export function nearStructure(land, x, z) {
   return around(land, x, z, 4, 2)
 }
 
-function stand(tx, tz, { land, height, forestClear }) {
+function stand(tx, tz, { land, height, forestClear }, garden) {
   const trees = []
   const rocks = []
+  // Individual sites have already been checked against the surveyed
+  // clearances. The forest mask keeps generated trees out of their crowns.
+  // Keep these in the same tile for trunk contacts, shadows and all LODs.
+  if (garden)
+    for (const [x, z, metres, kind] of garden)
+      trees.push(x, z, height(x, z), metres / 12, 0.58 + 0.025 * Math.min(16, metres), kind)
   for (let i = tx * cells; i < (tx + 1) * cells; i++) {
     for (let j = tz * cells; j < (tz + 1) * cells; j++) {
       let s = seed(i, j) | 0
@@ -128,6 +134,14 @@ function stand(tx, tz, { land, height, forestClear }) {
 
 export function forest(terrain, small) {
   const tiles = new Map()
+  const gardens = new Map()
+  for (const district of terrain.towns?.districts ?? []) {
+    for (const row of district.trees ?? []) {
+      const id = key(Math.floor(row[0] / side), Math.floor(row[1] / side))
+      if (!gardens.has(id)) gardens.set(id, [])
+      gardens.get(id).push(row)
+    }
+  }
   let mask
   const radius = small ? 695 : 1050
   const rockRadius = small ? 108 : 170
@@ -152,7 +166,7 @@ export function forest(terrain, small) {
         keep.add(k)
         let tile = tiles.get(k)
         if (!tile) {
-          tile = stand(i, j, terrain)
+          tile = stand(i, j, terrain, gardens.get(k))
           tiles.set(k, tile)
         }
         const { trees, rocks } = tile
@@ -193,7 +207,7 @@ export function forest(terrain, small) {
         const k = key(i, j)
         let tile = tiles.get(k)
         if (!tile) {
-          tile = stand(i, j, terrain)
+          tile = stand(i, j, terrain, gardens.get(k))
           tiles.set(k, tile)
         }
         const { rocks } = tile

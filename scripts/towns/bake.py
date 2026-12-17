@@ -74,11 +74,10 @@ def open_faces(p, tree, idx, shapes, tops, eave):
             span = q.buffer(1.15, single_sided=True, cap_style='flat')
             depth = 1 if p.intersection(span).area > 0.07 else 2
             blocking = [
-                j for j in tree.query(span)
-                if j != idx and (
-                    shapes[j].intersection(q).length > 0.18
-                    or shapes[j].intersection(span).area > 0.07
-                )
+                j
+                for j in tree.query(span)
+                if j != idx
+                and (shapes[j].intersection(q).length > 0.18 or shapes[j].intersection(span).area > 0.07)
             ]
             cover = max((tops[j] for j in blocking), default=-math.inf)
             if cover < eave - 2.35:
@@ -158,6 +157,11 @@ def surfaces(data):
         for p in polygons(row)
     )
     aprons.extend((footprint(rectangle(o)).buffer(2.12, quad_segs=2), 10) for o in data['decor'])
+    # Leave room for individually planted crowns. The generated woods
+    # use this raster too, including when moving back into the district.
+    aprons.extend(
+        (g.Point(t['p']).buffer(max(3.61, t['h'] * 0.27), quad_segs=2), 10) for t in data.get('trees', [])
+    )
     # Keep tree branches out of the display and the walking camera's
     # line of sight. This is a planting exclusion, not more asphalt.
     for q in data['places']:
@@ -231,6 +235,7 @@ def bake(books):
                 for place in data['places']
                 if 'walk' in place
             },
+            trees=[[*t['p'], t['h'], t['kind']] for t in data.get('trees', [])],
             decor=[[o['asset'], *rectangle(o), o.get('variant', 0)] for o in data['decor']],
             crossings=[[*r['p'], r['yaw'], r['length']] for r in data['crossings']],
             parts=[
