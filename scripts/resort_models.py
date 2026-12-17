@@ -271,7 +271,7 @@ alpine = {
     "quartzite": (2.09, 1.88, 1.49, 2040, 1024),
     "peccio": (4.6, 4.6, 12, 4800, 1024),
     "cembra": (5.3, 5.3, 12, 4500, 1024),
-    "larice": (5, 5, 12, 3900, 1024),
+    # The alternate larch now has its own Blender build in towns/larice.py.
     "barista": (.935, .795, .618, 7100, 1024),
     "cappuccino": (.211, .211, .111, 1800, 512),
     "forno": (.464, .335, .264, 3600, 768),
@@ -303,7 +303,7 @@ for name, (*_, triangles, pixels) in alpine.items():
 def alpine_fit(obj, key):
     w, d, h, limit, _ = alpine[key]
     rock = key in ("gneiss", "quartzite", "cairn")
-    tree = key in ("cembra", "peccio", "larice")
+    tree = key in ("cembra", "peccio")
     if not rock:
         simplify(obj, limit)
     low, high = bounds(obj)

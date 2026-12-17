@@ -411,6 +411,7 @@ test('a cut-out model keeps its alpha threshold', (t) => {
 for (const [name, budget] of [
   ['larch-golden', 2800],
   ['larch-bare', 2400],
+  ['larice', 4600],
 ]) {
   const path = new URL('../public/' + name + '.glb', import.meta.url)
   test(
