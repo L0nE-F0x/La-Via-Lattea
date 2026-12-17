@@ -20,6 +20,8 @@ import {
   uniform,
   attribute,
   cameraPosition,
+  Fn,
+  If,
 } from 'three/tsl'
 import { alpineRelief, reliefSize } from './alpine-relief.js'
 import { clamp, mix } from './geometry.js'
@@ -44,7 +46,6 @@ export async function mountains(scene, points) {
     mask = new Uint8Array(cover)
   const road = mountainRoad(points, createElevation(grid, new Uint16Array(fine)))
   const height = road.terrain
-  const openings = []
   grain.wrapS = grain.wrapT = T.RepeatWrapping
   grain.anisotropy = 4
   function land(x, z) {
@@ -60,7 +61,6 @@ export async function mountains(scene, points) {
   const nearStep = small ? 2 : 1.5
   const atlas = terrainShade(small)
   const { origin, direction } = atlas
-  const shadow = texture(atlas.texture, uv.sub(origin).div(atlas.width).add(0.5)).r
   const dynamic = uniform(1),
     shadowStrength = uniform(1),
     wind = uniform(new T.Vector2())
@@ -69,6 +69,13 @@ export async function mountains(scene, points) {
     .smoothstep(1010, 1215)
     .oneMinus()
     .mul(blend(1, range.smoothstep(14, 40).mul(0.81).add(0.19), dynamic))
+  const shadow = Fn(() => {
+    const out = float(0).toVar()
+    If(falloff.greaterThan(0), () => {
+      out.assign(texture(atlas.texture, uv.sub(origin).div(atlas.width).add(0.5)).level(0).r)
+    })
+    return out
+  })()
   const shade = blend(vec3(1), vec3(0.21, 0.31, 0.63), shadow.mul(falloff).mul(shadowStrength))
   // Grounded contact follows the avatar even with shadow maps disabled.
   // Distances in the contact footprint are relative to the body width.
@@ -142,12 +149,19 @@ export async function mountains(scene, points) {
   rockMap.needsUpdate = true
   // Recover the measured fall line even on the 96 m outer mesh. Keep
   // some of the displaced mesh normal so silhouette and light still agree.
-  const grade = vec2(
-    riseAt(vec2(-24, 0)).sub(riseAt(vec2(24, 0))),
-    riseAt(vec2(0, -24)).sub(riseAt(vec2(0, 24))),
-  )
-  const survey = vec3(grade.x, 48, grade.y).normalize()
-  const face = blend(normalWorldGeometry, survey, range.smoothstep(320, 1780).mul(0.73)).normalize()
+  const surveyWeight = range.smoothstep(320, 1780).mul(0.73)
+  const face = Fn(() => {
+    const out = normalWorldGeometry.toVar()
+    If(surveyWeight.greaterThan(0), () => {
+      const grade = vec2(
+        riseAt(vec2(-24, 0)).sub(riseAt(vec2(24, 0))),
+        riseAt(vec2(0, -24)).sub(riseAt(vec2(0, 24))),
+      )
+      const survey = vec3(grade.x, 48, grade.y).normalize()
+      out.assign(blend(normalWorldGeometry, survey, surveyWeight).normalize())
+    })
+    return out
+  })()
   // Project two scales of broken relief through the cliff. Long spurs run
   // down the face, with shorter, oblique shelves breaking their edges.
   const spurs = texture(
@@ -199,22 +213,22 @@ export async function mountains(scene, points) {
     .mul(shadowStrength)
     .mul(nightSide.oneMinus())
     .mul(shadow.mul(falloff).oneMinus())
-  const snow = vec3(0.965, 0.988, 1)
+  const farSnow = vec3(0.965, 0.988, 1)
     .mul(sunlit.mul(-0.126).add(1))
     .mul(grit.add(0.81))
     .mul(distantShade)
     .mul(shade)
-    .mul(localShade)
+  const snow = farSnow.mul(localShade)
   // On foot the original kilometre-scale relief has no fine fractures.
   // Project across the strike of the rock, including near-vertical faces.
   const split = scan(vec2(w.dot(strike), w.dot(dip)).div(2.68).add(outcrop.rg.mul(0.2)), grainTile.rock)
-  const rocks = blend(vec3(0.041, 0.061, 0.103), vec3(0.32, 0.252, 0.21), granite.r.smoothstep(0.28, 0.76))
-    .mul(split.z.mul(1.32).add(1).max(0.16))
+  const farRocks = blend(vec3(0.041, 0.061, 0.103), vec3(0.32, 0.252, 0.21), granite.r.smoothstep(0.28, 0.76))
     .mul(outcrop.r.mul(1.11).add(0.38))
     .mul(shelves.r.add(0.36))
     .mul(recess.add(0.93))
     .mul(sunBreak)
     .mul(shade)
+  const rocks = farRocks.mul(split.z.mul(1.32).add(1).max(0.16))
   const mat = new T.MeshLambertNodeMaterial()
   const spruce = vec3(0.16, 0.22, 0.253).mul(outcrop.g.mul(1.89)).mul(granite.r.mul(1.52).add(0.14))
   const drift = powder.rb.add(detail.br.mul(1.7)).sub(1.35).mul(0.14)
@@ -230,9 +244,8 @@ export async function mountains(scene, points) {
     direction,
     sunlit,
   })
-  mat.colorNode = blend(rocks, snowpack.loose, snowCover)
-    .mul(blend(vec3(1), spruce, forest))
-    .mul(ambient)
+  const canopyTint = blend(vec3(1), spruce, forest)
+  mat.colorNode = blend(rocks, snowpack.loose, snowCover).mul(canopyTint).mul(ambient)
   // At dawn and dusk, low sun warms exposed faces above the shadow line
   // while bowls below turn blue.
   const glow = distant
@@ -241,7 +254,8 @@ export async function mountains(scene, points) {
     .mul(shadowEdge.smoothstep(-0.055, 0.21).oneMinus())
     .mul(face.dot(direction).smoothstep(-0.065, 0.49))
     .mul(exposed.mul(0.92).add(0.43))
-  mat.emissiveNode = vec3(0.416, 0.126, 0.043).mul(glow).mul(snowCover.mul(0.72).add(0.28))
+  const alpenglowNode = vec3(0.416, 0.126, 0.043).mul(glow).mul(snowCover.mul(0.72).add(0.28))
+  mat.emissiveNode = alpenglowNode
   streetLight(mat)
   // The downhill derivatives share the height field used for snow cover.
   // Round them off in snow-filled couloirs and preserve hard rock edges.
@@ -255,96 +269,319 @@ export async function mountains(scene, points) {
   const nearBump = blend(rockBump, vec3(snowpack.softBump.x, 0, snowpack.softBump.y), snowCover)
   const bump = blend(nearBump, crag, distant)
   mat.normalNode = transformNormalToView(face.add(bump).normalize())
+  // Outer rings (>= 864 m from origin) sit beyond every near-field fade
+  // (tracks <= 35 m, scan <= 92 m, streetLight <= 126 m, near drifts <= 153 m,
+  // shadow box <= 34 m), so this material renders identically with ~15 fewer fetches.
+  const farMat = new T.MeshLambertNodeMaterial()
+  farMat.colorNode = blend(farRocks, farSnow.mul(snowpack.farScale), snowCover).mul(canopyTint).mul(ambient)
+  farMat.emissiveNode = alpenglowNode
+  const farNearBump = vec3(drift.x, 0, drift.y).mul(snowCover)
+  farMat.normalNode = transformNormalToView(face.add(blend(farNearBump, crag, distant)).normalize())
 
   // Ring boundaries share their coarse neighbours' interpolated edge heights.
+  // Each ring splits into 4 frustum-culled quadrants and reuses overlapping cells
+  // across 96 m origin shifts for bit-exact incremental updates.
   const ground = new T.Group()
+  ground.matrixAutoUpdate = false
+  ground.updateMatrixWorld(true)
   scene.add(ground)
+  const rings = new Map()
   let ox = Infinity,
     oz = Infinity
   function skylineHeight(x, z) {
     const h = height(x, z)
     return h + relief.offset(x, z, h, Math.max(Math.abs(x - ox), Math.abs(z - oz)))
   }
-  function patch(step, r, hole, border) {
+  function createRing(step, r, hole) {
     const n = (2 * r) / step + 1
-    let m = ground.children.find((m) => m.userData.step === step)
-    if (!m) {
-      const geom = new T.BufferGeometry()
-      for (const [name, size] of [
-        ['position', 3],
-        ['forest', 1],
-        ['normal', 3],
-      ]) {
-        const array = new Float32Array(n * n * size)
-        geom.setAttribute(name, new T.BufferAttribute(array, size))
-      }
-      const indices = []
-      for (let i = 0; i < n - 1; i++)
-        for (let j = 0; j < n - 1; j++) {
-          const k = i * n + j
-          if (Math.max(Math.abs((j + 0.5) * step - r), Math.abs((i + 0.5) * step - r)) >= hole)
-            indices.push(k, k + n, k + 1, k + 1, k + n, k + n + 1)
+    const half = (n - 1) >> 1
+    const qn = half + 1
+    const p = new Float32Array(n * n * 3)
+    const f = new Float32Array(n * n)
+    const norm = new Float32Array(n * n * 3)
+    const dirty = new Uint8Array(n * n)
+    const farRing = hole >= 864
+    const material = farRing ? farMat : mat
+    const quads = []
+    if (!hole) {
+      const baseIndices = new Uint16Array(half * half * 6)
+      let ptr = 0
+      for (let i = 0; i < half; i++)
+        for (let j = 0; j < half; j++) {
+          const k = i * qn + j
+          baseIndices[ptr++] = k
+          baseIndices[ptr++] = k + qn
+          baseIndices[ptr++] = k + 1
+          baseIndices[ptr++] = k + 1
+          baseIndices[ptr++] = k + qn
+          baseIndices[ptr++] = k + qn + 1
         }
-      geom.setIndex(indices)
-      m = new T.Mesh(geom, mat)
-      m.userData.step = step
-      m.receiveShadow = true
-      m.frustumCulled = false
-      ground.add(m)
+      for (let qi = 0; qi < 2; qi++)
+        for (let qj = 0; qj < 2; qj++) {
+          const geom = new T.BufferGeometry()
+          const qp = new T.BufferAttribute(new Float32Array(qn * qn * 3), 3)
+          const qf = new T.BufferAttribute(new Float32Array(qn * qn), 1)
+          const qnorm = new T.BufferAttribute(new Float32Array(qn * qn * 3), 3)
+          geom.setAttribute('position', qp)
+          geom.setAttribute('forest', qf)
+          geom.setAttribute('normal', qnorm)
+          geom.setIndex(new T.BufferAttribute(baseIndices.slice(), 1))
+          geom.boundingBox = new T.Box3()
+          geom.boundingSphere = new T.Sphere()
+          const mesh = new T.Mesh(geom, material)
+          mesh.userData.step = step
+          mesh.receiveShadow = true
+          mesh.frustumCulled = true
+          mesh.matrixAutoUpdate = false
+          mesh.updateMatrixWorld(true)
+          ground.add(mesh)
+          quads.push({
+            mesh,
+            geom,
+            qp,
+            qf,
+            qnorm,
+            openings: [],
+            i0: qi * half,
+            i1: (qi + 1) * half,
+            j0: qj * half,
+            j1: (qj + 1) * half,
+          })
+        }
+      return { n, half, qn, p, f, norm, dirty, quads, prevOx: Infinity, prevOz: Infinity }
     }
-    const { position, forest, normal } = m.geometry.attributes
-    const p = position.array,
-      f = forest.array,
-      norm = normal.array
-    for (let i = 0; i < n; i++)
-      for (let j = 0; j < n; j++) {
-        const x = ox + j * step - r,
-          z = oz + i * step - r,
-          k = i * n + j
-        const dx = Math.abs(x - ox),
-          dz = Math.abs(z - oz)
-        if (dx < hole && dz < hole) continue
-        let h = skylineHeight(x, z)
-        if (border && (dx === r || dz === r)) {
-          const X = Math.floor(x / border) * border,
-            Z = Math.floor(z / border) * border
-          h =
-            dx === r
-              ? mix(skylineHeight(x, Z), skylineHeight(x, Z + border), (z - Z) / border)
-              : mix(skylineHeight(X, z), skylineHeight(X + border, z), (x - X) / border)
-        }
-        p[3 * k] = x
-        p[3 * k + 1] = h
-        p[3 * k + 2] = z
-        const vegetation = land(x, z)
-        f[k] = vegetation === 1 ? clamp((Math.max(dx, dz) - 300) / 480) * clamp((2310 - h) / 150) : 0
+    const positionAttr = new T.BufferAttribute(p, 3)
+    const forestAttr = new T.BufferAttribute(f, 1)
+    const normalAttr = new T.BufferAttribute(norm, 3)
+    for (let qi = 0; qi < 2; qi++)
+      for (let qj = 0; qj < 2; qj++) {
+        const i0 = qi * half,
+          i1 = i0 + half,
+          j0 = qj * half,
+          j1 = j0 + half
+        const indices = []
+        for (let i = i0; i < i1; i++)
+          for (let j = j0; j < j1; j++) {
+            const k = i * n + j
+            if (Math.max(Math.abs((j + 0.5) * step - r), Math.abs((i + 0.5) * step - r)) >= hole)
+              indices.push(k, k + n, k + 1, k + 1, k + n, k + n + 1)
+          }
+        const geom = new T.BufferGeometry()
+        geom.setAttribute('position', positionAttr)
+        geom.setAttribute('forest', forestAttr)
+        geom.setAttribute('normal', normalAttr)
+        geom.setIndex(indices)
+        geom.boundingBox = new T.Box3()
+        geom.boundingSphere = new T.Sphere()
+        const mesh = new T.Mesh(geom, material)
+        mesh.userData.step = step
+        mesh.receiveShadow = !farRing
+        mesh.frustumCulled = true
+        mesh.matrixAutoUpdate = false
+        mesh.updateMatrixWorld(true)
+        ground.add(mesh)
+        quads.push({ mesh, geom, i0, i1, j0, j1 })
       }
-    if (!hole) openPortals(road.portals, m.geometry, step, n, openings)
+    return {
+      n,
+      half,
+      qn,
+      p,
+      f,
+      norm,
+      dirty,
+      positionAttr,
+      forestAttr,
+      normalAttr,
+      quads,
+      prevOx: Infinity,
+      prevOz: Infinity,
+    }
+  }
+  function patch(step, r, hole, border) {
+    let ring = rings.get(step)
+    if (!ring) {
+      ring = createRing(step, r, hole)
+      rings.set(step, ring)
+    }
+    const { n, qn, p, f, norm, dirty, quads } = ring
+    const shiftJ = ring.prevOx === Infinity ? n : Math.round((ox - ring.prevOx) / step)
+    const shiftI = ring.prevOz === Infinity ? n : Math.round((oz - ring.prevOz) / step)
+    const canReuse = Math.abs(shiftI) < n && Math.abs(shiftJ) < n
+    const iStart = shiftI >= 0 ? 0 : n - 1,
+      iEnd = shiftI >= 0 ? n : -1,
+      iStep = shiftI >= 0 ? 1 : -1
+    const jStart = shiftJ >= 0 ? 0 : n - 1,
+      jEnd = shiftJ >= 0 ? n : -1,
+      jStep = shiftJ >= 0 ? 1 : -1
+    const hasForestBand = hole < 780 && r > 300
+    const hasRelief = r > 864
+    for (let i = iStart; i !== iEnd; i += iStep) {
+      const z = oz + i * step - r
+      const dz = Math.abs(i * step - r)
+      const oldI = i + shiftI
+      const oldDz = Math.abs(oldI * step - r)
+      const oldIIn = canReuse && oldI >= 0 && oldI < n
+      for (let j = jStart; j !== jEnd; j += jStep) {
+        const k = i * n + j
+        const dx = Math.abs(j * step - r)
+        const dist = dx > dz ? dx : dz
+        if (dist < hole) {
+          dirty[k] = 0
+          continue
+        }
+        const x = ox + j * step - r
+        const oldJ = j + shiftJ
+        let reusable = false
+        let oldDist = -1
+        if (oldIIn && oldJ >= 0 && oldJ < n) {
+          const oldDx = Math.abs(oldJ * step - r)
+          oldDist = oldDx > oldDz ? oldDx : oldDz
+          reusable = oldDist >= hole && (!border || (oldDist < r && dist < r))
+          if (reusable && hasRelief) {
+            const edge = Math.max(-14720 - x, x - 4475, -8640 - z, z - 8635)
+            if (edge > 0 && (oldDist < 2614 || dist < 2614)) reusable = false
+          }
+        }
+        if (reusable) {
+          const oldK = oldI * n + oldJ
+          if (oldK !== k) {
+            const k3 = k * 3,
+              o3 = oldK * 3
+            p[k3] = p[o3]
+            p[k3 + 1] = p[o3 + 1]
+            p[k3 + 2] = p[o3 + 2]
+            norm[k3] = norm[o3]
+            norm[k3 + 1] = norm[o3 + 1]
+            norm[k3 + 2] = norm[o3 + 2]
+            f[k] = f[oldK]
+          }
+          if (hasForestBand && Math.min(oldDist, dist) < 780 && Math.max(oldDist, dist) > 300) {
+            const vegetation = land(x, z)
+            f[k] = vegetation === 1 ? clamp((dist - 300) / 480) * clamp((2310 - p[k * 3 + 1]) / 150) : 0
+          }
+          dirty[k] = 0
+        } else {
+          let h = skylineHeight(x, z)
+          if (border && (dx === r || dz === r)) {
+            const X = Math.floor(x / border) * border,
+              Z = Math.floor(z / border) * border
+            h =
+              dx === r
+                ? mix(skylineHeight(x, Z), skylineHeight(x, Z + border), (z - Z) / border)
+                : mix(skylineHeight(X, z), skylineHeight(X + border, z), (x - X) / border)
+          }
+          const k3 = k * 3
+          p[k3] = x
+          p[k3 + 1] = h
+          p[k3 + 2] = z
+          const vegetation = land(x, z)
+          f[k] = vegetation === 1 ? clamp((dist - 300) / 480) * clamp((2310 - h) / 150) : 0
+          dirty[k] = 1
+        }
+      }
+    }
     // Reuse heights for neighbouring normals except at ring boundaries.
     const stride = Math.max(1, Math.round(6 / step))
     const span = stride * step
-    for (let i = 0; i < n; i++)
+    const innerBound = hole + span
+    const outerBound = r - span
+    const strideN = stride * n
+    for (let i = 0; i < n; i++) {
+      const dz = Math.abs(i * step - r)
+      const oldI = i + shiftI
+      const oldDz = Math.abs(oldI * step - r)
+      const oldIIn = canReuse && oldI >= 0 && oldI < n
       for (let j = 0; j < n; j++) {
-        const radius = Math.max(Math.abs(j * step - r), Math.abs(i * step - r))
+        const dx = Math.abs(j * step - r)
+        const radius = dx > dz ? dx : dz
         if (radius < hole) continue
-        const k = i * n + j,
-          c = k * 3 + 1
+        const k = i * n + j
+        const onBoundary = radius < innerBound || radius > outerBound
+        let needNormal = !canReuse || dirty[k] === 1 || onBoundary
+        if (!needNormal) {
+          const oldJ = j + shiftJ
+          const oldDx = Math.abs(oldJ * step - r)
+          const oldRadius = oldDx > oldDz ? oldDx : oldDz
+          if (
+            !oldIIn ||
+            oldJ < 0 ||
+            oldJ >= n ||
+            oldRadius < innerBound ||
+            oldRadius > outerBound ||
+            dirty[k - stride] ||
+            dirty[k + stride] ||
+            dirty[k - strideN] ||
+            dirty[k + strideN]
+          )
+            needNormal = true
+        }
+        if (!needNormal) continue
+        const c = k * 3 + 1
         let a, b
-        if (radius < hole + span || radius > r - span) {
+        if (onBoundary) {
           const x = p[c - 1],
             z = p[c + 1]
           a = skylineHeight(x - span, z) - skylineHeight(x + span, z)
           b = skylineHeight(x, z - span) - skylineHeight(x, z + span)
         } else {
           a = p[c - 3 * stride] - p[c + 3 * stride]
-          b = p[c - 3 * stride * n] - p[c + 3 * stride * n]
+          b = p[c - 3 * strideN] - p[c + 3 * strideN]
         }
         const l = 1 / Math.sqrt(a * a + 4 * span * span + b * b)
-        norm[k * 3] = a * l
-        norm[k * 3 + 1] = span * 2 * l
-        norm[k * 3 + 2] = b * l
+        norm[c - 1] = a * l
+        norm[c] = span * 2 * l
+        norm[c + 1] = b * l
       }
-    position.needsUpdate = forest.needsUpdate = normal.needsUpdate = true
+    }
+    ring.prevOx = ox
+    ring.prevOz = oz
+    if (!hole) {
+      for (const q of quads) {
+        const qp = q.qp.array,
+          qf = q.qf.array,
+          qnorm = q.qnorm.array
+        let minY = Infinity,
+          maxY = -Infinity
+        for (let rIdx = 0; rIdx < qn; rIdx++) {
+          const srcRow = (q.i0 + rIdx) * n + q.j0
+          const dstRow = rIdx * qn
+          qp.set(p.subarray(srcRow * 3, (srcRow + qn) * 3), dstRow * 3)
+          qf.set(f.subarray(srcRow, srcRow + qn), dstRow)
+          qnorm.set(norm.subarray(srcRow * 3, (srcRow + qn) * 3), dstRow * 3)
+          for (let cIdx = 0; cIdx < qn; cIdx++) {
+            const y = qp[(dstRow + cIdx) * 3 + 1]
+            if (y < minY) minY = y
+            if (y > maxY) maxY = y
+          }
+        }
+        openPortals(road.portals, q.geom, step, qn, q.openings)
+        q.geom.boundingBox.min.set(ox + q.j0 * step - r, minY, oz + q.i0 * step - r)
+        q.geom.boundingBox.max.set(ox + q.j1 * step - r, maxY, oz + q.i1 * step - r)
+        q.geom.boundingBox.getBoundingSphere(q.geom.boundingSphere)
+        q.qp.needsUpdate = q.qf.needsUpdate = q.qnorm.needsUpdate = true
+      }
+    } else {
+      for (const q of quads) {
+        let minY = Infinity,
+          maxY = -Infinity
+        for (let i = q.i0; i <= q.i1; i++) {
+          const dz = Math.abs(i * step - r)
+          const row = i * n
+          for (let j = q.j0; j <= q.j1; j++) {
+            const dx = Math.abs(j * step - r)
+            if (dx < hole && dz < hole) continue
+            const y = p[(row + j) * 3 + 1]
+            if (y < minY) minY = y
+            if (y > maxY) maxY = y
+          }
+        }
+        q.geom.boundingBox.min.set(ox + q.j0 * step - r, minY, oz + q.i0 * step - r)
+        q.geom.boundingBox.max.set(ox + q.j1 * step - r, maxY, oz + q.i1 * step - r)
+        q.geom.boundingBox.getBoundingSphere(q.geom.boundingSphere)
+      }
+      ring.positionAttr.needsUpdate = ring.forestAttr.needsUpdate = ring.normalAttr.needsUpdate = true
+    }
   }
   function move(x, z) {
     if (Math.max(Math.abs(ox - x), Math.abs(oz - z)) < 101) return

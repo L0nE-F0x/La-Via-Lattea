@@ -1,4 +1,4 @@
-import { clamp, mix, random } from './geometry.js'
+import { clamp, mix } from './geometry.js'
 
 // A persistent stand is sampled in world space. Cache only tiles touching
 // the current view, never a history of all the places the player has been.
@@ -49,7 +49,7 @@ export function larchMix(x, z, h) {
 // first roll of that seed is spent here whatever the answer, so size, lean
 // and collision radius stay the same when the mix is tuned.
 export function species(x, z, h, id) {
-  const roll = random(id)()
+  const roll = (((Math.imul(id, 1664525) + 1013904223) | 0) >>> 0) / 4294967296
   const { larch, golden } = larchMix(x, z, h)
   const evergreen = 1 - larch
   if (roll >= evergreen) return (roll - evergreen) / larch < golden ? 2 : 3
@@ -66,11 +66,14 @@ function stand(tx, tz, { land, height, forestClear }) {
   const rocks = []
   for (let i = tx * cells; i < (tx + 1) * cells; i++) {
     for (let j = tz * cells; j < (tz + 1) * cells; j++) {
-      const id = seed(i, j),
-        rng = random(id)
+      let s = seed(i, j) | 0
+      s = (Math.imul(s, 1664525) + 1013904223) | 0
+      const r0 = (s >>> 0) / 4294967296
+      s = (Math.imul(s, 1664525) + 1013904223) | 0
+      const r1 = (s >>> 0) / 4294967296
       // Jittered centres guarantee a little breathing room between trunks.
-      const x = Math.fround((i + 0.14 + 0.72 * rng()) * spacing)
-      const z = Math.fround((j + 0.14 + 0.72 * rng()) * spacing)
+      const x = Math.fround((i + 0.14 + 0.72 * r0) * spacing)
+      const z = Math.fround((j + 0.14 + 0.72 * r1) * spacing)
       const mask = land(x, z)
       if (mask > 1 || nearStructure(land, x, z)) continue
       const edge = mask === 0 && around(land, x, z, 10, 3)
@@ -83,19 +86,40 @@ function stand(tx, tz, { land, height, forestClear }) {
           : edge
             ? 0.33 + 0.16 * grove
             : 0.022 + 0.24 * Math.max(0, grove - 0.42)
-      const pick = rng()
-      if ((pick > limit && rng() > 0.25) || forestClear?.(x, z)) continue
+      s = (Math.imul(s, 1664525) + 1013904223) | 0
+      const pick = (s >>> 0) / 4294967296
+      let over = false
+      if (pick > limit) {
+        s = (Math.imul(s, 1664525) + 1013904223) | 0
+        over = (s >>> 0) / 4294967296 > 0.25
+      }
+      if (over || forestClear?.(x, z)) continue
       const h = height(x, z)
-      if (pick <= limit && h < 2240 + 118 * rng()) {
+      let treeLine = false
+      if (pick <= limit) {
+        s = (Math.imul(s, 1664525) + 1013904223) | 0
+        treeLine = h < 2240 + (118 * (s >>> 0)) / 4294967296
+      }
+      if (treeLine) {
         const maturity = 0.68 + grove * 0.18
+        s = (Math.imul(s, 1664525) + 1013904223) | 0
+        const rMat = (s >>> 0) / 4294967296
+        s = (Math.imul(s, 1664525) + 1013904223) | 0
+        const rScale = (s >>> 0) / 4294967296
         const scale =
-          (rng() < maturity ? 0.87 + 0.66 * rng() : 0.32 + 0.53 * rng()) * clamp((2420 - h) / 210, 0.42, 1)
+          (rMat < maturity ? 0.87 + 0.66 * rScale : 0.32 + 0.53 * rScale) * clamp((2420 - h) / 210, 0.42, 1)
         // Dither the horizon in depth. Large crowns survive a little
         // farther, with no abrupt circular boundary on a distant hillside.
-        const distance = 0.25 + 0.66 * rng() + 0.09 * clamp(scale - 0.36)
+        s = (Math.imul(s, 1664525) + 1013904223) | 0
+        const distance = 0.25 + (0.66 * (s >>> 0)) / 4294967296 + 0.09 * clamp(scale - 0.36)
         trees.push(x, z, h, scale, distance, species(x, z, h, seed(x * 100, z * 100)))
-      } else if (rng() < (edge ? 0.66 : h > 2200 ? 0.27 : 0.09)) {
-        rocks.push(x, z, h, 0.34 + rng() ** 2 * (h > 2240 ? 1.86 : 1.28))
+      } else {
+        s = (Math.imul(s, 1664525) + 1013904223) | 0
+        if ((s >>> 0) / 4294967296 < (edge ? 0.66 : h > 2200 ? 0.27 : 0.09)) {
+          s = (Math.imul(s, 1664525) + 1013904223) | 0
+          const rRock = (s >>> 0) / 4294967296
+          rocks.push(x, z, h, 0.34 + rRock * rRock * (h > 2240 ? 1.86 : 1.28))
+        }
       }
     }
   }
@@ -106,7 +130,8 @@ export function forest(terrain, small) {
   const tiles = new Map()
   let mask
   const radius = small ? 695 : 1050
-  return function visit(x, z, plant, slab) {
+  const rockRadius = small ? 108 : 170
+  function visit(x, z, plant, slab) {
     if (mask !== terrain.forestClear) {
       mask = terrain.forestClear
       tiles.clear()
@@ -116,6 +141,8 @@ export function forest(terrain, small) {
       row = Math.floor(z / side)
     const span = Math.ceil(radius / side)
     const cutoff = (radius + 0.71 * side) ** 2
+    const rockTileCutoff = (rockRadius + side) ** 2
+    const rockCutoff = rockRadius * rockRadius
     const keep = new Set()
     for (let i = col - span; i <= col + span; i++)
       for (let j = row - span; j <= row + span; j++) {
@@ -133,18 +160,51 @@ export function forest(terrain, small) {
           const X = trees[a],
             Z = trees[a + 1],
             dist = (X - x) ** 2 + (Z - z) ** 2
-          if (dist > (radius * trees[a + 4]) ** 2 || blocked?.(X, Z)) continue
+          const maxD = radius * trees[a + 4]
+          if (dist > maxD * maxD || blocked?.(X, Z)) continue
           plant(X, Z, trees[a + 2], dist, seed(X * 100, Z * 100), trees[a + 3], trees[a + 5])
         }
-        if (d2 > (170 + side) ** 2) continue
+        if (d2 > rockTileCutoff) continue
         for (let a = 0; a < rocks.length; a += 4) {
           const X = rocks[a],
             Z = rocks[a + 1],
             dist = (X - x) ** 2 + (Z - z) ** 2
-          if (dist < (small ? 108 : 170) ** 2 && !blocked?.(X, Z))
+          if (dist < rockCutoff && !blocked?.(X, Z))
             slab(X, Z, rocks[a + 2], dist, seed(X * 100, Z * 100), rocks[a + 3])
         }
       }
     for (const k of tiles.keys()) if (!keep.has(k)) tiles.delete(k)
   }
+  visit.rocks = function visitRocks(x, z, slab) {
+    if (mask !== terrain.forestClear) {
+      mask = terrain.forestClear
+      tiles.clear()
+    }
+    const blocked = terrain.temporaryClear ?? terrain.liftClear
+    const col = Math.floor(x / side),
+      row = Math.floor(z / side)
+    const span = Math.ceil(rockRadius / side)
+    const rockTileCutoff = (rockRadius + side) ** 2
+    const rockCutoff = rockRadius * rockRadius
+    for (let i = col - span; i <= col + span; i++)
+      for (let j = row - span; j <= row + span; j++) {
+        const d2 = ((i + 0.5) * side - x) ** 2 + ((j + 0.5) * side - z) ** 2
+        if (d2 > rockTileCutoff) continue
+        const k = key(i, j)
+        let tile = tiles.get(k)
+        if (!tile) {
+          tile = stand(i, j, terrain)
+          tiles.set(k, tile)
+        }
+        const { rocks } = tile
+        for (let a = 0; a < rocks.length; a += 4) {
+          const X = rocks[a],
+            Z = rocks[a + 1],
+            dist = (X - x) ** 2 + (Z - z) ** 2
+          if (dist < rockCutoff && !blocked?.(X, Z))
+            slab(X, Z, rocks[a + 2], dist, seed(X * 100, Z * 100), rocks[a + 3])
+        }
+      }
+  }
+  return visit
 }

@@ -65,13 +65,13 @@ function snowbank(seed, slab) {
   }
   return b.geom()
 }
-// Restrict transfers to the occupied prefix of each instance buffer.
-function upload(mesh) {
-  if (!mesh?.count) return
+// Restrict transfers to the occupied (or newly appended) slice of each instance buffer.
+function upload(mesh, start = 0) {
+  if (!mesh?.count || start >= mesh.count) return
   for (const attr of [mesh.instanceMatrix, mesh.instanceColor]) {
     if (!attr) continue
     attr.clearUpdateRanges()
-    attr.addUpdateRange(0, mesh.count * attr.itemSize)
+    attr.addUpdateRange(start * attr.itemSize, (mesh.count - start) * attr.itemSize)
     attr.needsUpdate = true
   }
 }
@@ -134,6 +134,8 @@ export function woodland(scene, terrain, houses = [], contacts = [], art = {}) {
     mesh.frustumCulled = false
     mesh.castShadow = castShadow
     mesh.receiveShadow = true
+    mesh.matrixAutoUpdate = false
+    mesh.updateMatrixWorld(true)
     scene.add(mesh)
     return mesh
   }
@@ -174,25 +176,51 @@ export function woodland(scene, terrain, houses = [], contacts = [], art = {}) {
   const visible = high.z.lessThan(0).or(beyondLens.and(offset.dot(offset).greaterThan(edge.mul(edge))))
   const branchMat = stoneMat.clone()
   branchMat.maskNode = visible
-  const trees = kinds.map((kind) => conifer(instanced, kind, small, branchMat, art[kind]))
+  const trees = kinds.map((kind) => {
+    const entry = conifer(instanced, kind, small, branchMat, art[kind])
+    entry.baseCounts = [0, 0, 0, 0]
+    entry.baseBounds = Array.from({ length: 4 }, () => new T.Box3())
+    entry.curBounds = Array.from({ length: 4 }, () => new T.Box3())
+    return entry
+  })
   // Colour every layer before its shader is built. A species can be missing
   // from the first view and appear further up the mountain.
   const white = new T.Color(1, 1, 1)
   trunks.setColorAt(0, white)
-  for (const { close, far } of trees) {
+  for (const { close, farQuads } of trees) {
     close.setColorAt(0, white)
-    far.setColorAt(0, white)
+    for (const q of farQuads) {
+      q.setColorAt(0, white)
+      q.visible = false
+    }
     close.material.maskNode = visible
     // The sun still sees the full canopy, including the needle alpha map.
     close.material.maskShadowNode = bool(true)
   }
+  // Spatially bucket static houses once so full rebuilds never scan all 3,061 houses.
+  const houseCell = 256
+  const houseGrid = new Map()
+  for (const house of houses) {
+    const k = Math.floor(house[0] / houseCell) + Math.floor(house[1] / houseCell) * 65536
+    let bucket = houseGrid.get(k)
+    if (!bucket) {
+      bucket = []
+      houseGrid.set(k, bucket)
+    }
+    bucket.push(house)
+  }
   const obj = new T.Object3D(),
     tint = new T.Color()
   let px = 1e6,
-    pz = 1e6
+    pz = 1e6,
+    fx = 1e6,
+    fz = 1e6,
+    nearDirty = false,
+    lastForestClear = terrain.forestClear
+  const nearTrees = []
   // Check the art pack at build time so a missing model costs no request.
-  // Begin fetching after the first forest frame, keeping the procedural
-  // tree on screen until its replacement is ready, or for good without one.
+  // Begin fetching after the first forest frame via a bounded priority queue
+  // (max 4 concurrent) so models stream smoothly without a 13-GLB frame-1 blast.
   let firstFrame = true
   async function loadShrubs() {
     const pine = (await loadModel('mugo'))?.getObjectByProperty('isMesh', true)
@@ -203,7 +231,7 @@ export function woodland(scene, terrain, houses = [], contacts = [], art = {}) {
     shrubs = instanced(pine.geometry, mat, small ? 16 : 32, true)
     shrubs.count = 0
     shrubs.name = 'Dwarf pine'
-    px = Infinity
+    nearDirty = true
   }
   async function loadRocks(index, key) {
     const model = await loadModel(key)
@@ -225,7 +253,7 @@ export function woodland(scene, terrain, houses = [], contacts = [], art = {}) {
       return group
     }
     outcrops[index] = { near: layer(near, detailLimit), far: layer(far, rockLimit) }
-    px = Infinity
+    nearDirty = true
   }
   // Dress some of the close trees of one species in a sculpted model. The
   // same matrix places every version, so a model only has to stand 12 m
@@ -252,64 +280,105 @@ export function woodland(scene, terrain, houses = [], contacts = [], art = {}) {
     detail.setColorAt(0, new T.Color())
     detail.count = 0
     trees[kinds.indexOf(kind)][variant ? 'alternate' : 'detail'] = detail
-    px = Infinity
+    nearDirty = true
     return true
   }
-  async function loadTrees() {
-    const art = { spruce: 'spruce', fir: 'snowy', 'larch-golden': 'golden', 'larch-bare': 'bare' }
-    const files = Object.keys(import.meta.glob('/public/{spruce,fir,larch-golden,larch-bare}.glb'))
-    if (!files.length) return
-    const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js')
-    const loader = new GLTFLoader()
-    for (const path of files) {
-      const file = path.split('/').pop()
-      loader
-        .loadAsync('./' + file)
-        .then(({ scene: model }) => sculpt(art[file.replace('.glb', '')], model))
-        .catch(() => {})
+  function startModelQueue() {
+    const artMap = { spruce: 'spruce', fir: 'snowy', 'larch-golden': 'golden', 'larch-bare': 'bare' }
+    const available = new Set(
+      Object.keys(import.meta.glob('/public/{spruce,fir,larch-golden,larch-bare}.glb')).map((p) =>
+        p.split('/').pop(),
+      ),
+    )
+    let loaderPromise
+    const getLoader = () =>
+      (loaderPromise ??= import('three/addons/loaders/GLTFLoader.js').then(({ GLTFLoader }) => new GLTFLoader()))
+    const treeTask = (file) => async () => {
+      if (!available.has(file)) return
+      const loader = await getLoader()
+      const { scene: model } = await loader.loadAsync('./' + file)
+      sculpt(artMap[file.replace('.glb', '')], model)
     }
+    const altTask = (key, kind) => async () => {
+      const model = await loadModel(key)
+      sculpt(kind, model, true)
+    }
+    const queue = [
+      treeTask('spruce.glb'),
+      treeTask('fir.glb'),
+      () => loadRocks(0, 'boulder-granite'),
+      () => loadRocks(1, 'boulder-slab'),
+      treeTask('larch-golden.glb'),
+      treeTask('larch-bare.glb'),
+      loadShrubs,
+      altTask('peccio', 'spruce'),
+      altTask('cembra', 'snowy'),
+      altTask('larice', 'bare'),
+      () => loadRocks(2, 'gneiss'),
+      () => loadRocks(3, 'quartzite'),
+      () => loadRocks(4, 'cairn'),
+    ]
+    let active = 0
+    function pump() {
+      while (active < 4 && queue.length) {
+        const task = queue.shift()
+        active++
+        Promise.resolve()
+          .then(task)
+          .catch(() => {})
+          .finally(() => {
+            active--
+            pump()
+          })
+      }
+    }
+    pump()
+  }
+  function expandCrown(box, X, h, Z, k, breadth) {
+    const pad = 4 * k * breadth + 0.5
+    if (X - pad < box.min.x) box.min.x = X - pad
+    if (X + pad > box.max.x) box.max.x = X + pad
+    if (h - 0.8 * k < box.min.y) box.min.y = h - 0.8 * k
+    if (h + 12.6 * k > box.max.y) box.max.y = h + 12.6 * k
+    if (Z - pad < box.min.z) box.min.z = Z - pad
+    if (Z + pad > box.max.z) box.max.z = Z + pad
+  }
+  function pickFarSlot(type, X, Z) {
+    const q = (X >= fx ? 1 : 0) | (Z >= fz ? 2 : 0)
+    const primary = type.farQuads[q]
+    if (primary.count < primary.instanceMatrix.count) return [type, q, primary]
+    for (let i = 0; i < 4; i++) {
+      if (type.farQuads[i].count < type.farQuads[i].instanceMatrix.count) return [type, i, type.farQuads[i]]
+    }
+    for (const other of trees) {
+      if (other.farQuads[q].count < other.farQuads[q].instanceMatrix.count) return [other, q, other.farQuads[q]]
+      for (let i = 0; i < 4; i++) {
+        if (other.farQuads[i].count < other.farQuads[i].instanceMatrix.count) return [other, i, other.farQuads[i]]
+      }
+    }
+    return null
   }
   const lastLight = V()
   const step = small ? 13 : 18
+  // Near zone > farStep + closeRadius guarantees no tree in the frozen outer shell
+  // can enter close/contacts/banks/shrubs before a full rebuild runs.
+  const farStep = small ? 110 : 150
+  const nearZone = small ? 170 : 230
+  const nearZone2 = nearZone * nearZone
   function move(x, z) {
     const light = shade.direction.value
-    // Reuse the far shadow atlas while the sky moves. Only the close
-    // shadow map follows the sun exactly between these updates.
-    if (Math.hypot(x - px, z - pz) < step && lastLight.dot(light) > 0.998) return
+    const sunChanged = lastLight.dot(light) <= 0.998
+    const clearChanged = lastForestClear !== terrain.forestClear
+    const needFull = fx === 1e6 || Math.hypot(x - fx, z - fz) >= farStep || sunChanged || clearChanged
+    const needNear = needFull || nearDirty || Math.hypot(x - px, z - pz) >= step
+    if (!needNear) return
     px = x
     pz = z
-    lastLight.copy(light)
-    contacts.length = 0
-    shade.reset(x, z)
+    nearDirty = false
     if (firstFrame && typeof window !== 'undefined') {
       firstFrame = false
-      requestAnimationFrame(() => {
-        loadTrees().catch(() => {})
-        loadRocks(0, 'boulder-granite')
-        loadRocks(1, 'boulder-slab')
-        loadRocks(2, 'gneiss')
-        loadRocks(3, 'quartzite')
-        loadRocks(4, 'cairn')
-        loadShrubs()
-        for (const [key, kind] of [
-          ['peccio', 'spruce'],
-          ['cembra', 'snowy'],
-          ['larice', 'bare'],
-        ])
-          loadModel(key).then((model) => sculpt(kind, model, true))
-      })
+      requestAnimationFrame(startModelQueue)
     }
-    trees.forEach(({ close, far, branches, detail, alternate }) => {
-      close.count = far.count = branches.count = 0
-      if (detail) detail.count = 0
-      if (alternate) alternate.count = 0
-    })
-    trunks.count = rocks.count = banks.count = 0
-    if (shrubs) shrubs.count = 0
-    let detailedRocks = 0
-    outcrops.forEach(({ near, far }) => {
-      near.count = far.count = 0
-    })
     function placeBank(mesh, X, Z, h, size, angle, thickness) {
       if (mesh.count >= mesh.instanceMatrix.count) return
       normal.set(height(X - 1, Z) - height(X + 1, Z), 2, height(X, Z - 1) - height(X, Z + 1)).normalize()
@@ -321,16 +390,132 @@ export function woodland(scene, terrain, houses = [], contacts = [], art = {}) {
       mesh.setMatrixAt(mesh.count++, obj.matrix)
       return true
     }
+    function plantFarOnly(X, Z, h, seed, k, kind) {
+      const slot = pickFarSlot(trees[kind], X, Z)
+      if (!slot) return
+      const [owner, q, m] = slot
+      let s = (Math.imul(seed | 0, 1664525) + 1013904223) | 0 // The species used this roll.
+      s = (Math.imul(s, 1664525) + 1013904223) | 0
+      const breadth = 0.79 + ((s >>> 0) / 4294967296) * 0.49
+      s = (Math.imul(s, 1664525) + 1013904223) | 0
+      const leanX = ((s >>> 0) / 4294967296 - 0.5) * 0.088 * k
+      s = (Math.imul(s, 1664525) + 1013904223) | 0
+      const yaw = ((s >>> 0) / 4294967296) * 6.28
+      s = (Math.imul(s, 1664525) + 1013904223) | 0
+      const leanZ = ((s >>> 0) / 4294967296 - 0.5) * 0.088 * k
+      const c = Math.cos(yaw) * k * breadth,
+        sn = Math.sin(yaw) * k * breadth
+      obj.matrix.set(c, leanX, sn, X, 0, k, 0, h - 0.49 * k, -sn, leanZ, c, Z, 0, 0, 0, 1)
+      s = (Math.imul(s, 1664525) + 1013904223) | 0
+      const shadeK = 0.69 + ((s >>> 0) / 4294967296) * 0.45
+      s = (Math.imul(s, 1664525) + 1013904223) | 0
+      const rRed = (s >>> 0) / 4294967296
+      s = (Math.imul(s, 1664525) + 1013904223) | 0
+      const rBlue = (s >>> 0) / 4294967296
+      m.setColorAt(m.count, tint.setRGB(shadeK * (0.91 + rRed * 0.15), shadeK, shadeK * (0.89 + rBlue * 0.19)))
+      m.setMatrixAt(m.count++, obj.matrix)
+      expandCrown(owner.baseBounds[q], X, h, Z, k, breadth)
+    }
+    const slabs = []
+    if (needFull) {
+      fx = x
+      fz = z
+      lastLight.copy(light)
+      lastForestClear = terrain.forestClear
+      shade.reset(x, z)
+      nearTrees.length = 0
+      for (const entry of trees) {
+        for (let q = 0; q < 4; q++) {
+          entry.farQuads[q].count = 0
+          entry.baseBounds[q].makeEmpty()
+        }
+      }
+      visit(
+        x,
+        z,
+        (X, Z, h, d2, seed, k, kind) => {
+          shade.tree(X, Z, k, kind === 3 ? 0.45 : kind === 2 ? 0.75 : 1)
+          if (d2 < nearZone2) nearTrees.push(X, Z, h, seed, k, kind)
+          else plantFarOnly(X, Z, h, seed, k, kind)
+        },
+        (...slab) => slabs.push(slab),
+      )
+      // Small gardens and stands around the town. Keep mapped buildings, road
+      // verges, stations and piste clearings free of additional trees.
+      const hCol = Math.floor(x / houseCell),
+        hRow = Math.floor(z / houseCell)
+      const hSpan = Math.ceil(1470 / houseCell)
+      for (let ci = hCol - hSpan; ci <= hCol + hSpan; ci++) {
+        for (let cj = hRow - hSpan; cj <= hRow + hSpan; cj++) {
+          const bucket = houseGrid.get(ci + cj * 65536)
+          if (!bucket) continue
+          for (const [X, Z, w, d, rot, n] of bucket) {
+            if (Math.abs(X - x) > 1470 || Math.abs(Z - z) > 1470 || terrain.liftClear?.(X, Z)) continue
+            let hs = (Math.imul(X * 10, 434281) ^ Math.imul(Z * 10, 224957)) | 0
+            hs = (Math.imul(hs, 1664525) + 1013904223) | 0
+            if ((hs >>> 0) / 4294967296 > 0.18) {
+              hs = (Math.imul(hs, 1664525) + 1013904223) | 0
+              const a = ((hs >>> 0) / 4294967296) * Math.PI * 2,
+                r = 5 + Math.max(w, d) * 0.57
+              const centerX = X + Math.sin(a) * r,
+                centerZ = Z + Math.cos(a) * r
+              hs = (Math.imul(hs, 1664525) + 1013904223) | 0
+              const nTrees = 6 + Math.round(((hs >>> 0) / 4294967296) * 7)
+              for (let i = 0; i < nTrees; i++) {
+                hs = (Math.imul(hs, 1664525) + 1013904223) | 0
+                const u = centerX + ((hs >>> 0) / 4294967296 - 0.5) * 19
+                hs = (Math.imul(hs, 1664525) + 1013904223) | 0
+                const v = centerZ + ((hs >>> 0) / 4294967296 - 0.5) * 19
+                if (land(u, v) !== 0 || nearStructure(land, u, v) || terrain.liftClear?.(u, v)) continue
+                const d2 = (u - x) ** 2 + (v - z) ** 2
+                if (d2 > 1430 ** 2) continue
+                const seed = Math.imul(u * 100, 131071) ^ Math.imul(v * 100, 524287)
+                const h = height(u, v)
+                const k = 0.54 + ((((Math.imul(seed, 1664525) + 1013904223) | 0) >>> 0) / 4294967296) * 0.79
+                const kind = species(u, v, h, seed)
+                shade.tree(u, v, k, kind === 3 ? 0.45 : kind === 2 ? 0.75 : 1)
+                if (d2 < nearZone2) nearTrees.push(u, v, h, seed, k, kind)
+                else plantFarOnly(u, v, h, seed, k, kind)
+              }
+            }
+            shade.house(X, Z, w, d, rot, n)
+          }
+        }
+      }
+      for (const entry of trees) {
+        for (let q = 0; q < 4; q++) entry.baseCounts[q] = entry.farQuads[q].count
+      }
+      shade.texture.needsUpdate = true
+    } else {
+      visit.rocks(x, z, (...slab) => slabs.push(slab))
+    }
+
+    // Near-field update: reset near layers and rewind far quadrants to the frozen outer shell.
+    contacts.length = 0
+    for (const entry of trees) {
+      entry.close.count = entry.branches.count = 0
+      if (entry.detail) entry.detail.count = 0
+      if (entry.alternate) entry.alternate.count = 0
+      for (let q = 0; q < 4; q++) {
+        entry.farQuads[q].count = entry.baseCounts[q]
+        entry.curBounds[q].copy(entry.baseBounds[q])
+      }
+    }
+    trunks.count = rocks.count = banks.count = 0
+    if (shrubs) shrubs.count = 0
+    let detailedRocks = 0
+    outcrops.forEach(({ near, far }) => {
+      near.count = far.count = 0
+    })
     // On bare ridges more rocks can be visible than fit in the instance
     // buffer. Fill it from the rider outwards so close rocks stay solid.
-    const slabs = []
-    visit(x, z, plant, (...slab) => slabs.push(slab))
     slabs.sort((a, b) => a[3] - b[3])
     slabs.length = Math.min(slabs.length, rockLimit)
     for (const [X, Z, h, d2, seed, size] of slabs) {
-      const rng = random(seed)
-      const angle = rng() * 6.28,
-        thickness = 0.45 + rng() * 0.79
+      let rs = (Math.imul(seed | 0, 1664525) + 1013904223) | 0
+      const angle = ((rs >>> 0) / 4294967296) * 6.28
+      rs = (Math.imul(rs, 1664525) + 1013904223) | 0
+      const thickness = 0.45 + ((rs >>> 0) / 4294967296) * 0.79
       // Keep the same footprint and clearance through loading, replays
       // and LOD changes. Only the rendering mesh varies with distance.
       const profile = thickness < 0.82 ? 1 : 0
@@ -353,11 +538,21 @@ export function woodland(scene, terrain, houses = [], contacts = [], art = {}) {
         0.46 * rise,
       ])
     }
-    function plant(X, Z, h, d2, seed, k, kind) {
+    const closeBase = small ? 30 : 49
+    const branchRange2 = (small ? 15 : 22) ** 2
+    const shrubRange2 = (small ? 23 : 36) ** 2
+    for (let idx = 0; idx < nearTrees.length; idx += 6) {
+      const X = nearTrees[idx],
+        Z = nearTrees[idx + 1],
+        h = nearTrees[idx + 2],
+        seed = nearTrees[idx + 3],
+        k = nearTrees[idx + 4],
+        kind = nearTrees[idx + 5]
+      const d2 = (X - x) ** 2 + (Z - z) ** 2
       const type = trees[kind]
-      const rng = random(seed)
-      rng() // The species used this roll.
-      const close = d2 < ((small ? 30 : 49) * clamp(k, 0.71, 1)) ** 2
+      let s = (Math.imul(seed | 0, 1664525) + 1013904223) | 0 // The species used this roll.
+      const closeDist = closeBase * clamp(k, 0.71, 1)
+      const close = d2 < closeDist * closeDist
       // Choose a silhouette from the tree seed, independent of camera and load order.
       const alternate = type.alternate && (seed >>> 8) % 5 < 2
       const detail = alternate ? type.alternate : type.detail
@@ -367,86 +562,79 @@ export function woodland(scene, terrain, houses = [], contacts = [], art = {}) {
         k > 0.66 &&
         (alternate || (seed >>> 0) % (kind > 1 ? 3 : 5) === 0) &&
         detail.count < detail.instanceMatrix.count
-      let m = detailed
-        ? detail
-        : close &&
-            type.close.count < type.close.instanceMatrix.count &&
-            trunks.count < trunks.instanceMatrix.count
-          ? type.close
-          : type.far
-      if (m.count >= m.instanceMatrix.count) {
-        m = trees.find(({ far }) => far.count < far.instanceMatrix.count)?.far
-        if (!m) return
+      let m,
+        farOwner = null,
+        farQuad = -1
+      if (detailed) m = detail
+      else if (close && type.close.count < type.close.instanceMatrix.count && trunks.count < trunks.instanceMatrix.count)
+        m = type.close
+      else {
+        const slot = pickFarSlot(type, X, Z)
+        if (!slot) continue
+        ;[farOwner, farQuad, m] = slot
       }
-      const breadth = 0.79 + rng() * 0.49
+      s = (Math.imul(s, 1664525) + 1013904223) | 0
+      const breadth = 0.79 + ((s >>> 0) / 4294967296) * 0.49
       // Root flare reaches about 32 cm at the snow line on both the
       // sculpted and procedural trees. Keep this independent of LOD.
       if (d2 < 45 ** 2) contacts.push([X, Z, playerRadius + 0.32 * k * breadth, 'tree', 11.51 * k])
       // Rotate around Y and shear the crown slightly in the wind.
       // Compose directly for the tens of thousands of distant trees.
-      const leanX = (rng() - 0.5) * 0.088 * k,
-        yaw = rng() * 6.28,
-        leanZ = (rng() - 0.5) * 0.088 * k
+      s = (Math.imul(s, 1664525) + 1013904223) | 0
+      const leanX = ((s >>> 0) / 4294967296 - 0.5) * 0.088 * k
+      s = (Math.imul(s, 1664525) + 1013904223) | 0
+      const yaw = ((s >>> 0) / 4294967296) * 6.28
+      s = (Math.imul(s, 1664525) + 1013904223) | 0
+      const leanZ = ((s >>> 0) / 4294967296 - 0.5) * 0.088 * k
       const c = Math.cos(yaw) * k * breadth,
-        s = Math.sin(yaw) * k * breadth
-      obj.matrix.set(c, leanX, s, X, 0, k, 0, h - 0.49 * k, -s, leanZ, c, Z, 0, 0, 0, 1)
-      const shadeK = 0.69 + rng() * 0.45
-      m.setColorAt(
-        m.count,
-        tint.setRGB(shadeK * (0.91 + rng() * 0.15), shadeK, shadeK * (0.89 + rng() * 0.19)),
-      )
+        sn = Math.sin(yaw) * k * breadth
+      obj.matrix.set(c, leanX, sn, X, 0, k, 0, h - 0.49 * k, -sn, leanZ, c, Z, 0, 0, 0, 1)
+      s = (Math.imul(s, 1664525) + 1013904223) | 0
+      const shadeK = 0.69 + ((s >>> 0) / 4294967296) * 0.45
+      s = (Math.imul(s, 1664525) + 1013904223) | 0
+      const rRed = (s >>> 0) / 4294967296
+      s = (Math.imul(s, 1664525) + 1013904223) | 0
+      const rBlue = (s >>> 0) / 4294967296
+      m.setColorAt(m.count, tint.setRGB(shadeK * (0.91 + rRed * 0.15), shadeK, shadeK * (0.89 + rBlue * 0.19)))
       m.setMatrixAt(m.count++, obj.matrix)
+      if (farOwner) expandCrown(farOwner.curBounds[farQuad], X, h, Z, k, breadth)
       if (m === type.close) {
         // Weathered grey on a bare larch, the painted bark on the others.
         trunks.setColorAt(trunks.count, kind === 3 ? tint.setRGB(0.78, 1.14, 1.4) : tint.setScalar(1))
         trunks.setMatrixAt(trunks.count++, obj.matrix)
       }
-      if (
-        !detailed &&
-        d2 < (small ? 15 : 22) ** 2 &&
-        type.branches.count < type.branches.instanceMatrix.count
-      ) {
+      if (!detailed && d2 < branchRange2 && type.branches.count < type.branches.instanceMatrix.count) {
         type.branches.setMatrixAt(type.branches.count++, obj.matrix)
       }
       // The open crowns let more light through beyond the live shadow map.
       // Low shoots at the trunk stay inside the tree well. Don't add any
       // collision proxies or consume new random draws in recorded runs.
-      if (shrubs && d2 < (small ? 23 : 36) ** 2 && (seed >>> 4) % 4 === 0)
+      if (shrubs && d2 < shrubRange2 && (seed >>> 4) % 4 === 0)
         placeBank(shrubs, X, Z, h - 0.17, 0.7 + 0.32 * k, yaw, 0.94)
-      shade.tree(X, Z, k, kind === 3 ? 0.45 : kind === 2 ? 0.75 : 1)
-      if (d2 < 48 ** 2) placeBank(banks, X, Z, h, (0.56 + rng() * 0.53) * k, rng() * 6.28, 0.8 + rng() * 0.4)
+      if (d2 < 48 ** 2) {
+        s = (Math.imul(s, 1664525) + 1013904223) | 0
+        const rSize = (s >>> 0) / 4294967296
+        s = (Math.imul(s, 1664525) + 1013904223) | 0
+        const rAng = (s >>> 0) / 4294967296
+        s = (Math.imul(s, 1664525) + 1013904223) | 0
+        const rThick = (s >>> 0) / 4294967296
+        placeBank(banks, X, Z, h, (0.56 + rSize * 0.53) * k, rAng * 6.28, 0.8 + rThick * 0.4)
+      }
     }
-    // Small gardens and stands around the town. Keep mapped buildings, road
-    // verges, stations and piste clearings free of additional trees.
-    for (const [X, Z, w, d, rot, n] of houses) {
-      if (Math.abs(X - x) > 1470 || Math.abs(Z - z) > 1470 || terrain.liftClear?.(X, Z)) continue
-      const rng = random(Math.imul(X * 10, 434281) ^ Math.imul(Z * 10, 224957))
-      if (rng() > 0.18) {
-        const a = rng() * Math.PI * 2,
-          r = 5 + Math.max(w, d) * 0.57
-        const centerX = X + Math.sin(a) * r,
-          centerZ = Z + Math.cos(a) * r
-        const nTrees = 6 + Math.round(rng() * 7)
-        for (let i = 0; i < nTrees; i++) {
-          const u = centerX + (rng() - 0.5) * 19,
-            v = centerZ + (rng() - 0.5) * 19
-          if (land(u, v) !== 0 || nearStructure(land, u, v) || terrain.liftClear?.(u, v)) continue
-          const d2 = (u - x) ** 2 + (v - z) ** 2
-          if (d2 > 1430 ** 2) continue
-          const seed = Math.imul(u * 100, 131071) ^ Math.imul(v * 100, 524287)
-          const h = height(u, v)
-          plant(u, v, h, d2, seed, 0.54 + random(seed)() * 0.79, species(u, v, h, seed))
+    for (const entry of trees) {
+      upload(entry.close)
+      upload(entry.branches)
+      upload(entry.detail)
+      upload(entry.alternate)
+      for (let q = 0; q < 4; q++) {
+        const mesh = entry.farQuads[q]
+        mesh.visible = mesh.count > 0
+        if (mesh.count > 0) {
+          mesh.boundingBox.copy(entry.curBounds[q])
+          mesh.boundingBox.getBoundingSphere(mesh.boundingSphere)
+          upload(mesh, needFull ? 0 : entry.baseCounts[q])
         }
       }
-      shade.house(X, Z, w, d, rot, n)
-    }
-    shade.texture.needsUpdate = true
-    for (const { close, far, branches, detail, alternate } of trees) {
-      upload(close)
-      upload(far)
-      upload(branches)
-      upload(detail)
-      upload(alternate)
     }
     upload(trunks)
     upload(rocks)

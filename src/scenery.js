@@ -74,6 +74,8 @@ export function ribbon(line, width, material, height, step = 1.75, lift = pisteT
   g.computeVertexNormals()
   const m = mesh(g, material)
   m.castShadow = false
+  m.matrixAutoUpdate = false
+  m.updateMatrixWorld(true)
   return m
 }
 const trailColors = [0x197945, 0x177dcc, red, navy, yellow]
@@ -151,16 +153,19 @@ export function scenery(view, a, snow) {
   const hut = group(scene),
     counter = group(scene),
     buildings = group(scene),
-    nearby = group(scene)
+    nearby = group(scene),
+    ribbons = group(scene)
+  nearby.matrixAutoUpdate = ribbons.matrixAutoUpdate = false
+  nearby.updateMatrixWorld(true)
+  ribbons.updateMatrixWorld(true)
   const bays = []
   const townCenter = piazza(scene, a.quarter, H, a.towers, bays)
   const inTown = townMask(a.quarter)
   addChurch(scene, H).catch((error) => console.warn('Sant’Edoardo model failed to load', error))
   const { road } = view.terrain,
     vehicle = buildCar(scene)
-  const runMat = new T.MeshLambertNodeMaterial({ side: T.DoubleSide })
-  const noise = new T.TextureLoader().load('./grain.png')
-  noise.wrapS = noise.wrapT = T.RepeatWrapping
+  const runMat = new T.MeshLambertNodeMaterial()
+  const noise = view.terrain.grain
   const slush = texture(noise, positionWorld.xz.div(35))
   const st = attribute('stripe', 'float').abs(),
     shoulder = st.add(slush.g.mul(0.73)).smoothstep(3.71, 4.86)
@@ -183,31 +188,58 @@ export function scenery(view, a, snow) {
   runMat.emissiveNode = vec3(1, 0.94, 0.85)
     .mul(pool.mul(gravel.add(0.57)).add(edgeLine))
     .mul(covered)
-  scene.add(ribbon(road, 9, runMat, road.asphalt, 2, 0))
-  roadTunnels(scene, road, noise)
-  const markings = new Batch()
-  for (let s = 0; s < road.len; s += 12) {
-    const [x, z] = at(road, s),
-      [X, Z] = at(road, s + 4)
-    markings.line(white, x, road.asphalt(x, z) + 0.031, z, X, road.asphalt(X, Z) + 0.031, Z, 0.067)
+  // Chunk the 42 km SP23 road, markings and roadside posts into 500 m segments
+  // so frustum culling discards ~90-95% of off-screen highway geometry.
+  const roadChunk = 500
+  const roadGroup = group(scene)
+  for (let start = 0; start < road.len; start += roadChunk) {
+    const end = Math.min(road.len, start + roadChunk)
+    const seg = ribbon(road, 9, runMat, road.asphalt, 2, 0, start, end)
+    seg.geometry.computeBoundingSphere()
+    seg.renderOrder = -1
+    roadGroup.add(seg)
   }
-  markings.bake(scene)
-  const edgePosts = new Batch()
-  const roadside = [],
-    flexible = []
-  for (let d = 0; d < road.len; d += 35) {
-    if (tunnelDepth(d) > -2) continue
-    const r = bearing(at(road, d), at(road, d + 2))
-    for (const s of [-1, 1]) {
-      const [x, z] = point(at(road, d), r + 1.57, 5.13 * s),
-        y = H(x, z)
-      roadside.push([x, z, 0.108, 0.136, r])
-      edgePosts.box(white, x, y + 0.44, z, 0.108, 1.12, 0.136, 0, r)
-      edgePosts.box(navy, x, y + 0.875, z, 0.115, 0.236, 0.143, 0, r)
-      edgePosts.box(red, x, y + 0.875, z, 0.083, 0.1, 0.152, 0, r)
+  roadTunnels(scene, road, noise)
+  for (let start = 0; start < road.len; start += roadChunk) {
+    const end = Math.min(road.len, start + roadChunk)
+    const markings = new Batch()
+    for (let s = Math.ceil(start / 12) * 12; s < end; s += 12) {
+      const [x, z] = at(road, s),
+        [X, Z] = at(road, s + 4)
+      markings.line(white, x, road.asphalt(x, z) + 0.031, z, X, road.asphalt(X, Z) + 0.031, Z, 0.067)
+    }
+    if (markings.i.length) {
+      const m = markings.bake(roadGroup)
+      m.castShadow = false
+      m.geometry.computeBoundingSphere()
     }
   }
-  edgePosts.bake(scene)
+  const roadside = [],
+    flexible = []
+  for (let start = 0; start < road.len; start += roadChunk) {
+    const end = Math.min(road.len, start + roadChunk)
+    const edgePosts = new Batch()
+    for (let d = Math.ceil(start / 35) * 35; d < end; d += 35) {
+      if (tunnelDepth(d) > -2) continue
+      const r = bearing(at(road, d), at(road, d + 2))
+      for (const s of [-1, 1]) {
+        const [x, z] = point(at(road, d), r + 1.57, 5.13 * s),
+          y = H(x, z)
+        roadside.push([x, z, 0.108, 0.136, r])
+        edgePosts.box(white, x, y + 0.44, z, 0.108, 1.12, 0.136, 0, r)
+        edgePosts.box(navy, x, y + 0.875, z, 0.115, 0.236, 0.143, 0, r)
+        edgePosts.box(red, x, y + 0.875, z, 0.083, 0.1, 0.152, 0, r)
+      }
+    }
+    if (edgePosts.i.length) {
+      const m = edgePosts.bake(roadGroup)
+      m.geometry.computeBoundingSphere()
+    }
+  }
+  roadGroup.updateMatrixWorld(true)
+  roadGroup.traverse((o) => {
+    o.matrixAutoUpdate = false
+  })
   const solids = [],
     lanes = [],
     barriers = []
@@ -292,26 +324,65 @@ export function scenery(view, a, snow) {
   poles.maskShadowNode = bool(true)
   let rx = Infinity,
     rz = Infinity
-  let stake
-  const paints = []
+  let stake, stakeMat
+  const trailRGB = trailColors.map((hex) => new T.Color(hex))
   if (typeof window !== 'undefined') {
     loadModel('red-stake').then((model) => {
       stake = model?.getObjectByProperty('isMesh', true)
       if (!stake) return
       // Keep the neutral retroreflectors, black foot and weathering. Only
-      // recolour the red enamel so the post agrees with its piste disc.
-      for (const tint of trailColors) {
-        const paint = new T.MeshStandardNodeMaterial().copy(stake.material)
-        const texel = texture(paint.map)
-        const enamel = smoothstep(0.025, 0.22, texel.r.sub(texel.g.max(texel.b)))
-        paint.colorNode = mix(texel.rgb, vec3(new T.Color(tint)).mul(texel.r), enamel)
-        paint.maskNode = poles.maskNode
-        paint.maskShadowNode = bool(true)
-        paints.push(paint)
-      }
+      // recolour the red enamel via per-instance attribute so all 5 trail
+      // difficulties share one compiled shader and one instanced draw call.
+      stakeMat = new T.MeshStandardNodeMaterial().copy(stake.material)
+      const texel = texture(stakeMat.map)
+      const enamel = smoothstep(0.025, 0.22, texel.r.sub(texel.g.max(texel.b)))
+      stakeMat.colorNode = mix(texel.rgb, attribute('stakeTint', 'vec3').mul(texel.r), enamel)
+      stakeMat.maskNode = poles.maskNode
+      stakeMat.maskShadowNode = bool(true)
       rx = Infinity
     })
   }
+  // Spatial grid for piste runs + per-run ribbon cache with hysteresis so
+  // moving 100 m reuses already-built ribbons instead of rebuilding all nearby runs.
+  const runCell = 400
+  const runGrid = new Map()
+  const runMeta = a.runs.map((r, id) => {
+    if (r.diff === 4) return null
+    if (!r.s) prepare(r)
+    let minX = Infinity,
+      maxX = -Infinity,
+      minZ = Infinity,
+      maxZ = -Infinity
+    for (const [x, z] of r.p) {
+      if (x < minX) minX = x
+      if (x > maxX) maxX = x
+      if (z < minZ) minZ = z
+      if (z > maxZ) maxZ = z
+    }
+    const pad = (r.widths ? Math.max(...r.widths) : r.width) * 0.5 + 10
+    minX -= pad
+    maxX += pad
+    minZ -= pad
+    maxZ += pad
+    const x0 = Math.floor(minX / runCell),
+      x1 = Math.floor(maxX / runCell)
+    const z0 = Math.floor(minZ / runCell),
+      z1 = Math.floor(maxZ / runCell)
+    const entry = { r, id, minX, maxX, minZ, maxZ }
+    for (let cx = x0; cx <= x1; cx++)
+      for (let cz = z0; cz <= z1; cz++) {
+        const k = cx + cz * 65536
+        let bucket = runGrid.get(k)
+        if (!bucket) {
+          bucket = []
+          runGrid.set(k, bucket)
+        }
+        bucket.push(entry)
+      }
+    return entry
+  })
+  const ribbonCache = new Map()
+  const seenRuns = new Set()
   function tracks(p) {
     if (Math.hypot(p[0] - rx, p[1] - rz) < 100) return
     ;[rx, rz] = p
@@ -324,53 +395,111 @@ export function scenery(view, a, snow) {
     disposeGroup(nearby)
     const b = new Batch()
     signs.add(nearby, b, p)
-    const stakes = paints.map(() => [])
+    const stakeMatrices = []
+    const stakeColors = []
     const faces = new Batch(),
       uv = []
-    for (const r of a.runs) {
-      if (r.diff === 4) continue
-      const { d, s } = nearest(r, p)
-      if (d > 375) continue
-      const low = Math.max(0, s - 415),
-        high = Math.min(r.len, s + 415)
-      // Clip the mesh only. Keep tangents, widths and groomer marks in the
-      // full run's distance coordinates as the player moves down the hill.
-      nearby.add(ribbon(r, r.width, surface, H, 1.75, pisteThickness, low, high))
-      for (let j = Math.ceil(low / 52) * 52; j < high; j += 52) {
-        const rot = bearing(at(r, j - 7), at(r, j + 7)),
-          halfWidth = widthAt(r, j) * 0.5
-        for (const sign of [-1, 1]) {
-          const [x, z] = point(at(r, j), rot + Math.PI / 2, halfWidth * sign),
-            y = H(x, z),
-            c = trailColors[r.diff]
-          // A verge on one route can be mid-run on the next at a junction.
-          if (snow?.contains(x, z, 1) || signs.clear(x, z)) continue
-          if (lines.stations.some((st) => distance(st.center, [x, z]) < 11 || distance(st.lane, [x, z]) < 7))
+    seenRuns.clear()
+    const cx0 = Math.floor((rx - 375) / runCell),
+      cx1 = Math.floor((rx + 375) / runCell)
+    const cz0 = Math.floor((rz - 375) / runCell),
+      cz1 = Math.floor((rz + 375) / runCell)
+    for (let cx = cx0; cx <= cx1; cx++)
+      for (let cz = cz0; cz <= cz1; cz++) {
+        const bucket = runGrid.get(cx + cz * 65536)
+        if (!bucket) continue
+        for (const entry of bucket) {
+          if (seenRuns.has(entry.id)) continue
+          seenRuns.add(entry.id)
+          if (rx < entry.minX - 375 || rx > entry.maxX + 375 || rz < entry.minZ - 375 || rz > entry.maxZ + 375)
             continue
-          if ((x - rx) ** 2 + (z - rz) ** 2 < 125 ** 2) flexible.push([x, z, 0.104, 0.104, rot])
-          if (stake && (x - rx) ** 2 + (z - rz) ** 2 < 200 ** 2)
-            stakes[r.diff].push(new T.Matrix4().makeRotationY(rot).setPosition(x, y - 0.46, z))
-          else
-            b.line(c, x, y - 0.46, z, x, y + 2.1, z, 0.052).line(white, x, y + 1.61, z, x, y + 1.89, z, 0.059)
-          if (sign === 1 || j % 104 === 0) b.line(c, x, y - 0.15, z, x, y + 1, z, 0.17)
-          if (j % 156 === 52 && sign === (j % 312 === 52 ? 1 : -1))
-            discs.add(b, faces, uv, r, x, y + 2.13, z, rot + Math.PI + sign * 0.31)
+          const r = entry.r
+          const { d, s } = nearest(r, p)
+          if (d > 375) continue
+          const low = Math.max(0, s - 415),
+            high = Math.min(r.len, s + 415)
+          // Cache ribbons with a 150 m longitudinal margin so consecutive 100 m
+          // steps reuse existing meshes without recomputing vertex normals.
+          let cached = ribbonCache.get(entry.id)
+          if (!cached || low < cached.low || high > cached.high) {
+            if (cached) {
+              ribbons.remove(cached.mesh)
+              cached.mesh.geometry.dispose()
+            }
+            const cLow = Math.max(0, s - 565),
+              cHigh = Math.min(r.len, s + 565)
+            const m = ribbon(r, r.width, surface, H, 1.75, pisteThickness, cLow, cHigh)
+            m.renderOrder = -1
+            m.geometry.computeBoundingSphere()
+            ribbons.add(m)
+            cached = { mesh: m, low: cLow, high: cHigh }
+            ribbonCache.set(entry.id, cached)
+          }
+          for (let j = Math.ceil(low / 52) * 52; j < high; j += 52) {
+            const rot = bearing(at(r, j - 7), at(r, j + 7)),
+              halfWidth = widthAt(r, j) * 0.5
+            for (const sign of [-1, 1]) {
+              const [x, z] = point(at(r, j), rot + Math.PI / 2, halfWidth * sign),
+                y = H(x, z),
+                c = trailColors[r.diff]
+              // A verge on one route can be mid-run on the next at a junction.
+              if (snow?.contains(x, z, 1) || signs.clear(x, z)) continue
+              if (lines.stations.some((st) => distance(st.center, [x, z]) < 11 || distance(st.lane, [x, z]) < 7))
+                continue
+              if ((x - rx) ** 2 + (z - rz) ** 2 < 125 ** 2) flexible.push([x, z, 0.104, 0.104, rot])
+              if (stake && stakeMat && (x - rx) ** 2 + (z - rz) ** 2 < 200 ** 2) {
+                stakeMatrices.push(new T.Matrix4().makeRotationY(rot).setPosition(x, y - 0.46, z))
+                const col = trailRGB[r.diff]
+                stakeColors.push(col.r, col.g, col.b)
+              } else
+                b.line(c, x, y - 0.46, z, x, y + 2.1, z, 0.052).line(white, x, y + 1.61, z, x, y + 1.89, z, 0.059)
+              if (sign === 1 || j % 104 === 0) b.line(c, x, y - 0.15, z, x, y + 1, z, 0.17)
+              if (j % 156 === 52 && sign === (j % 312 === 52 ? 1 : -1))
+                discs.add(b, faces, uv, r, x, y + 2.13, z, rot + Math.PI + sign * 0.31)
+            }
+          }
         }
       }
+    // Dispose cached ribbons beyond 450 m hysteresis threshold.
+    for (const [id, cached] of ribbonCache) {
+      const entry = runMeta[id]
+      if (
+        !seenRuns.has(id) ||
+        rx < entry.minX - 450 ||
+        rx > entry.maxX + 450 ||
+        rz < entry.minZ - 450 ||
+        rz > entry.maxZ + 450 ||
+        nearest(entry.r, p).d > 450
+      ) {
+        ribbons.remove(cached.mesh)
+        cached.mesh.geometry.dispose()
+        ribbonCache.delete(id)
+      }
     }
-    stakes.forEach((placements, level) => {
-      if (!placements.length) return
-      const posts = new T.InstancedMesh(stake.geometry, paints[level], placements.length)
-      posts.name = 'Reflectors-' + level
+    if (stakeMatrices.length) {
+      const geo = stake.geometry.clone()
+      geo.setAttribute('stakeTint', new T.InstancedBufferAttribute(new Float32Array(stakeColors), 3))
+      const posts = new T.InstancedMesh(geo, stakeMat, stakeMatrices.length)
+      posts.name = 'Reflectors'
       posts.castShadow = posts.receiveShadow = true
-      placements.forEach((matrix, i) => posts.setMatrixAt(i, matrix))
+      posts.matrixAutoUpdate = false
+      stakeMatrices.forEach((matrix, i) => posts.setMatrixAt(i, matrix))
+      posts.computeBoundingSphere()
+      posts.updateMatrixWorld(true)
       nearby.add(posts)
-    })
-    if (b.i.length) mesh(b.geom(), poles, nearby)
+    }
+    if (b.i.length) {
+      const poleMesh = mesh(b.geom(), poles, nearby)
+      poleMesh.matrixAutoUpdate = false
+      poleMesh.updateMatrixWorld(true)
+    }
     if (uv.length) {
       const geometry = faces.geom()
       geometry.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
-      mesh(geometry, discs.material, nearby).castShadow = false
+      const discMesh = mesh(geometry, discs.material, nearby)
+      discMesh.castShadow = false
+      discMesh.matrixAutoUpdate = false
+      discMesh.updateMatrixWorld(true)
     }
   }
   function update(p, time, ride, mode, clock, queue) {

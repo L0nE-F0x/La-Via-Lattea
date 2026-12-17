@@ -1,5 +1,5 @@
 import * as T from 'three/webgpu'
-import { group, Batch, label, mesh, mix } from './geometry.js'
+import { group, Batch, label, mesh, mix, solid } from './geometry.js'
 import { approach, gateV, isChair, place, queueAt, release, smooth } from './lift-system.js'
 import { unloadHeight } from './unload.js'
 
@@ -12,6 +12,42 @@ const ink = 0x18273a,
 const redLamp = new T.MeshBasicMaterial({ color: 0xff2712 })
 const greenLamp = new T.MeshBasicMaterial({ color: 0x41ffc4 })
 const amberLamp = new T.MeshBasicMaterial({ color: 0xffb321 })
+const signPlaneGeo = new T.PlaneGeometry(4.2, 0.62)
+signPlaneGeo.userData.shared = true
+const frontLampGeo = new T.BoxGeometry(0.173, 0.075, 0.035)
+frontLampGeo.userData.shared = true
+const topLampGeo = new T.BoxGeometry(0.21, 0.042, 0.36)
+topLampGeo.userData.shared = true
+let sharedArmGeo
+function armGeometry() {
+  if (sharedArmGeo) return sharedArmGeo
+  const arm = new Batch()
+  arm.box(white, -0.48, 0, 0, 0.96, 0.089, 0.066)
+  for (let i = 0; i < 3; i++) arm.box(red, -0.22 - 0.29 * i, 0, 0, 0.17, 0.094, 0.071)
+  arm.ball(ink, -0.048, 0, 0, 0.093, 0.095, 0.101)
+  sharedArmGeo = arm.geom()
+  sharedArmGeo.userData.shared = true
+  return sharedArmGeo
+}
+const MAX_GATE_SIGNS = 24
+const gateSignLRU = new Map()
+function gateSignMaterial(text) {
+  let mat = gateSignLRU.get(text)
+  if (mat) {
+    gateSignLRU.delete(text)
+    gateSignLRU.set(text, mat)
+    return mat
+  }
+  mat = label(text, '#13263b', '#fff9e2')
+  gateSignLRU.set(text, mat)
+  if (gateSignLRU.size > MAX_GATE_SIGNS) {
+    const [oldKey, oldMat] = gateSignLRU.entries().next().value
+    gateSignLRU.delete(oldKey)
+    oldMat.map?.dispose()
+    oldMat.dispose()
+  }
+  return mat
+}
 
 // The incoming lane has its own snow apron. Use the same cross sections
 // for the surface under the skis and the visible bank down to the piste.
@@ -258,10 +294,11 @@ export function gate(parent, st) {
     for (const inset of [0.76, 2.02])
       b.box(steel, rail + side * inset, head, gateV + 0.155, 0.094, 0.51, 0.049)
   }
-  st.sign ??= label(l.name.toUpperCase() + '   /   ' + (st.dir === 1 ? '↑' : '↓'), '#13263b', '#fff9e2')
-  const sign = mesh(new T.PlaneGeometry(4.2, 0.62), st.sign, root, rail, head, gateV - 0.121)
+  const signText = l.name.toUpperCase() + '   /   ' + (st.dir === 1 ? '↑' : '↓')
+  const sign = mesh(signPlaneGeo, gateSignMaterial(signText), root, rail, head, gateV - 0.121)
   sign.rotation.y = Math.PI
   sign.castShadow = false
+  const armGeo = armGeometry()
   for (const lane of [-1, 0, 1]) {
     const x = rail + lane * 1.23 + 0.512,
       h = y(x, gateV),
@@ -275,15 +312,21 @@ export function gate(parent, st) {
       .box(ink, x - 0.13, h + 1.15, z, 0.009, 0.081, 0.069)
       .box(ink, x, h + 1.34, z, 0.23, 0.047, 0.399)
       .box(steel, x, h + 0.74, z + 0.313, 0.181, 0.207, 0.253)
-    const lamp = mesh(new T.BoxGeometry(0.173, 0.075, 0.035), redLamp, root, x, h + 1.207, z - 0.239)
-    const top = mesh(new T.BoxGeometry(0.21, 0.042, 0.36), redLamp, root, x, h + 1.386, z)
-    const arm = new Batch()
-    arm.box(white, -0.48, 0, 0, 0.96, 0.089, 0.066)
-    for (let i = 0; i < 3; i++) arm.box(red, -0.22 - 0.29 * i, 0, 0, 0.17, 0.094, 0.071)
-    arm.ball(ink, -0.048, 0, 0, 0.093, 0.095, 0.101)
-    arms.push({ arm: arm.bake(root, x, h + 0.74, z + 0.42), lamp, top, lane })
+    const lamp = mesh(frontLampGeo, redLamp, root, x, h + 1.207, z - 0.239)
+    const top = mesh(topLampGeo, redLamp, root, x, h + 1.386, z)
+    lamp.castShadow = top.castShadow = false
+    const armMesh = mesh(armGeo, solid, root, x, h + 0.74, z + 0.42)
+    arms.push({ arm: armMesh, lamp, top, lane })
   }
-  b.bake(root)
+  const body = b.bake(root)
+  root.updateMatrixWorld(true)
+  root.matrixAutoUpdate = false
+  body.matrixAutoUpdate = false
+  sign.matrixAutoUpdate = false
+  for (const { lamp, top } of arms) {
+    lamp.matrixAutoUpdate = false
+    top.matrixAutoUpdate = false
+  }
   return (clock, queue) => {
     const op = l.ops,
       now = clock.now

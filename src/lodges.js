@@ -388,10 +388,15 @@ function addBasementCourse(b, x, h, z, w, d, r, i, base, height, tint, scale = 1
 }
 
 // Most balconies are still in view when the player crosses a streaming
-// boundary. Reuse their meshes and only replace the single distant batch.
+// boundary. Merge permanent non-GLB detailed buildings per 150 m spatial cell
+// (collapsing ~28 draws -> ~4-6) while keeping temporary GLB fallbacks
+// individually removable as soon as their instanced model finishes loading.
 export function village(parent, options = {}) {
   const nearby = new Map()
   const active = new Set()
+  const cells = new Map()
+  const cellSize = 150
+  let pendingCells = new Map()
   const detailed = facades(
     parent,
     (id) => {
@@ -410,6 +415,7 @@ export function village(parent, options = {}) {
     begin() {
       detailed.begin()
       active.clear()
+      pendingCells = new Map()
       b = new Buildings()
     },
     add(x, z, h, w, d, r, f, i, detail, door) {
@@ -437,16 +443,24 @@ export function village(parent, options = {}) {
         addBasementCourse(b, x, h, z, w, d, r, i, -6.24, 6.255, tint, 0.986)
         if (door || f >= 3) addBasementCourse(b, x, h, z, w, d, r, i, -9.8, 3.56, tint, 0.986)
         if (detailed.add(key, i, x, h, z, yaw, width, depth, f)) return
-      } else if (door) {
-        addBasementCourse(b, x, h, z, w, d, r, i, -9.36, 3.12, tint)
+        active.add(i)
+        if (!nearby.has(i)) {
+          const house = mesh(lodge(w, d, f, i, { key, yaw: yaw - r, basement: false }), lodgeMaterial, parent, x, h, z)
+          house.rotation.y = r
+          house.matrixAutoUpdate = false
+          house.updateMatrixWorld(true)
+          nearby.set(i, house)
+        }
+        return
       }
-      active.add(i)
-      if (!nearby.has(i)) {
-        const guide = key ? { key, yaw: yaw - r, basement: false } : null
-        const house = mesh(lodge(w, d, f, i, guide), lodgeMaterial, parent, x, h, z)
-        house.rotation.y = r
-        nearby.set(i, house)
+      if (door) addBasementCourse(b, x, h, z, w, d, r, i, -9.36, 3.12, tint)
+      const ck = Math.floor(x / cellSize) + Math.floor(z / cellSize) * 65536
+      let list = pendingCells.get(ck)
+      if (!list) {
+        list = []
+        pendingCells.set(ck, list)
       }
+      list.push([x, h, z, w, d, r, f, i])
     },
     finish() {
       detailed.finish()
@@ -455,9 +469,33 @@ export function village(parent, options = {}) {
         remove(house)
         nearby.delete(id)
       }
+      for (const [ck, entry] of cells) {
+        if (!pendingCells.has(ck)) {
+          remove(entry.mesh)
+          cells.delete(ck)
+        }
+      }
+      for (const [ck, list] of pendingCells) {
+        const sig = list.map((item) => item[7]).join(',')
+        const existing = cells.get(ck)
+        if (existing && existing.sig === sig) continue
+        if (existing) remove(existing.mesh)
+        const cellBatch = new Buildings()
+        for (const [x, h, z, w, d, r, f, i] of list) shell(cellBatch, x, h, z, w, d, r, f, i, true, null)
+        const m = mesh(cellBatch.geom(), lodgeMaterial, parent)
+        m.geometry.computeBoundingSphere()
+        m.matrixAutoUpdate = false
+        m.updateMatrixWorld(true)
+        cells.set(ck, { sig, mesh: m })
+      }
+      pendingCells = new Map()
       if (far) remove(far)
       far = b.i.length ? mesh(b.geom(), lodgeMaterial, parent) : null
-      if (far) far.castShadow = false
+      if (far) {
+        far.castShadow = false
+        far.matrixAutoUpdate = false
+        far.updateMatrixWorld(true)
+      }
       b = null
     },
   }

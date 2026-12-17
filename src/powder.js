@@ -75,24 +75,102 @@ export function particles(scene, geometry, capacity, map = null) {
   const mesh = new T.InstancedMesh(geometry, material, capacity)
   mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
   mesh.count = 0
+  mesh.visible = false
   mesh.frustumCulled = false
+  mesh.matrixAutoUpdate = false
+  mesh.updateMatrixWorld(true)
   scene.add(mesh)
-  const obj = new T.Object3D()
+  const matArr = mesh.instanceMatrix.array
+  const colArr = color.array
   function draw(x, y, z, width, height, alpha, shade, orientation, spin) {
-    if (mesh.count === capacity || alpha <= 0) return
-    obj.position.set(x, y, z)
-    obj.scale.set(width, height, width)
+    const idx = mesh.count
+    if (idx === capacity || alpha <= 0) return
+    const o = idx * 16
     if (orientation) {
-      obj.quaternion.copy(orientation)
-      obj.rotateZ(spin)
-    } else obj.rotation.set(spin, 0.31 * spin, 0.65 * spin)
-    obj.updateMatrix()
-    color.setXYZW(mesh.count, shade, shade, shade, alpha)
-    mesh.setMatrixAt(mesh.count++, obj.matrix)
+      const qx = orientation.x,
+        qy = orientation.y,
+        qz = orientation.z,
+        qw = orientation.w
+      const xx = qx * qx,
+        yy = qy * qy,
+        zz = qz * qz
+      const xy = qx * qy,
+        xz = qx * qz,
+        yz = qy * qz
+      const wx = qw * qx,
+        wy = qw * qy,
+        wz = qw * qz
+      const r00 = 1 - 2 * (yy + zz),
+        r10 = 2 * (xy + wz),
+        r20 = 2 * (xz - wy)
+      const r01 = 2 * (xy - wz),
+        r11 = 1 - 2 * (xx + zz),
+        r21 = 2 * (yz + wx)
+      const r02 = 2 * (xz + wy),
+        r12 = 2 * (yz - wx),
+        r22 = 1 - 2 * (xx + yy)
+      const cs = Math.cos(spin),
+        sn = Math.sin(spin)
+      matArr[o] = (r00 * cs + r01 * sn) * width
+      matArr[o + 1] = (r10 * cs + r11 * sn) * width
+      matArr[o + 2] = (r20 * cs + r21 * sn) * width
+      matArr[o + 3] = 0
+      matArr[o + 4] = (r01 * cs - r00 * sn) * height
+      matArr[o + 5] = (r11 * cs - r10 * sn) * height
+      matArr[o + 6] = (r21 * cs - r20 * sn) * height
+      matArr[o + 7] = 0
+      matArr[o + 8] = r02 * width
+      matArr[o + 9] = r12 * width
+      matArr[o + 10] = r22 * width
+      matArr[o + 11] = 0
+    } else {
+      const a = spin,
+        b = 0.31 * spin,
+        g = 0.65 * spin
+      const ca = Math.cos(a),
+        sa = Math.sin(a)
+      const cb = Math.cos(b),
+        sb = Math.sin(b)
+      const cg = Math.cos(g),
+        sg = Math.sin(g)
+      const ae = ca * cg,
+        af = ca * sg,
+        be = sa * cg,
+        bf = sa * sg
+      matArr[o] = cb * cg * width
+      matArr[o + 1] = (af + be * sb) * width
+      matArr[o + 2] = (bf - ae * sb) * width
+      matArr[o + 3] = 0
+      matArr[o + 4] = -cb * sg * height
+      matArr[o + 5] = (ae - bf * sb) * height
+      matArr[o + 6] = (be + af * sb) * height
+      matArr[o + 7] = 0
+      matArr[o + 8] = sb * width
+      matArr[o + 9] = -sa * cb * width
+      matArr[o + 10] = ca * cb * width
+      matArr[o + 11] = 0
+    }
+    matArr[o + 12] = x
+    matArr[o + 13] = y
+    matArr[o + 14] = z
+    matArr[o + 15] = 1
+    const c = idx * 4
+    colArr[c] = shade
+    colArr[c + 1] = shade
+    colArr[c + 2] = shade
+    colArr[c + 3] = alpha
+    mesh.count = idx + 1
   }
   function finish() {
-    if (!mesh.count) return
-    color.needsUpdate = mesh.instanceMatrix.needsUpdate = true
+    const n = mesh.count
+    mesh.visible = n > 0
+    if (!n) return
+    color.clearUpdateRanges()
+    color.addUpdateRange(0, n * 4)
+    color.needsUpdate = true
+    mesh.instanceMatrix.clearUpdateRanges()
+    mesh.instanceMatrix.addUpdateRange(0, n * 16)
+    mesh.instanceMatrix.needsUpdate = true
   }
   return { mesh, draw, finish }
 }
@@ -125,6 +203,7 @@ export function powderSpray(scene, camera, terrain, prefs, pisteHeight) {
   }
   const pool = Array.from({ length: small ? 500 : 1120 }, () => ({ life: 0 }))
   let cursor = 0,
+    activeCount = 0,
     cost = 0,
     haze = 0,
     lastTime = 0,
@@ -177,7 +256,10 @@ export function powderSpray(scene, camera, terrain, prefs, pisteHeight) {
     const elapsed = t - lastTime
     const moved = (x - x0) ** 2 + (z - z0) ** 2
     if (elapsed < 0 || elapsed > 0.6 || moved > 100) {
-      for (const item of pool) item.life = 0
+      if (activeCount) {
+        for (const item of pool) item.life = 0
+        activeCount = 0
+      }
       haze = cost = 0
       x0 = x
       z0 = z
@@ -240,6 +322,7 @@ export function powderSpray(scene, camera, terrain, prefs, pisteHeight) {
         else cost--
         const item = pool[cursor]
         cursor = (cursor + 1) % pool.length
+        if (!item.life) activeCount++
         const side = rng() * 2 - 1 < bias ? 1 : -1
         const fraction = landing ? 1 : rng()
         const along = tail + rng() * length
@@ -275,72 +358,76 @@ export function powderSpray(scene, camera, terrain, prefs, pisteHeight) {
     }
     x0 = x
     z0 = z
-    for (const item of pool) {
-      if (!item.life) continue
-      const step = item.born ?? dt
-      item.born = null
-      item.age += step
-      const f = item.age / item.life
-      if (f >= 1) {
-        item.life = 0
-        continue
-      }
-      const dust = item.dust
-      if (dust) {
-        // Integrate exponential drag exactly so a low frame rate leaves
-        // the same plume, including partially elapsed birth frames.
-        const drag = 1 - Math.exp(-3.08 * step)
-        const span = drag / 3.08
-        item.x += item.vx * span + 0.91 * (step - span)
-        item.z += item.vz * span + 0.26 * (step - span)
-        item.y += item.vy * span - 0.42 * (step - span)
-        item.vx = mix(item.vx, 0.91, drag)
-        item.vz = mix(item.vz, 0.26, drag)
-        item.vy = mix(item.vy, -0.42, drag)
-      } else {
-        item.x += item.vx * step
-        item.z += item.vz * step
-        item.y += step * (item.vy - 4.905 * step)
-        item.vy -= 9.81 * step
-      }
-      const ground = H(item.x, item.z) + item.rise
-      if (item.y < ground) {
-        if (!dust) {
+    if (activeCount) {
+      for (const item of pool) {
+        if (!item.life) continue
+        const step = item.born ?? dt
+        item.born = null
+        item.age += step
+        const f = item.age / item.life
+        if (f >= 1) {
           item.life = 0
+          activeCount--
           continue
         }
-        item.y = ground + 0.013
-      }
-      const alpha = item.alpha * (1 - f * f)
-      const eye = camera.position
-      const d2 = (item.x - eye.x) ** 2 + (item.y - eye.y) ** 2 + (item.z - eye.z) ** 2
-      if (dust) {
-        // A short, dense sheet of snow fans out from the cut. It loses
-        // its shape in the wind as the fine crystals settle.
-        const sheet = item.wake * (1 - f) ** 3
-        const r = item.size * (0.17 + 0.37 * sheet + 1.41 * Math.sqrt(f))
-        // Fade soft billows before they clip the chase camera. Dense
-        // crystals still show through the more translucent wake.
-        const clear = clamp((d2 - r * r * 0.59) / 5.21)
-        const light =
-          (0.71 + 0.25 * clamp((item.y - ground) * 2) + 0.068 * Math.cos(item.phase)) * shade(item.x, item.z)
-        clouds.draw(
-          item.x,
-          // Let the thin skirt meet the ground. Cutting the bright
-          // centre of a billow at the snow plane leaves a straight seam.
-          Math.max(item.y, ground + (0.29 + 0.06 * sheet) * r),
-          item.z,
-          r * (1.18 + 0.67 * sheet),
-          r * (1 - 0.25 * sheet),
-          alpha * (1 - 0.48 * f) * clear,
-          light,
-          camera.quaternion,
-          item.phase * (1 - 0.9 * item.wake) + f * 0.68,
-        )
-      } else {
-        const clear = clamp((d2 - 0.24) / 1.91)
-        const r = item.size * (1 - 0.55 * f) * (0.52 + 0.48 * clear)
-        chips.draw(item.x, item.y, item.z, r, r * 1.38, alpha * clear, 1.18, null, item.phase + f * 12)
+        const dust = item.dust
+        if (dust) {
+          // Integrate exponential drag exactly so a low frame rate leaves
+          // the same plume, including partially elapsed birth frames.
+          const drag = 1 - Math.exp(-3.08 * step)
+          const span = drag / 3.08
+          item.x += item.vx * span + 0.91 * (step - span)
+          item.z += item.vz * span + 0.26 * (step - span)
+          item.y += item.vy * span - 0.42 * (step - span)
+          item.vx = mix(item.vx, 0.91, drag)
+          item.vz = mix(item.vz, 0.26, drag)
+          item.vy = mix(item.vy, -0.42, drag)
+        } else {
+          item.x += item.vx * step
+          item.z += item.vz * step
+          item.y += step * (item.vy - 4.905 * step)
+          item.vy -= 9.81 * step
+        }
+        const ground = H(item.x, item.z) + item.rise
+        if (item.y < ground) {
+          if (!dust) {
+            item.life = 0
+            activeCount--
+            continue
+          }
+          item.y = ground + 0.013
+        }
+        const alpha = item.alpha * (1 - f * f)
+        const eye = camera.position
+        const d2 = (item.x - eye.x) ** 2 + (item.y - eye.y) ** 2 + (item.z - eye.z) ** 2
+        if (dust) {
+          // A short, dense sheet of snow fans out from the cut. It loses
+          // its shape in the wind as the fine crystals settle.
+          const sheet = item.wake * (1 - f) ** 3
+          const r = item.size * (0.17 + 0.37 * sheet + 1.41 * Math.sqrt(f))
+          // Fade soft billows before they clip the chase camera. Dense
+          // crystals still show through the more translucent wake.
+          const clear = clamp((d2 - r * r * 0.59) / 5.21)
+          const light =
+            (0.71 + 0.25 * clamp((item.y - ground) * 2) + 0.068 * Math.cos(item.phase)) * shade(item.x, item.z)
+          clouds.draw(
+            item.x,
+            // Let the thin skirt meet the ground. Cutting the bright
+            // centre of a billow at the snow plane leaves a straight seam.
+            Math.max(item.y, ground + (0.29 + 0.06 * sheet) * r),
+            item.z,
+            r * (1.18 + 0.67 * sheet),
+            r * (1 - 0.25 * sheet),
+            alpha * (1 - 0.48 * f) * clear,
+            light,
+            camera.quaternion,
+            item.phase * (1 - 0.9 * item.wake) + f * 0.68,
+          )
+        } else {
+          const clear = clamp((d2 - 0.24) / 1.91)
+          const r = item.size * (1 - 0.55 * f) * (0.52 + 0.48 * clear)
+          chips.draw(item.x, item.y, item.z, r, r * 1.38, alpha * clear, 1.18, null, item.phase + f * 12)
+        }
       }
     }
     chips.finish()

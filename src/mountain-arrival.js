@@ -436,8 +436,8 @@ function wallGeometry(street, from, to) {
       pos.push(x, end[i] + 0.01, z, a, Math.min(foot, ground(a, b)) - 0.9, b)
       for (let j = 0; j < 2; j++) normal.push((a - x) / 0.16, 0.1, (b - z) / 0.16)
       if (open) {
-        if (side > 0) idx.push(k - 2, k - 1, k, k, k - 1, k + 1)
-        else idx.push(k - 2, k, k - 1, k, k + 1, k - 1)
+        if (side > 0) idx.push(k - 2, k, k - 1, k, k + 1, k - 1)
+        else idx.push(k - 2, k - 1, k, k, k - 1, k + 1)
       }
       open = true
     }
@@ -461,7 +461,7 @@ function settled() {
 // Salted asphalt with slush between the wheels, the same family as the pass.
 // The paint is part of the surface, so it never floats or flickers.
 function roadMaterial(grain) {
-  const material = new T.MeshLambertNodeMaterial({ side: T.DoubleSide })
+  const material = new T.MeshLambertNodeMaterial()
   const sample = (scale) => (grain ? texture(grain, positionWorld.xz.div(scale)) : vec3(0.5))
   const slush = sample(35).r,
     grit = sample(4.5).g
@@ -487,7 +487,7 @@ function roadMaterial(grain) {
 }
 
 function stoneMaterial(grain) {
-  const material = new T.MeshLambertNodeMaterial({ side: T.DoubleSide })
+  const material = new T.MeshLambertNodeMaterial()
   const w = positionWorld
   const sample = (scale) => (grain ? texture(grain, w.xz.add(w.y.mul(1.7)).div(scale)) : vec3(0.5))
   // Uneven courses about 35 cm high with snow caught in the joints.
@@ -669,6 +669,10 @@ export function createMountainArrival(view, atlas, world) {
   placeName('SESTRIERE 5', 60)
   placeName('BORGATA', borgata - 245)
   placeName('SESTRIERE', nearest(road, [309, -194]).s)
+  root.updateMatrixWorld(true)
+  root.traverse((o) => {
+    o.matrixAutoUpdate = false
+  })
 
   // Keep trunks off the road and their branches out of the chase camera.
   const clear = (x, z) => {

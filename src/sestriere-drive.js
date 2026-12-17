@@ -250,7 +250,7 @@ function surfaceMesh(street, material, owner) {
 
 // Salted asphalt with slush between the wheels, the same family as the pass.
 function streetMaterial(grain) {
-  const material = new T.MeshLambertNodeMaterial({ side: T.DoubleSide })
+  const material = new T.MeshLambertNodeMaterial()
   const sample = (scale) => (grain ? texture(grain, positionWorld.xz.div(scale)) : vec3(0.5))
   const slush = sample(31).g,
     grit = sample(4.1).g
@@ -321,18 +321,43 @@ export function createTownDrive(view, atlas, world) {
   if (typeof document !== 'undefined') {
     const name = label('VIA FRAITEVE', '#f4f2ea', '#1d3157')
     name.side = T.FrontSide
-    // One face for each direction of travel.
+    // Merge both opposing street-name faces into one draw call.
+    const pos = [],
+      norm = [],
+      uv = [],
+      idx = []
     for (const turn of [0, Math.PI]) {
-      const plate = mesh(new T.PlaneGeometry(1.42, 0.28), name, root)
-      plate.position.set(
-        sx + Math.sin(signYaw + turn) * 0.031,
-        sy + 1.86,
-        sz + Math.cos(signYaw + turn) * 0.031,
-      )
-      plate.rotation.y = signYaw + turn
-      plate.castShadow = false
+      const yaw = signYaw + turn
+      const cx = sx + Math.sin(yaw) * 0.031,
+        cy = sy + 1.86,
+        cz = sz + Math.cos(yaw) * 0.031
+      const c = Math.cos(yaw),
+        s = Math.sin(yaw)
+      const base = pos.length / 3
+      for (const [lx, ly, u, v] of [
+        [-0.71, 0.14, 0, 1],
+        [0.71, 0.14, 1, 1],
+        [-0.71, -0.14, 0, 0],
+        [0.71, -0.14, 1, 0],
+      ]) {
+        pos.push(cx + lx * c, cy + ly, cz - lx * s)
+        norm.push(s, 0, c)
+        uv.push(u, v)
+      }
+      idx.push(base, base + 2, base + 1, base + 2, base + 3, base + 1)
     }
+    const g = new T.BufferGeometry()
+    g.setAttribute('position', new T.Float32BufferAttribute(pos, 3))
+    g.setAttribute('normal', new T.Float32BufferAttribute(norm, 3))
+    g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
+    g.setIndex(idx)
+    const plate = mesh(g, name, root)
+    plate.castShadow = false
   }
+  root.updateMatrixWorld(true)
+  root.traverse((o) => {
+    o.matrixAutoUpdate = false
+  })
   posts.push([sx, sz, 1.5, 0.12, signYaw])
 
   // Keep trunks off the street and their branches out of the chase camera.
