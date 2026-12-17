@@ -1157,7 +1157,7 @@ body:has(.conversation[open]) :is(#play, #tools) {
 /* On phones and coarse-pointer devices, live backdrop-filter over WebGL/WebGPU
    triggers full-screen canvas readback + Gaussian blur per element every frame.
    Keep the exact alpine frosted-glass look with layered translucent fills. */
-@media (pointer: coarse), (any-pointer: coarse), (max-width: 900px) {
+@media (pointer: coarse), (max-width: 900px) {
   header button,
   .gallery > button,
   .close,
@@ -1183,6 +1183,10 @@ body:has(.conversation[open]) :is(#play, #tools) {
   .playing header button {
     background: linear-gradient(180deg, rgba(16, 33, 56, 0.9), rgba(10, 23, 40, 0.93));
   }
+  .playing header button:hover {
+    background: #fff;
+    color: var(--ink);
+  }
   .place,
   #toast.show,
   #callout button,
@@ -1191,6 +1195,9 @@ body:has(.conversation[open]) :is(#play, #tools) {
   #shortcuts {
     background: linear-gradient(180deg, rgba(12, 29, 51, 0.92), rgba(8, 21, 38, 0.94));
     border: 1px solid rgba(255, 255, 255, 0.14);
+  }
+  #callout button:hover {
+    background: #183857;
   }
   .place {
     border-left: 4px solid var(--accent);

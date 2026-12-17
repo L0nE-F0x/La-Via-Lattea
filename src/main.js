@@ -143,6 +143,7 @@ let photo = 0,
   loading = false,
   atlas,
   modal = '',
+  modalSeq = 0,
   mapCleanup,
   statsCleanup,
   trickFeed = null,
@@ -171,7 +172,9 @@ async function loadHolidayView() {
   return mod
 }
 async function openTrip(b) {
+  const seq = ++modalSeq
   await loadHolidayView()
+  if (loading || seq !== modalSeq) return
   return openTripFn(b)
 }
 function ensurePlayUI() {
@@ -230,8 +233,10 @@ const statsObserver = createStatsObserver({
 async function openReplay(opts = {}) {
   if (!game || playEl.hidden || game.following) return
   dismiss()
+  const seq = ++modalSeq
   sound.pause()
   await ensurePlayUI()
+  if (loading || modal || playEl.hidden || game.following || seq !== modalSeq) return
   replayUI.open(opts)
 }
 const photos = [$('#photos img')]
@@ -336,13 +341,18 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) riderStats.flush(true)
 })
 addEventListener('pagehide', () => riderStats.flush(true))
-function wakeAudio() {
-  sound.unlock()
+function wakeAudio(e) {
+  const target = e?.target
+  if (target?.closest?.('[data-act="audio"]')) return
+  if (!playEl.hidden || target?.closest?.('[data-act]')) sound.unlock()
   sound.resume()
 }
-for (const event of ['pointerdown', 'touchstart', 'keydown', 'pointerup', 'touchend', 'pageshow'])
+for (const event of ['pointerdown', 'touchstart'])
   addEventListener(event, wakeAudio, { passive: true })
+for (const event of ['keydown', 'pointerup', 'touchend', 'pageshow'])
+  addEventListener(event, sound.resume, { passive: true })
 function dismiss() {
+  modalSeq++
   fitting?.close()
   fitting = undefined
   mapCleanup?.()
@@ -374,8 +384,12 @@ let guidePage = 0,
   touchGuide = matchMedia('(pointer:coarse)').matches
 async function controls() {
   guidePage = 0
+  show('controls', 'Controls', '<p>Loading controls…</p>')
+  const current = panel.querySelector('p')
   const { guideMarkup, showGuide } = await loadControlsGuide()
-  show('controls', 'Controls', guideMarkup(touchGuide))
+  if (loading || modal !== 'controls' || !current.isConnected) return
+  current.outerHTML = guideMarkup(touchGuide)
+  refresh()
   showGuide(panel, guidePage, touchGuide)
 }
 function settings() {
@@ -556,8 +570,12 @@ async function act(value) {
       location.reload()
       break
     case 'rider': {
+      show('rider', 'Your rider', '<p>Loading wardrobe…</p>')
+      const current = panel.querySelector('p')
       const { changeRoom, kitMarkup } = await loadChangingRoom()
-      show('rider', 'Your rider', kitMarkup(icon, primary))
+      if (loading || modal !== 'rider' || !current.isConnected) return
+      current.outerHTML = kitMarkup(icon, primary)
+      refresh()
       fitting = changeRoom(panel, kit, () => sound.click())
       break
     }
@@ -634,7 +652,7 @@ async function act(value) {
       if (replayUI?.isOpen()) replayUI.close()
       show('stats', 'Rider Stats', '')
       const { openStatsDialog } = await loadStatsUI()
-      if (modal !== 'stats') return
+      if (loading || modal !== 'stats') return
       statsCleanup = openStatsDialog(panel, {
         stats: riderStats,
         replay: replayAdapter,

@@ -1232,7 +1232,7 @@ dialog.map .list [role='option']:focus-visible {
   outline-offset: -2px;
 }
 
-@media (pointer: coarse), (any-pointer: coarse), (max-width: 900px) {
+@media (pointer: coarse), (max-width: 900px) {
   dialog.map .pin-hud,
   dialog.map .legend {
     -webkit-backdrop-filter: none;

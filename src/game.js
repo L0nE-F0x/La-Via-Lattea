@@ -282,6 +282,7 @@ export async function createGame(a, prefs, ui) {
   const floorAtPlayer = () => {
     if (
       !slide.sliding &&
+      !slide.dropping &&
       p[0] === floorCacheX &&
       p[1] === floorCacheZ &&
       mode === floorCacheMode &&
@@ -334,6 +335,7 @@ export async function createGame(a, prefs, ui) {
     resort.update(q, frameTime, time, following ? 'observer' : mode, drive, fx.bodies)
     park.update(q, frameTime)
     box.update(q)
+    floorCacheX = NaN
   }
   const replay = createReplay({
     view,
@@ -1535,6 +1537,7 @@ export async function createGame(a, prefs, ui) {
     const approach = distance(l.p.at(-1), h.p) < 130 ? world.landing(l) : null
     deck.place(h, approach)
     world.refreshTown()
+    floorCacheX = NaN
   }
   function isOnDeck() {
     const [u, v] = deck.local(p)
