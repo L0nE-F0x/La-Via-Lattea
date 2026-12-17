@@ -141,7 +141,11 @@ def dimensions(b, candidates, y, town):
     # A high bank takes an exposed stone retaining floor on the downhill
     # side. Do not turn every parking terrace into a second apartment block.
     clearance = 0.48 if kind == 'garage' else (1.0 if kind == 'utility' else 1.8)
-    eave = round(max(high + clearance, mid + h), 2)
+    # Garages built into a hillside open at the downhill end. A slab
+    # above the median ground plus three metres would close the view at
+    # the upper street where the 2012 aerial shows a terrace.
+    datum = lo if kind == 'garage' and not b.height else mid
+    eave = round(max(high + clearance, datum + h), 2)
     foundation = round(lo - 0.68, 2)
     color = PALETTE.get(finish, STUCCO)[(seed // 7) % len(PALETTE.get(finish, STUCCO))]
     if view:

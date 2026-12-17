@@ -190,7 +190,7 @@ function frontage(b, building, seed, H, shops, wing, glass) {
 
 // Static detail survives a neighbourhood rebuild. Split the piazza into
 // blocks to keep most of the geometry outside the camera and shadow frusta.
-export function piazza(scene, quarter, H, towers, bays) {
+export function piazza(scene, quarter, H, towers, bays, original = null) {
   // Keep both landmarks visible from the slopes when street detail is culled.
   for (const [x, z, color, radius, floors] of towers) {
     const t = mesh(tower(new Buildings(), color, radius, floors), lodgeMaterial, scene, x, H(x, z), z)
@@ -204,7 +204,7 @@ export function piazza(scene, quarter, H, towers, bays) {
   glass.fittings = fittings(scene)
   const shops = shopfronts(bays, glass.fittings)
   for (const [i, b] of quarter.entries()) {
-    if (b.use === 'church') continue
+    if (b.use === 'church' || (original && !original.has(i))) continue
     const key = Math.floor(b.p[0][0] / 110) + 32 * Math.floor(b.p[0][1] / 95)
     if (!blocks.has(key)) blocks.set(key, new Buildings())
     const wing = red && b.use === 'hotel' && b.p.some(([x, z]) => Math.hypot(x - red[0], z - red[1]) < red[3])

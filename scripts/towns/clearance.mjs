@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import { height } from '../height.mjs'
 import { at, bearing, distance, point, prepare, widthAt, wrap } from '../../src/routes.js'
 import { mountainRoad, tunnelDepth } from '../../src/road.js'
+import { arrivalRoad } from '../../src/mountain-arrival.js'
 import { liftLines } from '../../src/lift-lines.js'
 import { fallLine } from '../../src/motion.js'
 import { streetRoad } from '../../src/sestriere-drive.js'
@@ -16,6 +17,7 @@ a.runs.forEach(prepare)
 const pass = mountainRoad(a.road, height)
 const ground = pass.terrain
 const lines = liftLines(a, ground)
+const approach = arrivalRoad(ground, pass, undefined, [1.5], lines.buildings)
 const paths = a.runs.map((r) => {
   const n = Math.ceil(r.len / 8)
   return Array.from({ length: n + 1 }, (_, i) => {
@@ -43,6 +45,7 @@ console.log(
     paths,
     huts,
     passRoad,
+    approach: approach.road.p.map((p, i) => [...p, approach.wide[i]]),
     via: via.road.p,
     streets: [...streets, ...centreLine],
     promenade,

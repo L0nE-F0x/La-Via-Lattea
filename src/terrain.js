@@ -1,3 +1,5 @@
+import { loadTowns } from './town-field.js'
+import { townGround } from './town-surface.js'
 import { streetLight } from './village-spill.js'
 import { mountainRoad, openPortals } from './road.js'
 import { createElevation, detailBytes } from './elevation.js'
@@ -37,11 +39,15 @@ async function gridFile(name, length) {
 }
 
 export async function mountains(scene, points) {
-  const [raw, grain, cover, fine] = await Promise.all([
+  const [raw, grain, cover, fine, towns] = await Promise.all([
     gridFile('height', 2048 * 2048 * 2),
     prepareGrain(),
     gridFile('cover', (5600 * 4000) / 4),
     gridFile('detail', detailBytes),
+    loadTowns().catch((error) => {
+      console.warn('Using the base town layout', error)
+      return null
+    }),
   ])
   const grid = new Uint16Array(raw),
     mask = new Uint8Array(cover)
@@ -253,8 +259,9 @@ export async function mountains(scene, points) {
     direction,
     sunlit,
   })
+  const street = towns ? townGround(towns, detail, powder) : (floor) => floor
   const canopyTint = blend(vec3(1), spruce, forest)
-  mat.colorNode = blend(rocks, snowpack.loose, snowCover).mul(canopyTint).mul(ambient)
+  mat.colorNode = street(blend(rocks, snowpack.loose, snowCover).mul(canopyTint)).mul(ambient)
   // At dawn and dusk, low sun warms exposed faces above the shadow line
   // while bowls below turn blue.
   const glow = distant
@@ -282,7 +289,7 @@ export async function mountains(scene, points) {
   // (tracks <= 35 m, scan <= 92 m, streetLight <= 126 m, near drifts <= 153 m,
   // shadow box <= 34 m), so this material renders identically with ~15 fewer fetches.
   const farMat = new T.MeshLambertNodeMaterial()
-  farMat.colorNode = blend(farRocks, farSnow.mul(snowpack.farScale), snowCover).mul(canopyTint).mul(ambient)
+  farMat.colorNode = street(blend(farRocks, farSnow.mul(snowpack.farScale), snowCover).mul(canopyTint)).mul(ambient)
   farMat.emissiveNode = alpenglowNode
   const farNearBump = vec3(drift.x, 0, drift.y).mul(snowCover)
   farMat.normalNode = transformNormalToView(face.add(blend(farNearBump, crag, distant)).normalize())
@@ -624,6 +631,10 @@ export async function mountains(scene, points) {
   }
   return {
     height,
+    towns,
+    walkHeight: height,
+    snowHeight: height,
+    forestClear: null,
     road,
     nearStep,
     land,

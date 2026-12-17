@@ -1,3 +1,5 @@
+import { districtPlan } from './town-massing.js'
+import { townBlocks } from './town-blocks.js'
 import { asphalt, equipment } from './surface-detail.js'
 import { loadModel } from './resort-models.js'
 import { pisteSigns } from './piste-signs.js'
@@ -171,7 +173,10 @@ export function scenery(view, a, snow) {
   ribbons.updateMatrixWorld(true)
   nearby.matrixAutoUpdate = ribbons.matrixAutoUpdate = false
   const bays = []
-  const townCenter = piazza(scene, a.quarter, H, a.towers, bays)
+  const lines = liftLines(a, H)
+  const plan = districtPlan(view.terrain.towns, a.quarter, lines)
+  const survey = townBlocks(scene, plan, H)
+  const townCenter = piazza(scene, a.quarter, H, a.towers, bays, plan.original)
   const inTown = townMask(a.quarter)
   addChurch(scene, H).catch((error) => console.warn('Sant’Edoardo model failed to load', error))
   const { road } = view.terrain,
@@ -268,17 +273,16 @@ export function scenery(view, a, snow) {
   const solids = [],
     lanes = [],
     barriers = []
-  const lines = liftLines(a, H)
   const signs = pisteSigns(a, snow, lines, H)
   const surfaceAt = villageSurface(H, snow, view.terrain.nearStep)
   a.doors = entrances(a, lines, H).map((door) => fitDoor(door, surfaceAt))
   const entries = new Map(a.doors.map((d) => [d.building, d]))
   const atDoor = approachMask(a.doors)
   const { near: lanterns, lights, addCafes } = sources(a.doors, bays, H)
-  const spill = streetMap(lines, a.quarter, lights)
+  const spill = streetMap({ buildings: plan.oldUnits }, plan.contacts, lights)
   const showDoors = storefronts(scene, a.doors)
   view.terrain.forestClear = (x, z) =>
-    lines.liftClear(x, z) || inTown(x, z) || snow?.contains(x, z) || atDoor(x, z) || signs.clear(x, z)
+    lines.liftClear(x, z) || inTown(x, z) || view.terrain.towns?.sample(x, z) > 2 || snow?.contains(x, z) || atDoor(x, z) || signs.clear(x, z)
   view.terrain.temporaryClear = (x, z) =>
     (Math.abs(x - hut.position.x) < 14 && Math.abs(z - hut.position.z) < 14) ||
     (Math.abs(x - counter.position.x) < 10 && Math.abs(z - counter.position.z) < 10)
@@ -290,6 +294,7 @@ export function scenery(view, a, snow) {
     townCenter.focus(x, z)
     if (!detail.moved(x, z)) return
     townCenter([x, z])
+    survey.focus(x, z)
     marks.doors(showDoors(x, z))
     houses.begin()
     solids.length = lanes.length = barriers.length = 0
@@ -309,9 +314,10 @@ export function scenery(view, a, snow) {
     for (const { wall, block } of a.doors) {
       if (Math.hypot(x - wall[0], z - wall[1]) < 220) solids.push(block)
     }
-    for (const box of lines.footprints)
+    for (const box of plan.footprints)
       if (Math.hypot(x - box[0], z - box[1]) < 225 + Math.hypot(box[2], box[3]) / 2) solids.push(box)
     for (let i = 0; i < lines.buildings.length; i++) {
+      if (plan.replaces.has(i)) continue
       const [X, Z, w, d, r, f] = lines.buildings[i],
         dist = Math.hypot(x - X, z - Z),
         near = detail.detailed(i, dist)
@@ -571,8 +577,10 @@ export function scenery(view, a, snow) {
     lanterns,
     stations: lines.stations,
     traffic,
-    buildings: lines.buildings,
-    footprints: lines.footprints,
+    buildings: plan.oldUnits,
+    roadSurvey: lines.buildings,
+    footprints: plan.footprints,
+    survey,
     laneBoxes: lines.lanes,
     dine,
     base,

@@ -99,6 +99,9 @@ def fixed_areas(town):
         for p in [l['p'][0], l['p'][-1]]:
             circle('lift', p, 3.0 if pad < 3 else 6.5)
 
+    for p, q in zip(aux['approach'], aux['approach'][1:]):
+        if contains(p):
+            lane('approach', [p, q], max(p[2], q[2]))
     line = []
     for p in aux['passRoad'] + [[0, 0, 20]]:
         if p[2] < 12 and contains(p):

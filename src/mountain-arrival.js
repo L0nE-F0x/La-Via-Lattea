@@ -506,7 +506,7 @@ export function createMountainArrival(view, atlas, world) {
     world.road,
     world.snow,
     terrain.nearStep ? [terrain.nearStep] : undefined,
-    world.buildings,
+    world.roadSurvey ?? world.buildings,
   )
   const { road, wide, pinch, sides, bend, yaws, gap, half, row, rowHeight, openings, project, walk, across } =
     street

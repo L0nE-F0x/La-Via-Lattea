@@ -1,0 +1,130 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { gunzipSync } from 'node:zlib'
+import { height } from './height.mjs'
+import { mountainRoad } from '../src/road.js'
+import { liftLines } from '../src/lift-lines.js'
+import { quarterWalls } from '../src/quarter.js'
+import { slideBox } from '../src/contacts.js'
+import { entrances } from '../src/entrances.js'
+import { point, prepare } from '../src/routes.js'
+import { promenade } from '../src/sestriere-centre.js'
+import { decodeTowns } from '../src/town-field.js'
+import { bayLayout, districtPlan, onFace } from '../src/town-massing.js'
+
+const read = (path) => JSON.parse(readFileSync('public/' + path, 'utf8'))
+const atlas = read('atlas.json')
+atlas.runs.forEach(prepare)
+const ground = mountainRoad(atlas.road, height).terrain
+const lines = liftLines(atlas, ground)
+const bytes = new Uint8Array(gunzipSync(readFileSync('public/towns/districts.vl')))
+const sample = decodeTowns(bytes.buffer)
+const plan = districtPlan(sample, atlas.quarter, lines)
+
+test('truncated towns cannot create phantom collisions, the base town still works offline', () => {
+  assert.throws(() => decodeTowns(bytes.buffer.slice(0, -4)), /Incomplete/)
+  assert.throws(() => decodeTowns(new ArrayBuffer(16)), /Unknown/)
+  const base = districtPlan(null, atlas.quarter, lines)
+  assert.equal(base.original, null)
+  assert.equal(base.blocks.length, 0)
+  assert.deepEqual(base.oldUnits, lines.buildings)
+  assert.deepEqual(base.footprints, lines.footprints)
+  assert.deepEqual(base.contacts, atlas.quarter)
+  assert.deepEqual(plan.reserved, lines.footprints.slice(quarterWalls(atlas.quarter).length))
+})
+
+test('each visible outline has a traceable source, no duplicate boxes, no inverted or missing roof', () => {
+  for (const d of sample.districts) {
+    const source = read('towns/' + d.id + '.json')
+    assert.equal(source.area, d.area)
+    assert.equal(source.coverage.models, new Set(d.blocks.map((b) => b.i)).size)
+    for (const id of d.hides) assert(!plan.oldUnits.includes(lines.buildings[id]))
+    for (const s of d.blocks) {
+      const b = source.buildings[s.i]
+      assert(b.day && b.ref && b.model)
+      assert.deepEqual(
+        s.rings,
+        (b.modelPolygons ?? b.polygons).find((poly) => JSON.stringify(poly) === JSON.stringify(s.rings)),
+      )
+      assert(s.y > b.model.terrain[2])
+      assert(s.floor < b.model.terrain[0])
+      for (const [i, ring] of s.rings.entries()) assert.equal(ring.length, s.walls[i].length)
+      if (s.original !== undefined) {
+        assert(plan.original.has(s.original))
+        continue
+      }
+      const [vertices, faces] = s.roof
+      assert(faces.length && faces.length % 3 === 0)
+      let projected = 0
+      for (let i = 0; i < faces.length; i += 3) {
+        const [a, b, c] = faces.slice(i, i + 3).map((idx) => vertices[idx])
+        const area = (c[0] - a[0]) * (b[1] - a[1]) - (c[1] - a[1]) * (b[0] - a[0])
+        assert(area > -0.006, b.ref)
+        projected += area * 0.5
+      }
+      const surface = s.rings.reduce(
+        (sum, ring) =>
+          sum +
+          ring.reduce((area, [x, z], i) => {
+            const [u, v] = ring[(i + 1) % ring.length]
+            return area + (z * u - x * v) * 0.5
+          }, 0),
+        0,
+      )
+      assert(Math.abs(projected - surface) < Math.max(0.17, surface * 0.002), b.ref)
+    }
+  }
+})
+
+test('terrain and trees share the same sparse cells, including negative world coordinates and padded seams', () => {
+  const { samples, grid, width, slot, stride, pad, bias } = sample
+  assert.equal(sample.sample(1e6, 1e6), 0)
+  assert.equal(sample.sample(-1e6, -1e6), 0)
+  let dark = 0
+  for (let i = 0; i < grid.length; i += 2) {
+    if (!grid[i] && !grid[i + 1]) continue
+    const x = (((i / 2) % 256) - bias[0]) * stride,
+      z = (Math.floor(i / 512) - bias[1]) * stride
+    const u = grid[i] * slot + pad,
+      v = grid[i + 1] * slot + pad
+    for (let k = 0; k < stride; k += 5) {
+      assert.equal(samples[(v + k) * width + u - 1], sample.sample(x - 0.05, z + k))
+      assert.equal(samples[(v - 1) * width + u + k], sample.sample(x + k, z - 0.05))
+      if (sample.sample(x + k, z + k) > 72) dark++
+    }
+  }
+  assert(dark > 70)
+})
+
+test('Sestriere holiday doors, the promenade and lift exits stay clear after the fitted walls replace the old rectangles', () => {
+  const near = plan.walls.filter(([x, z]) => Math.abs(x) < 1250 && Math.abs(z) < 820)
+  const free = (p, what, margin = 0.4) => {
+    const clash = near.find((box) => slideBox([...p], box, margin))
+    assert(!clash, what + ' ' + p + ' by ' + clash)
+  }
+  for (const d of entrances(atlas, lines, ground).filter((d) => !d.area)) {
+    for (const t of [1, 1.95, 2.6, 3.8, 4.6]) free(point(d.wall, d.yaw, t), d.name)
+  }
+  for (let i = 1; i < promenade.length; i++) {
+    const [x, z] = promenade[i - 1],
+      [u, v] = promenade[i]
+    for (let k = 0; k < 20; k++) free([x + (u - x) * 0.05 * k, z + (v - z) * 0.05 * k], 'promenade')
+  }
+  for (const l of atlas.lifts.filter((l) => !l.area)) {
+    for (const top of [false, true]) free(lines.landing(l, top), l.name)
+  }
+})
+
+test('every rendered wall has a finite bay pitch and a consistently outward axis', () => {
+  for (const block of plan.blocks) {
+    for (const face of bayLayout(block)) {
+      const [u, v] = onFace(face, 0, 1)
+      const [x, z] = block.rings[face.ring][face.edge]
+      assert(Math.hypot(...onFace(face, -face.length * 0.5).map((c, i) => c - [x, z][i])) < 0.0001)
+      assert((u - face.x) * (face.z - z) - (v - face.z) * (face.x - x) < 0)
+      assert(face.pitch > 0 && face.count > 0 && Number.isFinite(face.width))
+      assert(face.open >= 0 && face.open <= 2)
+    }
+  }
+})

@@ -67,6 +67,8 @@ The original [Sestriere centre](phase7/sestriere.md) supplies the fitted arcades
 python scripts/towns/compile.py "$CACHE/data" sestriere
 python scripts/towns/check_models.py sestriere
 python scripts/towns/roofs.py
+python scripts/towns/bake.py
+node --test scripts/town-survey.test.mjs
 ```
 
 The [downloadable district](../public/towns/sestriere.json) separates each footprint's original polygons from changes for routes. Exterior rings are clockwise in east and south coordinates. Ring zero encloses the building, later rings enclose courts. A mapped tower can be a part of a larger complex. The [game clearance model](../scripts/towns/clearance.mjs) includes the actual boarding and unloading areas, pistes, roads, parked vehicle, ticket point, mission stops and chalet decks. The checker re-samples the ground along every wall at intervals of at most 80 cm, with a 1.25 m lattice inside. The underlying terrain is coarser. A stone foundation extends below the lowest sample and a roof must clear the highest one. The geometry tests cover the compiled massing. Artist-model decoration, arcades and shop awnings still need a visual pass.
@@ -76,3 +78,6 @@ The [Comune di Sestriere directory](https://www.comune.sestriere.to.it/it-it/viv
 The [street review](../scripts/towns/observations.py) records the building ID, reference and date for estimated silhouettes. The most important comparisons so far are [Du Col’s folded glazing](https://www.gruppoabc.it/en/accommodation/hotel-du-col/hotel.html), [Hotel Cristallo’s stacked balconies](https://www.hotelcristallosestriere.com/it/), [the arcades](https://sestriere.it/sestriere-sold-out/), [the two hotel drums](https://www.aurumhotels.it/hotel-torri/photogallery.html) and [the aqua balcony rails at the Olympic Village](https://www.lastampa.it/torino/2025/11/12/news/sestriere_villaggio_olimpico_in_vendita-15392581/). The two smaller towers at the village use circles fitted to the southern arcs of [the OSM complex](https://www.openstreetmap.org/way/217624788). Plate heights, colours and facade finishes are all estimates. The ground floor volume of a large building does not necessarily represent its full height. Records keep both values.
 
 On the Italian side, the [ICE DSM catalogue](https://www.dati.gov.it/node/view-dataset/dataset?id=359ead97-80d9-4444-81cd-f4938bd1d40d) returned no download URL. The regional [accommodation register](https://www.dati.gov.it/node/view-dataset/dataset?id=cec52351-cf22-478a-b2ef-66ab50b02c5b) timed out. No facts are inferred from these unavailable files.
+
+
+The game loads the compressed `towns/districts.vl` extract alongside the height grids. Each district hides only its superseded boxes. The stable entrance order and the original road alignment remain available to the trip and lift systems. Footprint walls stop the player and feed the skier obstacle index. The ground shader and tree filter share a sparse texture made from the physical surfaces, sidewalks and mapped connectors. It is sampled on the same grid on both graphics backends. Grey road surfaces beyond the marked drives can be explored on foot. The car still follows the designated network.
