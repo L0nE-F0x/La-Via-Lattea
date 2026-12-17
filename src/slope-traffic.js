@@ -26,18 +26,43 @@ export function obstacleIndex(world, atlas) {
     [world.counter, 6, 5, 0],
     [world.vehicle, 3, 5, 0],
   ]
+  const probe = [0, 0]
+  const boxBuf = [0, 0, 0, 0, 0]
   return (p, pad = 1.29) => {
-    const [x, z] = p
+    const x = p[0],
+      z = p[1]
     const near = bins.get(cell(x, z))
-    if (near) for (const b of near) if (slideBox([x, z], b, pad)) return false
-    for (const [o, w, d, off] of fixtures) {
+    if (near) {
+      for (let i = 0; i < near.length; i++) {
+        probe[0] = x
+        probe[1] = z
+        if (slideBox(probe, near[i], pad)) return false
+      }
+    }
+    for (let i = 0; i < fixtures.length; i++) {
+      const f = fixtures[i]
+      const o = f[0]
       if (!o || Math.abs(x - o.position.x) + Math.abs(z - o.position.z) > 34) continue
-      const [u, v] = point([o.position.x, o.position.z], o.rotation.y, off)
-      if (slideBox([x, z], [u, v, w, d, o.rotation.y], pad)) return false
+      const yaw = o.rotation.y
+      const off = f[3]
+      boxBuf[0] = o.position.x + Math.sin(yaw) * off
+      boxBuf[1] = o.position.z + Math.cos(yaw) * off
+      boxBuf[2] = f[1]
+      boxBuf[3] = f[2]
+      boxBuf[4] = yaw
+      probe[0] = x
+      probe[1] = z
+      if (slideBox(probe, boxBuf, pad)) return false
       // The ski rack and the pair talking beside the office move when
       // the player changes base, independently of the building index.
-      if (o === world.counter && o.userData?.obstacles)
-        for (const box of o.userData.obstacles) if (slideBox([x, z], box, pad)) return false
+      if (o === world.counter && o.userData?.obstacles) {
+        const obs = o.userData.obstacles
+        for (let j = 0; j < obs.length; j++) {
+          probe[0] = x
+          probe[1] = z
+          if (slideBox(probe, obs[j], pad)) return false
+        }
+      }
     }
     return true
   }

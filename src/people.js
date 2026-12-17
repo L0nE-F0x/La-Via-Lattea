@@ -1,6 +1,7 @@
+import * as T from 'three/webgpu'
 import { fitMittens, fitPack } from './alpine-gear.js'
 import { Batch, group, V, clamp, mix } from './geometry.js'
-import { dress } from './wardrobe.js'
+import { dress, hasCachedSuit } from './wardrobe.js'
 import { riders } from './rider-kit.js'
 import { towGlove, towPassenger } from './lift-tow.js'
 import { chairPose, dangle, railPull, restGlove } from './chair-pose.js'
@@ -47,7 +48,37 @@ function rigid(key, build, parent, material) {
 }
 
 const down = V(0, -1, 0),
-  delta = V()
+  delta = V(),
+  _bendAxis = V(),
+  _via = V(),
+  _ofFoot = V(),
+  _ofPt = V(),
+  _ofVec = V(),
+  _neckAxis = V(),
+  _invTorsoQ = new T.Quaternion(),
+  _foot = V(),
+  _ankle = V(),
+  _hip = V(),
+  _hipOrigin = V(),
+  _toes = V(),
+  _toesTarget = V(),
+  _knee = V(),
+  _anchor = V(),
+  _wrist = V(),
+  _pole = V(),
+  _target = V(),
+  _tmpA = V(),
+  _tmpB = V(),
+  _elbow = V(),
+  _utensilMouth = V(),
+  _utensilDest = V(),
+  _utensilUp = V(0, 0, 1),
+  _upAxis = V(0, 1, 0),
+  _balFront = V()
+const EMPTY_FOOTING = Object.freeze({})
+const GUEST_H = new Float32Array([1, 0.964, 0.921, 1.027, 1.044, 0.955, 1, 0.979])
+const GUEST_W = new Float32Array([1, 0.948, 0.89, 1.07, 1.01, 0.91, 1.08, 0.98])
+
 function connect(m, a, b) {
   m.position.copy(a)
   const axis = delta.subVectors(b, a)
@@ -57,14 +88,14 @@ function connect(m, a, b) {
 
 // Two bone chain: keep the knee in the plane of the toes and the elbow
 // outside the body. The endpoints (bindings, planted heel, hands) own contact.
-function bend(start, end, pole, a, b) {
-  const axis = end.clone().sub(start)
+function bend(start, end, pole, a, b, out) {
+  const axis = _bendAxis.subVectors(end, start)
   const d = Math.max(0.01, axis.length())
   axis.multiplyScalar(1 / d)
   const u = (a * a - b * b + d * d) / (2 * d)
   pole.addScaledVector(axis, -axis.dot(pole)).normalize()
-  return start
-    .clone()
+  return out
+    .copy(start)
     .addScaledVector(axis, u)
     .addScaledVector(pole, Math.sqrt(Math.max(0.0004, a * a - u * u)))
 }
@@ -121,24 +152,40 @@ const easePose = (f, a, b) => {
 function grabEdge(s, grip, anchor, wrist, pole, edge) {
   const approach = easePose(grip, 0, 0.59)
   const close = easePose(grip, 0.32, 1)
-  const via = s > 0 ? V(0.085, 0.914, 0.39) : V(-0.466, 0.813, -0.41)
-  wrist.lerp(via, approach).lerp(edge, close)
+  if (s > 0) _via.set(0.085, 0.914, 0.39)
+  else _via.set(-0.466, 0.813, -0.41)
+  wrist.lerp(_via, approach).lerp(edge, close)
   wrist.sub(anchor).clampLength(0, 0.597).add(anchor)
-  if (s > 0) pole.lerp(via.set(0.44, 0.6, 0.09), approach)
-  else pole.lerp(via.set(-0.41, 0.85, -0.29), easePose(grip, 0, 0.36))
-  pole.lerp(via.set(-0.65, 0, s), s > 0 ? easePose(grip, 0.23, 0.93) : close)
+  if (s > 0) pole.lerp(_via.set(0.44, 0.6, 0.09), approach)
+  else pole.lerp(_via.set(-0.41, 0.85, -0.29), easePose(grip, 0, 0.36))
+  pole.lerp(_via.set(-0.65, 0, s), s > 0 ? easePose(grip, 0.23, 0.93) : close)
 }
 
 // Describe the one-foot stance in the same sideways frame as the rider.
 // On the last part of a chair unloading, turn those points into seat space.
+const _oneFootState = {
+  deck: null,
+  vector(x, y, z) {
+    return _oneFootState.deck ? _ofVec.set(z, y, -x) : _ofVec.set(x, y, z)
+  },
+  point(x, y, z) {
+    if (_oneFootState.deck) return _ofPt.set(z, y, -x).add(_oneFootState.deck.position)
+    return _ofPt.set(x, y, z)
+  },
+  angle: 0,
+  foot: _ofFoot,
+  drive: 0,
+  kick: 0,
+  stand: 0,
+  out: 0,
+  spread: 0,
+  toe: 0,
+  pitch: 0,
+}
 function oneFoot({ stroke = 0, push = 0, stand = 0 }, deck, free) {
   // The chair rig already blends from its own standing pose during pickup.
   if (deck) stand = 0
-  const vector = (x, y, z) => (deck ? V(z, y, -x) : V(x, y, z))
-  const point = (x, y, z) => {
-    const p = vector(x, y, z)
-    return deck ? p.add(deck.position) : p
-  }
+  _oneFootState.deck = deck
   // Sweep out past the lead boot first. From .22 to .56 the sole stays
   // level on the snow for the power stroke. Roll off the toe to recover.
   const kick = clamp(push) * (easePose(stroke, 0, 0.22) - easePose(stroke, 0.56, 0.97))
@@ -147,30 +194,132 @@ function oneFoot({ stroke = 0, push = 0, stand = 0 }, deck, free) {
   const out = mix(kick, 1, planted)
   const lift = Math.sin(Math.PI * out)
   const stride = mix(0.344 - 0.69 * drive, 0.388, planted)
-  const foot = point(
-    mix(0.038, -stride, easePose(out, 0.34, 1)),
-    0.036 * (1 - out) + 0.157 * lift,
-    mix(-0.038, 0.288 + 0.055 * kick * (1 - planted), easePose(out, 0, 0.76)),
-  )
+  const fx = mix(0.038, -stride, easePose(out, 0.34, 1))
+  const fy = 0.036 * (1 - out) + 0.157 * lift
+  const fz = mix(-0.038, 0.288 + 0.055 * kick * (1 - planted), easePose(out, 0, 0.76))
+  if (deck) _ofFoot.set(fz, fy, -fx).add(deck.position)
+  else _ofFoot.set(fx, fy, fz)
   const angle = deck ? Math.PI / 2 : 0
-  return {
-    vector,
-    point,
-    angle,
-    foot,
-    drive,
-    kick,
-    stand,
-    out,
-    spread: out * (1 - easePose(out, 0.72, 1) * easePose(stride, 0.035, -0.3)),
-    toe: angle + mix(-0.19, -Math.PI / 2, out),
-    pitch: lift * mix(-0.105, 0.302, drive),
-  }
+  _oneFootState.angle = angle
+  _oneFootState.drive = drive
+  _oneFootState.kick = kick
+  _oneFootState.stand = stand
+  _oneFootState.out = out
+  _oneFootState.spread = out * (1 - easePose(out, 0.72, 1) * easePose(stride, 0.035, -0.3))
+  _oneFootState.toe = angle + mix(-0.19, -Math.PI / 2, out)
+  _oneFootState.pitch = lift * mix(-0.105, 0.302, drive)
+  return _oneFootState
 }
 
 export function guestScale(frame, id, scale = 1) {
-  const height = [1, 0.964, 0.921, 1.027, 1.044, 0.955, 1, 0.979][id]
-  frame.scale.set([1, 0.948, 0.89, 1.07, 1.01, 0.91, 1.08, 0.98][id], height, height).multiplyScalar(scale)
+  const height = GUEST_H[id]
+  frame.scale.set(GUEST_W[id] * scale, height * scale, height * scale)
+}
+
+// Pools rigid near-actor sub-parts (collars, childless boots, childless hands)
+// into shared InstancedMeshes across crowd.js and lift-people.js. Mirrored
+// parts (det < 0, e.g. left hardboot/mitten) route to a scale.x=-1 bucket so
+// hardware front-face winding stays exact.
+const _flipMatrix = new T.Matrix4()
+export function createNearPartPool(scene, capacity = 64) {
+  if (!scene?.add) {
+    return { begin() {}, submit() {}, finish() {} }
+  }
+  const byGeom = new WeakMap()
+  const all = []
+  function bucket(geometry, material, negDet) {
+    let byMat = byGeom.get(geometry)
+    if (!byMat) {
+      byMat = new WeakMap()
+      byGeom.set(geometry, byMat)
+    }
+    let pair = byMat.get(material)
+    if (!pair) {
+      pair = [null, null]
+      byMat.set(material, pair)
+    }
+    const idx = negDet ? 1 : 0
+    if (!pair[idx]) {
+      const mesh = new T.InstancedMesh(geometry, material, capacity)
+      mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
+      mesh.castShadow = true
+      mesh.receiveShadow = true
+      mesh.frustumCulled = false
+      mesh.count = 0
+      mesh.visible = false
+      if (negDet) mesh.scale.x = -1
+      scene.add(mesh)
+      pair[idx] = mesh
+      all.push(mesh)
+    }
+    return pair[idx]
+  }
+  function pushMesh(m) {
+    if (!m?.isMesh || !m.geometry || !m.material) return
+    const wm = m.matrixWorld
+    const det = wm.determinant()
+    const neg = det < 0
+    const inst = bucket(m.geometry, m.material, neg)
+    if (inst.count >= inst.instanceMatrix.count) {
+      m.visible = true
+      return
+    }
+    if (neg) {
+      _flipMatrix.copy(wm)
+      const e = _flipMatrix.elements
+      e[0] = -e[0]
+      e[4] = -e[4]
+      e[8] = -e[8]
+      e[12] = -e[12]
+      inst.setMatrixAt(inst.count++, _flipMatrix)
+    } else {
+      inst.setMatrixAt(inst.count++, wm)
+    }
+    m.visible = false
+  }
+  return {
+    begin() {
+      for (let i = 0; i < all.length; i++) all[i].count = 0
+    },
+    submit(actor) {
+      actor.root.updateMatrixWorld()
+      const collar = actor.torso.userData.collar
+      if (collar) pushMesh(collar)
+      const limbs = actor.limbs
+      for (let i = 0; i < limbs.length; i++) {
+        const { shoe, hand } = limbs[i]
+        let shoeChild = false
+        for (let c = 0; c < shoe.children.length; c++) {
+          if (shoe.children[c].visible) {
+            shoeChild = true
+            break
+          }
+        }
+        if (!shoeChild) pushMesh(shoe)
+        else shoe.visible = true
+        let handChild = false
+        for (let c = 0; c < hand.children.length; c++) {
+          if (hand.children[c].visible) {
+            handChild = true
+            break
+          }
+        }
+        if (!handChild) pushMesh(hand)
+        else hand.visible = true
+      }
+    },
+    finish() {
+      for (let i = 0; i < all.length; i++) {
+        const mesh = all[i]
+        mesh.visible = mesh.count > 0
+        if (mesh.visible) {
+          mesh.instanceMatrix.clearUpdateRanges()
+          mesh.instanceMatrix.addUpdateRange(0, mesh.count * 16)
+          mesh.instanceMatrix.needsUpdate = true
+        }
+      }
+    },
+  }
 }
 
 export function person(kind = 'board', index = 0, setting = '', variant = 0, kit) {
@@ -199,11 +348,25 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0, kit
   const packed = setting === 'carry-ski' || setting === 'carry-board'
   const local = (walking || sit) && setting !== 'lift' && !packed && index !== 0
   const material = detail || local ? textile : undefined
+  const suitReady = load && hasCachedSuit(id, variant, kit)
   const piece = (part, make) => rigid(part + ':' + id + ':' + !!material, make, stance, material)
-  const hips = piece('hips', () => new Batch().ball(pants, 0, 0, 0, 0.18, 0.125, 0.134))
-  const parka = jacket(id, kind)
-  const outerwear = bake(parka, torso, material),
+  const hips = suitReady
+    ? (() => {
+        const node = group(stance)
+        node.visible = false
+        return node
+      })()
+    : piece('hips', () => new Batch().ball(pants, 0, 0, 0, 0.18, 0.125, 0.134))
+  let outerwear, fitHem
+  if (suitReady) {
+    outerwear = group(torso)
+    outerwear.visible = false
+    fitHem = null
+  } else {
+    const parka = jacket(id, kind)
+    outerwear = bake(parka, torso, material)
     fitHem = parka.fitHem
+  }
   let express
   function head(hat, raised) {
     const node = group(neck)
@@ -241,16 +404,22 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0, kit
   const bareHead = detail && sit ? head(true, true) : null
   if (bareHead && load) fittedHead(bareHead, 0, false, 0, rider?.lodge)
   const carrying = walking && detail
+  const limbNode = (part, make) => {
+    if (!suitReady) return piece(part, make)
+    const node = group(stance)
+    node.visible = false
+    return node
+  }
   const limbs = [-1, 1].map((s) => ({
     s,
     shoe: rigid('boot:' + ski + ':' + detail, () => boots(ski, detail), stance, detail ? shell : undefined),
     hand: piece('glove:' + s + ':' + ski + ':' + carrying, () =>
       gloves(s, detail || local, ski, carrying && s < 0),
     ),
-    thigh: piece('thigh' + s, () => limb(pants, true, false, detail, s)),
-    calf: piece('calf' + s, () => limb(pants, false, false, detail, s)),
-    upper: piece('upper' + s, () => limb(coat, true, true, detail || local, s)),
-    fore: piece('fore' + s, () => limb(coat, false, true, detail || local, s)),
+    thigh: limbNode('thigh' + s, () => limb(pants, true, false, detail, s)),
+    calf: limbNode('calf' + s, () => limb(pants, false, false, detail, s)),
+    upper: limbNode('upper' + s, () => limb(coat, true, true, detail || local, s)),
+    fore: limbNode('fore' + s, () => limb(coat, false, true, detail || local, s)),
   }))
   for (const { s, shoe, hand } of limbs) {
     const buckles = ski || setting === 'carry-ski' || setting === 'lift'
@@ -279,7 +448,7 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0, kit
     dress(stance, torso, hips, limbs, outerwear, id, variant, kit).catch((error) =>
       console.warn('Using fallback clothing', error),
     )
-  const settle = detail ? drape(outerwear, torso, hips, limbs) : null
+  const settle = detail && !suitReady ? drape(outerwear, torso, hips, limbs) : null
   let utensil, carry, pass, straps
   if (sit && detail) {
     const f = new Batch()
@@ -307,7 +476,7 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0, kit
     compression = 0,
     clock = t,
     lift = setting === 'lift',
-    footing = {},
+    footing = EMPTY_FOOTING,
     speaking = false,
     stand = 0,
     scan = 0,
@@ -625,7 +794,7 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0, kit
         neck.rotation.y = clamp(neck.rotation.y + spot + 0.24 * (1 - lead) * grip, -1.35, 1.35)
         if (grip) neck.rotateX(0.11 * grip)
       }
-      const axis = stanceAxis.clone().applyQuaternion(torso.quaternion.clone().invert())
+      const axis = _neckAxis.copy(stanceAxis).applyQuaternion(_invTorsoQ.copy(torso.quaternion).invert())
       neck.rotateOnWorldAxis(axis, -0.68 * cant)
     }
     if (skatingPose) {
@@ -656,8 +825,8 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0, kit
         speaking && clock < 2.16 && s === (id % 2 ? -1 : 1)
           ? Math.sin(Math.PI * clamp((clock - 0.18) / 1.98)) ** 2
           : 0
-      let foot = V(0.126 * s, 0, 0),
-        toe = 0.053 * s,
+      const foot = _foot.set(0.126 * s, 0, 0)
+      let toe = 0.053 * s,
         toePitch = 0
       if (riding) {
         const binding = bindingSide[s < 0 ? 0 : 1]
@@ -729,21 +898,22 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0, kit
         blade.quaternion.copy(shoe.quaternion)
         blade.position.set(0, -0.041, -0.019).applyQuaternion(shoe.quaternion).add(foot)
       }
-      const ankle = V(0, 0.117, 0).applyQuaternion(shoe.quaternion).add(foot)
-      const hip = V(s * 0.099, 0, 0)
+      const ankle = _ankle.set(0, 0.117, 0).applyQuaternion(shoe.quaternion).add(foot)
+      const hip = _hip
+        .set(s * 0.099, 0, 0)
         .applyQuaternion(hips.quaternion)
-        .add(V(x, h, z))
-      const toes = V(Math.sin(toe), 0, 1)
+        .add(_hipOrigin.set(x, h, z))
+      const toes = _toes.set(Math.sin(toe), 0, 1)
       if (chair) toes.x = mix(toes.x, s * 0.14, chair.seated)
       if (carve) toes.x += s * (0.22 * Math.max(0, sideLoad) + mix(0.19 * tuckBoard, 0.51, grip))
       if (skatingPose) {
         // Open the knees during the step so they clear as the rear boot
         // comes forward alongside the fixed foot.
         const outward = s * skatingPose.spread * (s < 0 ? 0.55 : 0.69)
-        toes.lerp(V(Math.sin(toe + outward), 0, Math.cos(toe + outward)), free)
+        toes.lerp(_toesTarget.set(Math.sin(toe + outward), 0, Math.cos(toe + outward)), free)
       }
-      const knee = bend(hip, ankle, toes, 0.434, 0.422)
-      if (sit && !chair) knee.lerp(V(0.16 * s, 0.597, 0.408), clamp(1 - 4 * rise))
+      const knee = bend(hip, ankle, toes, 0.434, 0.422, _knee)
+      if (sit && !chair) knee.lerp(_tmpA.set(0.16 * s, 0.597, 0.408), clamp(1 - 4 * rise))
       connect(thigh, hip, knee)
       connect(calf, knee, ankle)
       if (skatingPose) {
@@ -755,25 +925,28 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0, kit
         calf.rotateY(twist)
       }
 
-      const anchor = V(s * 0.183, 0.409 + s * (riding ? 0.022 * edge : 0.009 * sway), 0)
+      const anchor = _anchor
+        .set(s * 0.183, 0.409 + s * (riding ? 0.022 * edge : 0.009 * sway), 0)
         .applyQuaternion(torso.quaternion)
         .add(torso.position)
-      const wrist = anchor.clone()
-      const pole = V(s * 0.45, -0.18, -1)
+      const wrist = _wrist.copy(anchor)
+      const pole = _pole.set(s * 0.45, -0.18, -1)
       let rest = 0
       const plant = ski ? clamp(s * (0.68 * swing - 0.85 * edge)) : 0
       if (riding) {
         if (s > 0) {
           // Open the trailing elbow to clear the rear knee in a deep tuck.
-          wrist.add(
-            V(0.448 + 0.075 * load, -0.29 - 0.119 * edge + 0.142 * load, 0.187 + 0.023 * idle + 0.018 * load),
-          )
+          wrist.x += 0.448 + 0.075 * load
+          wrist.y += -0.29 - 0.119 * edge + 0.142 * load
+          wrist.z += 0.187 + 0.023 * idle + 0.018 * load
           // Keep the elbow guide clear of the shoulder-to-wrist axis
           // throughout the tuck, including the start of an edge change.
           pole.set(0.87, -0.16, (carve ? 0.22 : 0.7) * load - 0.18)
         } else {
           const low = clamp(0.327 - edge * 0.49)
-          wrist.add(V(-0.502 + 0.26 * low, -0.237 - 0.3 * low, -0.14 + 0.038 * idle - 0.139 * edge))
+          wrist.x += -0.502 + 0.26 * low
+          wrist.y += -0.237 - 0.3 * low
+          wrist.z += -0.14 + 0.038 * idle - 0.139 * edge
           pole.set(-0.18, -0.24, -1)
         }
         if (carve) {
@@ -786,13 +959,15 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0, kit
           // In a tuck the trailing glove arcs up and over the bent knee.
           const arc = 0.18 + 0.21 * (1 - lead) * (1 - balance)
           const lift = load * (0.08 + arc * trailing) + 0.065 * brake * trailing
-          const target = V(
-            s * reach,
-            -0.335 + 0.02 * trail - 0.065 * inside + 0.046 * pressure + lift,
-            0.035 + 0.171 * trail + 0.086 * sideLoad + 0.048 * brake + 0.021 * idle,
-          ).add(anchor)
+          const target = _target
+            .set(
+              s * reach,
+              -0.335 + 0.02 * trail - 0.065 * inside + 0.046 * pressure + lift,
+              0.035 + 0.171 * trail + 0.086 * sideLoad + 0.048 * brake + 0.021 * idle,
+            )
+            .add(anchor)
           wrist.lerp(target, balance).sub(anchor).clampLength(0, 0.59).add(anchor)
-          pole.lerp(V(s * (0.72 - 0.17 * trail), -0.24, -0.64 + 0.13 * trail), balance)
+          pole.lerp(_tmpA.set(s * (0.72 - 0.17 * trail), -0.24, -0.64 + 0.13 * trail), balance)
           if (flight) {
             // Sweep out for takeoff and recovery, pulling in the arms to
             // rotate. The free arm rises to counterbalance a grab.
@@ -813,9 +988,9 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0, kit
         }
         // Frontside and backside grabs close on opposite edges.
         if (s * hold > 0) {
-          const edge = V(s * 0.054, 0.182, s * 0.134)
-          if (grip) grabEdge(s, grip, anchor, wrist, pole, edge)
-          else wrist.lerp(edge, s * hold)
+          const edgeTarget = _tmpA.set(s * 0.054, 0.182, s * 0.134)
+          if (grip) grabEdge(s, grip, anchor, wrist, pole, edgeTarget)
+          else wrist.lerp(edgeTarget, s * hold)
         }
       } else if (sit) {
         wrist.set(
@@ -823,7 +998,11 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0, kit
           0.794 + 0.083 * crouch,
           0.317 + 0.242 * rise + 0.246 * crouch,
         )
-        if (index && s === (index % 2 ? 1 : -1)) wrist.add(V(-0.082 * s * grab, 0.367 * grab, -0.052 * grab))
+        if (index && s === (index % 2 ? 1 : -1)) {
+          wrist.x += -0.082 * s * grab
+          wrist.y += 0.367 * grab
+          wrist.z += -0.052 * grab
+        }
         wrist.x += s * slide * 0.073
         wrist.z += slide * 0.084 + s * (0.204 * reach - 0.079 * skate)
         wrist.z -= stride * 0.227
@@ -839,39 +1018,36 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0, kit
           utensil.visible = !boarding && bite > 0.001
           if (utensil.visible) {
             wrist.set(-0.177 + 0.046 * bite, 0.902 + 0.199 * bite, 0.444 + 0.023 * bite)
-            utensil.position.copy(wrist).add(V(0.078, 0.051 * bite, 0.076 - 0.041 * bite))
-            const mouth = V(0, -0.082, 0.11)
+            utensil.position.set(wrist.x + 0.078, wrist.y + 0.051 * bite, wrist.z + 0.076 - 0.041 * bite)
+            const mouth = _utensilMouth
+              .set(0, -0.082, 0.11)
               .applyQuaternion(neck.quaternion)
               .add(neck.position)
               .applyQuaternion(torso.quaternion)
               .add(torso.position)
-            const destination = V(0.01, 0.889, 0.786).lerp(mouth, bite)
-            utensil.quaternion.setFromUnitVectors(V(0, 0, 1), destination.sub(utensil.position).normalize())
+            const destination = _utensilDest.set(0.01, 0.889, 0.786).lerp(mouth, bite)
+            utensil.quaternion.setFromUnitVectors(_utensilUp, destination.sub(utensil.position).normalize())
           }
         }
       } else if (ski) {
         // Reach into a turn with one hand while the other trails.
         const drive = plant + 0.13 * swing * s
-        wrist.add(
-          V(
-            s * (0.118 + 0.076 * push + 0.053 * drive),
-            -0.331 + 0.107 * glideSpeed - 0.049 * drive,
-            0.189 + 0.19 * drive - 0.096 * glideSpeed,
-          ),
-        )
+        wrist.x += s * (0.118 + 0.076 * push + 0.053 * drive)
+        wrist.y += -0.331 + 0.107 * glideSpeed - 0.049 * drive
+        wrist.z += 0.189 + 0.19 * drive - 0.096 * glideSpeed
         pole.set(0.61 * s, -0.39, -1)
       } else {
-        wrist.add(
-          V(
-            s * 0.091,
-            -0.589 + 0.051 * stride * stride + 0.176 * jog,
-            0.083 - stride * (0.242 + 0.061 * jog) + 0.117 * jog,
-          ),
-        )
-        if (tuck && s > 0) wrist.add(V(0.121, 0.245, 0.21).multiplyScalar(tuck))
+        wrist.x += s * 0.091
+        wrist.y += -0.589 + 0.051 * stride * stride + 0.176 * jog
+        wrist.z += 0.083 - stride * (0.242 + 0.061 * jog) + 0.117 * jog
+        if (tuck && s > 0) {
+          wrist.x += 0.121 * tuck
+          wrist.y += 0.245 * tuck
+          wrist.z += 0.21 * tuck
+        }
         if (gesture > 0) {
-          wrist.lerp(V(s * 0.43, 1.231, 0.222), gesture)
-          pole.lerp(V(s * 0.3, -0.87, -0.21), gesture)
+          wrist.lerp(_tmpA.set(s * 0.43, 1.231, 0.222), gesture)
+          pole.lerp(_tmpA.set(s * 0.3, -0.87, -0.21), gesture)
         }
         if (carry && s < 0) {
           carry.position.set(-0.377, h - 0.311, 0.039 - 0.056 * stride)
@@ -898,16 +1074,18 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0, kit
       if (skatingPose) {
         // Counter-swing the arms with the loose leg. Match the standing
         // queue wrist positions as the free foot is set beside the board.
-        const { kick, drive, stand, point, vector } = skatingPose
+        const { kick, drive, stand } = skatingPose
         const swing = kick * (1 - 2 * drive)
-        const target = vector(
-          s * (0.15 + 0.249 * swing),
-          -0.457 + 0.121 * swing * swing,
-          s * (0.257 - 0.048 * swing) + 0.021 * idle,
-        ).add(anchor)
-        target.lerp(point(-0.387, 0.794, 0.125 + s * 0.296), stand)
+        const target = skatingPose
+          .vector(
+            s * (0.15 + 0.249 * swing),
+            -0.457 + 0.121 * swing * swing,
+            s * (0.257 - 0.048 * swing) + 0.021 * idle,
+          )
+          .add(anchor)
+        target.lerp(skatingPose.point(-0.387, 0.794, 0.125 + s * 0.296), stand)
         wrist.lerp(target, free)
-        pole.lerp(vector(0.81, -0.23, s * 0.54), free)
+        pole.lerp(skatingPose.vector(0.81, -0.23, s * 0.54), free)
       }
       if (buckle) {
         if (s === side) {
@@ -921,37 +1099,46 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0, kit
           latch.x = s * (latch.x + 0.043)
           latch.y += 0.19
           latch.z -= 0.015
-          latch.applyAxisAngle(V(0, 1, 0), binding.yaw).add(V(-binding.z, binding.y, binding.x))
+          latch.applyAxisAngle(_upAxis, binding.yaw)
+          latch.x += -binding.z
+          latch.y += binding.y
+          latch.z += binding.x
           wrist.lerp(latch, frontOnly ? easePose(buckle, 0, 0.78) : buckle)
-          pole.lerp(V(s, -0.1, 0.1), buckle)
+          pole.lerp(_tmpA.set(s, -0.1, 0.1), buckle)
         } else {
-          wrist.lerp(knee.clone().add(V(s * 0.062, 0.187, 0.026)), buckle)
-          pole.lerp(V(s, -0.04, -0.38), buckle)
+          wrist.lerp(_tmpA.set(knee.x + s * 0.062, knee.y + 0.187, knee.z + 0.026), buckle)
+          pole.lerp(_tmpA.set(s, -0.04, -0.38), buckle)
         }
         wrist.sub(anchor).clampLength(0, 0.592).add(anchor)
       }
       if (tap && s > 0) {
         // Counter the guest's body scale so the pass always meets the reader.
         wrist.lerp(
-          V(
+          _tmpA.set(
             0.39 / frame.scale.x - 0.036,
             1.15 / frame.scale.y - 0.052,
             (sit ? 0.82 : 0.35) / frame.scale.z - 0.115,
           ),
           tap,
         )
-        pole.lerp(V(0.47, -1, -0.18), tap)
+        pole.lerp(_tmpA.set(0.47, -1, -0.18), tap)
       }
       const grasp =
         chair && s > 0 ? railPull(anchor, wrist, pole, chair) : tow && towGlove(s, tow, anchor, wrist, pole)
-      const elbow = bend(anchor, wrist, pole, 0.321, 0.283)
+      const elbow = bend(anchor, wrist, pole, 0.321, 0.283, _elbow)
       if (sit && !chair)
-        elbow.lerp(V(0.264 * s, 0.727 + 0.077 * grab, 0.105 + 0.104 * grab), clamp(1 - 4 * rise))
+        elbow.lerp(_tmpA.set(0.264 * s, 0.727 + 0.077 * grab, 0.105 + 0.104 * grab), clamp(1 - 4 * rise))
       connect(upper, anchor, elbow)
       connect(fore, elbow, wrist)
       // In seat space the limb endpoints have turned through a quarter
       // turn. Carry the same twist into the skinned sleeves and trouser legs.
-      if (deck && free) for (const part of [thigh, calf, upper, fore]) part.rotateY((free * Math.PI) / 2)
+      if (deck && free) {
+        const qTurn = (free * Math.PI) / 2
+        thigh.rotateY(qTurn)
+        calf.rotateY(qTurn)
+        upper.rotateY(qTurn)
+        fore.rotateY(qTurn)
+      }
       hand.position.copy(wrist)
       if (gesture) hand.rotation.set(-0.245 - 1.73 * gesture, 0.716 * gesture * s, s * 0.06, 'YXZ')
       else if (rest)
@@ -970,7 +1157,7 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0, kit
         const dy = clamp(wrist.y + 0.036 - lift, 0.27, poleLength - 0.021)
         const dx = s * (0.096 + 0.081 * plant)
         const dz = -Math.sqrt(poleLength * poleLength - dx * dx - dy * dy)
-        hand.quaternion.setFromUnitVectors(down, V(dx, -dy, dz).multiplyScalar(1 / poleLength))
+        hand.quaternion.setFromUnitVectors(down, _tmpB.set(dx, -dy, dz).multiplyScalar(1 / poleLength))
       } else if (riding) {
         const grasp = grip && Math.max(0, s * hold)
         if (grasp)
@@ -1016,7 +1203,7 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0, kit
 function balanceBoard(m, drop = 1, time = 0) {
   const swing = 0.018 * Math.sin(1.73 * time)
   m.rotation.set((-0.178 + swing) * drop, (-0.82 + 2 * swing) * drop, 0, 'YXZ')
-  m.position.set(leadX, front.y, 0.47).sub(V().copy(front).applyQuaternion(m.quaternion))
+  m.position.set(leadX, front.y, 0.47).sub(_balFront.copy(front).applyQuaternion(m.quaternion))
 }
 
 function fittedBoard(parent, locked, detail, id = 0, variant = 0) {

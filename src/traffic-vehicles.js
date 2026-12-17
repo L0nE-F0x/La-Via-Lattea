@@ -1030,7 +1030,7 @@ export function trafficFleet(
     .mul(power.x)
   const halos = layer('Traffic halos', new T.PlaneGeometry(1, 1), flare, capacity * 2, false)
   const beams = roadBeams(root)
-  const apron = new T.MeshLambertNodeMaterial({ side: T.DoubleSide })
+  const apron = new T.MeshLambertNodeMaterial({ side: T.FrontSide })
   const stripe = attribute('edge', 'float')
   const slush = grain ? texture(grain, positionWorld.xz.div(35)) : vec3(0.5)
   const gravel = grain ? texture(grain, positionWorld.xz.div(4.5)).g : 0.5
@@ -1045,21 +1045,23 @@ export function trafficFleet(
   circles.name = 'Turning circles'
   circles.receiveShadow = true
   root.add(circles)
+  circles.updateMatrixWorld(true)
+  circles.matrixAutoUpdate = false
 
   let lit = [],
     drawn = []
-  function write(mesh, i, matrix, colour, station, signal) {
+  function write(mesh, i, matrix, colour, station, s0, s1, s2, s3) {
     mesh.setMatrixAt(i, matrix)
     mesh.geometry.attributes.tint.setXYZW(i, colour.r, colour.g, colour.b, station)
-    mesh.geometry.attributes.signal.setXYZW(i, ...signal)
+    mesh.geometry.attributes.signal.setXYZW(i, s0, s1, s2, s3)
   }
   return {
     root,
     groups,
     wheels,
     begin() {
-      for (const mesh of meshes) mesh.count = 0
-      lit = []
+      for (let i = 0; i < meshes.length; i++) meshes[i].count = 0
+      lit.length = 0
     },
     put(e, time) {
       const { kind, pose, type } = e
@@ -1076,21 +1078,30 @@ export function trafficFleet(
       const haze = 1 - clamp((e.d - 700) / 200)
       const flash = e.flash > 0 && Math.sin(time * 19) > 0 ? 1.5 : 0
       const blink = e.blink && (time * 1.5) % 1 < 0.5 ? 1 : 0
-      const signal = [(1 + flash) * haze, e.braking * haze, pose.cover, blink]
+      const s0 = (1 + flash) * haze,
+        s1 = e.braking * haze,
+        s2 = pose.cover,
+        s3 = blink
       // Metres along the 14 m lamp spacing. Homeward traffic adds 1000.
       const station = (pose.s % 14) + (pose.side < 0 ? 1000 : 0)
       tint.setHex(e.tint)
-      write(mesh, mesh.count++, place.matrix, tint, station, signal)
+      write(mesh, mesh.count++, place.matrix, tint, station, s0, s1, s2, s3)
       const set = close ? wheels.near : wheels.far
       const roll = (e.q / kind.radius) % (2 * Math.PI)
+      const sy = Math.sin(pose.yaw),
+        cy = Math.cos(pose.yaw)
+      const px = pose.p[0],
+        pz = pose.p[1]
+      const halfWb = kind.wheelbase * 0.5
+      const hx = sy * halfWb,
+        hz = cy * halfWb
+      const tx = cy * kind.track,
+        tz = -sy * kind.track
       for (let i = 0; i < 4; i++) {
         const left = i % 2 === 0 ? 1 : -1,
           front = i < 2
-        const [x, z] = point(
-          point(pose.p, pose.yaw, (front ? 1 : -1) * kind.wheelbase * 0.5),
-          pose.yaw + Math.PI / 2,
-          left * kind.track,
-        )
+        const x = px + (front ? hx : -hx) + (left > 0 ? tx : -tx)
+        const z = pz + (front ? hz : -hz) + (left > 0 ? tz : -tz)
         hubs.position.set(x, pose.ground[i] + kind.radius + 0.004, z)
         const steer = front ? pose.steer : 0
         hubs.rotation.set(0, pose.yaw + steer + (left > 0 ? 0 : Math.PI), 0, 'YXZ')
@@ -1098,55 +1109,62 @@ export function trafficFleet(
         hubs.updateMatrix()
         wheelMatrix.makeRotationX(left * roll)
         hubs.matrix.multiply(wheelMatrix)
-        write(set, set.count++, hubs.matrix, tint, station, signal)
+        write(set, set.count++, hubs.matrix, tint, station, s0, s1, s2, s3)
       }
       if (e.d < 260) {
         place.translateY(0.026)
         place.translateZ((kind.front - kind.rear) / 2)
         place.scale.set(kind.half * 2 + 0.7, 1, kind.front + kind.rear + 0.7)
         place.updateMatrix()
-        write(contact, contact.count++, place.matrix, tint, 0, signal)
+        write(contact, contact.count++, place.matrix, tint, 0, s0, s1, s2, s3)
       }
       const dark = Math.max(darkness.value, pose.cover)
       e.glow = dark * haze
-      const lamps = [
-        [
-          kind.front + 0.07,
-          type === 'bus' || type === 'van' ? 0.8 : 0.69,
-          dark * haze * (0.75 + flash),
-          0xfff0cf,
-          0,
-        ],
-        [
-          -kind.rear - 0.1,
-          type === 'bus' ? 0.88 : 0.84,
-          haze * (0.2 * dark + 0.5 * e.braking * (0.3 + 0.7 * dark)),
-          0xff1a0c,
-          Math.PI,
-        ],
-      ]
       // Spread the glare with distance, as a lens does with a bright point.
-      for (const [z, y, strength, hue, turn] of lamps) {
-        if (strength < 0.03) continue
+      const headStrength = dark * haze * (0.75 + flash)
+      const tailStrength = haze * (0.2 * dark + 0.5 * e.braking * (0.3 + 0.7 * dark))
+      if (headStrength >= 0.03 || tailStrength >= 0.03) {
+        const bodyMat = matrixOf(mesh)
         const size = 0.85 + clamp(e.d / 160, 0, 2.2)
-        hubs.position.set(0, y, z).applyMatrix4(matrixOf(mesh))
-        hubs.rotation.set(0, pose.yaw + turn, 0, 'YXZ')
-        hubs.scale.set(kind.half * 1.36 + size * 0.75, size, 1)
-        hubs.updateMatrix()
-        write(halos, halos.count++, hubs.matrix, tint.setHex(hue), 0, [strength, 0, 0, 0])
+        const sx = kind.half * 1.36 + size * 0.75
+        if (headStrength >= 0.03) {
+          hubs.position.set(0, type === 'bus' || type === 'van' ? 0.8 : 0.69, kind.front + 0.07).applyMatrix4(bodyMat)
+          hubs.rotation.set(0, pose.yaw, 0, 'YXZ')
+          hubs.scale.set(sx, size, 1)
+          hubs.updateMatrix()
+          write(halos, halos.count++, hubs.matrix, tint.setHex(0xfff0cf), 0, headStrength, 0, 0, 0)
+        }
+        if (tailStrength >= 0.03) {
+          hubs.position.set(0, type === 'bus' ? 0.88 : 0.84, -kind.rear - 0.1).applyMatrix4(bodyMat)
+          hubs.rotation.set(0, pose.yaw + Math.PI, 0, 'YXZ')
+          hubs.scale.set(sx, size, 1)
+          hubs.updateMatrix()
+          write(halos, halos.count++, hubs.matrix, tint.setHex(0xff1a0c), 0, tailStrength, 0, 0, 0)
+        }
       }
       if (e.glow > 0.02 && e.d < 170) lit.push(e)
     },
     finish() {
-      for (const mesh of meshes) {
+      drawn.length = 0
+      for (let i = 0; i < meshes.length; i++) {
+        const mesh = meshes[i]
         mesh.visible = mesh.count > 0
         if (!mesh.visible) continue
+        drawn.push(mesh)
+        const n = mesh.count
+        mesh.instanceMatrix.clearUpdateRanges()
+        mesh.instanceMatrix.addUpdateRange(0, n * 16)
         mesh.instanceMatrix.needsUpdate = true
-        mesh.geometry.attributes.tint.needsUpdate = mesh.geometry.attributes.signal.needsUpdate = true
+        const attrs = mesh.geometry.attributes
+        attrs.tint.clearUpdateRanges()
+        attrs.tint.addUpdateRange(0, n * 4)
+        attrs.tint.needsUpdate = true
+        attrs.signal.clearUpdateRanges()
+        attrs.signal.addUpdateRange(0, n * 4)
+        attrs.signal.needsUpdate = true
       }
       lit.sort((a, b) => a.d - b.d)
       beams.drape(lit.slice(0, beamGrid.patches), road.asphalt)
-      drawn = meshes.filter((m) => m.visible)
     },
     draws() {
       const triangles = (m) =>

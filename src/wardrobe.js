@@ -5,6 +5,7 @@ import {
   clamp as clampNode,
   float,
   luminance,
+  materialReference,
   max,
   min,
   mix,
@@ -15,7 +16,7 @@ import {
 } from 'three/tsl'
 import { V, clamp, Batch } from './geometry.js'
 import { outfits, trousers, loft } from './snowgear.js'
-import { loadModel } from './resort-models.js'
+import { loadModel, peekModel } from './resort-models.js'
 import { coatModel, pants as playerPants } from './rider-kit.js'
 import { fitSuit, suitSkeleton } from './garment-rig.js'
 
@@ -123,10 +124,8 @@ export function shadeFabric(tex, yZone, spec, coat, pants) {
   return new T.Color(clamp(out[0]), clamp(out[1]), clamp(out[2]))
 }
 
-function fabricColorNode(map, spec, coat, pants) {
-  const tex = texture(map).rgb
+function shadeFabricNode(tex, yZone, spec, coatNode, pantsNode) {
   const texY = luminance(tex)
-  const yZone = attribute('pantsZone', 'float')
   const hemGuard = smoothstep(0.08, 0.14, texY).oneMinus()
   const isPants = clampNode(
     smoothstep(0.05, 0.35, yZone)
@@ -136,8 +135,7 @@ function fabricColorNode(map, spec, coat, pants) {
     1,
   )
   const rel = clampNode(pow(max(texY.div(spec.pantsBase), 0.01), 0.85), 0.36, 1.24)
-  const coatNode = vec3(coat.r, coat.g, coat.b)
-  const pantsCol = vec3(pants.r, pants.g, pants.b).mul(rel)
+  const pantsCol = pantsNode.mul(rel)
 
   let jacketCol
   if (spec.fixedCoat) {
@@ -166,6 +164,46 @@ function fabricColorNode(map, spec, coat, pants) {
     }
   }
   return clampNode(mix(jacketCol, pantsCol, isPants), 0, 1)
+}
+
+// One shared TSL node graph per (texture map, garment cut), reading per-material
+// coatColor/pantsColor uniforms so all outfits of a cut share one compiled shader.
+const fabricNodes = new WeakMap()
+const coatRef = materialReference('coatColor', 'color')
+const pantsRef = materialReference('pantsColor', 'color')
+function sharedFabricColorNode(map, baseAsset, spec) {
+  let byAsset = fabricNodes.get(map)
+  if (!byAsset) {
+    byAsset = new Map()
+    fabricNodes.set(map, byAsset)
+  }
+  let node = byAsset.get(baseAsset)
+  if (!node) {
+    node = shadeFabricNode(texture(map).rgb, attribute('pantsZone', 'float'), spec, coatRef, pantsRef)
+    byAsset.set(baseAsset, node)
+  }
+  return node
+}
+
+// Unified TSL colorNode for instanced distant crowd and lift passengers.
+// partZone.x: 0 = suit (shaded via Shell spec + coatColor/pantsColor),
+//             1 = ski/snowboard/pack (tinted by accentColor),
+//             2 = baked head/boots/gloves/poles (raw vertex color).
+let unifiedCrowdColorNode = null
+export function crowdFabricColorNode() {
+  if (!unifiedCrowdColorNode) {
+    const tex = attribute('color', 'vec3')
+    const zone = attribute('partZone', 'vec2')
+    const coat = attribute('coatColor', 'vec3')
+    const pants = attribute('pantsColor', 'vec3')
+    const accent = attribute('accentColor', 'vec3')
+    const suit = shadeFabricNode(tex, zone.y, garmentSpecs.shell, coat, pants)
+    const kit = clampNode(tex.mul(accent), 0, 1)
+    const isKit = smoothstep(0.5, 1.5, zone.x).mul(smoothstep(1.5, 2.5, zone.x).oneMinus())
+    const isFixed = smoothstep(1.5, 2.5, zone.x)
+    unifiedCrowdColorNode = mix(mix(suit, kit, isKit), tex, isFixed)
+  }
+  return unifiedCrowdColorNode
 }
 
 export function gradeBootColor(tex) {
@@ -211,58 +249,114 @@ async function gradeBoot(kind, limbs) {
   }
 }
 
+// Fit each unique source GLB geometry ONCE (skin weights + waist pantsZone).
+// Near textured suits share this single fitted BufferGeometry across all
+// outfits/kits, while distant vertex-colored suits share all base attributes
+// and only store their per-outfit vertex colors.
+const fittedBases = new WeakMap()
+function fittedBase(sourceGeometry, baseAsset, spec) {
+  let entry = fittedBases.get(sourceGeometry)
+  if (!entry) {
+    const geometry = sourceGeometry.clone()
+    const { position } = geometry.attributes
+    const count = position.count
+    const indices = [],
+      weights = []
+    fitSuit(geometry.attributes, baseAsset, indices, weights)
+    const zones = new Float32Array(count)
+    for (let i = 0; i < count; i++) {
+      zones[i] = ease(position.getY(i), spec.waist[0], spec.waist[1])
+    }
+    geometry.setAttribute('skinIndex', new T.Uint16BufferAttribute(indices, 4))
+    geometry.setAttribute('skinWeight', new T.Float32BufferAttribute(weights, 4))
+    geometry.setAttribute('pantsZone', new T.Float32BufferAttribute(zones, 1))
+    if (!sourceGeometry.attributes.color) {
+      const neutral = new Float32Array(count * 3)
+      neutral.fill(1)
+      geometry.setAttribute('color', new T.Float32BufferAttribute(neutral, 3))
+    }
+    geometry.userData.shared = true
+    entry = { geometry, zones }
+    fittedBases.set(sourceGeometry, entry)
+  }
+  return entry
+}
+
+const texturedMaterials = new WeakMap()
+function texturedSuitMaterial(sourceMat, baseAsset, spec, coatHex, pantsHex, coat, pants) {
+  let byKey = texturedMaterials.get(sourceMat)
+  if (!byKey) {
+    byKey = new Map()
+    texturedMaterials.set(sourceMat, byKey)
+  }
+  const mKey = baseAsset + ':' + coatHex + ':' + pantsHex
+  let material = byKey.get(mKey)
+  if (!material) {
+    material = new T.MeshStandardNodeMaterial().copy(sourceMat)
+    material.vertexColors = false
+    material.coatColor = coat
+    material.pantsColor = pants
+    material.colorNode = sharedFabricColorNode(sourceMat.map, baseAsset, spec)
+    byKey.set(mKey, material)
+  }
+  return material
+}
+
 const variants = new Map()
 // Only live outfit selections retain a custom suit. Its three poses share
 // one set of buffers, separate from the wardrobe worn by the crowd.
 const selected = new WeakMap()
+const _sample = new T.Color()
 function garment(model, asset, id, kit) {
+  const baseAsset = asset.split('-').at(-1)
+  const spec = garmentSpecs[baseAsset] ?? garmentSpecs.shell
+  const dye = model.geometry.attributes.color
+  const coatHex = outfits[id]
+  const pantsHex = kit ? playerPants[kit.pants][1] : trousers[id]
+  const { geometry: baseGeom, zones } = fittedBase(model.geometry, baseAsset, spec)
+
+  if (!dye && model.material?.map) {
+    const coat = gradeCoat(coatHex)
+    const pants = gradePants(pantsHex)
+    const material = texturedSuitMaterial(model.material, baseAsset, spec, coatHex, pantsHex, coat, pants)
+    return { geometry: baseGeom, material }
+  }
+
   const cache = kit ? selected : variants
   const key = kit ?? asset + id
   if (cache.has(key)) return cache.get(key)
-  const baseAsset = asset.split('-').at(-1)
-  const spec = garmentSpecs[baseAsset] ?? garmentSpecs.shell
-  const geometry = model.geometry.clone()
-  const dye = model.geometry.attributes.color
-  const { position } = geometry.attributes
-  const indices = [],
-    weights = [],
-    colors = [],
-    zones = []
-  fitSuit(geometry.attributes, baseAsset, indices, weights)
-  const coat = gradeCoat(outfits[id])
-  const pants = gradePants(kit ? playerPants[kit.pants][1] : trousers[id])
-  const sample = new T.Color()
+  const geometry = new T.BufferGeometry()
+  geometry.index = baseGeom.index
+  for (const name of Object.keys(baseGeom.attributes)) {
+    if (name !== 'color') geometry.setAttribute(name, baseGeom.attributes[name])
+  }
+  const coat = gradeCoat(coatHex)
+  const pants = gradePants(pantsHex)
+  const count = baseGeom.attributes.position.count
+  const colors = new Float32Array(count * 3)
   const white = new T.Color(0xffffff)
-  for (let i = 0; i < position.count; i++) {
-    const y = position.getY(i)
-    const yZone = ease(y, spec.waist[0], spec.waist[1])
-    zones.push(yZone)
+  for (let i = 0; i < count; i++) {
+    const yZone = zones[i]
     if (dye) {
       // guests.glb stores sRGB texel samples in COLOR_0; decode to linear before
       // running the exact same fabric grading model as the near textured GLBs.
-      sample.fromBufferAttribute(dye, i).convertSRGBToLinear()
-      const shaded = shadeFabric(sample, yZone, spec, coat, pants)
-      colors.push(shaded.r, shaded.g, shaded.b)
+      _sample.fromBufferAttribute(dye, i).convertSRGBToLinear()
+      const shaded = shadeFabric(_sample, yZone, spec, coat, pants)
+      colors[i * 3] = shaded.r
+      colors[i * 3 + 1] = shaded.g
+      colors[i * 3 + 2] = shaded.b
     } else {
       const base = spec.fixedCoat ? white : coat
-      sample.copy(base).lerp(pants, yZone)
-      colors.push(sample.r, sample.g, sample.b)
+      _sample.copy(base).lerp(pants, yZone)
+      colors[i * 3] = _sample.r
+      colors[i * 3 + 1] = _sample.g
+      colors[i * 3 + 2] = _sample.b
     }
   }
-  geometry.setAttribute('skinIndex', new T.Uint16BufferAttribute(indices, 4))
-  geometry.setAttribute('skinWeight', new T.Float32BufferAttribute(weights, 4))
-  geometry.setAttribute('pantsZone', new T.Float32BufferAttribute(zones, 1))
   geometry.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
   geometry.userData.shared = true
-  let material
-  if (!dye && model.material?.map) {
-    material = new T.MeshStandardNodeMaterial().copy(model.material)
-    material.vertexColors = false
-    material.colorNode = fabricColorNode(model.material.map, spec, coat, pants)
-  } else {
-    material = model.material.clone()
-    material.vertexColors = true
-  }
+  const material = model.material.clone()
+  material.vertexColors = true
   const costume = { geometry, material }
   cache.set(key, costume)
   return costume
@@ -303,10 +397,12 @@ export function skinSuit(model, key, id, rig, kit) {
   return skin
 }
 
-export async function dress(stance, torso, hips, limbs, outerwear, id, variant, kit) {
+export function hasCachedSuit(id, variant = 0, kit) {
   const asset = kit ? coatModel(kit) : cut(id, variant)
-  const boot = limbs[0]?.shoe?.scale?.x < 0 ? 'hardboot' : 'softboot'
-  const [scene] = await Promise.all([loadModel(asset), gradeBoot(boot, limbs)])
+  return !!peekModel(asset)?.children?.[0]
+}
+
+function applySuit(scene, asset, stance, torso, hips, limbs, outerwear, id, kit) {
   const model = scene?.children[0]
   if (!model) return
   const skin = skinSuit(model, asset, id, { torso, hips, limbs }, kit)
@@ -315,9 +411,27 @@ export async function dress(stance, torso, hips, limbs, outerwear, id, variant, 
   skin.boundingSphere = new T.Sphere(V(0, 0.89, 0), 1.35)
   skin.castShadow = skin.receiveShadow = true
   stance.add(skin)
-  torso.add(collar.clone())
+  const neckGaiter = collar.clone()
+  neckGaiter.name = 'Collar'
+  torso.add(neckGaiter)
+  torso.userData.collar = neckGaiter
   outerwear.visible = hips.visible = false
   for (const { thigh, calf, upper, fore } of limbs) {
     thigh.visible = calf.visible = upper.visible = fore.visible = false
   }
+}
+
+export async function dress(stance, torso, hips, limbs, outerwear, id, variant, kit) {
+  const asset = kit ? coatModel(kit) : cut(id, variant)
+  const boot = limbs[0]?.shoe?.scale?.x < 0 ? 'hardboot' : 'softboot'
+  const bootWork = gradeBoot(boot, limbs)
+  const cached = peekModel(asset)
+  if (cached) {
+    applySuit(cached, asset, stance, torso, hips, limbs, outerwear, id, kit)
+    await bootWork
+    return
+  }
+  const scene = await loadModel(asset)
+  applySuit(scene, asset, stance, torso, hips, limbs, outerwear, id, kit)
+  await bootWork
 }

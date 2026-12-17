@@ -1,7 +1,7 @@
 import { clamp, mix, random } from './geometry.js'
 import { smooth } from './lift-system.js'
 import { tunnelDepth } from './road.js'
-import { at, bearing, distance, point, wrap } from './routes.js'
+import { at, atInto, bearing, distance, point, prepare, wrap } from './routes.js'
 import { kinds, trafficFleet } from './traffic-vehicles.js'
 
 // Vehicles circulate on one closed ring: up the right-hand lane, round a
@@ -29,38 +29,81 @@ export const turnCentres = (road) => [head, road.len]
 
 // Lay out the ring, then measure it at one-metre intervals.
 export function trafficRing(road) {
+  if (!road.s) prepare(road)
   const raw = []
   // Where the plain lanes begin and end, as distances along the road.
   const first = head + approach,
     final = road.len - approach
-  const heading = (s) => bearing(at(road, s - 4), at(road, s + 4))
+  // O(1) advancing cursor along road.s replaces ~294k binary searches at boot.
+  const rs = road.s,
+    rp = road.p,
+    rLast = rs.length - 1
+  const curA = { i: 0 },
+    curB = { i: 0 },
+    curC = { i: 0 }
+  const ptA = [0, 0],
+    ptB = [0, 0],
+    ptC = [0, 0]
+  function atCursor(d, cur, out) {
+    if (d <= 0) {
+      out[0] = rp[0][0]
+      out[1] = rp[0][1]
+      return out
+    }
+    if (d >= road.len) {
+      out[0] = rp[rLast][0]
+      out[1] = rp[rLast][1]
+      return out
+    }
+    let i = cur.i
+    while (i + 1 < rLast && rs[i + 1] < d) i++
+    while (i > 0 && rs[i] > d) i--
+    cur.i = i
+    const t = (d - rs[i]) / (rs[i + 1] - rs[i])
+    const a = rp[i],
+      b = rp[i + 1]
+    out[0] = a[0] + (b[0] - a[0]) * t
+    out[1] = a[1] + (b[1] - a[1]) * t
+    return out
+  }
+  const heading = (s) => bearing(atCursor(s - 4, curA, ptA), atCursor(s + 4, curB, ptB))
   const bend = (s) => wrap(heading(s + 4) - heading(s - 4)) / 8
   function along(dir) {
-    const points = []
-    for (let i = 0; i <= final - first; i++) {
+    const count = Math.floor(final - first) + 1
+    const px = new Float64Array(count),
+      pz = new Float64Array(count),
+      ps = new Float32Array(count)
+    for (let i = 0; i < count; i++) {
       const s = dir > 0 ? first + i : final - i
       const yaw = heading(s) + (dir > 0 ? 0 : Math.PI)
       // Use more of the lane's width on the inside of the tightest hairpins.
       // A positive bend turns left, away from the right-hand kerb.
-      const inside = smooth(0.04, 0.12, -bend(s) * dir),
-        outside = smooth(0.04, 0.12, bend(s) * dir)
-      points.push([...point(at(road, s), yaw - Math.PI / 2, lane - 1.55 * inside + 0.45 * outside), s])
+      const b = bend(s) * dir
+      const inside = smooth(0.04, 0.12, -b),
+        outside = smooth(0.04, 0.12, b)
+      const c = atCursor(s, curC, ptC)
+      const offset = lane - 1.55 * inside + 0.45 * outside
+      const angle = yaw - Math.PI / 2
+      px[i] = c[0] + Math.sin(angle) * offset
+      pz[i] = c[1] + Math.cos(angle) * offset
+      ps[i] = s
     }
     // Take the survey's corners out of the steering.
-    return points.map((p, i) => {
+    const out = new Array(count)
+    for (let i = 0; i < count; i++) {
       let x = 0,
         z = 0,
         total = 0
-      const reach = Math.min(6, i, points.length - 1 - i)
+      const reach = Math.min(6, i, count - 1 - i)
       for (let j = -reach; j <= reach; j++) {
-        const q = points[i + j],
-          w = reach + 1 - Math.abs(j)
-        x += q[0] * w
-        z += q[1] * w
+        const w = reach + 1 - Math.abs(j)
+        x += px[i + j] * w
+        z += pz[i + j] * w
         total += w
       }
-      return [x / total, z / total, p[2], dir]
-    })
+      out[i] = [x / total, z / total, ps[i], dir]
+    }
+    return out
   }
   // Swing right, go round the end of the road and settle into the far lane.
   function turn(end, dir) {
@@ -175,15 +218,24 @@ export function trafficRing(road) {
   ring.limits = (grip) => {
     const v = new Float32Array(n)
     for (let i = 0; i < n; i++) {
-      const p = (d) => [x[(i + d + n) % n], z[(i + d + n) % n]]
-      const k = Math.abs(wrap(bearing(p(0), p(5)) - bearing(p(-5), p(0)))) / 5
-      const limit = side[i] === 0 ? 4.5 : village.some(([a, b]) => s[i] >= a && s[i] <= b) ? 13.2 : 19.4
+      const prev = (i - 5 + n) % n,
+        next = (i + 5) % n
+      const b1 = Math.atan2(x[next] - x[i], z[next] - z[i])
+      const b0 = Math.atan2(x[i] - x[prev], z[i] - z[prev])
+      const k = Math.abs(wrap(b1 - b0)) / 5
+      const si = s[i]
+      const inVillage =
+        (si >= 0 && si <= 480) || (si >= 9560 && si <= 11760) || (si >= 20300 && si <= 21000)
+      const limit = side[i] === 0 ? 4.5 : inVillage ? 13.2 : 19.4
       v[i] = Math.min(limit, Math.sqrt(grip / Math.max(k, 1e-4)))
     }
     // Begin braking before the bend rather than in it.
+    const decel = 2 * 1.5 * step
     for (let i = 2 * n; i-- > 0;) {
       const next = v[(i + 1) % n]
-      v[i % n] = Math.min(v[i % n], Math.sqrt(next * next + 2 * 1.5 * step))
+      const idx = i % n
+      const cap = Math.sqrt(next * next + decel)
+      if (cap < v[idx]) v[idx] = cap
     }
     return v
   }
@@ -198,25 +250,64 @@ export function trafficRing(road) {
   }
   const cell = (u) => Math.floor(u / 8)
   const bins = new Map()
+  let minX = Infinity,
+    maxX = -Infinity,
+    minZ = Infinity,
+    maxZ = -Infinity
   for (let i = 0; i < n; i++) {
-    const key = cell(x[i]) + cell(z[i]) * 8192
-    if (!bins.has(key)) bins.set(key, [])
-    bins.get(key).push(i)
+    const xi = x[i],
+      zi = z[i]
+    if (xi < minX) minX = xi
+    if (xi > maxX) maxX = xi
+    if (zi < minZ) minZ = zi
+    if (zi > maxZ) maxZ = zi
+    const key = cell(xi) + cell(zi) * 8192
+    let list = bins.get(key)
+    if (!list) {
+      list = []
+      bins.set(key, list)
+    }
+    list.push(i)
   }
+  ring.minX = minX
+  ring.maxX = maxX
+  ring.minZ = minZ
+  ring.maxZ = maxZ
   // Every stretch of lane within reach of a point, one hit per pass.
+  const emptyHits = []
   ring.near = (px, pz, reach) => {
-    const hits = []
-    for (let a = cell(px - reach); a <= cell(px + reach); a++)
-      for (let b = cell(pz - reach); b <= cell(pz + reach); b++)
-        for (const i of bins.get(a + b * 8192) ?? []) {
+    if (px < minX - reach || px > maxX + reach || pz < minZ - reach || pz > maxZ + reach) return emptyHits
+    let hits = null
+    const a0 = cell(px - reach),
+      a1 = cell(px + reach),
+      b0 = cell(pz - reach),
+      b1 = cell(pz + reach)
+    for (let a = a0; a <= a1; a++)
+      for (let b = b0; b <= b1; b++) {
+        const list = bins.get(a + b * 8192)
+        if (!list) continue
+        for (let k = 0; k < list.length; k++) {
+          const i = list[k]
           const d = Math.hypot(x[i] - px, z[i] - pz)
           if (d > reach) continue
           const q = i * step
-          const same = hits.find((h) => Math.abs(ring.ahead(h.q, q)) < 2 * reach + 3)
+          if (!hits) hits = []
+          let same = null
+          const mergeSpan = 2 * reach + 3
+          for (let hi = 0; hi < hits.length; hi++) {
+            if (Math.abs(ring.ahead(hits[hi].q, q)) < mergeSpan) {
+              same = hits[hi]
+              break
+            }
+          }
           if (!same) hits.push({ q, d })
-          else if (d < same.d) Object.assign(same, { q, d })
+          else if (d < same.d) {
+            same.q = q
+            same.d = d
+          }
         }
-    return hits
+      }
+    return hits ?? emptyHits
   }
   return ring
 }
@@ -282,6 +373,7 @@ export function trafficModel(road, { seed = 3516, count = 112 } = {}) {
       // Seconds behind the vehicle in front, and comfortable acceleration.
       headway: 1.5 + rng() * 0.6,
       pull: type === 'bus' ? 0.9 : type === 'van' ? 1.15 : 1.6,
+      invBrake: 1 / (2 * Math.sqrt((type === 'bus' ? 0.9 : type === 'van' ? 1.15 : 1.6) * 2)),
       active: false,
       q: 0,
       v: 0,
@@ -350,6 +442,11 @@ export function trafficModel(road, { seed = 3516, count = 112 } = {}) {
     // Room between the two flanks if this driver hugs the right-hand edge.
     return pavement - 2 * c.kind.half - (player.offset + car.half)
   }
+  function obey(c, gap, speed, stand, squeeze) {
+    const want = stand + Math.max(0, c.v * c.headway + c.v * (c.v - speed) * c.invBrake)
+    const ratio = want / Math.max(gap, 0.15)
+    return ratio > squeeze ? ratio : squeeze
+  }
   function step(dt) {
     now += dt
     const n = order.length
@@ -369,12 +466,7 @@ export function trafficModel(road, { seed = 3516, count = 112 } = {}) {
       if (n > 1) desired *= clamp(0.84 + gapTo(c, o) / 1100, 0.84, 1)
       // Intelligent Driver Model: close smoothly on whatever is in front.
       let squeeze = 0
-      function obey(gap, speed, stand) {
-        const want =
-          stand + Math.max(0, c.v * c.headway + (c.v * (c.v - speed)) / (2 * Math.sqrt(c.pull * 2)))
-        squeeze = Math.max(squeeze, want / Math.max(gap, 0.15))
-      }
-      if (n > 1) obey(gapTo(c, o), o.v, 2.4)
+      if (n > 1) squeeze = obey(c, gapTo(c, o), o.v, 2.4, squeeze)
       if (player) {
         if (side === player.dir || side === 0) {
           // Stay out of the player's boot and clear of the chase camera.
@@ -382,7 +474,7 @@ export function trafficModel(road, { seed = 3516, count = 112 } = {}) {
           // Close up at the start of the road, where room to queue is short.
           const origin = player.dir > 0 ? head : road.len
           const stand = Math.abs(player.s - origin) < 40 ? 6 : 15
-          if (gap > -8 && gap < 160) obey(gap, player.speed, stand)
+          if (gap > -8 && gap < 160) squeeze = obey(c, gap, player.speed, stand, squeeze)
         }
         if (side === -player.dir) {
           const here = ring.s[ring.index(c.q)]
@@ -397,7 +489,7 @@ export function trafficModel(road, { seed = 3516, count = 112 } = {}) {
               // Allow for the player speeding up on the way there.
               const needed = (line + b - a + c.kind.front + c.kind.rear) / 3 + 1.5
               const pace = player.speed < 2 ? player.speed : Math.max(16, player.speed * 1.2)
-              if (entry < Math.max(6, pace * needed)) obey(line + 0.5, 0, 0.8)
+              if (entry < Math.max(6, pace * needed)) squeeze = obey(c, line + 0.5, 0, 0.8, squeeze)
             }
           const closing = Math.max(4, c.v + player.speed)
           const spare = encroaching(c)
@@ -408,17 +500,18 @@ export function trafficModel(road, { seed = 3516, count = 112 } = {}) {
             if (spare < 0.5 && !c.flash && reach > 12) c.flash = 1.1
             // No way through beside the player. Wait for the lane to clear.
             const gap = reach - c.kind.front - car.front
-            if (spare < 0.5 && gap > -1) obey(gap, 0, 8)
+            if (spare < 0.5 && gap > -1) squeeze = obey(c, gap, 0, 8, squeeze)
           }
         }
       }
-      for (const h of hazards) {
+      for (let hi = 0; hi < hazards.length; hi++) {
+        const h = hazards[hi]
         const gap = ring.ahead(c.q, h.q) - c.kind.front
         if (gap > 70 || gap < -c.kind.front - c.kind.rear - 0.6) continue
         // Someone already beside the doors. Wait for them to step clear, but
         // never lock up in the middle of a fall line.
         if (gap <= 0.4) desired = c.v < 0.8 ? 0 : Math.min(desired, 2)
-        else obey(gap, 0, 3.2)
+        else squeeze = obey(c, gap, 0, 3.2, squeeze)
       }
       const free = desired > 0.05 ? (c.v / desired) ** 4 : c.v > 0 ? 8 : 1
       let a = c.pull * (1 - Math.min(free, 5) - squeeze * squeeze)
@@ -488,15 +581,22 @@ export function trafficModel(road, { seed = 3516, count = 112 } = {}) {
       player = drive
       hidden = unseen ?? hidden
       unwatched = behind ?? unwatched
-      hazards = []
-      for (const b of people) {
+      hazards.length = 0
+      const pad = 45
+      for (let pi = 0; pi < people.length; pi++) {
+        const b = people[pi]
         const x = b.x ?? b[0],
           z = b.z ?? b[1]
+        if (x < ring.minX - pad || x > ring.maxX + pad || z < ring.minZ - pad || z > ring.maxZ + pad) continue
+        const vx = b.vx ?? 0,
+          vz = b.vz ?? 0
         // Read a walker or rider two seconds ahead, so a driver can brake
         // before they step off the verge.
-        for (const t of [0, 0.7, 1.4, 2.1]) {
-          if (t && !b.vx && !b.vz) break
-          hazards.push(...ring.near(x + (b.vx ?? 0) * t, z + (b.vz ?? 0) * t, 2.1))
+        for (let ti = 0; ti < 4; ti++) {
+          if (ti && !vx && !vz) break
+          const t = ti * 0.7
+          const hits = ring.near(x + vx * t, z + vz * t, 2.1)
+          for (let hi = 0; hi < hits.length; hi++) hazards.push(hits[hi])
         }
       }
     },
@@ -504,32 +604,49 @@ export function trafficModel(road, { seed = 3516, count = 112 } = {}) {
 }
 
 // Sit both axles on the lane and all four tyres on the asphalt.
+const _vpA = [0, 0],
+  _vpB = [0, 0],
+  _vpM = [0, 0]
 export function vehiclePose(ring, road, kind, q, shift = 0) {
-  const half = kind.wheelbase / 2
-  const spot = (d) => {
-    const a = ring.place(q + d - 0.8),
-      b = ring.place(q + d + 0.8)
-    const yaw = bearing(a, b)
-    return { p: point(ring.place(q + d), yaw - Math.PI / 2, shift), yaw }
-  }
-  const front = spot(half),
-    rear = spot(-half)
-  const yaw = bearing(rear.p, front.p)
-  const p = [(front.p[0] + rear.p[0]) / 2, (front.p[1] + rear.p[1]) / 2]
+  const half = kind.wheelbase * 0.5
+  ring.place(q + half - 0.8, _vpA)
+  ring.place(q + half + 0.8, _vpB)
+  const frontYaw = Math.atan2(_vpB[0] - _vpA[0], _vpB[1] - _vpA[1])
+  ring.place(q + half, _vpM)
+  const fAng = frontYaw - Math.PI / 2
+  const fx = _vpM[0] + Math.sin(fAng) * shift,
+    fz = _vpM[1] + Math.cos(fAng) * shift
+  ring.place(q - half - 0.8, _vpA)
+  ring.place(q - half + 0.8, _vpB)
+  const rearYaw = Math.atan2(_vpB[0] - _vpA[0], _vpB[1] - _vpA[1])
+  ring.place(q - half, _vpM)
+  const rAng = rearYaw - Math.PI / 2
+  const rx = _vpM[0] + Math.sin(rAng) * shift,
+    rz = _vpM[1] + Math.cos(rAng) * shift
+  const yaw = Math.atan2(fx - rx, fz - rz)
+  const px = (fx + rx) * 0.5,
+    pz = (fz + rz) * 0.5
+  const sy = Math.sin(yaw),
+    cy = Math.cos(yaw)
   // Front left, front right, rear left, rear right. +X is the driver's left.
-  const ground = [half, -half].flatMap((v) =>
-    [1, -1].map((u) => road.asphalt(...point(point(p, yaw, v), yaw + Math.PI / 2, u * kind.track))),
-  )
-  const [fl, fr, rl, rr] = ground
+  // point(p, yaw, v) = [px + sy*v, pz + cy*v]; point(..., yaw+pi/2, u) adds [cy*u, -sy*u].
+  const hx = sy * half,
+    hz = cy * half
+  const tx = cy * kind.track,
+    tz = -sy * kind.track
+  const fl = road.asphalt(px + hx + tx, pz + hz + tz)
+  const fr = road.asphalt(px + hx - tx, pz + hz - tz)
+  const rl = road.asphalt(px - hx + tx, pz - hz + tz)
+  const rr = road.asphalt(px - hx - tx, pz - hz - tz)
   const s = ring.station(q)
   return {
-    p,
-    y: (fl + fr + rl + rr) / 4 + 0.014,
+    p: [px, pz],
+    y: (fl + fr + rl + rr) * 0.25 + 0.014,
     yaw,
     pitch: -Math.atan((fl + fr - rl - rr) / (2 * kind.wheelbase)),
     roll: Math.atan((fl + rl - fr - rr) / (4 * kind.track)),
-    steer: clamp(wrap(front.yaw - yaw), -0.62, 0.62),
-    ground,
+    steer: clamp(wrap(frontYaw - yaw), -0.62, 0.62),
+    ground: [fl, fr, rl, rr],
     s,
     side: ring.side[ring.index(q)],
     cover: smooth(-18, 4, tunnelDepth(s)),
@@ -549,7 +666,28 @@ export function createRoadTraffic(view, atlas, world, options = {}) {
   const { ring, cars, order } = model
   const fleet = trafficFleet(view.scene, road, turnCentres(road), { ...options, grain: view.terrain.grain })
   const height = view.terrain.height
-  const history = []
+  // O(1) circular ring buffer for instant-replay history (zero .shift() overhead).
+  const historySlots = Array.from({ length: historyLength }, () => ({
+    time: 0,
+    count: 0,
+    state: new Float32Array(cars.length * 6),
+  }))
+  let histHead = 0,
+    histLen = 0
+  const livePool = Array.from({ length: cars.length }, () => ({
+    c: null,
+    q: 0,
+    shift: 0,
+    v: 0,
+    a: 0,
+    flash: 0,
+  }))
+  const liveRows = []
+  const seesBuf = [0, 0]
+  const showPlaceBuf = [0, 0]
+  const obsPeopleBuf = []
+  const selfHazard = { x: 0, z: 0, vx: 0, vz: 0 }
+  const keepRightBuf = [0, 0]
   let last = null,
     spare = 0,
     driving = false,
@@ -564,14 +702,14 @@ export function createRoadTraffic(view, atlas, world, options = {}) {
 
   // A ridge hides a vehicle as surely as a kilometre does.
   function sees(p, q) {
-    const a = ring.place(q)
-    const d = distance(p, a)
+    const a = ring.place(q, seesBuf)
+    const d = Math.hypot(p[0] - a[0], p[1] - a[1])
     if (d > sight) return false
     const s = ring.station(q)
     if (tunnelDepth(s) > 40 && !(drive && tunnelDepth(drive.s) > -60)) return false
     if (d < 120) return true
-    const eye = (drive ? road.asphalt(...p) : height(...p)) + 5,
-      top = road.asphalt(...a) + 3.5
+    const eye = (drive ? road.asphalt(p[0], p[1]) : height(p[0], p[1])) + 5,
+      top = road.asphalt(a[0], a[1]) + 3.5
     for (let i = 1; i < 18; i++) {
       const t = i / 18
       if (height(mix(p[0], a[0], t), mix(p[1], a[1], t)) > mix(eye, top, t) + 3) return false
@@ -595,31 +733,52 @@ export function createRoadTraffic(view, atlas, world, options = {}) {
   function begin(next, hour = 12) {
     const quiet = hour < 6 || hour >= 22 ? 1.9 : hour < 7.5 || hour >= 19.5 ? 1.35 : 1
     model.seed({ drive: next, quiet })
-    history.length = 0
+    histHead = 0
+    histLen = 0
     spare = 0
     encounters = []
     closest = Infinity
     separations.clear()
   }
   function record(rows, time) {
-    if (history.length && time - history.at(-1).time < 1 / historyRate) return
-    const state = new Float32Array(rows.length * 6)
-    rows.forEach(({ c, q, shift, v, a, flash }, i) => state.set([c.id, q, shift, v, a, flash], i * 6))
-    history.push({ time, state })
-    if (history.length > historyLength) history.shift()
+    if (histLen) {
+      const latest = historySlots[(histHead + histLen - 1) % historyLength]
+      if (time - latest.time < 1 / historyRate) return
+    }
+    const writeIdx = histLen < historyLength ? (histHead + histLen++) % historyLength : histHead
+    if (histLen === historyLength && writeIdx === histHead) histHead = (histHead + 1) % historyLength
+    const slot = historySlots[writeIdx]
+    slot.time = time
+    slot.count = rows.length
+    const state = slot.state
+    for (let i = 0; i < rows.length; i++) {
+      const r = rows[i]
+      const o = i * 6
+      state[o] = r.c.id
+      state[o + 1] = r.q
+      state[o + 2] = r.shift
+      state[o + 3] = r.v
+      state[o + 4] = r.a
+      state[o + 5] = r.flash
+    }
   }
   // Show a recorded moment without moving the live traffic.
   function recorded(time) {
-    if (!history.length) return []
-    let i = history.findLastIndex((h) => h.time <= time)
-    if (i < 0) i = 0
-    const a = history[i],
-      b = history[i + 1]
+    if (!histLen) return []
+    let idx = 0
+    for (let k = histLen - 1; k >= 0; k--) {
+      if (historySlots[(histHead + k) % historyLength].time <= time) {
+        idx = k
+        break
+      }
+    }
+    const a = historySlots[(histHead + idx) % historyLength]
+    const b = idx + 1 < histLen ? historySlots[(histHead + idx + 1) % historyLength] : null
     const t = b ? clamp((time - a.time) / (b.time - a.time)) : 0
     const next = new Map()
-    if (b) for (let k = 0; k < b.state.length; k += 6) next.set(b.state[k], k)
+    if (b) for (let k = 0, len = b.count * 6; k < len; k += 6) next.set(b.state[k], k)
     const rows = []
-    for (let k = 0; k < a.state.length; k += 6) {
+    for (let k = 0, len = a.count * 6; k < len; k += 6) {
       const c = cars[a.state[k]],
         j = next.get(c.id)
       const value = (n) => (j === undefined ? a.state[k + n] : mix(a.state[k + n], b.state[j + n], t))
@@ -629,26 +788,67 @@ export function createRoadTraffic(view, atlas, world, options = {}) {
     }
     return rows
   }
-  function live() {
-    const t = spare / tick
-    return order.map((c) => ({
-      c,
-      q: mix(c.lastQ, c.q, t),
-      shift: mix(c.lastShift, c.shift, t),
-      v: mix(c.lastV, c.v, t),
-      a: c.a,
-      flash: c.flash,
-    }))
+  function live(stepDt = tick) {
+    const t = spare / stepDt
+    liveRows.length = order.length
+    for (let i = 0; i < order.length; i++) {
+      const c = order[i]
+      const row = livePool[i]
+      row.c = c
+      row.q = mix(c.lastQ, c.q, t)
+      row.shift = mix(c.lastShift, c.shift, t)
+      row.v = mix(c.lastV, c.v, t)
+      row.a = c.a
+      row.flash = c.flash
+      liveRows[i] = row
+    }
+    return liveRows
   }
-  const playerBox = () => [...focus, drive.yaw, car.half, car.front, car.rear]
-  function show(rows, p, time) {
-    visible = []
+  const playerBox = () => [focus[0], focus[1], drive.yaw, car.half, car.front, car.rear]
+  function show(rows, p, time, observer = false) {
+    visible.length = 0
     fleet.begin(time)
-    for (const row of rows) {
+    const px = p[0],
+      pz = p[1]
+    if (
+      px < ring.minX - sight ||
+      px > ring.maxX + sight ||
+      pz < ring.minZ - sight ||
+      pz > ring.maxZ + sight
+    ) {
+      fleet.finish()
+      return
+    }
+    const cam = !playback && !observer ? view.camera : null
+    let useCull =
+      cam &&
+      (cam.position.x !== 0 || cam.position.y !== 0 || cam.position.z !== 0) &&
+      Math.hypot(cam.position.x - px, cam.position.z - pz) < 40
+    let cx = 0,
+      cz = 0,
+      fx = 0,
+      fz = 0,
+      behindThresh = -2
+    if (useCull) {
+      const { x: i, y: j, z: k, w } = cam.quaternion
+      fx = -2 * (i * k + w * j)
+      const fy = -2 * (j * k - w * i)
+      fz = -(1 - 2 * (i * i + j * j))
+      behindThresh = -(0.28 + Math.abs(fy) * 1.2)
+      if (behindThresh <= -0.99) useCull = false
+      else {
+        cx = cam.position.x
+        cz = cam.position.z
+      }
+    }
+    for (let ri = 0; ri < rows.length; ri++) {
+      const row = rows[ri]
       const { c, q, shift } = row
-      const place = ring.place(q)
-      const d = distance(place, p)
+      ring.place(q, showPlaceBuf)
+      const d = Math.hypot(showPlaceBuf[0] - px, showPlaceBuf[1] - pz)
       if (d > sight) continue
+      // Frustum-cull distant vehicles (>65 m) strictly behind the active lens.
+      if (useCull && d > 65 && (showPlaceBuf[0] - cx) * fx + (showPlaceBuf[1] - cz) * fz < d * behindThresh) continue
       const s = ring.station(q)
       // The mountain hides everything deep inside either bore.
       if (tunnelDepth(s) > 60 && d > 60 && !(drive && tunnelDepth(drive.s) > -120)) continue
@@ -716,29 +916,44 @@ export function createRoadTraffic(view, atlas, world, options = {}) {
     driving = !!wheel
     drive = wheel
     if (cut || jump) begin(wheel, clock?.hour)
-    const crowd = []
-    if (!wheel && mode !== 'inside') {
+    obsPeopleBuf.length = 0
+    if (!wheel && mode !== 'inside' && mode !== 'lift') {
       const moved = walker && elapsed > 0 && distance(p, walker) < 3 ? 1 / elapsed : 0
-      crowd.push({
-        x: p[0],
-        z: p[1],
-        vx: moved && (p[0] - walker[0]) * moved,
-        vz: moved && (p[1] - walker[1]) * moved,
-      })
+      selfHazard.x = p[0]
+      selfHazard.z = p[1]
+      selfHazard.vx = moved && (p[0] - walker[0]) * moved
+      selfHazard.vz = moved && (p[1] - walker[1]) * moved
+      obsPeopleBuf.push(selfHazard)
     }
-    walker = wheel ? null : [...p]
+    for (let pi = 0; pi < people.length; pi++) obsPeopleBuf.push(people[pi])
+    if (wheel) walker = null
+    else {
+      if (!walker) walker = [p[0], p[1]]
+      else {
+        walker[0] = p[0]
+        walker[1] = p[1]
+      }
+    }
     // Cabins and chairs pass over the road. Only boots and boards stop it.
-    model.observe(wheel, [...(mode === 'lift' ? [] : crowd), ...people], (q) => !sees(p, q), behindCamera)
-    // A suspended tab resumes where it stopped.
+    model.observe(wheel, obsPeopleBuf, (q) => !sees(p, q), behindCamera)
+    // A suspended tab resumes where it stopped. When skiing >1.2 km from SP23,
+    // step the off-screen road at 10 Hz with exact dt to preserve continuous flow.
+    const farFromRoad =
+      !wheel &&
+      (p[0] < ring.minX - 1200 ||
+        p[0] > ring.maxX + 1200 ||
+        p[1] < ring.minZ - 1200 ||
+        p[1] > ring.maxZ + 1200)
+    const stepDt = farFromRoad ? 0.1 : tick
     spare += clamp(elapsed, 0, 0.5)
     last = time
-    while (spare >= tick) {
-      model.step(tick)
-      spare -= tick
+    while (spare >= stepDt) {
+      model.step(stepDt)
+      spare -= stepDt
     }
-    const rows = live()
+    const rows = live(stepDt)
     record(rows, time)
-    show(rows, p, time)
+    show(rows, p, time, mode === 'observer' || !!world?.traffic?.observer)
     meet(time)
   }
 
@@ -763,8 +978,8 @@ export function createRoadTraffic(view, atlas, world, options = {}) {
         let allowed = Infinity
         for (let k = 0; k <= 4; k++) {
           const j = (i + Math.round((clamp(reach, 0, 48) * k) / 4)) % ring.n
-          const [x, z] = at(road, ring.s[j])
-          const across = Math.hypot(ring.x[j] - x, ring.z[j] - z) + c.shift
+          atInto(road, ring.s[j], keepRightBuf)
+          const across = Math.hypot(ring.x[j] - keepRightBuf[0], ring.z[j] - keepRightBuf[1]) + c.shift
           allowed = Math.min(allowed, across - c.kind.half - car.half - tight)
         }
         if (offset <= allowed) continue

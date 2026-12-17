@@ -2,12 +2,13 @@ import { grainTile, relief } from './surface-detail.js'
 import * as T from 'three/webgpu'
 import { materialColor } from 'three/tsl'
 import { finish, wallUV } from './alpine-surface.js'
+import { getGLTFLoader } from './resort-models.js'
 
 // The entrance of Sant'Edoardo faces northeast toward the piazza.
 // Keep the loader out of the initial renderer bundle.
 export async function addChurch(scene, height) {
-  const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js')
-  const { scene: church } = await new GLTFLoader().loadAsync('./church.glb')
+  const loader = await getGLTFLoader()
+  const { scene: church } = await loader.loadAsync('./church.glb')
   church.position.set(-120.4, height(-120.4, 446.5), 446.5)
   church.rotation.y = 2.46
   church.traverse((part) => {
@@ -21,5 +22,9 @@ export async function addChurch(scene, height) {
     if (part.material.map) part.material.map.anisotropy = 4
   })
   scene.add(church)
+  church.updateMatrixWorld(true)
+  church.traverse((part) => {
+    part.matrixAutoUpdate = false
+  })
   return church
 }

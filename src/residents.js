@@ -78,32 +78,48 @@ export function residents(atlas, world, H, free) {
     return list
   }
 
+  const leadCircle = [0, 0, 4]
+  const nextBuf = [0, 0]
   return function visit(p, t, yaw, speed, riding, trunks, emit) {
-    const lead = point(p, yaw, Math.min(speed * 0.38, 5))
+    const px = p[0],
+      pz = p[1]
+    const ahead = Math.min(speed * 0.38, 5)
+    leadCircle[0] = px + Math.sin(yaw) * ahead
+    leadCircle[1] = pz + Math.cos(yaw) * ahead
     for (let j = 0; j < areas.length; j++) {
       const area = areas[j]
-      if (distance(area.p, p) > 185) continue
+      if (Math.hypot(area.p[0] - px, area.p[1] - pz) > 185) continue
       area.people ??= populate(area, j)
-      for (const g of area.people) {
+      for (let k = 0; k < area.people.length; k++) {
+        const g = area.people[k]
         if (!g.p || t - g.last > 1) {
           const phase = g.phase + t * 0.26
           const angle = phase - 0.44 * Math.sin(2 * phase)
           g.p = g.loop(angle)
           g.yaw = bearing(g.p, g.loop(angle + 0.02))
-          g.contact = [...g.p, 0.54]
+          g.contact = [g.p[0], g.p[1], 0.54]
           g.speed = g.pace = 0
         }
         const dt = clamp(t - (g.last ?? t), 0, 0.125)
         g.last = t
-        const chatting = distance(g.p, p) < 2.9 && !riding
+        const distPlayer = Math.hypot(g.p[0] - px, g.p[1] - pz)
+        const chatting = distPlayer < 2.9 && !riding
         if (chatting) g.phase -= dt * 0.26
         const a = g.phase + t * 0.26,
           path = g.loop(a - 0.44 * Math.sin(2 * a))
-        const next = point(g.p, bearing(g.p, path), Math.min(dt * 1.41, distance(g.p, path)))
-        const away = distance(lead, next)
-        if (riding && away < 4) slideTree(next, [...lead, 4])
-        for (const tree of trunks) slideTree(next, tree)
-        const q = point(g.p, bearing(g.p, next), Math.min(dt * (riding ? 2.28 : 1.42), distance(g.p, next)))
+        const toPath = Math.hypot(path[0] - g.p[0], path[1] - g.p[1])
+        const stepLen = Math.min(dt * 1.41, toPath)
+        const dirPath = bearing(g.p, path)
+        nextBuf[0] = g.p[0] + Math.sin(dirPath) * stepLen
+        nextBuf[1] = g.p[1] + Math.cos(dirPath) * stepLen
+        if (riding && Math.hypot(leadCircle[0] - nextBuf[0], leadCircle[1] - nextBuf[1]) < 4)
+          slideTree(nextBuf, leadCircle)
+        // Trunks only cover the 45 m ring around the player; skip distant residents.
+        if (distPlayer < 50 && trunks.length) {
+          for (let ti = 0; ti < trunks.length; ti++) slideTree(nextBuf, trunks[ti])
+        }
+        const toNext = Math.hypot(nextBuf[0] - g.p[0], nextBuf[1] - g.p[1])
+        const q = point(g.p, bearing(g.p, nextBuf), Math.min(dt * (riding ? 2.28 : 1.42), toNext))
         const moved = free(q, 0.62) ? distance(q, g.p) : 0
         const r = chatting ? bearing(g.p, p) : moved > dt * 0.034 ? bearing(g.p, q) : g.yaw
         g.yaw += wrap(r - g.yaw) * (1 - Math.exp(-8 * dt))

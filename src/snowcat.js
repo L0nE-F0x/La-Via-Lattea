@@ -580,6 +580,7 @@ export function buildSnowcat() {
     parts: { body, inner, hinge, bladeFrame, rear, tillerFrame, rotor, beacon },
     lamp: { head: headMat, tail: tailMat, work: workMat, beacon: beaconMat },
     spray,
+    sprayActive: false,
     dummy: new T.Object3D(),
     // Smoothed body angles and the current lift of each implement.
     smooth: { pitch: 0, roll: 0, blade: 0, tiller: 0, init: false },
@@ -637,6 +638,7 @@ export function buildSnowcat() {
       s.vy = 0.5 + rng() * 0.9
       s.size = size * (0.6 + rng() * 1.1)
       puffs.count = puffCount
+      rig.sprayActive = true
     },
   }
   return rig
@@ -652,6 +654,8 @@ const flat = V(0, 1, 0)
 
 // Cleats around the belt loop, in the track's own frame.
 function placeCleats(track, distance) {
+  if (track.lastOdo === distance) return
+  track.lastOdo = distance
   const r = cat.wheel,
     h = cat.half
   const spacing = perimeter / cleats
@@ -684,6 +688,8 @@ function placeCleats(track, distance) {
     m4.compose(v1.set(0, y, z), q1, flat.set(1, 1, 1))
     track.cleat.setMatrixAt(i, m4)
   }
+  track.cleat.instanceMatrix.clearUpdateRanges()
+  track.cleat.instanceMatrix.addUpdateRange(0, cleats * 16)
   track.cleat.instanceMatrix.needsUpdate = true
 }
 
@@ -814,9 +820,13 @@ export function drapeLight(rig, st, ground) {
   rig.front.material.needsUpdate = false
 }
 
-// Advance the thrown snow. Only runs while the tiller is down.
+// Advance the thrown snow. Only runs while the tiller is down or puffs remain.
 export function stepSpray(rig, st, ground, dt) {
   const { puffs } = rig
+  if (!rig.sprayActive) {
+    puffs.visible = false
+    return 0
+  }
   const list = rig.spray
   let alive = 0
   const dummy = rig.dummy
@@ -848,8 +858,11 @@ export function stepSpray(rig, st, ground, dt) {
     dummy.updateMatrix()
     puffs.setMatrixAt(i, dummy.matrix)
   }
+  puffs.instanceMatrix.clearUpdateRanges()
+  puffs.instanceMatrix.addUpdateRange(0, list.length * 16)
   puffs.instanceMatrix.needsUpdate = true
   puffs.visible = alive > 0
+  if (alive === 0) rig.sprayActive = false
   return alive
 }
 

@@ -147,8 +147,17 @@ function support(b, l, node, detail) {
   }
 }
 
+function freezeStatic(root, skip = null) {
+  root.updateMatrixWorld(true)
+  root.traverse((obj) => {
+    if (obj !== skip) obj.matrixAutoUpdate = false
+  })
+}
+
 function carpet(parent, l, H, ribbon, belt, glass) {
-  parent.add(ribbon(l, 2.53, belt, H, 1.375, 0.224))
+  const strip = ribbon(l, 2.53, belt, H, 1.375, 0.224)
+  parent.add(strip)
+  freezeStatic(strip)
   const yaw = bearing(l.p[0], l.p.at(-1))
   const [x, z] = l.p[0],
     base = H(x, z)
@@ -196,10 +205,11 @@ function carpet(parent, l, H, ribbon, belt, glass) {
   tunnel.rotation.y = yaw
   mesh(g, glass, tunnel).castShadow = false
   b.bake(tunnel)
+  freezeStatic(tunnel)
 }
 export function stations(parent, H, ribbon) {
   const glass = glazing(),
-    belt = new T.MeshLambertNodeMaterial({ side: T.DoubleSide })
+    belt = new T.MeshLambertNodeMaterial({ side: T.FrontSide })
   const offset = uniform(0)
   const wheels = []
   const run = attribute('trailS', 'float').sub(offset)
@@ -219,6 +229,7 @@ export function stations(parent, H, ribbon) {
         const rotor = terminal(station, part, l, node, H, detail)
         if (rotor) wheels.push({ rotor, l })
         if (part.i.length) part.bake(station)
+        freezeStatic(station, rotor)
       } else {
         support(part, l, node, detail)
         b.add(part.geom(), 0xffffff, node.base[0], node.ground, node.base[1], 1, 1, 1, yawQ(node.yaw))

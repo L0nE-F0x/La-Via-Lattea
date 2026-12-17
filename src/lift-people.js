@@ -1,13 +1,14 @@
 import { faceUV, grainTile, relief } from './surface-detail.js'
 import { kitPrint } from './equipment.js'
-import { fitCrowd } from './crowd-lod.js'
+import { fitCrowdUnified } from './crowd-lod.js'
 import * as T from 'three/webgpu'
 import { attribute, cameraPosition, positionWorld } from 'three/tsl'
 import { Batch, mix } from './geometry.js'
 import { towPose, towTiming } from './lift-tow.js'
-import { guestScale, person } from './people.js'
+import { guestScale, person, createNearPartPool } from './people.js'
 import { advanceGait } from './guest-gait.js'
-import { outfits, trousers, yokes } from './snowgear.js'
+import { outfits, trousers } from './snowgear.js'
+import { crowdFabricColorNode, gradeCoat, gradePants } from './wardrobe.js'
 import { equipWalker, packProxy, skiPair } from './travelling-gear.js'
 import { distantHead } from './portraits.js'
 import { unloadPose, unloadTime } from './unload.js'
@@ -76,26 +77,66 @@ function guest({ outfit, variant = 0 }, tram, skis, carrying) {
   if (skis) skiPair(g.root, outfit, variant)
   return g
 }
-function proxy({ outfit, variant = 0 }, standing, skis, tram, carrying) {
-  const tint = outfits[outfit],
-    pants = trousers[outfit]
+const COAT_PALETTE = outfits.map((hex) => gradeCoat(hex))
+const PANTS_PALETTE = trousers.map((hex) => gradePants(hex))
+const ACCENT_PALETTE = Array.from({ length: 8 }, (_, id) =>
+  Array.from({ length: 3 }, (_, v) => new T.Color(kitPrint(id || 1, v)?.base ?? 0xdc3727)),
+)
+const neutralPantsColor = new T.Color(0.038, 0.038, 0.038)
+const shellYokeColor = new T.Color(0.014, 0.031, 0.07)
+const proxyOrb = new T.IcosahedronGeometry(1, 1)
+
+function proxy(standing, skis, tram, carrying) {
   const b = new Batch(),
+    zones = [],
     h = standing ? 0.95 : 0.61,
     upright = tram || carrying,
     z = standing && !upright ? 0.41 : 0
-  const orb = new T.IcosahedronGeometry(1, 1)
-  b.add(orb, tint, 0, h + 0.25, z, 0.24, 0.36, 0.2)
-  b.add(orb, yokes[outfit], 0, h + 0.4, z, 0.25, 0.1, 0.205)
-  distantHead(b, outfit, tram ? 'walk' : 'seat', h + 0.681, z + 0.05)
+  const mark = (start, role, yZone = 0) => {
+    const end = b.p.length / 3
+    for (let i = start; i < end; i++) zones.push(role, yZone)
+  }
+  let s0 = b.p.length / 3
+  b.add(proxyOrb, 0xffffff, 0, h + 0.25, z, 0.24, 0.36, 0.2)
+  b.add(proxyOrb, shellYokeColor, 0, h + 0.4, z, 0.25, 0.1, 0.205)
+  mark(s0, 0, 0)
+  s0 = b.p.length / 3
+  distantHead(b, 1, tram ? 'walk' : 'seat', h + 0.681, z + 0.05)
+  mark(s0, 2, 0)
   for (const s of [-1, 1]) {
     const x = s * 0.151
-    b.line(tint, x * 1.3, h + 0.46, z, x * 1.9, h + 0.03, z + 0.18, 0.101, 0.078, 6)
-    b.line(pants, x, h, z, x, h * 0.54, upright ? 0.09 : 0.395, 0.122, 0.1, 6)
-    b.line(pants, x, h * 0.54, upright ? 0.09 : 0.395, x, 0.04, upright ? 0 : 0.451, 0.1, 0.09, 6)
-    if (skis) b.box(kitPrint(outfit, variant).base, x, 0.012, 0.46, 0.117, 0.046, 1.54)
+    s0 = b.p.length / 3
+    b.line(0xffffff, x * 1.3, h + 0.46, z, x * 1.9, h + 0.03, z + 0.18, 0.101, 0.078, 6)
+    mark(s0, 0, 0)
+    s0 = b.p.length / 3
+    b.line(neutralPantsColor, x, h, z, x, h * 0.54, upright ? 0.09 : 0.395, 0.122, 0.1, 6)
+    b.line(
+      neutralPantsColor,
+      x,
+      h * 0.54,
+      upright ? 0.09 : 0.395,
+      x,
+      0.04,
+      upright ? 0 : 0.451,
+      0.1,
+      0.09,
+      6,
+    )
+    mark(s0, 0, 1)
+    if (skis) {
+      s0 = b.p.length / 3
+      b.box(0xffffff, x, 0.012, 0.46, 0.117, 0.046, 1.54)
+      mark(s0, 1, 0)
+    }
   }
-  if (carrying) packProxy(b, 'ski', kitPrint(outfit, variant).base)
-  return b.geom()
+  if (carrying) {
+    s0 = b.p.length / 3
+    packProxy(b, 'ski', 0xffffff)
+    mark(s0, 1, 0)
+  }
+  const geometry = b.geom()
+  geometry.setAttribute('partZone', new T.Float32BufferAttribute(zones, 2))
+  return geometry
 }
 
 // Everyone is their own height on the snow. A chair is built for one size,
@@ -115,12 +156,15 @@ export function guestTow(r, q, t) {
 }
 
 export function passengers(scene, H, traffic = {}) {
-  const material = new T.MeshLambertNodeMaterial({ vertexColors: true, transparent: true })
+  const material = new T.MeshLambertNodeMaterial({ transparent: true })
+  material.colorNode = crowdFabricColorNode()
   relief(material, faceUV().mul(2.6), grainTile.weave, 0.54)
   material.opacityNode = attribute('visibility', 'float').mul(
     cameraPosition.distance(positionWorld).smoothstep(315, 400).oneMinus(),
   )
   const pool = new Map(),
+    farBatches = new Map(),
+    nearParts = createNearPartPool(scene, 48),
     temp = new T.Object3D()
   let observer
   const platform = (traffic.platform = [])
@@ -130,6 +174,35 @@ export function passengers(scene, H, traffic = {}) {
   const shown = (traffic.shown = new WeakSet())
   // Where each named guest was drawn in the last frame.
   const actors = (traffic.aboard = new Map())
+
+  function farPool(standing, skis, tram, carrying) {
+    const poseKey = tram ? 'walk' : carrying ? 'carry-ski' : (standing ? 'stand' : 'seat') + (skis ? '-ski' : '')
+    let batch = farBatches.get(poseKey)
+    if (!batch) {
+      const cap = 512
+      const geom = proxy(standing, skis, tram, carrying)
+      geom.setAttribute('visibility', new T.InstancedBufferAttribute(new Float32Array(cap), 1).setUsage(T.DynamicDrawUsage))
+      geom.setAttribute('coatColor', new T.InstancedBufferAttribute(new Float32Array(cap * 3), 3).setUsage(T.DynamicDrawUsage))
+      geom.setAttribute('pantsColor', new T.InstancedBufferAttribute(new Float32Array(cap * 3), 3).setUsage(T.DynamicDrawUsage))
+      geom.setAttribute('accentColor', new T.InstancedBufferAttribute(new Float32Array(cap * 3), 3).setUsage(T.DynamicDrawUsage))
+      batch = new T.InstancedMesh(geom, material, cap)
+      batch.instanceMatrix.setUsage(T.DynamicDrawUsage)
+      fitCrowdUnified(
+        batch,
+        tram || carrying ? 'walk' : standing ? 'stand' : 'seat',
+        true,
+        carrying ? 'ski' : null,
+        skis,
+      )
+      batch.frustumCulled = false
+      batch.count = 0
+      batch.visible = false
+      scene?.add(batch)
+      farBatches.set(poseKey, batch)
+    }
+    return batch
+  }
+
   function show(q, r, g, t, stand, scan = 0, visibility = 1, carry) {
     if (!visibility) return
     const d = Math.hypot(q.x - observer[0], q.z - observer[1])
@@ -151,51 +224,38 @@ export function passengers(scene, H, traffic = {}) {
     // outside them, including the walk to and from each platform.
     if (d > 48 && !skis && t >= 0 && t < r.l.ops.trip) return
     const far = d > 32 || visibility < 1
-    const key =
-      (far ? 'proxy' + outfit + (stand > 0.5) + skis + r.l.tram : r.type + outfit) +
-      (carrying ? '-pack' : '') +
-      (variant ? ':' + variant : '')
-    if (!pool.has(key)) {
-      const group = { near: [], used: 0 }
-      if (far) {
-        group.far = new T.InstancedMesh(proxy(g, stand > 0.5, skis, r.l.tram, carrying), material, 128)
-        group.far.geometry.setAttribute(
-          'visibility',
-          new T.InstancedBufferAttribute(new Float32Array(128), 1),
-        )
-        fitCrowd(
-          group.far,
-          r.l.tram || carrying ? 'walk' : stand > 0.5 ? 'stand' : 'seat',
-          outfit,
-          variant,
-          true,
-          carrying ? 'ski' : null,
-          skis,
-        )
-        group.far.frustumCulled = false
-        group.far.count = 0
-        scene.add(group.far)
-      }
-      pool.set(key, group)
-    }
-    const group = pool.get(key)
     if (far) {
-      const batch = group.far
-      if (batch.count >= batch.instanceMatrix.count) return
+      const batch = farPool(stand > 0.5, skis, r.l.tram, carrying)
+      const slot = batch.count
+      if (slot >= batch.instanceMatrix.count) return
       temp.position.set(q.x, q.y, q.z)
       temp.rotation.set(q.pitch ?? 0, q.yaw, q.roll ?? 0, 'YXZ')
       if (r.type === 'gondola') cabinPivot(temp, stand > 0.5 ? 1 : 0)
       if (r.l.tram || carrying) guestScale(temp, outfit)
       else fit(temp, outfit, stand)
       temp.updateMatrix()
-      if (g.journey) actors.set(g.journey, { batch, slot: batch.count })
-      batch.geometry.attributes.visibility.setX(batch.count, visibility)
-      batch.setMatrixAt(batch.count++, temp.matrix)
+      if (g.journey) actors.set(g.journey, { batch, slot })
+      const attrs = batch.geometry.attributes
+      attrs.visibility.setX(slot, visibility)
+      const coat = COAT_PALETTE[outfit]
+      const pants = PANTS_PALETTE[outfit]
+      const accent = ACCENT_PALETTE[outfit][variant % 3]
+      attrs.coatColor.setXYZ(slot, coat.r, coat.g, coat.b)
+      attrs.pantsColor.setXYZ(slot, pants.r, pants.g, pants.b)
+      attrs.accentColor.setXYZ(slot, accent.r, accent.g, accent.b)
+      batch.setMatrixAt(slot, temp.matrix)
+      batch.count = slot + 1
       return
+    }
+    const key = r.type + outfit + (carrying ? '-pack' : '') + (variant ? ':' + variant : '')
+    let group = pool.get(key)
+    if (!group) {
+      group = { near: [], used: 0 }
+      pool.set(key, group)
     }
     if (group.near.length <= group.used) {
       const actor = guest(g, r.l.tram, skis, carrying)
-      scene.add(actor.root)
+      scene?.add(actor.root)
       group.near.push(actor)
     }
     const actor = group.near[group.used++]
@@ -254,6 +314,7 @@ export function passengers(scene, H, traffic = {}) {
       const glance = smooth(0.21, 0.85, Math.sin(t * 0.62 + outfit * 2.83))
       actor.helmet.parent.rotation.y += (1 - stand) * mix(-0.41, 0.28, glance)
     }
+    nearParts.submit(actor)
   }
   function begin(p) {
     observer = p
@@ -261,10 +322,9 @@ export function passengers(scene, H, traffic = {}) {
     traffic.journeys?.ride()
     actors.clear()
     platform.length = 0
-    for (const group of pool.values()) {
-      group.used = 0
-      if (group.far) group.far.count = 0
-    }
+    nearParts.begin()
+    for (const group of pool.values()) group.used = 0
+    for (const batch of farBatches.values()) batch.count = 0
   }
   const arrivals = new WeakMap(),
     waiting = new WeakMap(),
@@ -374,18 +434,37 @@ export function passengers(scene, H, traffic = {}) {
     if (!actor) return false
     if (actor.root) actor.root.visible = false
     else {
-      actor.batch.geometry.attributes.visibility.setX(actor.slot, 0)
-      actor.batch.geometry.attributes.visibility.needsUpdate = true
+      const vis = actor.batch.geometry.attributes.visibility
+      vis.setX(actor.slot, 0)
+      vis.clearUpdateRanges()
+      vis.addUpdateRange(actor.slot, 1)
+      vis.needsUpdate = true
     }
     return true
   }
   function finish() {
-    for (const { near, used, far } of pool.values()) {
-      if (far?.count) {
-        far.instanceMatrix.needsUpdate = true
-        far.geometry.attributes.visibility.needsUpdate = true
-      }
+    nearParts.finish()
+    for (const { near, used } of pool.values()) {
       for (let i = used; i < near.length; i++) near[i].root.visible = false
+    }
+    for (const far of farBatches.values()) {
+      far.visible = far.count > 0
+      if (far.visible) {
+        const n = far.count
+        far.instanceMatrix.clearUpdateRanges()
+        far.instanceMatrix.addUpdateRange(0, n * 16)
+        far.instanceMatrix.needsUpdate = true
+        const attrs = far.geometry.attributes
+        attrs.visibility.clearUpdateRanges()
+        attrs.visibility.addUpdateRange(0, n)
+        attrs.visibility.needsUpdate = true
+        for (const name of ['coatColor', 'pantsColor', 'accentColor']) {
+          const a = attrs[name]
+          a.clearUpdateRanges()
+          a.addUpdateRange(0, n * 3)
+          a.needsUpdate = true
+        }
+      }
     }
   }
   return { begin, lineUp, onBoard, unload, finish }
