@@ -6,10 +6,11 @@ import sys
 
 import shapely as g
 
-from audit import game
+from audit import footprint, game
 from check_inventory import overlaps
 from compile import OUT
 from clearance import spaces
+from furnish import rectangle, restrictions
 from roofs import triangulate
 from typology import heights
 
@@ -72,6 +73,24 @@ def check(name):
             assert 0 <= place['host'] < len(shapes)
     for entry in data['ways'] + data['furniture']:
         assert entry['ref'] and entry['day']
+    keep = restrictions(data, shapes)
+    boxes = []
+    sources = {(r['ref'], r['day']) for r in data['furniture'] + data['ways']}
+    assert len(data['decor']) == sum(data['coverage']['props'].values())
+    for r in data['decor']:
+        src = r['source']
+        if 'place' in src:
+            assert 'host' in data['places'][src['place']]
+        else:
+            assert (src['ref'], src['day']) in sources
+        assert 'design' in r['estimated']
+        assert ('position' in r['estimated']) == (r['placement'] != 'mapped')
+        shape = footprint(rectangle(r))
+        assert not len(keep.query(shape, predicate='intersects')), r
+        boxes.append(shape)
+    assert not overlaps(boxes)
+    for r in data['crossings']:
+        assert (r['ref'], r['day']) in sources and r['estimated']
     if name == 'sestriere':
         assert {p['partner'] for p in data['places'] if 'partner' in p} == {'school', 'surf'}
         assert len(data['parts']) == 5

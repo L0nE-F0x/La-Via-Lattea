@@ -7,6 +7,8 @@ import { mountainRoad, tunnelDepth } from '../../src/road.js'
 import { arrivalRoad } from '../../src/mountain-arrival.js'
 import { liftLines } from '../../src/lift-lines.js'
 import { fallLine } from '../../src/motion.js'
+import { bays, garage, markerPoles, townLanes } from '../../src/town-lanes.js'
+import { kandaharBays, kandaharDetails } from '../../src/kandahar.js'
 import { streetRoad } from '../../src/sestriere-drive.js'
 import { streets } from '../../src/town-survey.js'
 import { arcadeType } from '../../src/sestriere-architecture.js'
@@ -40,6 +42,10 @@ const huts = a.huts.map((h) => {
 const passRoad = []
 for (let d = 0; d < pass.len; d += 3) passRoad.push([...at(pass, d), tunnelDepth(d)])
 const via = streetRoad(ground, pass)
+// Obtain the exact same booth, railings and signposts as the drive,
+// without keeping another copy of the offsets in the street planner.
+const lot = kandaharDetails({ box() {}, line() {} }, ground)
+const roadside = markerPoles(townLanes(ground, pass, via)).map(({ p, yaw }) => [...p, 0.12, 0.12, yaw])
 console.log(
   JSON.stringify({
     paths,
@@ -51,6 +57,8 @@ console.log(
     promenade,
     squarePlaces,
     squareLamps,
+    bays: [...bays, ...kandaharBays(bays.length + 1)].map(({ p, w, l, yaw }) => [...p, w, l, yaw]),
+    lot: [...lot, ...garage.walls, ...garage.columns, ...roadside],
     walkingSigns,
     blocks: a.quarter.map((b) => arcadeType(b) ?? b.use),
     cable: a.lifts.map((l) =>

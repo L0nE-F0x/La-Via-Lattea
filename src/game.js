@@ -190,7 +190,8 @@ export async function createGame(a, prefs, ui) {
   ])
   a.runs.forEach(prepare)
   const snow = createSnowSurface(a.runs)
-  const world = scenery(view, a, snow)
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
+  const world = scenery(view, a, snow, () => reducedMotion.matches || prefs.motion === 'Reduced')
   // The kickers sit on top of the finished piste. From here on the board,
   // camera, spray and guests all share the shaped height.
   const park = snowpark(view, a, world, { now: () => time })
@@ -370,7 +371,6 @@ export async function createGame(a, prefs, ui) {
   view.terrain.walkHeight = walkingFloor
   view.terrain.snowHeight = (x, z) => (box.shape.deck(x, z) ?? deck.height(x, z)) + snow.pisteHeight(x, z)
   const hop = footJump()
-  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
   const feedback = rideFeedback()
   let traffic = null
   let liveFov = view.camera.fov

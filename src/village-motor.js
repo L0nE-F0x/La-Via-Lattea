@@ -7,7 +7,7 @@ import { createVillageWayfinding } from './village-wayfinding.js'
 
 // Keep the parking approach straight. The small cleared apron is also room
 // for a three-point turn, including at the sites on a mountainside.
-function plan(area) {
+export function villageLayout(area) {
   const {
     name,
     lanes: paths,
@@ -168,7 +168,7 @@ function build(view, atlas, world, plan) {
 }
 
 export function villageMotors(view, atlas, world) {
-  const plans = villageDrives.map((v, i) => v && plan(i)).slice(1)
+  const plans = villageDrives.map((v, i) => v && villageLayout(i)).slice(1)
   const prior = view.terrain.forestClear
   view.terrain.forestClear = (x, z) =>
     plans.some((l) => l.near(x, z) && l.paved(x, z) < 4.5) || !!prior?.(x, z)

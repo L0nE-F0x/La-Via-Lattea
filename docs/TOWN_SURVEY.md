@@ -121,3 +121,22 @@ do
 done
 node --test scripts/larches.test.mjs scripts/alpine-assets.test.mjs
 ```
+
+### Street furniture and traffic
+
+[The placement pass](../scripts/towns/furnish.py) reads mapped nodes and uses the segment tangent for most orientations. A nearby path takes priority for a bench. On sloping ground the seat faces downhill. The database records the original point, the displayed position and any displacement. Real positions have no invented opening hours, contents, service schedules or capacity. The estimated decoration beside a business refers back to its place record. A parked vehicle refers back to a parking polygon, or to a reserved game space if it belongs to a player. OSM nodes and regional surfaces can describe the same road or parking lot.
+
+The [disk spire](https://climbfinder.com/en/climbs/colle-del-sestriere-pragelato) and the [stone fountain](https://www.komoot.com/highlight/2101649) stand over different OSM points. The latter is near the [memorial dedicated to Fausto Coppi](https://www.comune.sestriere.to.it/it-it/novita/avvisi/2020/news-comunicati-stampa/sestriere-inaugurato-al-colle-il-monumento-intitolato-a-fausto-coppi-172586-1-b4043911fcd337ccf797c04f5ec7dc99). No inscription or likeness has been copied. All street furniture designs and the number of disks are visual approximations. The measured positions use OSM dates. Each temporary placement refers to an underlying dated feature.
+
+The [pavement probe](../scripts/towns/pavement.mjs) uses the same wheelbase, centreline, road grid and terrain interpolation as the game. Reject a vehicle site if wheel heights depart from the best plane by more than 19 mm at either terrain setting. Use the same geometry for collision clearance checks, including both official game lots, the Kandahar booth, garage and railing.
+
+```sh
+blender -b -t 6 --python-exit-code 1 -P scripts/towns/arredo.py
+python scripts/towns/pack.py arredo
+# Optional reprocessing of the original private Meshy exports
+blender -b -t 6 --python-exit-code 1 -P scripts/towns/street_models.py -- "$MESHY_SOURCES"
+python scripts/towns/pack.py panchina bidone vasca terrazza portasci citycar navetta familiare pulmino gianni marta guida
+node --test scripts/town-objects.test.mjs
+```
+
+The shipping models contain fitted, decimated meshes and their textures, so the build needs neither the private source art nor an API key. Place the original GLBs at `$MESHY_SOURCES/<asset>/source.glb` for an art rebuild. The two named meshes share a material. The full and simplified versions agree at the tyre and foot contacts. A square snow cap and a separate alpine spruce replace the original lumpy plant. The moving drive vehicles and player use separate rigs.

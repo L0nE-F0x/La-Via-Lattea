@@ -30,9 +30,10 @@ function scans() {
     .or(metal)
     .or(kind.equal(11))
     .select(0, kind.equal(6).select(0.115, grain.select(0.75, kind.equal(3).select(0.275, 0.62))))
-  const scale = grain.select(1.45, kind.equal(2).select(2.5, 2.1))
+  const polished = kind.equal(12)
+  const scale = polished.select(0.43, grain.select(1.45, kind.equal(2).select(2.5, 2.1)))
   const uv = attribute('uv', 'vec2')
-  const surface = finish(uv.div(scale), kind.min(3), strength)
+  const surface = finish(uv.div(scale), kind.min(3), polished.select(0.36, strength))
   const { sky, fresnel } = glassView()
   const glass = glazed.select(1, 0)
   const m = new T.MeshStandardNodeMaterial()
@@ -68,7 +69,7 @@ export function placement(name, x, y, z, yaw = 0, w = 1, h = 1, d = 1, roll = 0,
 // One reusable buffer per piece. Capacity only changes when entering a
 // denser neighbourhood. The asynchronous load callback always reads the
 // current list, even after a teleport to a different district.
-export function instanceLayer(scene, cull = false) {
+export function instanceLayer(scene, cull = false, ready = () => {}) {
   const sets = new Map()
   function flush(set) {
     const count = set.slots.length
@@ -83,6 +84,10 @@ export function instanceLayer(scene, cull = false) {
       const capacity = Math.max(8, T.MathUtils.ceilPowerOfTwo(count))
       group = set.group = new T.InstancedMesh(part.geometry, set.material ?? part.material, capacity)
       group.name = set.id
+      if (set.tints) {
+        group.instanceColor = new T.InstancedBufferAttribute(new Float32Array(3 * capacity), 3)
+        group.instanceColor.setUsage(T.DynamicDrawUsage)
+      }
       group.instanceMatrix.setUsage(T.DynamicDrawUsage)
       group.castShadow = set.shadow
       group.receiveShadow = true
@@ -99,15 +104,21 @@ export function instanceLayer(scene, cull = false) {
     attr.clearUpdateRanges()
     attr.addUpdateRange(0, count * 16)
     attr.needsUpdate = true
+    if (set.tints) {
+      for (let i = 0; i < count; i++) group.setColorAt(i, set.tints[i])
+      group.instanceColor.clearUpdateRanges()
+      group.instanceColor.addUpdateRange(0, count * 3)
+      group.instanceColor.needsUpdate = true
+    }
     if (cull) group.computeBoundingSphere()
   }
-  function show(record, asset = 'joinery', material = alpineKit, shadow = true) {
+  function show(record, asset = 'joinery', material = alpineKit, shadow = true, tint = null) {
     const id = asset + '/' + record.name
     let set = sets.get(id)
     if (!set) {
-      set = { id, slots: [], material, shadow }
+      set = { id, slots: [], material, shadow, tints: tint ? [] : null }
       sets.set(id, set)
-      loadModel('towns/' + asset).then((model) => {
+      loadModel(asset.startsWith('/') ? asset.slice(1) : 'towns/' + asset).then((model) => {
         if (!model) return
         const part = model.getObjectByName(record.name)
         if (!part?.isMesh) {
@@ -115,14 +126,20 @@ export function instanceLayer(scene, cull = false) {
           return
         }
         set.part = part
+        if (typeof material === 'function') set.material = material(part)
         flush(set)
+        ready()
       })
     }
     set.slots.push(record.matrix)
+    if (set.tints) set.tints.push(tint)
   }
   return {
     start() {
-      for (const set of sets.values()) set.slots.length = 0
+      for (const set of sets.values()) {
+        set.slots.length = 0
+        if (set.tints) set.tints.length = 0
+      }
     },
     show,
     finish() {

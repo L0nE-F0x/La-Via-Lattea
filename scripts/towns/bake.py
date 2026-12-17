@@ -15,10 +15,12 @@ from rasterio.features import rasterize
 from rasterio.transform import from_origin
 import shapely as g
 
+from audit import footprint
 from check_models import polygons
 from clearance import spaces
 from compile import OUT
 from districts import NAMES, STUDY
+from furnish import rectangle
 from roofs import triangulate
 from streets import rings, PATHS
 
@@ -156,6 +158,7 @@ def surfaces(data):
     foundations = [shape for row in data['buildings'] for shape in polygons(row)]
     foundations.extend(g.Point(p['x'], p['z']).buffer(p['radius']) for p in data['parts'] if 'radius' in p)
     aprons = [(shape.buffer(1.9, quad_segs=2), 20) for shape in foundations]
+    aprons.extend((footprint(rectangle(o)).buffer(2.12, quad_segs=2), 10) for o in data['decor'])
     return aprons + layers + [(shape, 10) for shape in foundations]
 
 
@@ -194,6 +197,8 @@ def bake(books):
             area=data['area'],
             hides=data['replaces'],
             blocks=parcels(data),
+            decor=[[o['asset'], *rectangle(o), o.get('variant', 0)] for o in data['decor']],
+            crossings=[[*r['p'], r['yaw'], r['length']] for r in data['crossings']],
             parts=[
                 {
                     k: v

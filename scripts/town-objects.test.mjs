@@ -1,0 +1,97 @@
+import { strict as assert } from 'node:assert'
+import { test } from 'node:test'
+import { gunzipSync } from 'node:zlib'
+import { readFileSync } from 'node:fs'
+import { Vector3, Matrix4 } from 'three'
+import { decodeTowns } from '../src/town-field.js'
+import { placement } from '../src/town-kits.js'
+import { onFace } from '../src/town-massing.js'
+import { contacts, objectAt, seat } from '../src/town-ground.js'
+import { kandaharDetails } from '../src/kandahar.js'
+import { boxDistance } from '../src/town-lanes.js'
+
+const data = new Uint8Array(gunzipSync(readFileSync('public/towns/districts.vl')))
+const atlas = decodeTowns(data.buffer)
+function gltf(name) {
+  const file = readFileSync('public/towns/' + name + '.glb')
+  return JSON.parse(file.subarray(20, 20 + file.readUInt32LE(12)))
+}
+
+test('the furniture and parked vehicles in the binary keep the recorded origins and clearance', () => {
+  const hardware = new Set(gltf('arredo').nodes.map((p) => p.name))
+  const lot = kandaharDetails({ box() {}, line() {} }, () => 0)
+  const checked = new Set()
+  for (const d of atlas.districts) {
+    const db = JSON.parse(readFileSync('public/towns/' + d.id + '.json', 'utf8'))
+    assert.equal(d.decor.length, db.decor.length)
+    assert.equal(d.crossings.length, db.crossings.length)
+    for (const [i, row] of d.decor.entries()) {
+      const o = objectAt(row, d.id)
+      const r = db.decor[i]
+      assert.equal(r.asset, row[0])
+      assert.deepEqual(r.p, [o.x, o.z])
+      assert.equal(o.angle, r.yaw)
+      assert.equal(r.placement !== 'mapped', r.estimated.includes('position'))
+      if (r.source.place == null) assert(r.source.ref && r.source.day)
+      else assert(db.places[r.source.place]?.source)
+      assert(atlas.sample(o.x, o.z) > 2, JSON.stringify(row))
+      if (/^[A-Z]/.test(o.name)) {
+        assert(hardware.has(o.name), o.name)
+        continue
+      }
+      if (o.car) for (const b of lot) assert(boxDistance(b, o.x, o.z) > 0, o.box + ' inside a protected booth')
+      if (checked.has(o.name)) continue
+      const model = gltf(o.name)
+      const parts = ['Street', 'District'].map((label) => {
+        const node = model.nodes.find((n) => n.name === label)
+        const part = model.meshes[node.mesh].primitives[0]
+        const pos = model.accessors[part.attributes.POSITION]
+        assert(Math.abs(pos.min[1]) < 0.001)
+        assert(pos.max[1] > 0.45)
+        assert(pos.max[0] - pos.min[0] <= o.width + 0.001)
+        assert(pos.max[2] - pos.min[2] <= o.depth + 0.001)
+        const mat = model.materials[part.material]
+        assert(mat.normalTexture && mat.pbrMetallicRoughness.baseColorTexture)
+        return [part.material, model.accessors[part.indices].count / 3, pos.max[1]]
+      })
+      const [near, far] = parts
+      assert.equal(near[0], far[0])
+      assert(far[1] <= 1700 && far[1] <= near[1])
+      assert(Math.abs(near[2] - far[2]) < 0.001)
+      checked.add(o.name)
+    }
+  }
+  assert(checked.size >= 12)
+})
+
+test('all four tyre contacts agree with a sloping street irrespective of parking angle', () => {
+  const ground = (x, z) => 0.125 * x - 0.103 * z + 1984
+  for (let angle = -3; angle < 3; angle += 0.25) {
+    const car = objectAt(['navetta', 19, 78, 2.15, 5.18, angle, 5], 'sestriere')
+    const { y, pitch, roll } = seat(car, ground)
+    const matrix = new Matrix4().fromArray(
+      placement('Street', car.x, y, car.z, angle, 1, 1, 1, roll, pitch).matrix,
+    )
+    const { w, front, rear } = contacts(car)
+    for (const i of [-1, 1])
+      for (const axle of [front, rear]) {
+        const contact = new Vector3(w * i, 0, axle).applyMatrix4(matrix)
+        const gap = contact.y - ground(contact.x, contact.z)
+        assert(gap < 0 && gap > -0.015)
+      }
+  }
+})
+
+test('hillside benches stand level on a footing and resting pedestrians never lean down the hill', () => {
+  const hill = (x, z) => 2104 + 0.21 * x - 0.12 * z
+  const bench = objectAt(['panchina', 0, 0, 1.84, 0.69, 1, 0], 'sestriere')
+  const s = seat(bench, hill)
+  assert(s.pad && s.y > 2104 && s.pitch === 0 && s.roll === 0)
+  assert(!seat(bench, () => 2000).pad)
+  const guide = objectAt(['guida', 0, 0, 0.7, 0.57, 0.7, 0], 'sestriere')
+  const person = seat(guide, hill)
+  assert(!person.pad && person.pitch === 0 && person.roll === 0)
+  const { w, front, rear } = contacts(guide)
+  const feet = [-w, w].flatMap((x) => [front, rear].map((z) => hill(...onFace(guide, x, z))))
+  assert(Math.abs(person.y + 0.002 - Math.min(...feet)) < 0.0001)
+})

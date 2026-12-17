@@ -16,6 +16,7 @@ from clearance import extras, original_shapes, spaces
 from compounds import observed_parts
 from coordinates import PROJECT
 from districts import STUDY, NAMES
+from furnish import plan
 from inventory import inventory, polygonal, BUSINESS, iou
 from observations import towers
 from places import places
@@ -231,6 +232,7 @@ def compile_town(root, town):
         ways=[r.data() for r in road],
         furniture=[r.data() for r in fixtures],
     )
+    plan(data, shapes)
     print(town, data['coverage'])
     OUT.mkdir(exist_ok=True, parents=True)
     (OUT / (town + '.json')).write_text(

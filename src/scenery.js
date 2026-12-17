@@ -1,5 +1,6 @@
 import { districtPlan } from './town-massing.js'
 import { agnelli } from './agnelli.js'
+import { townObjects } from './town-objects.js'
 import { townBlocks } from './town-blocks.js'
 import { asphalt, equipment } from './surface-detail.js'
 import { loadModel } from './resort-models.js'
@@ -158,7 +159,7 @@ function pisteDiscs(runs) {
   return { material, add }
 }
 
-export function scenery(view, a, snow) {
+export function scenery(view, a, snow, calm = () => false) {
   const {
     scene,
     terrain: { height: H, surface },
@@ -278,6 +279,8 @@ export function scenery(view, a, snow) {
   const surfaceAt = villageSurface(H, snow, view.terrain.nearStep)
   a.doors = entrances(a, lines, H).map((door) => fitDoor(door, surfaceAt))
   const survey = townBlocks(scene, plan, H, surfaceAt, a.doors, view.terrain.nearStep >= 2)
+  const streetGround = (x, z) => Math.max(surfaceAt(x, z), view.terrain.walkHeight?.(x, z) ?? -Infinity)
+  const objects = townObjects(scene, view.terrain.towns, streetGround, view.terrain.nearStep >= 2, calm)
   const entries = new Map(a.doors.map((d) => [d.building, d]))
   const atDoor = approachMask(a.doors)
   const { near: lanterns, lights, addCafes } = sources(a.doors, bays, H)
@@ -291,11 +294,21 @@ export function scenery(view, a, snow) {
   view.terrain.liftClear = (x, z) => view.terrain.forestClear(x, z) || view.terrain.temporaryClear(x, z)
   const detail = townDetail(lines.buildings.length)
   const houses = village(buildings)
-  function town([x, z]) {
+  let fixedCount = 0
+  function town([x, z], time) {
     showDoors.focus(x, z)
     townCenter.focus(x, z)
     survey.detail(x, z)
-    if (!detail.moved(x, z)) return
+    const streetsChanged = objects.focus(x, z, time)
+    if (!detail.moved(x, z)) {
+      // A GLB can arrive between two 60 m building updates. Refresh the
+      // end of the solid list without rebuilding any static house.
+      if (streetsChanged) {
+        solids.length = fixedCount
+        objects.solid(x, z, solids)
+      }
+      return
+    }
     townCenter([x, z])
     survey.focus(x, z)
     marks.doors(showDoors(x, z))
@@ -335,6 +348,8 @@ export function scenery(view, a, snow) {
       houses.add(X, Z, h, w, d, r, f, i, near, entries.get(i))
     }
     houses.finish()
+    fixedCount = solids.length
+    objects.solid(x, z, solids)
   }
   const office = ticketDetails(counter)
   const marks = villageSnow(scene, counter, office.skis, vehicle, surfaceAt)
@@ -565,7 +580,7 @@ export function scenery(view, a, snow) {
     if (mode === 'drive') vehicle.visible = true
     spill(p)
     piazzale(px, pz, clock.hour)
-    town(p)
+    town(p, time)
     marks.update(officeDistance, mode === 'drive')
     lifts(p, clock, queue)
     tracks(p)
@@ -583,8 +598,8 @@ export function scenery(view, a, snow) {
     traffic,
     buildings: plan.oldUnits,
     roadSurvey: lines.buildings,
-    footprints: plan.footprints,
-    survey,
+    footprints: plan.footprints.concat(objects.boxes),
+    survey: { ...survey, inspect: () => ({ ...survey.inspect(), street: objects.inspect() }) },
     towers: a.towers.concat(plan.supports),
     laneBoxes: lines.lanes,
     dine,
