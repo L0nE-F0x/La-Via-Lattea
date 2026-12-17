@@ -122,7 +122,17 @@ def arrival_areas(rows, shapes, roads):
     for i, row in enumerate(rows):
         m = row.get('model', {})
         key = m.get('landmark')
-        if key == 'municipio':
+        if key == 'pacis':
+            ring = row['polygons'][0][0]
+            # A narrow porch and steps in front of the three arches join
+            # the footpath on the hill. The path ends inside the wall.
+            road = next(r for r in roads if r.ref.startswith('w359734975v'))
+            face = g.LineString(ring[11:14])
+            walk = face.offset_curve(4.82)
+            apron = g.union_all([face.buffer(1.05), walk.buffer(1.43)]).convex_hull
+            shape = apron.difference(shapes[i], grid_size=0.01)
+            assert shape.is_valid and shape.area < 68
+        elif key == 'municipio':
             # The official centreline stops at the foot of the stairs.
             # Infer the two arms of the approach up to the town hall and
             # the long wing. Keep this out of the measured road inventory.

@@ -122,6 +122,8 @@ def visits(data, shapes):
             mass = g.MultiPoint([(p['x'], p['z']) for p in towers]).centroid
         else:
             show = min(28, max(10, m.get('floors', 1) * 3.5)) if wide else 6.5
+        if ref == 'pacis':
+            show = 6.4
         if ref == 'municipio':
             show = 21
         best = None
@@ -133,6 +135,11 @@ def visits(data, shapes):
             q = stops.geometries[n]
             if ref == 'principi':
                 target = g.Point(-454.62, 1072.25)
+            elif ref == 'pacis':
+                a, u, b = row['polygons'][0][0][11:14]
+                target = g.LineString([a, u, b]).centroid
+                if q.x >= target.x - 1.8 or q.y < target.y + 1.5:
+                    continue
             elif ref == 'municipio':
                 # Frame the recessed entrance and flags along Via Europa.
                 target = g.LineString(row['polygons'][0][0][16:18]).centroid
@@ -185,6 +192,8 @@ def visits(data, shapes):
             aim = max(2.25, min(14, m.get('eave', 0) - levels[n]) * 0.49) if wide else 2.35
             if towers:
                 aim = min(21, towers[0]['floors'] * towers[0]['pitch'] * 0.47)
+            elif ref == 'pacis':
+                aim = 4.07
             elif ref == 'principi':
                 aim = 10.6
             elif shop:

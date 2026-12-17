@@ -90,20 +90,20 @@ Sestriere comes first because it opens the game and hosts the holiday. The ranki
 | 5 | Borgata | Not started | 255 | 30 | 21 | 164 / 0 | 9 | [Before](overnight/borgata-before.webp) |
 | 6 | Jouvenceaux | Not started | 303 | 179 | 103 | 282 / 0 | 3 | [Before](overnight/jouvenceaux-before.webp) |
 | 7 | Claviere | Not started | 218 | 119 | 46 | 180 / 9 | 21 | [Before](overnight/claviere-before.webp) |
-| 8 | Sestriere | Partly done | 344 | 213 | 166 | 302 / 1 | 93 | [Before](overnight/sestriere-before.webp) |
+| 8 | Sestriere | Partly done | 344 | 213 | 166 | 302 / 1 | 93 | [Before](overnight/sestriere-before.webp) · [After](overnight/sestriere-after.webp) |
 | 9 | Sansicario | Not started | 189 | 74 | 31 | 168 / 2 | 11 | [Before](overnight/sansicario-before.webp) |
 
 “Good overlap” requires one building per match with at least 50% intersection over union, measured against the old rectangles, town polygons and towers. 129 of the 4,304 outlines match within the stricter 90% threshold. These counts cover the [nine study areas](../scripts/towns/districts.py), not whole municipalities. They describe mapped features, not a census. A business name on a map does not confirm that it is trading today. The original 146 playable doors mainly use fictional names. They are not 146 verified businesses.
 
-The current [audit and source notes](TOWN_SURVEY.md) give the places, roads, parking areas, dates and biggest gaps. Sestriere has 302 buildings with a source height, but only one matched footprint with an explicit floor count. Across all nine areas only three matched outlines give a roof form. Facade and roof reconstructions need separate evidence or an estimate flag.
+The [coverage tables](TOWN_COVERAGE.md) count the records and estimates in each rebuilt district. The [audit and source notes](TOWN_SURVEY.md) give the places, roads, parking areas, dates and biggest gaps. Sestriere has 302 buildings with a source height, but only one matched footprint with an explicit floor count. Across all nine areas only three matched outlines give a roof form. Facade and roof reconstructions need separate evidence or an estimate flag.
 
-### Sestriere work in progress
+### Sestriere · first pass complete, partly verified
 
-The survey checkpoint is `21e9937`. The [municipal directory](https://www.comune.sestriere.to.it/it-it/vivere-il-comune/shopping-aziende) supplies additional names and addresses. Several street numbers share one regional address point. Those are approximate building locations. I am cross-checking names and keeping unresolved records off the street. The two existing playable partner doors remain approximate, checked against [Surf Shoppe](https://surfshoppe.com/) and [Preskige](https://preskige.com/contacts/).
+The survey checkpoint is `21e9937`. The [municipal directory](https://www.comune.sestriere.to.it/it-it/vivere-il-comune/shopping-aziende) supplies additional names and addresses. Several street numbers share one regional address point. Those are approximate building locations. I kept unresolved records off the street. The two existing playable partner doors remain approximate, checked against [Surf Shoppe](https://surfshoppe.com/) and [Preskige](https://preskige.com/contacts/).
 
 The OSM tower records have 13 and 17 levels. Those are parts of larger footprints, in addition to the single floor count for a whole matched building. The six registered lift buildings overlap operational lifts. Duplicating them as closed houses would block boarding. The [regional surface model](https://www.geoportale.piemonte.it/geonetwork/geonetwork/api/records/r_piemon%3A12a0bdd2-166a-4825-8645-1a4605b70f48) has no public file link in its catalogue entry. The service for the regional accommodation register timed out. The building volume heights can be lower than the visible upper floors. For instance, the 7 m record at [Hotel Cristallo](https://www.hotelcristallosestriere.com/it/) cannot describe all of its visible balconies. I am keeping the raw measurement separate from the estimated silhouette.
 
-I extended the survey along Via Principi di Piemonte to include [the hotel and its neighbours](https://www.gruppoabc.it/en/accommodation/hotel-principi-di-piemonte.html). The [Sestriere data build](../public/towns/sestriere.json) now has 334 building shapes, six working stations and one restaurant terrace. Three small structures were set aside to protect a piste or arrival. 330 shapes meet the 90% overlap test. 146 model heights, 333 floor counts and all roof and facade treatments are estimates. 29 have individual photographic references. The game keeps nine specially modelled buildings, removes 86 old boxes and draws 325 surveyed buildings in groups.
+I extended the survey along Via Principi di Piemonte to include [the hotel and its neighbours](https://www.gruppoabc.it/en/accommodation/hotel-principi-di-piemonte.html). The [Sestriere data build](../public/towns/sestriere.json) now has 334 building shapes, six working stations and one restaurant terrace. Three small structures were set aside to protect a piste or arrival. 330 shapes meet the 90% overlap test. 146 model heights, 333 floor counts and all roof and facade treatments are estimates. 30 have individual photographic references. The game keeps nine specially modelled buildings, removes 86 old boxes and draws 325 surveyed buildings in groups.
 
 The [national address register](https://www.anncsu.gov.it/it/consultazione-dellarchivio/open-data/index.html) helped locate more businesses. The register can put a street number at the wrong end of a square. There are **154 business locations** in the joined data. 57 are map pins, 36 are sites, 59 rely on street numbers and two are the playable partner doors. 141 have a likely building and 14 have direct operator checks. None of the shop entrances are surveyed to the metre. Ten listings remain unresolved, including possible old or duplicate names.
 
@@ -129,6 +129,8 @@ The [town hall at Via Europa 1](https://www.comune.sestriere.to.it/it-it/vivere-
 
 Sestriere’s map includes 29.88 km of OpenStreetMap roads and paths, counting each source line. I found and repaired about 517 m of gaps where the road-edge and centre-line surveys almost agreed. A short bend on Via Monterotta is estimated to keep it out of two buildings. Some mapped routes pass below buildings or under winter snow. The checks flag 51 m beneath buildings and 2.07 km shared with pistes. Those lengths are not open as separate streets in the game. The passage below the west arcade is one example. Drive on the gold route in Streets.
 
+[Regina Pacis before and after](overnight/sestriere-pacis.webp) shows the new chapel with its arched windows, exposed stone, rafter ends and open belfry. Search **Regina Pacis** in Streets. The ordinary house windows are gone. The map footprint disagrees with the survey by several metres. I kept the regional walls, which line up better with the path and the aerial view. I estimated the roof, side porch and painted panel from [the town’s description and photo](https://www.comune.sestriere.to.it/it-it/vivere-il-comune/cosa-vedere/cappella-della-madonna-regina-pacis-6473-1-63118d095448cd112c232e2c8f679a47) and [centenary pictures](https://www.vitadiocesanapinerolese.it/chiesa/cronaca/a-sestriere-due-vescovi-per-i-100-anni-della-cappella-regina-pacis/). The optional café arrow no longer covers the tower when you arrive. Walk four metres to restore it. The bell and cross are visible on desktop and phone. This pass includes both churches but the memorial at the chapel is still a map pin.
+
 ### Performance
 
 The paired Kandahar rides ran at 60 fps before and after, with 16.8 ms at the 95th percentile on both builds. The longest frame was 100 ms before and 117 ms after. In the fast build there was one frame over 100 ms. Screenshots were off for this test.
@@ -137,7 +139,7 @@ Fixed cameras on this PC use Chromium WebGPU High at 1280 × 720 and WebGL 2 Bal
 
 | Street | Baseline fps GPU / GL | Renderer MiB GPU / GL | CPU draw p95 ms GPU / GL | After |
 | --- | ---: | ---: | ---: | --- |
-| Sestriere | 60 / 60 | 233.9 / 201.2 | 3.7 / 3.2 | 60 / 60 fps, 216.4 / 182.2 MiB, 3.1 / 2.6 ms |
+| Sestriere | 60 / 60 | 233.9 / 201.2 | 3.7 / 3.2 | 60 / 60 fps, 217.5 / 183.7 MiB, 2.8 / 2.7 ms |
 | Borgata | 60 / 60 | 270.5 / 237.8 | 2.7 / 2.9 | Pending |
 | Pragelato | 60 / 60 | 286.9 / 254.3 | 2.4 / 2.8 | Pending |
 | Sauze d’Oulx | 60 / 60 | 344.2 / 311.6 | 3.3 / 6.3 | Pending |
@@ -147,8 +149,10 @@ Fixed cameras on this PC use Chromium WebGPU High at 1280 × 720 and WebGL 2 Bal
 | Claviere | 60 / 60 | 338.2 / 305.5 | 3.3 / 4.6 | Pending |
 | Montgenèvre | 60 / 60 | 358.9 / 326.2 | 3.1 / 6.2 | Pending |
 
+After Sestriere, Start to walking took 3.18 s on desktop and 2.90 s on emulated touch. The same two views produced a cumulative 44.56 MiB of network transfers compared with 38.18 MiB before. Desktop draw calls rose from 223 to 278. Touch went from 201 to 248. The two 85-frame checks held 60 fps at the chapel entrance. An earlier short close-up during the test suite dipped to 50 fps. I ran the matched benchmarks separately. The new art increases transfer cost even where renderer memory is down. These checks do not measure a physical phone or a slow network.
+
 ## Assets and checks
 
-The riding checkpoint has 717 passing tests. The external TypeScript comparison has 382 existing diagnostics and no new ones. The main WebGPU and WebGL 2 checks passed on desktop and emulated touch, including chair, gondola and tram rides, skating clear, switch landings, steering, braking and walking. The two-day holiday check also passed with keyboard and touch.
+The Sestriere pass has 745 passing tests and no new type errors. The riding checkpoint has 717 passing tests. The external TypeScript comparison has 382 existing diagnostics and no new ones. The main WebGPU and WebGL 2 checks passed on desktop and emulated touch, including chair, gondola and tram rides, skating clear, switch landings, steering, braking and walking. The two-day holiday check also passed with keyboard and touch.
 
 Twelve Meshy jobs used **420 credits**, checked against receipts and the balance. These cover a bench, litter bin, planter, ski rack, café table, city car, estate, van, ski shuttle and three visitors. Blender produced close and distant versions with shared materials. I inspected all twelve in the game and reworked the planter, the distant bench feet and two sets of wheels. No credits purchased. Test records and the original production build are in `~/.local/share/via-lattea/handoffs/overnight-cd8d5ef/`.

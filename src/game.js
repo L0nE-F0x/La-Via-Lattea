@@ -383,6 +383,7 @@ export async function createGame(a, prefs, ui) {
   let body = motion(0),
     change = null,
     pin = null,
+    streetArrival = null,
     exitLift = null,
     guest = null,
     landingSpray = null,
@@ -700,6 +701,7 @@ export async function createGame(a, prefs, ui) {
     hop.reset()
     feedback.reset()
     traffic = null
+    streetArrival = null
     park.ride.clear()
     slide.clear(changingGear)
     if (outing) picnic.hide()
@@ -1620,6 +1622,7 @@ export async function createGame(a, prefs, ui) {
       setArea(a.areas[street.area])
       reset('walk', [x, z], heading)
       lookUp = pitch
+      streetArrival = [x, z]
       toast(safe(name) + '<small>Nearby on foot · Estimated viewpoint</small>')
       return
     }
@@ -2913,7 +2916,10 @@ export async function createGame(a, prefs, ui) {
         toast('Reached ' + safe(pin.name))
         pin = null
       }
-      const target = pin || ((walking || skating) && d < 130 && d > 8 ? cafe : null)
+      // Leave the selected frontage or landmark in view until the player
+      // sets off. A deliberately pinned destination always takes priority.
+      if (streetArrival && distance(streetArrival, p) > 4) streetArrival = null
+      const target = pin || (!streetArrival && (walking || skating) && d < 130 && d > 8 ? cafe : null)
       if (!sub && target) {
         const turn = wrap(camYaw + viewOffset - bearing(p, target.p))
         sub =

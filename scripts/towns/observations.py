@@ -23,6 +23,10 @@ class Observation:
     landmark: str = ''
 
 
+PACIS = (
+    'https://www.comune.sestriere.to.it/it-it/vivere-il-comune/cosa-vedere/'
+    'cappella-della-madonna-regina-pacis-6473-1-63118d095448cd112c232e2c8f679a47'
+)
 HALL = 'https://www.comune.sestriere.to.it/it-it/vivere-il-comune/scheda'
 CHURCH = (
     'https://www.comune.sestriere.to.it/it-it/vivere-il-comune/cosa-vedere/'
@@ -69,6 +73,7 @@ SITES = {
     '001263/edi_min/2': Observation(PRINCIPI, 1, 'flat', 'terrace', 'aaa198'),
     '001263/edi_min/36': Observation(GRAND, 1, 'flat', 'terrace', 'c7b099'),
     '001263/edifc/606': Observation(UAPPALA, 2, 'flat', 'olympic-core', 'f5f1e9'),
+    '001263/edifc/642': Observation(PACIS, 1, 'gabled', 'church', 'c4baa0', landmark='pacis'),
     '001263/edifc/629': Observation(CHURCH, 1, 'gabled', 'church', '85786d'),
     '001263/edifc/608': Observation(HALL, 3, 'flat', 'municipio', 'bbb9b3', landmark='municipio'),
     **{
@@ -140,3 +145,20 @@ def towers(root, town):
                 )
     assert len(result) == 4
     return result
+
+
+def compare_positions(data):
+    # A larger OSM site polygon sits northeast of the
+    # regional walls. Retain both records and show the source discrepancy.
+    for p in data['places']:
+        if p['kind'] != 'church' or 'host' not in p:
+            continue
+        row = data['buildings'][p['host']]
+        if row.get('model', {}).get('landmark') == 'pacis':
+            row.setdefault('related', {}).update(p['source'])
+            row['positionNote'] = 'Regional walls match the chapel approach. The OSM polygon extends northeast.'
+            p.setdefault('precision', []).append('The mapped site and surveyed footprint disagree.')
+            row['model']['photoDetail'] = (
+                'https://www.vitadiocesanapinerolese.it/chiesa/cronaca/'
+                'a-sestriere-due-vescovi-per-i-100-anni-della-cappella-regina-pacis/'
+            )

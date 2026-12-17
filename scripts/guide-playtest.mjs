@@ -151,11 +151,20 @@ async function visit(device) {
       await shot('arrive')
       await page.waitForTimeout(3400)
       await shot('view')
+      assert.equal(await page.locator('#objective .direction').count(), 0)
       if (!mobile) {
         await page.keyboard.press('m')
         await page.waitForTimeout(650)
         await shot('atlas')
         await page.keyboard.press('m')
+        if (name === 'Cappella della Madonna Regina Pacis') {
+          await page.keyboard.down('w')
+          await page.locator('#objective .direction').waitFor({ timeout: 4800 })
+          await page.keyboard.up('w')
+          const here = await page.evaluate(() => window.viaLattea.state().p)
+          assert(Math.hypot(here[0] - x, here[1] - z) >= 3.95)
+          await shot('steps')
+        }
       }
     }
     assert.deepEqual(fail, [])

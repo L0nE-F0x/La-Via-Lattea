@@ -18,7 +18,7 @@ from coordinates import PROJECT
 from districts import STUDY, NAMES
 from furnish import plan
 from inventory import inventory, polygonal, BUSINESS, iou
-from observations import towers
+from observations import compare_positions, towers
 from places import places
 from shops import frontages
 from street_layout import layout
@@ -241,6 +241,7 @@ def compile_town(root, town):
         forecourts=arrival_areas(rows, shapes, road),
         furniture=[r.data() for r in fixtures],
     )
+    compare_positions(data)
     layout(data, shapes)
     data['coverage']['parkingGroups'] = parking_sites(data['ways'])
     frontages(data, shapes)
