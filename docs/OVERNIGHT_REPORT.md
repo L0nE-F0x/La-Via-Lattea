@@ -123,6 +123,8 @@ The 508 m browser walk from Surf Shoppe to the far side of Piazza Fraiteve passe
 
 A test trip exposed a wall across the Capret queue at the Borgata end. I turned Il Capret’s terrace toward the forecourt and raised the floor to clear the bank behind it. The boarding prompt and view now work on desktop and touch. I rode Capret, Garnel and the Fraiteve gondola up and back, plus the Baby tows and Combetta uphill. I used the skip button after departing and checked the arrivals.
 
+[Two views through the evergreens, before on the left](overnight/evergreens.webp) show the difference beside the piste and in the woods. The three remaining fir, spruce and stone pine models now have branches, bark, individual sprays of needles and clumps of snow. The three downloads shrank from 1.42 MB to 0.96 MB. In the denser view the WebGPU renderer drew 3.59 million triangles, down from 4.32 million. It held 60 fps with the same trunk collisions. I checked 22 views on each renderer.
+
 ### Performance
 
 The paired Kandahar rides ran at 60 fps before and after, with 16.8 ms at the 95th percentile on both builds. The longest frame was 100 ms before and 117 ms after. In the fast build there was one frame over 100 ms. Screenshots were off for this test.

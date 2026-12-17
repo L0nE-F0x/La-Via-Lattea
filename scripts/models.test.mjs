@@ -253,10 +253,14 @@ test('the graded assets keep one embedded colour, tangent normal and roughness a
     assert(normalTexture.scale > 0 && normalTexture.scale <= 0.55, key)
     assert.equal(pbr.metallicFactor, key === 'car' ? 1 : 0, key)
     assert.equal(pbr.roughnessFactor, 1)
+    const evergreen = key === 'spruce' || key === 'fir'
     const refs = [pbr.baseColorTexture, normalTexture, pbr.metallicRoughnessTexture]
     assert.deepEqual(
-      refs.map((ref) => data.textures[ref.index].source),
-      [0, 1, 2],
+      refs.map((ref) => {
+        const texture = data.textures[ref.index]
+        return texture.source ?? texture.extensions?.EXT_texture_webp?.source
+      }),
+      evergreen ? [0, 2, 1] : [0, 1, 2],
       key,
     )
     data.images.forEach((im, i) => {
@@ -264,8 +268,16 @@ test('the graded assets keep one embedded colour, tangent normal and roughness a
       const offset = start + byteOffset
       assert.equal(byteOffset % 4, 0)
       assert(offset + byteLength <= bytes.length && byteLength > 64)
-      assert.equal(im.mimeType, i === 2 ? 'image/png' : 'image/jpeg')
-      assert.equal(bytes.readUInt16BE(offset), i === 2 ? 0x8950 : 0xffd8)
+      if (evergreen && i === 0) {
+        assert.equal(im.mimeType, 'image/webp')
+        assert.equal(bytes.toString('ascii', offset, offset + 4), 'RIFF')
+        assert.equal(bytes.toString('ascii', offset + 8, offset + 12), 'WEBP')
+        assert.equal(data.materials[0].alphaMode, 'MASK')
+      } else {
+        const roughness = i === pbr.metallicRoughnessTexture.index
+        assert.equal(im.mimeType, roughness ? 'image/png' : 'image/jpeg')
+        assert.equal(bytes.readUInt16BE(offset), roughness ? 0x8950 : 0xffd8)
+      }
       if (i > 0) added += byteLength
     })
     for (const m of data.meshes)

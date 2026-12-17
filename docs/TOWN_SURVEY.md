@@ -117,10 +117,10 @@ Check the pillar, arc and appurtenance footprints with `python scripts/towns/che
 
 ### Winter trees
 
-The close spruce and bare larch use the same seeded locations, heights and trunk radii as before. Their original geometry and frost patterns can be rebuilt without a source download or credits.
+The close spruce, fir, stone pine and bare larch use the same seeded locations, heights and trunk radii as before. Their original geometry and frost patterns can be rebuilt without a source download or credits.
 
 ```sh
-for tree in larice peccio
+for tree in larice peccio spruce fir cembra
 do
   blender -b -t 4 --python-exit-code 1 -P scripts/towns/winter_trees.py -- "$tree"
   python scripts/towns/winter_trees.py "$tree"

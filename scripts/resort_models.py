@@ -27,8 +27,7 @@ specs = {
     "softboot": (1760, 640, 0.69),
     "hardboot": (1840, 640, 0.43),
     "ski": (860, 768, 0.38),
-    "spruce": (2750, 768, 0.86),
-    "fir": (2600, 768, 0.86),
+    # All evergreens have their own Blender build in towns/winter_trees.py.
     # Leave room in the close tree for the fine sprays in larch_models.py.
     "larch-golden": (1780, 768, 0.84),
     "larch-bare": (1580, 768, 0.88),
@@ -269,8 +268,6 @@ alpine = {
     "red-stake": (.115, .115, 2.56, 312, 512),
     "gneiss": (2.05, 1.89, 1.58, 2200, 1024),
     "quartzite": (2.09, 1.88, 1.49, 2040, 1024),
-    # The spruce and larch now have their own Blender build in towns/winter_trees.py.
-    "cembra": (5.3, 5.3, 12, 4500, 1024),
     "barista": (.935, .795, .618, 7100, 1024),
     "cappuccino": (.211, .211, .111, 1800, 512),
     "forno": (.464, .335, .264, 3600, 768),
@@ -302,7 +299,6 @@ for name, (*_, triangles, pixels) in alpine.items():
 def alpine_fit(obj, key):
     w, d, h, limit, _ = alpine[key]
     rock = key in ("gneiss", "quartzite", "cairn")
-    tree = key == "cembra"
     if not rock:
         simplify(obj, limit)
     low, high = bounds(obj)
@@ -310,10 +306,6 @@ def alpine_fit(obj, key):
     pivot = (low + high) / 2
     if key not in ("summit-pack", "tow-reel"):
         pivot.z = low.z
-    if tree:
-        foot = [v.co for v in obj.data.vertices if v.co.z < low.z + .017 * size.z]
-        for i in (0, 1):
-            pivot[i] = sum(v[i] for v in foot) / len(foot)
     if key == "scarpone":
         w, d = d, w
     for v in obj.data.vertices:
@@ -341,7 +333,7 @@ def alpine_fit(obj, key):
         v.co = x, y, z
     if rock:
         outcrop(obj, key, limit)
-    elif not tree:
+    else:
         bm = bmesh.new()
         bm.from_mesh(obj.data)
         bm.normal_update()
@@ -385,9 +377,6 @@ def fit(obj, key):
         if key == "car":
             # The scan faces -X. Match the wheelbase of the contact shadow.
             v.co = (-y * 2.34, x * 4.4 / size.x, (z + size.z / 2) * 2.32)
-        elif key in ("spruce", "fir"):
-            s = 12 / size.z
-            v.co = (x * s * 1.12, y * s * 1.12, (z + size.z / 2) * s)
         elif key in ("chalet", "lodge", "hotel", "cabin"):
             # Scale the ground floor to a unit footprint, preserving eaves.
             height = z / size.z + 0.5

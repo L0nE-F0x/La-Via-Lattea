@@ -273,10 +273,11 @@ export function woodland(scene, terrain, houses = [], contacts = [], art = {}) {
     const material = new T.MeshStandardNodeMaterial().copy(mesh.material)
     material.maskNode = visible.or(positionGeometry.xz.length().lessThan(0.42))
     material.maskShadowNode = bool(true)
-    // The densest sampled stands need up to 90 models of one species on
-    // desktop or 42 on touch. Leave space between samples so traversal order
-    // doesn't change the appearance of a nearby tree. Only used slots draw.
-    const detail = instanced(geometry, material, small ? 64 : 128, true)
+    // A near evergreen now costs less than its separate stem and snow
+    // pillows. Leave enough slots for one asset to cover a whole grove
+    // while the alternate model is still loading. Only used slots draw.
+    const limit = kind === 'snowy' || kind === 'spruce' ? 320 : 128
+    const detail = instanced(geometry, material, small ? limit / 2 : limit, true)
     if (material.map) material.map.anisotropy = 4
     detail.name = kind + (variant ? '-alternate' : '-model')
     detail.setColorAt(0, new T.Color())
@@ -591,8 +592,7 @@ export function woodland(scene, terrain, houses = [], contacts = [], art = {}) {
       const detailed =
         close &&
         detail &&
-        k > 0.66 &&
-        (alternate || (seed >>> 0) % (kind > 1 ? 3 : 5) === 0) &&
+        (kind < 2 || (k > 0.66 && (alternate || (seed >>> 0) % 3 === 0))) &&
         detail.count < detail.instanceMatrix.count
       let m,
         farOwner = null,

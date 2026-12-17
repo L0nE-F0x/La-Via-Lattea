@@ -307,14 +307,14 @@ test('all four species keep their models in dense off-piste groves', (t) => {
     // trees eligible for a sculpted model at this device's detail distance.
     const groves = small
       ? [
-          [-17128, 9136, 'spruce', 31],
-          [6320, 336, 'snowy', 25],
+          [-17128, 9136, 'spruce', 79],
+          [6320, 336, 'snowy', 86],
           [-4904, 5632, 'golden', 38],
           [-15248, 6968, 'bare', 42],
         ]
       : [
-          [-17280, -3328, 'spruce', 58],
-          [-16848, 10240, 'snowy', 47],
+          [-17280, -3328, 'spruce', 212],
+          [-16848, 10240, 'snowy', 156],
           [-4904, 5624, 'golden', 81],
           [-15264, 6976, 'bare', 90],
         ]
@@ -328,6 +328,7 @@ test('all four species keep their models in dense off-piste groves', (t) => {
       for (const offset of [0, step, -step]) {
         move(x + offset, z)
         if (!offset) assert.equal(model.count, eligible, kind)
+        if (!larches.includes(kind)) assert.equal(close.count, 0, kind)
         for (const mesh of [model, close]) {
           const m = mesh.instanceMatrix.array
           for (let i = 0; i < mesh.count * 16; i += 16) {
@@ -396,6 +397,32 @@ test('each larch model can be missing on its own', (t) => {
   }
 })
 
+test('loading evergreen models changes neither tree positions nor trunk collisions', (t) => {
+  const terrain = { land: () => 1, height: () => 1570 }
+  for (const primary of [false, true]) {
+    const { scene, contacts, move, sculpt } = plantWoods(t, false, terrain)
+    const record = () => {
+      move(600, 300)
+      const forest = [...standing(scene).values()]
+        .filter(({ kind }) => !larches.includes(kind))
+        .map(({ kind, matrix, color }) => [kind, ...matrix, ...color].join())
+        .sort()
+      return { forest, contacts: contacts.map(String) }
+    }
+    const expected = record()
+    assert(expected.contacts.length)
+    for (const variant of [!primary, primary]) {
+      for (const kind of ['spruce', 'snowy']) assert(sculpt(kind, sculpture(kind), variant))
+      assert.deepEqual(record(), expected)
+    }
+    for (const kind of ['spruce', 'snowy']) {
+      assert.equal(scene.getObjectByName(kind + '-close').count, 0)
+      assert(scene.getObjectByName(kind + '-model').count > 0)
+      assert(scene.getObjectByName(kind + '-alternate').count > 0)
+    }
+  }
+})
+
 test('a cut-out model keeps its alpha threshold', (t) => {
   const { scene, sculpt } = plantWoods(t, false, { land: () => 1, height: () => 2040 })
   const model = sculpture('golden')
@@ -413,6 +440,9 @@ for (const [name, budget] of [
   ['larch-bare', 2400],
   ['larice', 4600],
   ['peccio', 4950],
+  ['cembra', 4500],
+  ['fir', 2600],
+  ['spruce', 2750],
 ]) {
   const path = new URL('../public/' + name + '.glb', import.meta.url)
   test(

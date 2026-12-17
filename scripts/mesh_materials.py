@@ -27,7 +27,6 @@ PROFILES = {
     "snowboard freestyle ski": (384, 0.43, 0.28, 0.42),
     "boulder-granite boulder-slab": (512, 0.5, 0.72, 0.91),
     "car": (768, 0.32, 0.12, 0.85),
-    "spruce fir": (384, 0.35, 0.77, 0.91),
     "chalet lodge hotel cabin": (512, 0.48, 0.78, 0.92),
 }
 METALS = {"car", "tow-reel", "polenta", "barista", "campana", "scarpone", "cervo", "lanterna"}
@@ -39,7 +38,6 @@ ALPINE = {
     "fioriera": (512, .68, .48, .89),
     "tow-reel red-stake": (256, .62, .28, .68),
     "gneiss quartzite cairn": (512, .66, .68, .96),
-    "cembra": (512, .44, .72, .94),
     "barista campana polenta cervo": (384, .44, .23, .59),
     "scarpone casco cappuccino cantina": (384, .38, .19, .68),
     "forno edelweiss fonduta velluto legna cornetti camp-sack mugo": (384, .58, .48, .87),
