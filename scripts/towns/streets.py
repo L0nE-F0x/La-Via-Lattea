@@ -97,11 +97,28 @@ def lines(shape):
 
 def italian_streets(root, town, code):
     area = STUDY[town]
-    for table in ('ac_vei', 'ac_ped', 'el_str_tp_str'):
+    for table in ('ac_vei', 'ac_ped', 'el_str_tp_str', 'aatt', 'ar_vms'):
         for ref, s, tags in features(root, code, table):
             if not s.intersects(area):
                 continue
             day = iso(tags['data_agg']) or iso(tags['data_acq'])
+            # Paved courts and minor tracks have physical polygon edges
+            # in these layers even where the carriageway survey stops.
+            # Exclude gardens, inferred axes and unknown surfaces.
+            if table in ('aatt', 'ar_vms'):
+                yard = table == 'aatt'
+                if yard:
+                    if (
+                        tags['aatt_ty'] != 'resede, spazio esterno generico pavimentato'
+                        or tags['aatt_liv'] != 0
+                    ):
+                        continue
+                elif tags['ar_vms_sed'] != 'a raso' or tags['ar_vms_as'] != 'reale':
+                    continue
+                geom = g.set_precision(g.make_valid(s), 0.01).intersection(area, grid_size=0.01)
+                for p in parts(geom, 0.5):
+                    yield Way(ref, day, p, 'courtyard' if yard else 'trail', surface=tags[table + '_ty'])
+                continue
             k = table[:6]
             surface = tags.get(k + '_fon') or ''
             structure = tags.get(k + '_sed') or ''

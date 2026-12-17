@@ -1,0 +1,85 @@
+"""Fit a pitched roof and its joinery to actual angled street walls.
+
+The positive Z axis points out of the facade. Facades use survey coordinates,
+finishes use metre-scale UVs. Each roof plane meets the wall at its own
+height even on a skew plan. Heights are relative to the parcel datum.
+"""
+
+from math import cos, sin, dist
+
+from architecture import along, direction
+from blender_mesh import dark, tin, walnut
+from chapel_parts import pitched
+
+
+class Axis:
+    def __init__(self, p, left, right, turn=0):
+        a, b = (p.r[i] if isinstance(i, int) else i for i in (left, right))
+        self.p = p
+        self.x, self.z = along(a, b)
+        self.angle = direction(a, b) + turn
+        self.c, self.s = cos(self.angle), sin(self.angle)
+
+    def world(self, x=0, z=0):
+        return self.x + x * self.c + z * self.s, self.z - x * self.s + z * self.c
+
+    def local(self, pt):
+        x, z = pt[0] - self.x, pt[1] - self.z
+        return x * self.c - z * self.s, x * self.s + z * self.c
+
+    def __call__(self, x=0, y=0, z=0, turn=0):
+        u, v = self.world(x, z)
+        return self.p.at(u, y, v, self.angle + turn)
+
+    def gables(self, ids, bottom, ridge, pitch, finish, centre=0):
+        """Vertical closure under the two sloping planes. Split at the ridge."""
+        p = self()
+        for k in ids:
+            a = self.local(p.r[k])
+            b = self.local(p.r[(k + 1) % len(p.r)])
+            path = [a, b]
+            if (a[0] - centre) * (b[0] - centre) < -1e-7:
+                path.insert(1, along(a, b, (centre - a[0]) / (b[0] - a[0])))
+            for v, w in zip(path, path[1:]):
+                if dist(v, w) < 0.005:
+                    continue
+
+                def point(t, high):
+                    x, z = t
+                    y = ridge - pitch * abs(x - centre) - 0.063 if high else bottom
+                    return x, y, z
+
+                p.polygon(finish, [point(v, False), point(w, False), point(w, True), point(v, True)])
+
+    def roof(self, ridge, pitch, half, front, back, x=0, timber=walnut, beams=0, gutter=True):
+        """A slate roof with projecting rafters and an optional pair of gutters."""
+        p = self(x)
+        depth = front - back
+        assert depth > 0 and half > 0
+        pitched(p, ridge, pitch, half, depth, front, timber)
+        if not p.close:
+            return
+        for s in (-1, 1):
+            if gutter:
+                y = ridge - half * pitch - 0.094
+                p.rod(tin, (s * (half + 0.047), y, back), (s * (half + 0.047), y, front), 0.073, count=7)
+            if beams:
+                count = max(2, round(depth / beams) + 1)
+                for j in range(count):
+                    z = back + 0.23 + (depth - 0.45) * j / (count - 1)
+                    p.rod(
+                        timber,
+                        (0, ridge - 0.18, z),
+                        (s * (half - 0.09), ridge - half * pitch - 0.15, z),
+                        0.085,
+                        count=5,
+                    )
+        p.box(timber, 0, ridge - 0.195, (front + back) / 2, 0.201, 0.227, depth + 0.20)
+
+
+def rainpipe(p, path, r=0.043, material=dark):
+    if not p.close:
+        return
+    for a, b in zip(path, path[1:]):
+        if dist(a, b) > 0.003:
+            p.rod(material, a, b, r, count=7)

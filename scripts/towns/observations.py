@@ -22,6 +22,8 @@ class Observation:
     colour: str
     checked: str = '2026-12-17'
     landmark: str = ''
+    eave: float = 0
+    pitch: float = 0
 
 
 PACIS = (
@@ -35,7 +37,9 @@ CHURCH = (
 )
 CLOCK = 'https://www.archilovers.com/projects/15828/torre-dell-orologio-progetto-delle-strutture.html'
 PIAZZA_CLOCK = 'https://www.gilardi.it/project/torre-orologio-sestriere/'
-OLYMPIC = 'https://www.lastampa.it/torino/2025/11/12/news/sestriere_villaggio_olimpico_in_vendita-15392581/'
+OLYMPIC = (
+    'https://www.lastampa.it/torino/2025/11/12/news/sestriere_villaggio_olimpico_in_vendita-15392581/'
+)
 DRUMS = 'https://www.aurumhotels.it/hotel-torri/photogallery.html'
 TOWER = 'https://sestriere.it/dove-dormire/'
 GRAN = 'https://www.gruppoabc.it/en/accommodation/hotel-gran-roc/hotel.html'
@@ -67,7 +71,9 @@ SITES = {
     '001263/edifc/175': Observation(SCUOLA, 2, 'gabled', 'timber', '68432f'),
     '001263/edifc/177': Observation(TEIT, 2, 'gabled', 'stucco', 'cfbea4'),
     '001263/edifc/341': Observation(RESIDENCE, 2, 'gabled', 'savoy', 'fffaf0'),
-    '001263/edifc/639': Observation(DIOCESE, 1, 'gabled', 'church', 'f6efd9'),
+    '001263/edifc/639': Observation(
+        DIOCESE, 1, 'gabled', 'church', 'f6efd9', landmark='visitazione', eave=4.45, pitch=0.495
+    ),
     '001263/edifc/130': Observation(CLOCK, 2, 'flat', 'galleria', 'efecdf'),
     '001263/edifc/49': Observation(COL, 5, 'folded', 'du-col', '975638'),
     '001263/edifc/96': Observation(PIAZZA, 2, 'gabled', 'cinema', 'a48163'),
@@ -173,7 +179,9 @@ def compare_positions(data):
         row = data['buildings'][p['host']]
         if row.get('model', {}).get('landmark') == 'pacis':
             row.setdefault('related', {}).update(p['source'])
-            row['positionNote'] = 'Regional walls match the chapel approach. The OSM polygon extends northeast.'
+            row['positionNote'] = (
+                'Regional walls match the chapel approach. The OSM polygon extends northeast.'
+            )
             p.setdefault('precision', []).append('The mapped site and surveyed footprint disagree.')
             row['model']['photoDetail'] = (
                 'https://www.vitadiocesanapinerolese.it/chiesa/cronaca/'

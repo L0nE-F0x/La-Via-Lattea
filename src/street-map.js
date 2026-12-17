@@ -46,7 +46,8 @@ function geometry(data) {
   for (const r of data.ways) {
     if (r.grade === 'tunnel') continue
     if (r.rings) {
-      const layer = r.kind === 'parking' ? lot : r.kind === 'square' ? squares : asphalt
+      const layer =
+        r.kind === 'parking' ? lot : ['square', 'courtyard', 'trail'].includes(r.kind) ? squares : asphalt
       layer.addPath(path(r.rings, true))
     } else if (Array.isArray(r.p?.[0])) {
       const layer = foot.has(r.kind)

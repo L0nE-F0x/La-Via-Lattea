@@ -21,11 +21,11 @@ def surfaces(data):
         kind = r['kind']
         if r.get('rings'):
             shape = g.Polygon(r['rings'][0], r['rings'][1:])
-            tone = 174 if kind == 'parking' else 143 if kind == 'square' else 229
+            tone = {'parking': 174, 'square': 143, 'courtyard': 136, 'trail': 87}.get(kind, 229)
             if r.get('surface') == 'non pavimentato' and kind != 'parking':
                 tone = 87
             if shape.is_valid and shape.area:
-                if kind in ('parking', 'square'):
+                if kind in ('parking', 'square', 'courtyard', 'trail'):
                     paths.append((shape, tone))
                 else:
                     official.append((shape, tone))

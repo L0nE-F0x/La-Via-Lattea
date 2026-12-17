@@ -343,7 +343,12 @@ def refine(root, town, points, addresses, tree, rejected, buildings):
             # Additional named buildings such as a church often have a
             # cadastral use but no name attached to the footprint itself.
             host = next((i for i, b in enumerate(buildings) if b.ref == site), None)
-            if host is None:
+            if host is None and re.match(r'^\d{6}/', site):
+                code, layer, _ = site.split('/')
+                source, shape, tags = next(r for r in features(root, code, layer) if r[0] == site)
+                date = iso(tags['data_agg']) or iso(tags['data_acq'])
+                assert STUDY[town].contains(shape.representative_point())
+            elif host is None:
                 source, date, shape, _ = next(r for r in mapped(root, town) if r[0].split('v')[0] == site)
                 host = nearest_host(tree, shape.representative_point())
             else:

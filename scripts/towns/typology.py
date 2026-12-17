@@ -17,7 +17,9 @@ def ground(xz):
     if len(xz) == 0:
         return np.array([])
     data = np.asarray(xz, dtype='<f8').reshape((-1, 2))
-    values = subprocess.check_output(['node', 'scripts/towns/measure.mjs'], cwd=PROJECT, input=data.tobytes())
+    values = subprocess.check_output(
+        ['node', 'scripts/towns/measure.mjs'], cwd=PROJECT, input=data.tobytes()
+    )
     result = np.frombuffer(values, dtype='<f4')
     assert len(result) == len(data) and np.all(np.isfinite(result))
     return result
@@ -140,7 +142,7 @@ def dimensions(b, candidates, y, town):
         if h < min_levels * 2.45:
             n = min_levels
     if view:
-        h = n * 3.04 if view.finish not in ('church', 'terrace') else h
+        h = view.eave or (n * 3.04 if view.finish not in ('church', 'terrace') else h)
     elif kind not in ('church', 'garage', 'utility') and (h < n * 2.45 or b.levels and h > n * 4.25):
         h = n * 3.04
     if kind == 'garage' and not b.levels:
@@ -174,6 +176,8 @@ def dimensions(b, candidates, y, town):
         guess, finish, color = 'gabled', 'loggia', 'c0823c'
     roof = b.roof or (view.roof if view else guess)
     pitch = round(min((0.3 + (seed % 9) / 55), 3.8 / max(1, halfd)), 3) if roof != 'flat' else 0
+    if view and view.pitch and not b.roof:
+        pitch = view.pitch
     estimated = ['facade', 'terrainFit']
     if b.height is None or abs(eave - mid - b.height) > 0.07:
         estimated.append('height')

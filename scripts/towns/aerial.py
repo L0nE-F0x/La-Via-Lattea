@@ -15,6 +15,8 @@ FRAMES = {
     'sestriere-regina': (-14, 270, 51),
     'sestriere-assietta': (-282, 167, 166), 'sestriere-principi': (-447, 1096, 123),
     'sestriere-garnel': (-433, 686, 87), 'sestriere-municipio': (-249, 253, 89),
+    'borgata-centre': (1202, -1350, 106), 'borgata-sport': (1060, -1216, 85),
+    'borgata-front': (852, -1018, 118),
     'pragelato': (3105, -3270, 710), 'pragelato-village': (4680, -5700, 1450),
     'sauze': (-1530, -7350, 900), 'jouvenceaux': (-2440, -7120, 525),
     'sansicario': (-5050, -620, 1140), 'cesana': (-6920, 720, 1030),

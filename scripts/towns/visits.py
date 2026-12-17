@@ -124,6 +124,8 @@ def visits(data, shapes):
             show = min(28, max(10, m.get('floors', 1) * 3.5)) if wide else 6.5
         if ref == 'pacis':
             show = 6.4
+        if ref == 'visitazione':
+            show = 10.6
         if ref == 'municipio':
             show = 21
         best = None
@@ -139,6 +141,11 @@ def visits(data, shapes):
                 a, u, b = row['polygons'][0][0][11:14]
                 target = g.LineString([a, u, b]).centroid
                 if q.x >= target.x - 1.8 or q.y < target.y + 1.5:
+                    continue
+            elif ref == 'visitazione':
+                target = g.LineString(row['polygons'][0][0][7:9]).centroid
+                dx, dz = q.x - target.x, q.y - target.y
+                if dx < 3 or dz < 3 or abs(dx - dz * 0.9) > 2.4:
                     continue
             elif ref == 'municipio':
                 # Frame the recessed entrance and flags along Via Europa.
@@ -194,6 +201,8 @@ def visits(data, shapes):
                 aim = min(21, towers[0]['floors'] * towers[0]['pitch'] * 0.47)
             elif ref == 'pacis':
                 aim = 4.07
+            elif ref == 'visitazione':
+                aim = 4.6
             elif ref == 'principi':
                 aim = 10.6
             elif shop:

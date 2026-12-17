@@ -23,6 +23,7 @@ PAGES = {
     'bg-pizza': TORINO + 'dove-mangiare/lteit-pizzeria-ristorante/',
     'bg-iaya': TORINO + 'cosa-fare-e-vedere/montagna-in-inverno/iaya-sport',
     'bg-res': TORINO + 'dove-dormire/nube-d%27argento',
+    'bg-centro': 'https://sestriere.it/estate-a-sestriere/centro_sportivo_borgata/',
     'visitazione': DIOCESE,
     'vl-casse': TICKETS,
 }
@@ -40,6 +41,13 @@ class Record:
 
 
 BORGATA = (
+    Record(
+        'bg-centro',
+        'Centro sportivo Borgata',
+        'landmark',
+        site='001263/pe_uins/6',
+        note='mapped sports grounds, individual court uses subject to change',
+    ),
     Record('visitazione', 'Chiesa di Visitazione di Maria Vergine', 'church', site='001263/edifc/639'),
     Record('vl-casse', 'Cassa Borgata', 'service', site='w996059112'),
     Record('ses-stay', 'Hotel Hermitage', 'stay', 'Via al Colle 50', 'w287737210'),

@@ -9,6 +9,7 @@ import json
 from math import atan2, cos, dist, sin
 from pathlib import Path
 import sys
+import bpy
 
 from blender_mesh import Part, GLASS, STUCCO, dark, brass, rock, snow, tin, export, reset
 
@@ -22,6 +23,45 @@ def workshop(builders):
             builders[key](b)
             b.finish()
         export(key, folder=folder)
+
+
+def lettering(p, label, x, y, z, width, height, material, vertical=False):
+    """Plain lettering from Blender's built-in font on the current face.
+
+    Keep the measured wall and signboard independent of font metrics.
+    No decal downloads, copies of shop logos or font files in the game.
+    """
+    if not p.close or not label:
+        return
+    if vertical:
+        step = height / len(label)
+        for i, ch in enumerate(label):
+            lettering(p, ch, x, y + (len(label) / 2 - i - 0.5) * step, z, width, step * 0.87, material)
+        return
+    curve = bpy.data.curves.new('Lettering', 'FONT')
+    curve.body = label
+    curve.resolution_u = 3
+    curve.fill_mode = 'FRONT'
+    obj = bpy.data.objects.new('Type', curve)
+    bpy.context.collection.objects.link(obj)
+    view = obj.evaluated_get(bpy.context.evaluated_depsgraph_get())
+    mesh = view.to_mesh()
+    try:
+        if not mesh.vertices:
+            return
+        mesh.calc_loop_triangles()
+        coords = [v.co for v in mesh.vertices]
+        l, r = min(v.x for v in coords), max(v.x for v in coords)
+        b, t = min(v.y for v in coords), max(v.y for v in coords)
+        scale = min(height / (t - b), width / (r - l))
+        pts = [(x + (v.x - (l + r) / 2) * scale, y + (v.y - (b + t) / 2) * scale, z) for v in coords]
+        for tri in mesh.loop_triangles:
+            if tri.normal.z > 0.5:
+                p.polygon(material, [pts[i] for i in tri.vertices])
+    finally:
+        view.to_mesh_clear()
+        bpy.data.objects.remove(obj, do_unlink=True)
+        bpy.data.curves.remove(curve)
 
 
 def along(a, b, f=0.5):

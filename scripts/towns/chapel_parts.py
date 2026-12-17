@@ -159,11 +159,11 @@ def pitched(p, ridge, slope, half, depth, front, material=walnut, cover=True):
             plank(ridge - 0.089, 0.147, a, b, front - 0.105, front + 0.01, material)
 
 
-def pendant(p, x, y, z, size=1):
+def pendant(p, x, y, z, size=1, metal=brass):
     # Bell mouth, waist, shoulder, crown and clapper.
     n = 10 if p.close else 6
     p.rings(
-        brass,
+        metal,
         [
             [
                 (x + cos(2 * pi * i / n) * r * size, y + v * size, z - sin(2 * pi * i / n) * r * size)

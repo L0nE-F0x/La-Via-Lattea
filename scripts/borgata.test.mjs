@@ -36,3 +36,23 @@ test('camping pitches retain their individual footprints in the survey, with exp
   }
   assert.equal(matches(entries, 'Camping Chisonetto').length, 1)
 })
+
+test('the paved court connects both chapel lanes and the walk looks through the porch', () => {
+  const [chapel] = matches(entries, 'Visitazione')
+  const b = district.buildings[chapel.host]
+  assert.equal(b.model.landmark, 'visitazione')
+  assert.equal(b.height, 3)
+  assert(b.model.estimated.includes('height'))
+  const [a, c] = b.polygons[0][0].slice(7, 9)
+  const { p, yaw } = chapel.walk
+  const dx = (a[0] + c[0]) / 2 - p[0],
+    dz = (a[1] + c[1]) / 2 - p[1]
+  assert(Math.hypot(dx, dz) > 9)
+  assert(Math.abs(Math.atan2(dx, dz) - yaw) < 0.00001)
+  const courts = district.ways.filter((w) => w.kind === 'courtyard')
+  assert(courts.some((w) => w.ref === '001263/aatt/142'))
+  for (const id of [74, 108, 150]) {
+    const way = district.ways.find((w) => w.ref === '001263/el_str_tp_str/' + id)
+    assert(way && (!way.traces || way.traces.length > 0))
+  }
+})
