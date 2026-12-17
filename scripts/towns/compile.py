@@ -13,6 +13,7 @@ import shapely as g
 
 from audit import game
 from clearance import extras, original_shapes, spaces
+from compounds import observed_parts
 from coordinates import PROJECT
 from districts import STUDY, NAMES
 from inventory import inventory, polygonal, BUSINESS, iou
@@ -138,7 +139,9 @@ def fit(town, buildings):
                 changes.add('join')
         if changes - {'authored'} and not shape.is_empty:
             keep = [
-                p for p in parts(shape) if p.area >= min(5, raw.area * 0.25) and not p.buffer(-0.43).is_empty
+                p
+                for p in parts(shape)
+                if p.area >= min(5, raw.area * 0.25) and not p.buffer(-0.43).is_empty
             ]
             shape = g.union_all(keep, grid_size=0.01) if keep else g.Polygon()
             if shape.area < raw.area * 0.24 or shape.area < 3:
@@ -221,7 +224,7 @@ def compile_town(root, town):
         extent=outline(STUDY[town]),
         coverage=summary(rows, poi, rejected, road),
         buildings=rows,
-        parts=towers(root, town),
+        parts=observed_parts(town, rows, shapes, towers(root, town)),
         replaces=replaced(town, shapes),
         places=[q.data() for q in poi],
         unresolved=rejected,

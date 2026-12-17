@@ -89,6 +89,7 @@ const observer = `
     let last=0
     view.camera.fov=fov
     view.camera.updateProjectionMatrix()
+    clock.set(hour)
     view.setHour(hour)
     view.surveyStats.autoReset = false
     survey={i,intervals,cpu,draw(now) {
@@ -184,9 +185,9 @@ try {
     (quality) =>
       localStorage.setItem(
         'viaSettings',
-        JSON.stringify({ quality, clockRate: '0', weather: 'Clear', audio: false }),
+        JSON.stringify({ quality: quality.name, clockRate: '0', weather: quality.weather, audio: false }),
       ),
-    gl ? 'Balanced' : 'High',
+    { name: gl ? 'Balanced' : 'High', weather: process.env.WEATHER || 'Clear' },
   )
   await page.goto(url)
   const start = Date.now()

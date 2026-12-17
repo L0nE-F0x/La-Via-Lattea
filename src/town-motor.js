@@ -253,7 +253,7 @@ export function signBatch(owner, plates, side = T.DoubleSide) {
   return m
 }
 
-export function surfaceMesh(town, grain, owner, spaces = bays) {
+export function surfaceMesh(town, grain, owner, spaces = bays, streetPaint = null) {
   const { west, north, cols, cells, level, verge } = town.mesh
   const index = new Map(),
     pos = [],
@@ -383,7 +383,12 @@ export function surfaceMesh(town, grain, owner, spaces = bays) {
   const pack = attribute('packed', 'float')
   const ploughed = blend(lane, rolled, grit.mul(0.2).add(0.135))
   const base = blend(blend(lane, rolled, pack.min(1).mul(0.72)), ploughed, pack.sub(1).max(0))
-  material.colorNode = blend(base, snowy, shoulder)
+  // A ploughed shoulder ends inside a grid cell. Match the actual
+  // underlying surface at its fringe, including paved parking aprons.
+  const fringe = streetPaint
+    ? blend(snowy, streetPaint(snowy), attribute('kerb', 'float').smoothstep(-0.08, 1.12))
+    : snowy
+  material.colorNode = blend(base, fringe, shoulder)
   asphalt(material, shoulder.max(pack.min(1).mul(0.72)))
   streetLight(material)
   if (tileIdx.size <= 1) {
@@ -465,8 +470,8 @@ export function createTownMotor(view, atlas, world, drive, valley) {
   const parking = [...bays, ...extra]
   const root = group(scene)
   root.name = 'TownMotor'
-  surfaceMesh(town, terrain.grain, root)
-  if (uptown) surfaceMesh(uptown, terrain.grain, root, []).name = 'Sestriere centre streets'
+  surfaceMesh(town, terrain.grain, root, bays, terrain.streetPaint)
+  if (uptown) surfaceMesh(uptown, terrain.grain, root, [], terrain.streetPaint).name = 'Sestriere centre streets'
 
   const detail = new Batch()
   const posts = uptown

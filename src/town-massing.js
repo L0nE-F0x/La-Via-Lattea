@@ -33,7 +33,9 @@ export function districtPlan(towns, quarter, lines) {
     replaces,
     oldUnits,
     blocks,
+    fronts: blocks.flatMap((b) => [b, ...(b.wings ?? [])]),
     parts,
+    supports: parts.filter((p) => p.support).map((p) => [p.x, p.z, 0, p.support]),
     walls,
     reserved,
     footprints: reserved.concat(walls),
@@ -62,7 +64,16 @@ export function bayLayout(block) {
   const pitch = Math.max(2.48, Math.min(3.66, h))
   const result = []
   const { style } = block
-  const wide = ['olympic', 'palace', 'gran-roc', 'cristallo', 'modern', 'hotel'].includes(style)
+  const wide = [
+    'olympic',
+    'palace',
+    'gran-roc',
+    'cristallo',
+    'modern',
+    'hotel',
+    'galleria',
+    'portico',
+  ].includes(style)
   const spacing = style === 'cristallo' ? 2.88 : style === 'garage' ? 3.74 : wide ? 3.34 : 3.59
   for (let r = 0; r < block.rings.length; r++) {
     const segment = elevations(block.rings[r])

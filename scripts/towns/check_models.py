@@ -74,7 +74,26 @@ def check(name):
         assert entry['ref'] and entry['day']
     if name == 'sestriere':
         assert {p['partner'] for p in data['places'] if 'partner' in p} == {'school', 'surf'}
-        assert len(data['parts']) == 4
+        assert len(data['parts']) == 5
+        for tower in data['parts']:
+            assert 'base' in tower and 'estimates' in tower and tower['photo']
+            shape = shapes[tower['host']]
+            x, z = tower['x'], tower['z']
+            assert shape.distance(g.Point(x, z)) < 2
+            circle = g.Point(x, z).buffer(tower.get('radius', 3.26))
+            assert all(
+                circle.intersection(b).area < 0.1 for i, b in enumerate(shapes) if i != tower['host']
+            )
+            assert all(circle.intersection(area).area < 0.12 for area in areas.values())
+        for b, outline in zip(data['buildings'], shapes):
+            wings = []
+            for v in b.get('wings', []):
+                p = g.Polygon(v['rings'][0], v['rings'][1:])
+                assert p.difference(outline).area < 0.25
+                assert v['floor'] < v['eave'] and v['estimated'] and v['photo']
+                assert all(p.intersection(q).area < 0.1 for q in wings)
+                wings.append(p)
+                triangulate(p, v['roof'], v['pitch'])
         for q in game()[1]['doors']:
             if q['area'] != 0:
                 continue

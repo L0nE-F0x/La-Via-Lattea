@@ -632,6 +632,7 @@ export async function mountains(scene, points) {
   return {
     height,
     towns,
+    streetPaint: towns ? street : null,
     walkHeight: height,
     snowHeight: height,
     forestClear: null,

@@ -114,7 +114,7 @@ function build(view, atlas, world, plan) {
   }
   const root = group(view.scene)
   root.name = name + ' · Streets'
-  surfaceMesh(town, grain, root, bays)
+  surfaceMesh(town, grain, root, bays, view.terrain.streetPaint)
   const signs = createVillageWayfinding(root, {
     name,
     area,

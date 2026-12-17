@@ -21,6 +21,8 @@ class Observation:
     checked: str = '2026-12-17'
 
 
+CLOCK = 'https://www.archilovers.com/projects/15828/torre-dell-orologio-progetto-delle-strutture.html'
+PIAZZA_CLOCK = 'https://www.gilardi.it/project/torre-orologio-sestriere/'
 OLYMPIC = 'https://www.lastampa.it/torino/2025/11/12/news/sestriere_villaggio_olimpico_in_vendita-15392581/'
 DRUMS = 'https://www.aurumhotels.it/hotel-torri/photogallery.html'
 TOWER = 'https://sestriere.it/dove-dormire/'
@@ -38,6 +40,7 @@ MUSEUM = 'https://www.museotorino2006.com/foto-gallery.html'
 # Estimated visible storeys of the street wing and roof above that wing.
 # The tall drums at three complexes have their own massing and survey.
 SITES = {
+    '001263/edifc/130': Observation(CLOCK, 2, 'flat', 'galleria', 'efecdf'),
     '001263/edifc/49': Observation(COL, 5, 'folded', 'du-col', '975638'),
     '001263/edifc/96': Observation(PIAZZA, 2, 'gabled', 'cinema', 'a48163'),
     '001263/edifc/164': Observation(PIAZZA, 5, 'gabled', 'louset', 'f1e1bb'),
@@ -49,9 +52,9 @@ SITES = {
     '001263/edifc/48': Observation(GRAN, 4, 'flat', 'gran-roc', 'd7d3c6'),
     '001263/edifc/604': Observation(PALACE, 6, 'flat', 'palace', '71675e'),
     '001263/edifc/205': Observation(PALACE, 6, 'flat', 'palace', '72675c'),
-    '001263/edifc/609': Observation(TOWER, 3, 'gabled', 'savoy', 'f4ead9'),
+    '001263/edifc/609': Observation(TOWER, 1, 'flat', 'portico', 'f4ead9'),
     '001263/edifc/605': Observation(DRUMS, 2, 'flat', 'modern', 'f4efdf'),
-    '001263/edifc/606': Observation(OLYMPIC, 4, 'flat', 'olympic-core', 'f5f1e9'),
+    '001263/edifc/606': Observation(OLYMPIC, 2, 'flat', 'olympic-core', 'f5f1e9'),
     '001263/edifc/629': Observation(SAVOY, 1, 'gabled', 'church', '85786d'),
     **{
         '001263/edifc/' + fid: Observation(OLYMPIC, levels, 'flat', 'olympic', 'f1f2e9')

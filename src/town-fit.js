@@ -11,6 +11,7 @@ export function wallRow(block, side, level, H) {
   const stone = style === 'masonry' || style === 'chapel'
   if (style === 'garage') return rows.basement
   if (blank) return stone ? rows.basement : undefined
+  if (style === 'orologio') return rows.plaster
   if (stone || (!level && !wide)) return rows.stone
   if (style === 'timber' || style === 'loggia') return rows.wood
   if (style === 'savoy') return rows.shutters
@@ -30,7 +31,7 @@ function gallery(block, side) {
   if (side.open < 2 || side.length < 3.05 || block.n < 2) return
   const { i, style } = block
   if (guard[style]) return guard[style]
-  if (['garage', 'chapel', 'olympic-core'].includes(style)) return
+  if (['garage', 'chapel', 'olympic-core', 'orologio', 'portico', 'galleria'].includes(style)) return
   const street = Math.cos(side.angle) > 0.04
   if (!street && !side.wide && i % 4) return
   if (!side.wide && i % 7 === 0) return
@@ -138,13 +139,26 @@ export function equip(block, H, ground, doors) {
     const depth = open === 2 ? 1 : 0.43
     roofTrim(block, side, add, timber)
     const rail = gallery(block, side)
+    const arch = ['galleria', 'portico'].includes(block.style) && width > 2.24 && side.open === 2
+    const podium = block.y - pitch * block.n
     const layouts = Array.from({ length: block.n }, (_, k) => wallRow(block, side, k, H))
     for (let j = 0; j < count; j++) {
       const u = (j + 0.5) * width - length / 2
       const [x, z] = onFace(side, u)
       const y = H(x, z)
       const unoccupied = free(x, z)
-      if (unoccupied && width >= (garage ? 2.9 : 2.42) && !reserved.length && open === 2) {
+      // In a retaining wall the street may be a whole floor below the
+      // building's main datum. Add high grille openings where exposed.
+      if (!garage && !block.upper && unoccupied && width >= 2.38 && podium - y > 3.28)
+        add(108, placement('Cantina', x, podium - 1.05, z, angle, Math.min(1, width / 3), 1, depth), face)
+      if (
+        !arch &&
+        !block.upper &&
+        unoccupied &&
+        width >= (garage ? 2.9 : 2.42) &&
+        !reserved.length &&
+        open === 2
+      ) {
         const left = ground(...onFace(side, u - 1, 0.19)),
           right = ground(...onFace(side, u + 1, 0.19))
         const grade = Math.abs(left - right)
@@ -159,7 +173,11 @@ export function equip(block, H, ground, doors) {
         }
       }
       if (garage) continue
+      if (arch && block.y - y >= 2.15) {
+        add(188, placement('Arcata', x, block.y - pitch, z, angle, width / 3.2, pitch / 3.12), face)
+      }
       for (let k = 0; k < block.n; k++) {
+        if (arch && k === block.n - 1) continue
         const row = layouts[k]
         if (row === undefined || row === rows.basement) continue
         const floor = block.y - pitch * (block.n - k)
@@ -173,7 +191,7 @@ export function equip(block, H, ground, doors) {
           2.76
         )
           continue
-        add(153, placement(rail, x, floor, z, angle, width / 3), face)
+        add(153, placement(rail, x, floor, z, angle, width / 3, rail === 'RailAqua' ? pitch / 3.04 : 1), face)
       }
     }
   }
@@ -191,7 +209,7 @@ export function equip(block, H, ground, doors) {
 
 export function joinery(scene, plan, H, ground, doors, compact) {
   const layer = instanceLayer(scene)
-  const cells = plan.blocks.map((block) => ({ block, ...bounds(block), items: null }))
+  const cells = plan.fronts.map((block) => ({ block, ...bounds(block), items: null }))
   let px = Infinity,
     pz = Infinity
   const scale = compact ? 0.68 : 1

@@ -1,11 +1,24 @@
 import * as T from 'three/webgpu'
-import { attribute, mix, vec3 } from 'three/tsl'
+import { attribute, mix, vec2, vec3, positionWorld } from 'three/tsl'
 import { finish, glassView } from './alpine-surface.js'
 import { darkness } from './daylight.js'
 import { loadModel } from './resort-models.js'
 
 // Blender writes metre UVs, a surface type, a warm-light mask and linear
 // paint. All joinery and landmark meshes share the existing scan atlases.
+// A fine warm bond on Torre Rossa. Fade the narrow joints before a
+// course drops below one pixel, so they do not shimmer during a descent.
+function brick(uv) {
+  const grid = uv.div(vec2(0.247, 0.07625))
+  const width = grid.fwidth()
+  const centre = vec2(grid.x.add(grid.y.floor().mod(2).mul(0.5)), grid.y)
+  const edge = centre.fract().sub(0.5).abs()
+  const mortar = edge.x.smoothstep(0.465, 0.5).max(edge.y.smoothstep(0.408, 0.5))
+  const fade = width.y.smoothstep(0.18, 0.9).oneMinus()
+  const variation = centre.floor().dot(vec2(0.8747, 0.1134)).fract()
+  return variation.sub(0.5).mul(0.18).add(mortar.mul(0.22)).mul(fade).add(0.99)
+}
+
 function scans() {
   const tint = attribute('color', 'vec3')
   const flags = attribute('uv1', 'vec2')
@@ -13,20 +26,32 @@ function scans() {
   const glazed = kind.equal(5)
   const metal = kind.equal(4).or(kind.equal(7))
   const grain = kind.lessThan(2)
-  const strength = glazed.or(metal).select(0, kind.equal(6).select(0.115, grain.select(0.75, 0.62)))
+  const strength = glazed
+    .or(metal)
+    .or(kind.equal(11))
+    .select(0, kind.equal(6).select(0.115, grain.select(0.75, kind.equal(3).select(0.275, 0.62))))
   const scale = grain.select(1.45, kind.equal(2).select(2.5, 2.1))
-  const surface = finish(attribute('uv', 'vec2').div(scale), kind.min(3), strength)
+  const uv = attribute('uv', 'vec2')
+  const surface = finish(uv.div(scale), kind.min(3), strength)
   const { sky, fresnel } = glassView()
   const glass = glazed.select(1, 0)
   const m = new T.MeshStandardNodeMaterial()
-  m.colorNode = tint.mul(surface.albedo).mul(glazed.select(0.51, 1))
+  const clay = kind.equal(10).select(brick(uv), 1)
+  m.colorNode = tint.mul(surface.albedo).mul(glazed.select(0.51, 1)).mul(clay)
   m.normalNode = surface.normal
   m.roughnessNode = mix(metal.select(0.39, surface.rough), 0.16, glass)
   m.metalnessNode = metal.select(0.42, 0)
+  const room = positionWorld.y
+    .div(3.05)
+    .floor()
+    .mul(0.433)
+    .add(positionWorld.xz.div(5).floor().dot(vec2(0.715, 0.381)))
+    .fract()
+  const lamp = glazed.and(flags.y.lessThan(0.24)).select(room.greaterThan(0.6).select(0.52, 0.02), flags.y)
   m.emissiveNode = sky
     .mul(glass)
     .mul(fresnel.mul(0.5).add(0.32))
-    .add(vec3(1, 0.54, 0.24).mul(flags.y).mul(darkness.mul(1.46).add(0.025)))
+    .add(vec3(1, 0.54, 0.24).mul(lamp).mul(darkness.mul(1.46).add(0.025)))
   return m
 }
 export const alpineKit = scans()
@@ -43,7 +68,7 @@ export function placement(name, x, y, z, yaw = 0, w = 1, h = 1, d = 1, roll = 0,
 // One reusable buffer per piece. Capacity only changes when entering a
 // denser neighbourhood. The asynchronous load callback always reads the
 // current list, even after a teleport to a different district.
-export function instanceLayer(scene) {
+export function instanceLayer(scene, cull = false) {
   const sets = new Map()
   function flush(set) {
     const count = set.slots.length
@@ -62,7 +87,7 @@ export function instanceLayer(scene) {
       group.castShadow = set.shadow
       group.receiveShadow = true
       group.matrixAutoUpdate = false
-      group.frustumCulled = false
+      group.frustumCulled = cull
       scene.add(group)
     }
     if (!group) return
@@ -74,6 +99,7 @@ export function instanceLayer(scene) {
     attr.clearUpdateRanges()
     attr.addUpdateRange(0, count * 16)
     attr.needsUpdate = true
+    if (cull) group.computeBoundingSphere()
   }
   function show(record, asset = 'joinery', material = alpineKit, shadow = true) {
     const id = asset + '/' + record.name

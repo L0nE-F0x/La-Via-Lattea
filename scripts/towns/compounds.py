@@ -1,0 +1,112 @@
+"""Stacked building volumes at Sestriere. Keep source ground polygons intact.
+
+The town survey cannot describe the upper wings of these compounds. Fit
+sections to the mapped edges, then take the intersection with the host. All
+storey counts, roof pitches, heights and cuts are interpretations of photos.
+"""
+
+import math
+
+import shapely as g
+from observations import CLOCK, DRUMS, PIAZZA_CLOCK
+from streets import parts, rings
+from typology import ground
+
+
+def observed_parts(town, rows, shapes, towers):
+    if town != 'sestriere':
+        return towers
+    ids = {r['ref']: i for i, r in enumerate(rows)}
+
+    def building(fid):
+        return ids[f'001263/edifc/{fid}']
+
+    def tier(i, cut, y, n, roof, pitch, finish, colour, photo):
+        s = shapes[i].intersection(cut, grid_size=0.01)
+        host = rows[i]['model']
+        for poly in parts(s, 10):
+            rows[i].setdefault('wings', []).append(
+                {
+                    'rings': rings(poly),
+                    'floor': round(host['eave'] + 0.06, 2),
+                    'eave': round(y, 2),
+                    'floors': n,
+                    'roof': roof,
+                    'pitch': pitch,
+                    'finish': finish,
+                    'color': colour,
+                    'photo': photo,
+                    'checked': '2026-12-17',
+                    'estimated': ['extent', 'floors', 'height', 'facade', 'roof', 'pitch'],
+                }
+            )
+
+    heights = ground([[p['x'], p['z']] for p in towers])
+    for p, h in zip(towers, heights):
+        k = p['kind']
+        host = building({'rossa': 609, 'bianca': 605, 'atleti': 606}[k])
+        p['host'] = host
+        p['base'] = round(float(h) + (1.2 if k == 'atleti' else 0), 2)
+        p['estimates'].extend(['base', 'bayCount'])
+        if k == 'atleti':
+            # Allow the upper floor to cantilever from the partially glazed
+            # core. The smaller footprint in BDTRE stays authoritative at grade.
+            p['support'] = round(0.58 * p['radius'], 2)
+            p['estimates'].append('support')
+        if k == 'rossa':
+            # Recess the white residential block from the glazed lobby.
+            s = shapes[host]
+            tower = g.Point(p['x'], p['z']).buffer(p['radius'] + 2.7, quad_segs=6)
+            tier(
+                host,
+                s.buffer(-0.53, join_style='mitre').difference(tower),
+                2042.1,
+                2,
+                'hipped',
+                0.38,
+                'savoy',
+                'f5f0e8',
+                DRUMS,
+            )
+    i = building(130)
+    s = shapes[i]
+    # Local basis from the NW corner along the square. Two shops form a
+    # U around the open court. The higher block runs along its rear edge.
+    points = list(s.exterior.coords[:-1])
+    j = min(range(len(points)), key=lambda j: points[j][0])
+    a = points[j]
+    b = min(points[j - 1], points[(j + 1) % len(points)], key=lambda q: q[1])
+    yaw = math.atan2(a[1] - b[1], b[0] - a[0])
+    c, t = math.cos(yaw), math.sin(yaw)
+
+    def at(u, v):
+        return a[0] + c * u + t * v, a[1] - t * u + c * v
+
+    def wing(u0, v0, u1, v1):
+        return g.Polygon([at(u0, v0), at(u1, v0), at(u1, v1), at(u0, v1)])
+
+    x, z = at(4.1, 4.36)
+    side = 6.52
+    assert s.contains(wing(0.84, 1.1, 7.36, 7.62))
+    towers.append(
+        {
+            'kind': 'orologio',
+            'ref': rows[i]['ref'],
+            'day': rows[i]['day'],
+            'host': i,
+            'photo': CLOCK,
+            'project': PIAZZA_CLOCK,
+            'checked': '2026-12-17',
+            'x': round(x, 2),
+            'z': round(z, 2),
+            'yaw': round(yaw, 5),
+            'size': side,
+            'base': rows[i]['model']['eave'],
+            'height': 16.25,
+            'estimates': ['center', 'size', 'height', 'base', 'yaw', 'facade', 'roof'],
+        }
+    )
+    tier(i, wing(0.68, 7.5, 8.21, 36.25), 2045.44, 3, 'gabled', 0.36, 'orologio', 'f6f4eb', CLOCK)
+    tier(i, wing(8.21, 18.1, 40.6, 32.6), 2047.62, 4, 'hipped', 0.36, 'orologio', 'fcf8ed', CLOCK)
+    tier(i, wing(32.7, 1.25, 47.32, 16.82), 2039.2, 1, 'hipped', 0.34, 'orologio', 'efece4', CLOCK)
+    return towers

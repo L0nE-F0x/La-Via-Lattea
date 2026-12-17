@@ -88,6 +88,25 @@ def parcels(data):
             else:
                 out['roof'] = triangulate(p, info['roof'], info['pitch'])
             out['walls'] = open_faces(p, tree, i, shapes)
+            for upper in row.get('wings', []):
+                poly = g.Polygon(upper['rings'][0], upper['rings'][1:])
+                if not p.covers(poly.representative_point()):
+                    continue
+                out.setdefault('wings', []).append(
+                    dict(
+                        i=i,
+                        rings=upper['rings'],
+                        floor=upper['floor'],
+                        base=upper['floor'],
+                        n=upper['floors'],
+                        y=upper['eave'],
+                        style=upper['finish'],
+                        color=int(upper['color'], 16),
+                        roof=triangulate(poly, upper['roof'], upper['pitch']),
+                        walls=open_faces(poly, tree, i, shapes),
+                        upper=True,
+                    )
+                )
             models.append(out)
     return models
 
@@ -135,6 +154,7 @@ def surfaces(data):
     if 'piste' in masks:
         layers.append((masks['piste'], 0))
     foundations = [shape for row in data['buildings'] for shape in polygons(row)]
+    foundations.extend(g.Point(p['x'], p['z']).buffer(p['radius']) for p in data['parts'] if 'radius' in p)
     aprons = [(shape.buffer(1.9, quad_segs=2), 20) for shape in foundations]
     return aprons + layers + [(shape, 10) for shape in foundations]
 
@@ -175,7 +195,25 @@ def bake(books):
             hides=data['replaces'],
             blocks=parcels(data),
             parts=[
-                {k: v for k, v in tower.items() if k in ['x', 'z', 'radius', 'floors', 'kind', 'pitch']}
+                {
+                    k: v
+                    for k, v in tower.items()
+                    if k
+                    in [
+                        'x',
+                        'z',
+                        'radius',
+                        'floors',
+                        'kind',
+                        'pitch',
+                        'base',
+                        'yaw',
+                        'size',
+                        'height',
+                        'host',
+                        'support',
+                    ]
+                }
                 for tower in data['parts']
             ],
         )
@@ -210,7 +248,9 @@ def bake(books):
         pad=PAD,
         bias=[BIAS_X, BIAS_Z],
     )
-    encoded = json.dumps(metadata, ensure_ascii=False, allow_nan=False, separators=(',', ':')).encode('utf8')
+    encoded = json.dumps(metadata, ensure_ascii=False, allow_nan=False, separators=(',', ':')).encode(
+        'utf8'
+    )
     blob = struct.pack('<4sI', b'TWN1', len(encoded)) + encoded + lookup.tobytes() + atlas.tobytes()
     payload = gzip.compress(blob, compresslevel=9, mtime=0)
     print(

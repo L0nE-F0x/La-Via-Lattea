@@ -95,3 +95,16 @@ node --test scripts/town-survey.test.mjs
 The solid trim follows the same pitch and bay spacing as the painted windows. A clearance check against neighbouring buildings limits deep balconies to free facades. The deck height also needs at least 2.76 m over the uphill pavement. The boiler flue uses a point inside a roof triangle, at its interpolated height. These details are architectural estimates, including the choice of shutters and handrails. Ordinary access doors are decoration. A game entrance keeps its operating handle and stair collision.
 
 A local inspection can be repeated with `NEARBY=20 CAMERAS='{"fraitevino":[-111.8,158.87,1.72,-114.07,143.57,7.6,66]}' CAPTURES=/tmp/via-towns node scripts/towns/views.mjs 0`. The JSON includes nearby named instances to help track a visual issue to the right model. The test page is built in a temporary directory. It never changes the production game.
+
+### Piazzale Agnelli and the western skyline
+
+[The builder](https://www.gilardi.it/project/torre-orologio-sestriere/) identifies the site and uses of the shopping centre. The [structural design views](https://www.archilovers.com/projects/15828/torre-dell-orologio-progetto-delle-strutture.html) show a square clock shaft, a low arcade and several separate eaves. The source outline wraps the open court. [The fitting script](../scripts/towns/compounds.py) measures the northern edge, takes the intersection of the estimated roof sections with the surveyed outline and keeps the arcade face at the ground-floor level. The clock has two visible faces in the reference. The other two are a design assumption. The dial advances by the resort minute.
+
+[The two original hotel towers have different diameters](https://www.studiostefanelli.it/dettaglio-progetto.asp?cat=4&id=69). The game uses the radii from the OSM shapes, separate floor counts and roof details. The new cylinders in Villaggio degli Atleti have separate supports for clearance under the projecting rooms. They use an estimated eight levels. All five parts belong to existing buildings. Their dated references and estimates are in the source JSON. The ground-plan overlap measure counts the main surveyed outlines only.
+
+```sh
+blender -b -t 6 --python-exit-code 1 -P scripts/towns/sestriere_models.py
+python scripts/towns/pack.py torri
+```
+
+Check the pillar, arc and appurtenance footprints with `python scripts/towns/check_models.py sestriere`. Compare the centre at `WEATHER=Live` with a fixed hour in the optional eighth camera field. The closest inspection of the white tower should also include the spruce at (−267.18, 396.65).

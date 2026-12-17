@@ -172,3 +172,44 @@ test('Blender pieces reuse a named mesh, match the roof and stay out of doors an
   assert.deepEqual(used, known)
   assert(balconies > 500)
 })
+
+test('measured drums keep their plinths, room count and crown when switching distance', async () => {
+  const { towerParts, dial } = await import('../src/agnelli.js')
+  const file = readFileSync('public/towns/torri.glb')
+  const model = JSON.parse(file.subarray(20, 20 + file.readUInt32LE(12)))
+  const known = new Set(model.nodes.map((t) => t.name))
+  const used = new Set()
+  const d = sample.districts.find((t) => t.area === 0)
+  assert.equal(plan.supports.length, 2)
+  for (const p of d.parts) {
+    const close = towerParts(p, true)
+    const far = towerParts(p, false)
+    assert.equal(close.length, far.length)
+    const base = close.filter((m) => m.name.endsWith('Base'))
+    if (p.kind !== 'orologio') {
+      assert(base.length >= 10)
+      assert.equal(close.length, p.floors * base.length)
+      const crown = close.find((m) => m.name.endsWith('Crown'))
+      assert(Math.abs(crown.matrix[13] - p.base - p.pitch * (p.floors - 1)) < 0.001)
+      const surveyed = atlas.towers.find(([x, z]) => Math.hypot(x - p.x, z - p.z) < 0.02)
+      if (p.kind === 'atleti') assert(p.support > 5 && p.support < p.radius)
+      else assert.equal(surveyed[4], p.floors)
+    }
+    for (let i = 0; i < close.length; i++) {
+      used.add(close[i].name)
+      used.add(far[i].name)
+      assert.equal(close[i].name + 'Hill', far[i].name)
+      assert.deepEqual(close[i].matrix, far[i].matrix)
+    }
+  }
+  const clock = d.parts.find((p) => p.kind === 'orologio')
+  const noon = dial(clock, 720)
+  assert.equal(noon.length, 8)
+  used.add(noon[0].name)
+  assert.deepEqual(known, used)
+  for (const hand of noon) assert(hand.matrix[5] > 0.7)
+  for (const [i, hand] of dial(clock, 915).entries()) {
+    if (i % 2) assert(Math.abs(hand.matrix[5]) < 1e-5)
+    else assert(hand.matrix[5] < 0)
+  }
+})

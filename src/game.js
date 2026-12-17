@@ -307,8 +307,8 @@ export async function createGame(a, prefs, ui) {
     return (snowCacheVal = snow.sample(p, clock.hour))
   }
   const gradient = (d) => slide.slope(p, d) ?? fallLine(boardFloor, p, d)
-  const towers = a.towers.map(([x, z, , radius]) => [x, z, radius + playerRadius])
-  const towerContacts = a.towers.map(([x, z, , radius]) => [x, z, radius + 0.35])
+  const towers = world.towers.map(([x, z, , radius]) => [x, z, radius + playerRadius])
+  const towerContacts = world.towers.map(([x, z, , radius]) => [x, z, radius + 0.35])
   const parkSiteInfo = park.shape.site
   const parkMidX = (parkSiteInfo.startPoint[0] + parkSiteInfo.endPoint[0]) * 0.5
   const parkMidZ = (parkSiteInfo.startPoint[1] + parkSiteInfo.endPoint[1]) * 0.5
@@ -1355,7 +1355,7 @@ export async function createGame(a, prefs, ui) {
         1,
       ) ||
       fx.bodies.some((b) => Math.hypot(b.x - q[0], b.z - q[1]) < 2) ||
-      a.towers.some(([x, z, , radius]) => Math.hypot(x - q[0], z - q[1]) < radius + 1.5)
+      world.towers.some(([x, z, , radius]) => Math.hypot(x - q[0], z - q[1]) < radius + 1.5)
     )
       return { error: 'Leave more room around your blanket' }
     return site

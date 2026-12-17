@@ -88,7 +88,7 @@ export function townBlocks(scene, plan, H, surface, doors, compact) {
   const fit = joinery(scene, plan, H, surface, doors, compact)
   const tiles = new Map()
   const size = 148
-  for (const block of plan.blocks) {
+  for (const block of plan.fronts) {
     const { x, z, radius } = bounds(block)
     const i = Math.floor(x / size),
       j = Math.floor(z / size),

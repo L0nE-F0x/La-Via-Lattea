@@ -1,6 +1,7 @@
 """blender -b -t 6 --python-exit-code 1 -P scripts/towns/joinery.py"""
 
 import sys
+from math import cos, pi, sin
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -8,6 +9,7 @@ from blender_mesh import (
     GLASS,
     IRON,
     OAK,
+    STONE,
     STUCCO,
     Part,
     black,
@@ -114,12 +116,18 @@ def balcony(name, style):
             box(wood, s * end, 0.81, 0.47, 0.085, 0.108, 0.99, 0.018)
             for j in range(5):
                 box(brown, s * end, 0.396, 0.098 + j * 0.199, 0.08, 0.766, 0.172)
+    if style == "aqua":
+        # Tuscan-white return piers, mint balcony fascia and green glazing
+        # on the Olympic Village gallery. Each return is owned by one bay.
+        box(white, -1.418, 1.431, 0.568, 0.167, 3.066, 1.175, 0.015)
+        box((IRON, 0x5C9993), 0, -0.094, 1.106, 2.998, 0.284, 0.11)
+        box(white, 0, -0.224, 1.106, 2.998, 0.068, 0.137)
     if solid:
         box(tint, 0, 0.339, 0.949, 2.995, 0.695, 0.138, 0.016)
         box(dark, 0, 0.734, 0.951, 2.99, 0.096, 0.173)
     elif modern:
         box(dark, 0, 0.424, 1.013, 2.94, 0.046, 0.062)
-        glass_tint = (GLASS, 0x6C9E99) if style == "aqua" else (GLASS, 0x3B586D)
+        glass_tint = (GLASS, 0x508782) if style == "aqua" else (GLASS, 0x3B586D)
         box(glass_tint, 0, 0.478, 0.981, 2.939, 0.754, 0.042)
         for u in [-0.734, 0.734]:
             box(tint, u, 0.453, 1.022, 0.027, 0.809, 0.033)
@@ -239,7 +247,64 @@ def service():
     p.finish()
 
 
+def arcade():
+    # A 3.2 m stone-and-render shop bay. Deep imposts extend below
+    # the nominal sill for the rising edge of Piazzale Agnelli.
+    p = Part("Arcata")
+    box = p.box
+    box((GLASS, 0x243442, 0.19), 0, 1.26, 0.035, 3.15, 3.14, 0.099)
+    for i in [-1, 0, 1]:
+        box(walnut, i * 0.725, 1.14, 0.118, 0.069, 2.72, 0.071)
+    box(walnut, 0, 1.72, 0.119, 2.98, 0.081, 0.077)
+    box((IRON, 0x876C54), 0, 0.022, 0.114, 3, 0.186, 0.096)
+    for s in [-1, 1]:
+        box(rock, s * 1.446, 0.667, 0.163, 0.307, 2.22, 0.439, 0.017)
+        box(rock, s * 1.428, 1.693, 0.185, 0.373, 0.251, 0.534, 0.014)
+        box(slate, s * 1.415, 1.789, 0.21, 0.389, 0.073, 0.55, 0.012)
+        box(rock, s * 1.45, 0.155, 0.194, 0.343, 0.454, 0.521, 0.012)
+    # True arched reveals, 18 individual voussoirs. The back is recessed
+    # into the display glazing, flush edges in neighbouring instances.
+    for j in range(18):
+        a = (j + 0.50) * pi / 18
+        x = [a + (k * 0.495) * pi / 18 for k in (-1, 1)]
+
+        def curve(t, d):
+            return ((1.264 + d) * cos(t), 1.783 + (0.933 + d) * sin(t))
+
+        xy = [curve(x[0], 0), curve(x[0], 0.19), curve(x[1], 0.19), curve(x[1], 0)]
+        p.rings(
+            (STONE, [0xBDB5A3, 0xBFB6A6, 0xB2A990][j % 3]),
+            [[(u, v, w) for u, v in xy] for w in (0.036, 0.415)],
+        )
+        lower = [curve(t, 0.179) for t in x]
+        fill = [*lower, (lower[1][0], 2.946), (lower[0][0], 2.946)]
+        p.rings(white, [[(u, v, w) for u, v in reversed(fill)] for w in (0.04, 0.289)])
+    for s in [-1, 1]:
+        box(white, s * 1.51, 2.359, 0.14, 0.179, 1.146, 0.315)
+    box(white, 0, 2.998, 0.204, 3.2, 0.173, 0.514)
+    box(slate, 0, 3.094, 0.251, 3.2, 0.065, 0.654)
+    box(snow, 0, 3.168, 0.276, 3.2, 0.119, 0.664, 0.016)
+    p.finish()
+
+
+def basement():
+    p = Part("Cantina")
+    box = p.box
+    box(slate, 0, 0, 0.036, 1.998, 0.819, 0.214, 0.029)
+    box((GLASS, 0x1C2C3C, 0.04), 0, 0, 0.148, 1.801, 0.65, 0.066)
+    for s in [-1, 1]:
+        box(rock, 0, s * 0.393, 0.112, 2.14, 0.186, 0.326, 0.014)
+        box(rock, s * 0.961, 0, 0.116, 0.173, 0.654, 0.236, 0.009)
+    for i in range(9):
+        box(tin, (i - 4) * 0.205, 0, 0.224, 0.034, 0.704, 0.03)
+    box(dark, 0, -0.077, 0.241, 1.833, 0.047, 0.036)
+    box(snow, 0, -0.276, 0.202, 1.814, 0.055, 0.159, 0.007)
+    p.finish()
+
+
 reset()
+arcade()
+basement()
 light("Casement")
 light("Ribbon", True)
 light("Chestnut", False, True)
