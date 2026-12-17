@@ -46,6 +46,22 @@ async function visit(mobile) {
       (quality) => localStorage.setItem('viaSettings', JSON.stringify({ quality, clockRate: '1' })),
       webgl ? 'Balanced' : 'High',
     )
+    // Hold only the first grain image (timber). The separate terrain
+    // loader must still finish before the renderer is configured.
+    if (process.env.AISLE && process.env.SLOW_GRAIN) {
+      await page.addInitScript(() => {
+        const proto = HTMLImageElement.prototype
+        const src = Object.getOwnPropertyDescriptor(proto, 'src')
+        Object.defineProperty(proto, 'src', {
+          ...src,
+          set(url) {
+            if (!String(url).endsWith('/grain.png')) return src.set.call(this, url)
+            Object.defineProperty(proto, 'src', src)
+            window.releaseGrain = () => src.set.call(this, url)
+          },
+        })
+      })
+    }
     await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 45000 })
     await page.evaluate(() => document.fonts.ready)
     const select = async (selector) => {
@@ -78,6 +94,7 @@ async function visit(mobile) {
       assert.equal(start.street, 'Piazzale Kandahar')
       assert.equal(start.driving.parked, null)
       await shot('entrance')
+      if (process.env.SLOW_GRAIN) await page.evaluate(() => window.releaseGrain())
       const cdp = mobile && (await page.context().newCDPSession(page))
       if (mobile) {
         const b = await page.locator('.stick').boundingBox()

@@ -26,7 +26,7 @@ Compare the [shopping street](https://sestriere.it/shopping-e-acquisti-a-sestrie
 
 Walk from Surf Shoppe to the roundabout on the Kandahar side, up pedestrian Via Louset, then enter the square between its two long shopping blocks. Find Preskige, the cinema and the supermarket from the same pedestrian space. Check the shop across the aisle from the parking area. Visit the square from the map with clear space to walk away. Keep the square and lower Via Louset car-free. Test the uphill streets from the Via Fraiteve junction with car-width clearance. Treat the position within a shared façade, signs, widths, and any connections between surveyed paths as estimates.
 
-Run `scripts/sestriere-centre-playtest.mjs` against each build with `GAME_URL` set to the game URL. Use `AISLE=1` to drive the lot, then `WALK=1` in a separate run to follow the full route. The WebGL 2 run uses touch emulation for driving and menus. Both runs use keyboard input for the timed walk.
+Run `scripts/sestriere-centre-playtest.mjs` against each build with `GAME_URL` set to the game URL. Use `AISLE=1` to drive the lot, then `WALK=1` in a separate run to follow the full route. Combine `AISLE=1` with `SLOW_GRAIN=1` to hold the timber image until the car appears and test startup with a late texture. The WebGL 2 run uses touch emulation for driving and menus. Both runs use keyboard input for the timed walk.
 
 ## Sources
 

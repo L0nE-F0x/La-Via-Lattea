@@ -106,6 +106,12 @@ export async function createView(prefs, { houses, road }, onStage, kit = normali
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(58, 1, 0.11, 29500)
   const [terrain, larches] = await Promise.all([mountains(scene, road), forestArt])
+  // Both maps use grain.png. The terrain awaits its image, but the timber
+  // material can still be loading when configure() requests a GPU upload.
+  if (!grain.image) {
+    grain.image = terrain.grain.image
+    grain.needsUpdate = true
+  }
   onStage?.('terrain')
   const trunks = [],
     trees = woodland(scene, terrain, houses, trunks, larches)
