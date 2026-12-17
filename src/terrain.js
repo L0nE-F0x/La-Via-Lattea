@@ -282,9 +282,10 @@ export async function mountains(scene, points) {
   // Each ring splits into 4 frustum-culled quadrants and reuses overlapping cells
   // across 96 m origin shifts for bit-exact incremental updates.
   const ground = new T.Group()
-  ground.matrixAutoUpdate = false
-  ground.updateMatrixWorld(true)
   scene.add(ground)
+  ground.updateMatrix()
+  ground.updateMatrixWorld(true)
+  ground.matrixAutoUpdate = false
   const rings = new Map()
   let ox = Infinity,
     oz = Infinity
@@ -332,9 +333,10 @@ export async function mountains(scene, points) {
           mesh.userData.step = step
           mesh.receiveShadow = true
           mesh.frustumCulled = true
-          mesh.matrixAutoUpdate = false
-          mesh.updateMatrixWorld(true)
           ground.add(mesh)
+          mesh.updateMatrix()
+          mesh.updateMatrixWorld(true)
+          mesh.matrixAutoUpdate = false
           quads.push({
             mesh,
             geom,
@@ -377,9 +379,10 @@ export async function mountains(scene, points) {
         mesh.userData.step = step
         mesh.receiveShadow = !farRing
         mesh.frustumCulled = true
-        mesh.matrixAutoUpdate = false
-        mesh.updateMatrixWorld(true)
         ground.add(mesh)
+        mesh.updateMatrix()
+        mesh.updateMatrixWorld(true)
+        mesh.matrixAutoUpdate = false
         quads.push({ mesh, geom, i0, i1, j0, j1 })
       }
     return {

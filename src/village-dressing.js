@@ -89,10 +89,11 @@ export function fittings(parent) {
           const inst = new T.InstancedMesh(part.geometry, mat, set.count)
           inst.name = part.name
           inst.castShadow = inst.receiveShadow = true
-          inst.matrixAutoUpdate = false
-          inst.updateMatrixWorld(true)
           set.mesh = inst
           parent.add(inst)
+          inst.updateMatrix()
+          inst.updateMatrixWorld(true)
+          inst.matrixAutoUpdate = false
           refresh(set)
         })
       }

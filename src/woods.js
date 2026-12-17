@@ -134,9 +134,10 @@ export function woodland(scene, terrain, houses = [], contacts = [], art = {}) {
     mesh.frustumCulled = false
     mesh.castShadow = castShadow
     mesh.receiveShadow = true
-    mesh.matrixAutoUpdate = false
-    mesh.updateMatrixWorld(true)
     scene.add(mesh)
+    mesh.updateMatrix()
+    mesh.updateMatrixWorld(true)
+    mesh.matrixAutoUpdate = false
     return mesh
   }
   const visit = forest(terrain, small)

@@ -188,8 +188,9 @@ export function pisteSigns(atlas, snow, lines, ground) {
     g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
     const m = mesh(g, material, owner)
     m.castShadow = false
-    m.matrixAutoUpdate = false
+    m.updateMatrix()
     m.updateMatrixWorld(true)
+    m.matrixAutoUpdate = false
   }
   return { clear, add, boxes: signs.map((s) => s.box) }
 }

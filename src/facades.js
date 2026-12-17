@@ -185,9 +185,10 @@ export function facades(parent, removeFallback, loaders = {}) {
       group = style.group = new T.InstancedMesh(geometry, material, capacity)
       group.castShadow = group.receiveShadow = true
       group.name = model.name
-      group.matrixAutoUpdate = false
-      group.updateMatrixWorld(true)
       parent.add(group)
+      group.updateMatrix()
+      group.updateMatrixWorld(true)
+      group.matrixAutoUpdate = false
     }
     const lights = group.geometry.getAttribute('windowLights')
     group.count = plots.length

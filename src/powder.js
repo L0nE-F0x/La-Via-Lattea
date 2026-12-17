@@ -77,9 +77,10 @@ export function particles(scene, geometry, capacity, map = null) {
   mesh.count = 0
   mesh.visible = false
   mesh.frustumCulled = false
-  mesh.matrixAutoUpdate = false
-  mesh.updateMatrixWorld(true)
   scene.add(mesh)
+  mesh.updateMatrix()
+  mesh.updateMatrixWorld(true)
+  mesh.matrixAutoUpdate = false
   const matArr = mesh.instanceMatrix.array
   const colArr = color.array
   function draw(x, y, z, width, height, alpha, shade, orientation, spin) {
