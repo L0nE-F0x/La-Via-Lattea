@@ -6,6 +6,7 @@ import { schedule, platformFor } from './lift-system.js'
 import { surfaceRunout } from './unload.js'
 import { fallLine, motion, rideStep } from './motion.js'
 import { groomedSnow, deepSnow } from './snow-surface.js'
+import { surveyedLifts } from './surveyed-lifts.js'
 
 const halfPi = Math.PI / 2
 const _carpetP = [0, 0]
@@ -174,10 +175,12 @@ export function liftLines(a, H) {
       continue
     }
     profile(l, H)
+    const designs = surveyedLifts.get(l.id)
     for (const node of l.poles) {
       const { p, end, yaw } = node
+      if (end && designs) node.design = designs[node.s ? 1 : 0]
       if (end && !l.surface) {
-        if (l.citRoc) {
+        if (l.citRoc || node.design) {
           footprints.push([...point(p, yaw, node.s ? -3.8 : 3.8), 0.9, 1.6, yaw])
           continue
         }

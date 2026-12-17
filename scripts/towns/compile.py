@@ -22,6 +22,7 @@ from observations import towers
 from places import places
 from shops import frontages
 from streets import streets, furniture, rings, parts, parking_sites
+from terminals import station_contact
 from typology import heights, dimensions
 from visits import visits
 
@@ -127,7 +128,7 @@ def fit(town, buildings):
         if ('lift' in changes or 'cable' in changes) and b.use.startswith('stazione '):
             name = station(b, town)
             if name:
-                row['station'] = name
+                station_contact(row, raw, name)
                 shape = g.Polygon()
         if 'chalet' in changes and shape.area < raw.area * 0.45:
             hut = min(a['huts'], key=lambda h: raw.distance(g.Point(h['p'])))

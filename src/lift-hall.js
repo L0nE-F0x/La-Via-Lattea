@@ -9,7 +9,8 @@ import { Craft, powder, sheet, stone } from './craft.js'
 import { rubbleWall, wall } from './stonework.js'
 import { icicle } from './facade.js'
 import { darkness } from './daylight.js'
-import { getGLTFLoader } from './resort-models.js'
+import { getGLTFLoader, peekModel } from './resort-models.js'
+import { alpineKit } from './town-kits.js'
 
 // All machine-floor details are in the cable frame. The four piers are
 // fitted to the ground independently, keeping both carrier lanes open.
@@ -645,7 +646,7 @@ function transfer(b, l, node, y, dir, ceiling) {
 
   // Tyres over the outboard release levers. The running surface, axle
   // carriers and rails all bend through the same vertical transition.
-  const count = l.citRoc ? 11 : 8,
+  const count = l.citRoc || node.design ? 11 : 8,
     spacing = 0.54
   const heights = Array.from({ length: count + 1 }, (_, i) => y + guideHeight(l, node, i * spacing))
   for (const s of sides) {
@@ -805,8 +806,50 @@ function citRoc(parent, l, node, detail, H, y) {
   mesh(plaque, sign(l), model, 0, 1.53, 2.05).castShadow = false
 }
 
+// These shells use the rope axle as the datum. Both ends face towards
+// the line. Only the pedestal stretches down to the ground in front of
+// the return, between the two moving tracks.
+export function stationPart(parent, name, detail, y = 0, z = 0) {
+  const part = peekModel('towns/stazioni.vlm')?.getObjectByName(name + (detail ? '' : 'Far'))
+  if (!part?.geometry) return null
+  const item = mesh(part.geometry, alpineKit, parent, 0, y, z)
+  item.name = part.name
+  return item
+}
+
+function drive(parent, l, node, H, detail, rope) {
+  const model = group(parent, 0, rope, 0)
+  model.rotation.y = node.s ? Math.PI : 0
+  const b = new Batch()
+  const ground = H(...point(node.p, node.yaw, node.s ? -3.8 : 3.8)) - node.h
+  const support = stationPart(model, 'Pilone', detail, 0, 3.8)
+  if (support) {
+    support.scale.y = (0.84 - ground) / 4.84
+    support.position.y = 0.84 * (1 - support.scale.y)
+  } else b.box(metal, 0, (ground + 0.38) / 2, 3.8, 0.9, 1.38 - ground, 1.6)
+  const gondola = node.design === 'Fraiteve'
+  const z = gondola ? -5.626 : -3.47
+  const ceiling = gondola ? 1.066 : 1.29
+  if (!stationPart(model, node.design, detail)) {
+    // Keep the same single pier, running gear, sign and collision layout
+    // if the stream is interrupted or the kit is absent from a local cache.
+    b.box(iron, 0, 0.98, 3.8, 1.7, 0.36, 1.68)
+    b.box(gondola ? silver : 0x356451, 0, ceiling + 0.29, 5 + z, 7.5, 0.58, 9.94)
+  }
+  returnRope(b, l.gauge, 0, 1)
+  if (detail) {
+    const face = mesh(new T.PlaneGeometry(4.44, 0.748), sign(l), model, 0, gondola ? 1.68 : 1.33, z)
+    face.rotation.y = Math.PI
+    face.castShadow = false
+    transfer(b, l, node, 0, 1, ceiling)
+  }
+  b.bake(model)
+  if (detail) return rotor(parent, l.gauge, rope)
+}
+
 export function terminal(parent, b, l, node, H, detail) {
   const rope = node.h - node.ground
+  if (node.design) return drive(parent, l, node, H, detail, rope)
   if (l.citRoc) {
     citRoc(parent, l, node, detail, H, rope)
     if (detail) return rotor(parent, l.gauge, rope)

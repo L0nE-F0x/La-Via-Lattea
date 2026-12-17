@@ -2,11 +2,11 @@
 // DOM-dependent scene builders into the offline cartography step.
 import { readFileSync } from 'node:fs'
 import { height } from '../height.mjs'
-import { at, bearing, distance, point, prepare, widthAt, wrap } from '../../src/routes.js'
+import { at, distance, point, prepare, widthAt } from '../../src/routes.js'
 import { mountainRoad, tunnelDepth } from '../../src/road.js'
 import { arrivalRoad } from '../../src/mountain-arrival.js'
 import { liftLines } from '../../src/lift-lines.js'
-import { fallLine } from '../../src/motion.js'
+import { terraceAngle } from '../../src/terrace-angle.js'
 import { bays, garage, markerPoles, townLanes } from '../../src/town-lanes.js'
 import { kandaharBays, kandaharDetails } from '../../src/kandahar.js'
 import { streetRoad } from '../../src/sestriere-drive.js'
@@ -28,11 +28,9 @@ const paths = a.runs.map((r) => {
   })
 })
 const huts = a.huts.map((h) => {
-  const uphill = fallLine(ground, h.p, 5).yaw + Math.PI
   const lift = a.lifts.reduce((b, l) => (distance(l.p.at(-1), h.p) < distance(b.p.at(-1), h.p) ? l : b))
   const approach = distance(lift.p.at(-1), h.p) < 130 && lines.landing(lift)
-  const turn = approach ? Math.min(0.91, Math.max(-0.91, wrap(bearing(h.p, approach) - uphill))) : 0
-  const yaw = h.front ?? uphill + turn
+  const yaw = terraceAngle(h, ground, approach)
   return {
     name: h.name,
     deck: [...point(h.p, yaw, -3.85), 14.35, 16.6, yaw],

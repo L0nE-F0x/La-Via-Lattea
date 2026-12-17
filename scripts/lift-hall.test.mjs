@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { Raycaster, Texture, TextureLoader } from 'three/webgpu'
+import { Box3, Raycaster, Texture, TextureLoader } from 'three/webgpu'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { Batch, V, group, disposeGroup } from '../src/geometry.js'
 import { liftLines } from '../src/lift-lines.js'
 import { point } from '../src/routes.js'
 import { height } from './height.mjs'
 
-// Use the real Cit Roc shell and assembled station meshes. Only texture
+// Use the real Blender shells and assembled station meshes. Only texture
 // downloads and the canvas used to paint the station names need stand-ins.
 test('lift terminals clear both tracks and wrap the rope around the return wheel', async (t) => {
   t.mock.method(TextureLoader.prototype, 'load', () => new Texture())
@@ -25,6 +25,13 @@ test('lift terminals clear both tracks and wrap the rope around the return wheel
   })
   const { loadCitRoc } = await import('../src/lift-hall.js')
   const { stations } = await import('../src/lift-stations.js')
+  const { loadModel } = await import('../src/resort-models.js')
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    assert.equal(url, './towns/stazioni.vlm')
+    return new Response(readFileSync('public/towns/stazioni.vlm'))
+  })
+  const kit = await loadModel('towns/stazioni.vlm')
+  assert(kit)
   await loadCitRoc()
   const atlas = JSON.parse(readFileSync('public/atlas.json'))
   const { cable } = liftLines(atlas, height)
@@ -40,6 +47,22 @@ test('lift terminals clear both tracks and wrap the rope around the return wheel
       batch.bake(scene)
       scene.updateMatrixWorld()
       const name = l.name + (dir > 0 ? ' valley' : ' summit')
+      if (node.design) {
+        const body = scene.getObjectByName(node.design)
+        const far = kit.getObjectByName(node.design + 'Far')
+        assert(body && far, name + ' missing station kit')
+        assert(body.geometry.userData.shared)
+        assert(far.geometry.index.count < body.geometry.index.count / 3)
+        if (!l.surface) {
+          const column = scene.getObjectByName('Pilone')
+          const foot = point(node.p, node.yaw, 3.8 * dir)
+          assert(column && new Box3().setFromObject(column).min.y < height(...foot) - 0.35)
+          assert(
+            Math.hypot(column.getWorldPosition(V()).x - foot[0], column.getWorldPosition(V()).z - foot[1]) <
+              0.01,
+          )
+        }
+      }
       const at = (x, z) => point(point(node.p, node.yaw, z * dir), node.yaw + Math.PI / 2, x)
       function overhead(p, y) {
         ray.ray.origin.set(p[0], y - 0.4, p[1])
@@ -66,6 +89,23 @@ test('lift terminals clear both tracks and wrap the rope around the return wheel
             assert.equal(hit?.object.geometry.type, 'CylinderGeometry', name + ' shell cuts into the sign')
           }
       }
+      if (node.design && !l.surface) {
+        // A straight sightline to the lettering and no panel brushing
+        // a grip as the rope leaves the longer gondola enclosure.
+        const sight = new Raycaster(V(), V(dir * Math.sin(node.yaw), 0, dir * Math.cos(node.yaw)))
+        for (const u of [-2.1, 0, 2.1]) {
+          const [x, z] = at(u, -6)
+          sight.ray.origin.set(x, node.h + (node.design === 'Fraiteve' ? 1.68 : 1.33), z)
+          assert.equal(sight.intersectObjects(scene.children)[0]?.object.geometry.type, 'PlaneGeometry', name)
+        }
+        if (node.design === 'Fraiteve') {
+          for (const side of [-1, 1])
+            for (const z of [6.7, 8.34, 10.1, 12.4, 14.3]) {
+              const h = overhead(at(side * (l.gauge + 0.173), z), cable(l, node.s + dir * z, side).h)
+              assert(h > 0.285, name + ' enclosure touches the grip')
+            }
+        }
+      }
       if (!l.surface) {
         for (const side of [-1, 1]) {
           // Probe the actual outer roller lane. The chair grip reaches
@@ -80,7 +120,7 @@ test('lift terminals clear both tracks and wrap the rope around the return wheel
           if (l.tram) continue
           // As the pivot crosses a knot the rollers travel either side
           // of it, on the current tangent of the rope.
-          for (const z of [3.375, l.citRoc ? 5.375 : 3.85]) {
+          for (const z of [3.375, l.citRoc || node.design ? 5.375 : 3.85]) {
             const q = cable(l, node.s + dir * z, side)
             const pivot = point([q.x, q.z], q.yaw + Math.PI / 2, 0.173)
             for (const reach of [-0.383, 0.383]) {
@@ -94,6 +134,13 @@ test('lift terminals clear both tracks and wrap the rope around the return wheel
       }
       halls.clear()
       disposeGroup(scene)
+      if (node.design) {
+        const distant = new Batch()
+        halls.build(l, at(345, 0), distant)
+        assert(scene.getObjectByName(node.design + 'Far'), name + ' missing far view')
+        halls.clear()
+        disposeGroup(scene)
+      }
     }
   }
 })

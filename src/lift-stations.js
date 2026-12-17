@@ -1,7 +1,8 @@
 import { relief, grainTile } from './surface-detail.js'
 import * as T from 'three/webgpu'
 import { attribute, uniform, vec2, vec3 } from 'three/tsl'
-import { terminal, returnRope } from './lift-hall.js'
+import { terminal, returnRope, stationPart } from './lift-hall.js'
+import { loadModel, peekModel } from './resort-models.js'
 import { group, Batch, mesh, V } from './geometry.js'
 import { bearing, point, at, distance } from './routes.js'
 import { glazing } from './lift-carriers.js'
@@ -208,6 +209,8 @@ function carpet(parent, l, H, ribbon, belt, glass) {
   freezeStatic(tunnel)
 }
 export function stations(parent, H, ribbon) {
+  let requested = false
+  let changed = false
   const glass = glazing(),
     belt = new T.MeshLambertNodeMaterial({ side: T.FrontSide })
   const offset = uniform(0)
@@ -221,6 +224,12 @@ export function stations(parent, H, ribbon) {
     for (const node of l.poles) {
       const d = distance(p, node.p)
       if (d > 890) continue
+      if (node.design && !requested && !peekModel('towns/stazioni.vlm')) {
+        requested = true
+        loadModel('towns/stazioni.vlm').then((kit) => {
+          changed = !!kit
+        })
+      }
       const detail = d < 270
       const part = new Batch()
       if (node.end && !l.surface) {
@@ -233,6 +242,14 @@ export function stations(parent, H, ribbon) {
       } else {
         support(part, l, node, detail)
         b.add(part.geom(), 0xffffff, node.base[0], node.ground, node.base[1], 1, 1, 1, yawQ(node.yaw))
+        if (node.design) {
+          const hood = stationPart(parent, node.design, detail)
+          if (hood) {
+            hood.position.set(node.base[0], node.h, node.base[1])
+            hood.rotation.y = node.yaw + (node.s ? Math.PI : 0)
+            freezeStatic(hood)
+          }
+        }
       }
     }
     for (let i = 1; i < l.rope.length; i++) {
@@ -249,7 +266,11 @@ export function stations(parent, H, ribbon) {
   }
   return {
     build,
+    get changed() {
+      return changed
+    },
     clear() {
+      changed = false
       wheels.length = 0
     },
     move(time) {

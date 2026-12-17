@@ -186,7 +186,7 @@ export function liftScene(scene, a, H, ribbon, cable, traffic) {
   }
   return function update(p, clock, queue) {
     const now = clock.now
-    if (distance(p, center) > 130) {
+    if (terminals.changed || distance(p, center) > 130) {
       center = [p[0], p[1]]
       disposeGroup(infrastructure)
       terminals.clear()

@@ -110,3 +110,28 @@ test('each chalet has grained treads, clad sides and metal fixings on both stair
     }
   }
 })
+
+test('travelling to a chair or tow near a mountain restaurant leaves the rider at the queue', async (t) => {
+  mockTerrace(t)
+  const { terraceAccess } = await import('../src/terrace.js')
+  const { slideBox } = await import('../src/contacts.js')
+  const atlas = JSON.parse(readFileSync('public/atlas.json'))
+  const H = mountainRoad(atlas.road, height).terrain
+  const { stations } = liftLines(atlas, H)
+  const hut = new Group()
+  hut.userData = { diners: [], paintShutters() {} }
+  const deck = terraceAccess(hut, H)
+  let capret = false
+  for (const h of atlas.huts) {
+    for (const st of stations) {
+      const [x, z] = st.entrance
+      if (Math.hypot(h.p[0] - x, h.p[1] - z) > 24) continue
+      deck.place(h)
+      for (const p of [st.entrance, st.lane, st.gate]) {
+        assert(!deck.boxes.some((b) => slideBox(p.slice(), b, 0.75)), h.name + ' / ' + st.l.name)
+      }
+      if (st.l.name === 'Capret' && h.name === 'Il Capret') capret = true
+    }
+  }
+  assert(capret)
+})

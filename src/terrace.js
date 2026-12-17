@@ -1,10 +1,9 @@
 import { clamp, mesh } from './geometry.js'
 import { Craft, stone } from './craft.js'
 import { quoins, rect, rubbleWall, wall } from './stonework.js'
-import { bearing, wrap } from './routes.js'
+import { terraceAngle } from './terrace-angle.js'
 import { dressChalet } from './chalet.js'
 import { stairFlight } from './terrace-stairs.js'
-import { fallLine } from './motion.js'
 
 // The same chalet moves between sites. On steep pitches the rear of the
 // house can be ten metres above the snow even when the steps meet it.
@@ -81,10 +80,7 @@ export function terraceAccess(hut, H) {
     ;[x, z] = h.p
     const seed = Math.abs(Math.round(x * 10 + z * 7))
     nameboard(h.name, seed)
-    const uphill = fallLine(H, h.p, 5).yaw + Math.PI
-    // Face the nearest station when possible without burying the front
-    // steps in the hillside. The ramp matches the local height per column.
-    const r = h.front ?? uphill + (approach ? clamp(wrap(bearing(h.p, approach) - uphill), -0.91, 0.91) : 0)
+    const r = terraceAngle(h, H, approach)
     // A shop terrace faces the street below. Allow a longer stair flight
     // and retain the full height of the sheltered side under the deck.
     const street = h.front != null
@@ -93,6 +89,10 @@ export function terraceAccess(hut, H) {
     s = Math.sin(r)
     let floor = H(x, z)
     for (const u of [-7, 0, 7]) for (const v of [-4, 0, 4]) floor = Math.max(floor, ground(u, v))
+    if (h.name === 'Il Capret') {
+      // The back wall reaches the uphill bank behind the east entrance.
+      for (const u of [-6, 0, 6]) floor = Math.max(floor, ground(u, -11.75))
+    }
     hut.position.set(x, floor + 0.24, z)
     hut.rotation.y = r
     diners.length = 0

@@ -119,6 +119,10 @@ The 508 m browser walk from Surf Shoppe to the far side of Piazza Fraiteve passe
 
 [75 shopfronts](overnight/sestriere-shops.webp) now carry names from the directory. Search for **Passet Sport di Gloria** and choose **Walk nearby**. Try **Bonori** after dark. The shops use 19 original Blender pieces with frames, awnings, lit cases and different goods. The name and trade come from a record. The exact bay, lettering, colours and window contents are estimates. 35 have a mapped point, 26 have a mapped site and 14 use an address. The two partner stores still have their own playable doors. The remaining names stay in the guide. All 75 windows were checked in the game. I removed railings through the glass, moved tables and plants, and raised the walking view where the road dips below the shop. Three signed shops have no safe arrival in the current layout.
 
+[The gondola and chair stations](overnight/sestriere-stations.webp) now look quite different from each other. Try **Piste map → Lifts → Sestriere - Fraiteve**, join the queue and scan the pass. The metal enclosure, exposed machinery at Garnel and Capret, and the two types of surface lift housing use 12 Blender meshes including the support column and distance versions. Cit Roc keeps its existing model. The mechanism heights and colours are estimates. The gondola still runs straight through the real intermediate stop. The game keeps Combetta available regardless of the real operating schedule.
+
+A test trip exposed a wall across the Capret queue at the Borgata end. I turned Il Capret’s terrace toward the forecourt and raised the floor to clear the bank behind it. The boarding prompt and view now work on desktop and touch. I rode Capret, Garnel and the Fraiteve gondola up and back, plus the Baby tows and Combetta uphill. I used the skip button after departing and checked the arrivals.
+
 ### Performance
 
 The paired Kandahar rides ran at 60 fps before and after, with 16.8 ms at the 95th percentile on both builds. The longest frame was 100 ms before and 117 ms after. In the fast build there was one frame over 100 ms. Screenshots were off for this test.

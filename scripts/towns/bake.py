@@ -23,6 +23,7 @@ from districts import NAMES, STUDY
 from furnish import rectangle
 from roofs import frame, triangulate
 from streets import rings, PATHS
+from terminals import station_index
 
 STEP, PAD = 128, 2
 SLOT = STEP + PAD * 2
@@ -331,6 +332,7 @@ def bake(books):
         'bytes compressed',
     )
     (OUT / 'districts.vl').write_bytes(payload)
+    station_index(books)
 
 
 if __name__ == '__main__':
