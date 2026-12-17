@@ -108,3 +108,16 @@ python scripts/towns/pack.py torri
 ```
 
 Check the pillar, arc and appurtenance footprints with `python scripts/towns/check_models.py sestriere`. Compare the centre at `WEATHER=Live` with a fixed hour in the optional eighth camera field. The closest inspection of the white tower should also include the spruce at (−267.18, 396.65).
+
+### Winter trees
+
+The close spruce and bare larch use the same seeded locations, heights and trunk radii as before. Their original geometry and frost patterns can be rebuilt without a source download or credits.
+
+```sh
+for tree in larice peccio
+do
+  blender -b -t 4 --python-exit-code 1 -P scripts/towns/winter_trees.py -- "$tree"
+  python scripts/towns/winter_trees.py "$tree"
+done
+node --test scripts/larches.test.mjs scripts/alpine-assets.test.mjs
+```

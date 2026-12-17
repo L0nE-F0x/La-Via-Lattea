@@ -1,7 +1,8 @@
-"""An open-crowned winter larch with tapered boughs and sprays of bare twigs.
+"""Winter larch and spruce, with tapering stems and individual sprays.
 
-blender -b -t 4 --python-exit-code 1 -P scripts/towns/larice.py
-python scripts/towns/larice.py
+blender -b -t 4 --python-exit-code 1 -P scripts/towns/winter_trees.py -- peccio
+python scripts/towns/winter_trees.py peccio
+Use larice instead of peccio for the winter larch.
 """
 
 import io
@@ -13,8 +14,11 @@ from math import cos, pi, sin
 from pathlib import Path
 
 SCRIPTS = Path(__file__).resolve().parent.parent
-INTERMEDIATE = SCRIPTS.parent / "public" / "towns" / "winter-larch.blend.glb"
-TARGET = INTERMEDIATE.parent.parent / "larice.glb"
+SPRUCE = "peccio" in sys.argv
+NAME = "peccio" if SPRUCE else "larice"
+sys.path.insert(0, str(SCRIPTS / "towns"))
+INTERMEDIATE = SCRIPTS.parent / "public" / "towns" / (NAME + ".blend.glb")
+TARGET = INTERMEDIATE.parent.parent / (NAME + ".glb")
 
 
 def skeleton():
@@ -22,7 +26,7 @@ def skeleton():
     from mathutils import Vector
 
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    rng = random.Random(139844)
+    rng = random.Random(27031 if SPRUCE else 139844)
     vertices, faces, uv, lit = [], [], [], []
 
     def add(u):
@@ -65,7 +69,11 @@ def skeleton():
     def spray(a, b, roll):
         axis = b - a
         u = axis.normalized().cross(Vector((0, 1, 0))).normalized()
-        across = (u * cos(roll) + axis.normalized().cross(u) * sin(roll)) * axis.length * 0.276
+        across = (
+            (u * cos(roll) + axis.normalized().cross(u) * sin(roll))
+            * axis.length
+            * (0.316 if SPRUCE else 0.276)
+        )
         # Both sides taper to the bud. Root touches the bough.
         end = b + axis * 0.035
         i = rng.randrange(4)
@@ -108,15 +116,20 @@ def skeleton():
             [0.084, 0.036, 0.038],
             5,
         )
-    count = 56
+    count = 64 if SPRUCE else 56
     for j in range(count):
         y = 1.86 + (j + rng.random()) * 9.87 / count
         t = (y - 1.86) / 9.87
+        if SPRUCE:
+            y = 2.52 + t * 9.12
         a = j * 2.39996 + rng.uniform(-0.24, 0.24)
         radial = Vector((cos(a), 0, sin(a)))
         tangent = Vector((-sin(a), 0, cos(a)))
         length = rng.uniform(1.82, 2.67) * (1 - t**1.76) * (0.6 + 0.4 * min(1, t * 8)) + 0.12
         droop = rng.uniform(0.06, 0.26) - 0.46 * t
+        if SPRUCE:
+            length = rng.uniform(1.91, 2.4) * (1 - 0.91 * t**1.36)
+            droop = rng.uniform(0.22, 0.426) - 0.33 * t
         twist = rng.uniform(-0.17, 0.21)
 
         def bough(q, y=y, length=length, radial=radial, tangent=tangent, twist=twist, droop=droop):
@@ -126,6 +139,23 @@ def skeleton():
                 + Vector((0, q * (-droop - 0.16 * sin(q * pi)) + 0.126 * q**4, 0))
             )
 
+        if SPRUCE:
+            shaft = [bough(k / 3) for k in range(4)]
+            tube(shaft, [0.059 * (1 - t * 0.57) * r for r in (1, 0.74, 0.39, 0.11)], 4, True)
+            for k in range(17):
+                f = 0.014 + 0.812 * (k + rng.random()) / 17
+                start = bough(f)
+                s = 1 if k % 2 else -1
+                growth = (
+                    radial * rng.uniform(0.36, 0.89)
+                    + tangent * s * rng.uniform(0.52, 0.99)
+                    + Vector((0, rng.uniform(-0.83, 0.013), 0))
+                ).normalized()
+                end = start + growth * min(1.36, length * (0.707 - 0.35 * f)) * rng.uniform(0.83, 1.22)
+                spray(start, end, rng.uniform(-1.11, -0.09) if s > 0 else rng.uniform(-2.96, -2.04))
+            for roll in (-0.04, -0.94, -2.25):
+                spray(shaft[1], shaft[-1] + radial * 0.075, roll + rng.uniform(-0.21, 0.21))
+            continue
         shaft = [bough(k / 4) for k in range(5)]
         tube(shaft, [0.061 * (1 - t * 0.72) * r for r in (1, 0.78, 0.59, 0.353, 0.102)], 5, not j % 3)
         for k in range(11):
@@ -141,14 +171,14 @@ def skeleton():
             spray(start, end, rng.uniform(-2.4, 2.4))
         for offset in (-0.63, 1.13):
             spray(shaft[2], shaft[-1], offset + rng.uniform(-0.26, 0.26))
-    mesh = bpy.data.meshes.new("Larix decidua")
+    mesh = bpy.data.meshes.new("Picea abies" if SPRUCE else "Larix decidua")
     mesh.from_pydata(vertices, [], faces)
     mesh.update()
     assert not mesh.validate()
     assert abs(max(p[2] for p in vertices) - 12) < 0.06
     mesh.uv_layers.new(name="Bark").data.foreach_set("uv", [v for c in uv for v in c])
     mesh.polygons.foreach_set("use_smooth", lit)
-    tree = bpy.data.objects.new("Larice", mesh)
+    tree = bpy.data.objects.new(NAME.title(), mesh)
     bpy.context.collection.objects.link(tree)
     bpy.ops.export_scene.gltf(
         filepath=str(INTERMEDIATE),
@@ -165,6 +195,7 @@ def textures():
     from larch_models import sprig
     from mesh_materials import pack, unpack
     from PIL import Image
+    from spruce import plume
 
     rng = random.Random(4731)
     doc, blob = unpack(INTERMEDIATE)
@@ -186,7 +217,8 @@ def textures():
     atlas = Image.new("RGBA", (1024, 1024))
     atlas.paste(Image.fromarray(np.clip(bark, 0, 255).astype("uint8")), (0, 0))
     for i in range(4):
-        atlas.paste(sprig(rng, False, 0.21 + i * 0.14), (512, 256 * i))
+        branch = plume(rng, 0.182 + 0.175 * i) if SPRUCE else sprig(rng, False, 0.21 + i * 0.14)
+        atlas.paste(branch, (512, 256 * i))
     atlas.putalpha(atlas.getchannel("A").point(lambda v: round(v / 85) * 85))
     dy, dx = np.gradient(ridges)
     norm = np.stack([-dx, dy, np.ones_like(dy)], axis=-1)
@@ -229,7 +261,7 @@ def textures():
         "metallicFactor": 0,
     }
     mat = {
-        "name": "Winter larch",
+        "name": "Frosted spruce" if SPRUCE else "Winter larch",
         "alphaMode": "MASK",
         "alphaCutoff": 0.245,
         "doubleSided": True,
@@ -240,7 +272,7 @@ def textures():
     prim["material"] = 0
     INTERMEDIATE.write_bytes(pack(doc, blob))
     runpy.run_path(str(SCRIPTS / "quantize-glbs.py"))["quantize_glb"](INTERMEDIATE)
-    print("Winter larch", faces, "triangles", INTERMEDIATE.stat().st_size, "bytes")
+    print(NAME, faces, "triangles", INTERMEDIATE.stat().st_size, "bytes")
     assert INTERMEDIATE.stat().st_size < 780000
     INTERMEDIATE.replace(TARGET)
 

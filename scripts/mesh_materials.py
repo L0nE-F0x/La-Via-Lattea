@@ -39,7 +39,7 @@ ALPINE = {
     "fioriera": (512, .68, .48, .89),
     "tow-reel red-stake": (256, .62, .28, .68),
     "gneiss quartzite cairn": (512, .66, .68, .96),
-    "cembra peccio": (512, .44, .72, .94),
+    "cembra": (512, .44, .72, .94),
     "barista campana polenta cervo": (384, .44, .23, .59),
     "scarpone casco cappuccino cantina": (384, .38, .19, .68),
     "forno edelweiss fonduta velluto legna cornetti camp-sack mugo": (384, .58, .48, .87),

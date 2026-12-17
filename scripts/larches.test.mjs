@@ -412,6 +412,7 @@ for (const [name, budget] of [
   ['larch-golden', 2800],
   ['larch-bare', 2400],
   ['larice', 4600],
+  ['peccio', 4950],
 ]) {
   const path = new URL('../public/' + name + '.glb', import.meta.url)
   test(

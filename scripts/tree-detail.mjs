@@ -6,8 +6,7 @@ import { MeshoptSimplifier } from 'three/addons/libs/meshopt_simplifier.module.j
 
 await MeshoptSimplifier.ready
 for (const [key, budget] of [
-  ['peccio', 4900],
-  // The winter larch is built and packed separately by towns/larice.py.
+  // The winter trees are built and packed separately by towns/winter_trees.py.
   ['mugo', 2850],
 ]) {
   const file = new URL('../public/' + key + '.glb', import.meta.url)

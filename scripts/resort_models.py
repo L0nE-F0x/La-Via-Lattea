@@ -269,9 +269,8 @@ alpine = {
     "red-stake": (.115, .115, 2.56, 312, 512),
     "gneiss": (2.05, 1.89, 1.58, 2200, 1024),
     "quartzite": (2.09, 1.88, 1.49, 2040, 1024),
-    "peccio": (4.6, 4.6, 12, 4800, 1024),
+    # The spruce and larch now have their own Blender build in towns/winter_trees.py.
     "cembra": (5.3, 5.3, 12, 4500, 1024),
-    # The alternate larch now has its own Blender build in towns/larice.py.
     "barista": (.935, .795, .618, 7100, 1024),
     "cappuccino": (.211, .211, .111, 1800, 512),
     "forno": (.464, .335, .264, 3600, 768),
@@ -303,7 +302,7 @@ for name, (*_, triangles, pixels) in alpine.items():
 def alpine_fit(obj, key):
     w, d, h, limit, _ = alpine[key]
     rock = key in ("gneiss", "quartzite", "cairn")
-    tree = key in ("cembra", "peccio")
+    tree = key == "cembra"
     if not rock:
         simplify(obj, limit)
     low, high = bounds(obj)
