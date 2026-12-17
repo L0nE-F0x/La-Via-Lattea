@@ -1153,3 +1153,56 @@ body:has(.conversation[open]) :is(#play, #tools) {
     display: none;
   }
 }
+
+/* On phones and coarse-pointer devices, live backdrop-filter over WebGL/WebGPU
+   triggers full-screen canvas readback + Gaussian blur per element every frame.
+   Keep the exact alpine frosted-glass look with layered translucent fills. */
+@media (pointer: coarse), (max-width: 900px) {
+  header button,
+  .gallery > button,
+  .close,
+  .zoom button,
+  #loading,
+  dialog::backdrop,
+  .place,
+  #toast.show,
+  #callout button,
+  #objective:not(:empty),
+  #gauge:not(:empty),
+  #shortcuts {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  header button,
+  .gallery > button,
+  .close,
+  .zoom button {
+    background: linear-gradient(180deg, rgba(16, 35, 58, 0.88), rgba(10, 24, 42, 0.92));
+    border-color: rgba(255, 255, 255, 0.34);
+  }
+  .playing header button {
+    background: linear-gradient(180deg, rgba(16, 33, 56, 0.9), rgba(10, 23, 40, 0.93));
+  }
+  .playing header button:hover {
+    background: #fff;
+    color: var(--ink);
+  }
+  .place,
+  #toast.show,
+  #callout button,
+  #objective:not(:empty),
+  #gauge:not(:empty),
+  #shortcuts {
+    background: linear-gradient(180deg, rgba(12, 29, 51, 0.92), rgba(8, 21, 38, 0.94));
+    border: 1px solid rgba(255, 255, 255, 0.14);
+  }
+  #callout button:hover {
+    background: #183857;
+  }
+  .place {
+    border-left: 4px solid var(--accent);
+  }
+  dialog::backdrop {
+    background: rgba(6, 20, 41, 0.68);
+  }
+}

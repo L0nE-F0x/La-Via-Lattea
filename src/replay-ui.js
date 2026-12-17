@@ -75,7 +75,7 @@ export function createReplayUI({
   })
 
   function isOpen() {
-    return Boolean(adapter.getState().active)
+    return typeof adapter.isActive === 'function' ? adapter.isActive() : Boolean(adapter.getState().active)
   }
 
   // The active button may have moved outside the scrollable strip on

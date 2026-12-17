@@ -1,4 +1,4 @@
-import { clamp, mix } from './geometry.js'
+import { clamp, mix } from './math.js'
 import { skierMotion } from './guest-fall.js'
 import { wrap } from './routes.js'
 
@@ -10,49 +10,64 @@ const width = 10
 export function guestRecorder() {
   const identities = new WeakMap()
   const frames = []
+  let head = 0
   return {
     clear() {
       frames.length = 0
+      head = 0
     },
     record(visitors, time, cut, impact, oldest) {
       if (!visitors) return
-      if (!cut && !impact && time - frames.at(-1)?.time < 0.1 - 1e-8) return
-      while (frames.length > 1 && frames[1].time <= oldest) frames.shift()
-      const guests = []
-      const poses = new Float32Array(visitors.length * width)
+      const last = frames.length > head ? frames[frames.length - 1] : null
+      if (!cut && !impact && last && time - last.time < 0.1 - 1e-8) return
+      while (frames.length - head > 1 && frames[head + 1].time <= oldest) head++
+      if (head > 32 && head * 2 >= frames.length) {
+        frames.splice(0, head)
+        head = 0
+      }
+      const n = visitors.length
+      const guests = new Array(n)
+      const poses = new Float32Array(n * width)
       const falls = new Map()
-      for (const { g, q } of visitors) {
-        if (!identities.has(g)) {
-          const { kind, outfit, variant, scale, local } = g
-          identities.set(g, { kind, outfit, variant, scale, local })
+      for (let i = 0; i < n; i++) {
+        const { g, q } = visitors[i]
+        let id = identities.get(g)
+        if (!id) {
+          id = { kind: g.kind, outfit: g.outfit, variant: g.variant, scale: g.scale, local: g.local }
+          identities.set(g, id)
         }
-        const i = guests.length
-        guests.push(identities.get(g))
-        poses.set(
-          [
-            q.x,
-            q.z,
-            q.yaw,
-            q.speed,
-            q.turn,
-            g.local ? g.step : q.step,
-            g.pace ?? 0,
-            q.carry ?? 1,
-            +!!q.walk,
-            +!!g.full,
-          ],
-          i * width,
-        )
+        guests[i] = id
+        const off = i * width
+        poses[off] = q.x
+        poses[off + 1] = q.z
+        poses[off + 2] = q.yaw
+        poses[off + 3] = q.speed
+        poses[off + 4] = q.turn
+        poses[off + 5] = g.local ? g.step : q.step
+        poses[off + 6] = g.pace ?? 0
+        poses[off + 7] = q.carry ?? 1
+        poses[off + 8] = q.walk ? 1 : 0
+        poses[off + 9] = g.full ? 1 : 0
         if (g.fall) falls.set(i, { ...g.fall, motion: g.fall.motion && { ...g.fall.motion } })
       }
       frames.push({ time, guests, poses, falls })
     },
     capture(start, end) {
-      const first = Math.max(
-        0,
-        frames.findLastIndex((f) => f.time <= start),
-      )
-      return frames.slice(first, frames.findLastIndex((f) => f.time <= end) + 1)
+      let first = head
+      for (let i = frames.length - 1; i >= head; i--) {
+        if (frames[i].time <= start) {
+          first = i
+          break
+        }
+      }
+      let last = head - 1
+      for (let i = frames.length - 1; i >= head; i--) {
+        if (frames[i].time <= end) {
+          last = i
+          break
+        }
+      }
+      return last < first ? [] : frames.slice(first, last + 1)
     },
   }
 }

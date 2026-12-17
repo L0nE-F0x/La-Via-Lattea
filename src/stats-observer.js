@@ -22,19 +22,33 @@ export function formatRouteDisplayName(name, surface) {
 
 export function resolveAreaName(p, areas = null) {
   if (!Array.isArray(p) || p.length < 2) return 'Sestriere'
-  const list =
-    Array.isArray(areas) && areas.length
-      ? areas.map((item) => [item.name, item.p])
-      : AREAS
-  let best = list[0][0]
+  const px = p[0]
+  const pz = p[1]
+  if (Array.isArray(areas) && areas.length) {
+    let best = areas[0].name
+    let bestD2 = Infinity
+    for (let i = 0; i < areas.length; i++) {
+      const item = areas[i]
+      const dx = px - item.p[0]
+      const dz = pz - item.p[1]
+      const d2 = dx * dx + dz * dz
+      if (d2 < bestD2) {
+        bestD2 = d2
+        best = item.name
+      }
+    }
+    return best
+  }
+  let best = AREAS[0][0]
   let bestD2 = Infinity
-  for (const [name, coord] of list) {
-    const dx = p[0] - coord[0]
-    const dz = p[1] - coord[1]
+  for (let i = 0; i < AREAS.length; i++) {
+    const entry = AREAS[i]
+    const dx = px - entry[1][0]
+    const dz = pz - entry[1][1]
     const d2 = dx * dx + dz * dz
     if (d2 < bestD2) {
       bestD2 = d2
-      best = name
+      best = entry[0]
     }
   }
   return best
@@ -43,6 +57,7 @@ export function resolveAreaName(p, areas = null) {
 export function createStatsObserver({
   stats,
   replayBuffer = null,
+  shouldRecordFrame = null,
   onFeed = null,
   getToastText = null,
   onLine = null,
@@ -233,29 +248,11 @@ export function createStatsObserver({
     const area = currentArea(snap)
     const route = currentRoute(snap)
 
-    // Always feed telemetry timeline buffer when time advances in play
-    if (prev && snap.time > prev.time) {
-      replayBuffer?.recordFrame?.({
-        time: snap.time,
-        p: snap.p ? [snap.p[0], snap.p[1]] : [0, 0],
-        height: snap.height || 0,
-        air: snap.air || 0,
-        speed: snap.speed || 0,
-        pitch: snap.pitch || 0,
-        rot: snap.rot || 0,
-        camYaw: snap.camYaw || 0,
-        mode: snap.mode || 'walk',
-        route,
-        area,
-        surface: snap.surface || 'groomed',
-        switch: Boolean(snap.switch),
-        wipeout: Boolean(snap.wipeout),
-        score: snap.score || 0,
-        hour: snap.hour ?? 9,
-      })
-    } else if (!prev) {
-      replayBuffer?.recordFrame?.({
-        time: snap.time || 0,
+    // Feed fallback telemetry timeline buffer only when active (skip when live 3D replay engine owns recording)
+    const recordFallback = replayBuffer?.recordFrame && (!shouldRecordFrame || shouldRecordFrame())
+    if (recordFallback && (!prev || snap.time > prev.time)) {
+      replayBuffer.recordFrame({
+        time: prev ? snap.time : snap.time || 0,
         p: snap.p ? [snap.p[0], snap.p[1]] : [0, 0],
         height: snap.height || 0,
         air: snap.air || 0,

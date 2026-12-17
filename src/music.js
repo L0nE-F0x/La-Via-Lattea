@@ -27,6 +27,7 @@ export function createMusic(ctx, output, tracks = musicTracks) {
     const audio = new Audio()
     audio.preload = 'none'
     audio.loop = true
+    audio.playsInline = true
     const gain = ctx.createGain()
     gain.gain.value = 0
     ctx.createMediaElementSource(audio).connect(gain).connect(output)

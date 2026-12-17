@@ -1,5 +1,5 @@
 import { clearRange } from './contacts.js'
-import { clamp, mix } from './geometry.js'
+import { clamp, mix } from './math.js'
 import { smooth } from './lift-system.js'
 import { ease } from './motion.js'
 import { wrap } from './routes.js'

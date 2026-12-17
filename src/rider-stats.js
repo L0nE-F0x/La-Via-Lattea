@@ -522,8 +522,6 @@ export function createRiderStats(env = globalThis) {
         if (speed > activeRun.topSpeedKmh) activeRun.topSpeedKmh = round1(speed)
       }
     }
-
-    flush(false)
   }
 
   function recordJumpAir({ airTimeS = 0, airHeightM = 0 } = {}) {

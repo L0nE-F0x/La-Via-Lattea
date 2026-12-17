@@ -1231,3 +1231,17 @@ dialog.map .list [role='option']:focus-visible {
   outline: 2px solid var(--pin);
   outline-offset: -2px;
 }
+
+@media (pointer: coarse), (max-width: 900px) {
+  dialog.map .pin-hud,
+  dialog.map .legend {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  dialog.map .pin-hud {
+    background: linear-gradient(180deg, rgba(12, 29, 51, 0.94), rgba(8, 21, 38, 0.96));
+  }
+  dialog.map .legend {
+    background: linear-gradient(180deg, rgba(12, 29, 51, 0.92), rgba(8, 21, 38, 0.94));
+  }
+}
