@@ -122,6 +122,45 @@ def observed(data):
                     yield tree, source, h * (1.033 if s > 0 else 0.933)
 
 
+def garden_pair(data, plots, canopy_points, keep):
+    """The paired conifers in front of Hermitage flank the hotel approach.
+
+    The northern peak falls almost exactly on the restaurant walk in the
+    original pass. Keep both stems inside the registered garden, as near
+    to the two raster peaks as possible. Never plant across a driveway.
+    """
+    if data['id'] != 'borgata':
+        return
+    site = next(b for b in data['buildings'] if b.get('model', {}).get('landmark') == 'hermitage')
+    plot, info = next(q for q in plots if q[1]['ref'] == '001263/ar_vrd/119')
+    found = 0
+    for pt, h, pixel in canopy_points:
+        q = g.Point(pt)
+        if h < 8 or plot.distance(q) > 0.55:
+            continue
+        for inset in (0.6, 1.1, 1.62, 2.15, 2.75, 3.2):
+            bed = plot.buffer(-inset, quad_segs=3)
+            if bed.is_empty:
+                break
+            p = q if bed.contains(q) else g.Point(g.shortest_line(q, bed).coords[-1])
+            if p.distance(q) > 3.5 or not safe(keep, p, h, True):
+                continue
+            source = dict(
+                ref=site['ref'],
+                day=site['model']['checked'],
+                photo=site['model']['photo'],
+                garden=info,
+                pixel=pixel,
+                value=h,
+                shift=round(p.distance(q), 2),
+            )
+            yield p, source, h
+            found += 1
+            if found == 2:
+                return
+            break
+
+
 def exclusions(data, shapes):
     # The source photograph can show a garden where a courtyard polygon
     # includes the whole lot. Never apply that exception to a road or path.
@@ -191,9 +230,12 @@ def plant(root, data, shapes):
         propose(q, 'mapped', src, h)
     for q, src, h in observed(data):
         propose(q, 'photo', src, h)
+    crowns = list(peaks(path, study))
+    for q, src, h in garden_pair(data, plots_and_data, crowns, keep):
+        propose(q, 'photo', src, h)
     # Scan only near buildings. Sparse stands beyond this band already
     # have their own tree coverage, LODs and collision stream.
-    for pt, h, pixel in peaks(path, study):
+    for pt, h, pixel in crowns:
         q = g.Point(pt)
         if not len(urban.query(q, predicate='dwithin', distance=33)):
             continue

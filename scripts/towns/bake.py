@@ -43,7 +43,8 @@ def roof_limit(row, shape):
     if 'model' not in row:
         return -math.inf
     m = row['model']
-    peak = m['eave'] + (frame(shape.convex_hull)[3] * m['pitch'] if m['pitch'] else 0)
+    factor = 2 if m['roof'] == 'skillion' else 1
+    peak = m['eave'] + (frame(shape.convex_hull)[3] * m['pitch'] * factor if m['pitch'] else 0)
     for wing in row.get('wings', []):
         poly = g.Polygon(wing['rings'][0])
         peak = max(peak, wing['eave'] + frame(poly)[3] * wing['pitch'])
@@ -210,6 +211,10 @@ def bake(books):
             area=data['area'],
             hides=data['replaces'],
             blocks=parcels(data),
+            rooms=[
+                [r['index'], r['building'], r['host'], *r['wall'], r['yaw']]
+                for r in data.get('rooms', [])
+            ],
             shops=[
                 [
                     q['host'],

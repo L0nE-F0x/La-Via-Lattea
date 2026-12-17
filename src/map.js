@@ -70,6 +70,13 @@ const places = {
   lodge: 'Hotel lounge',
 }
 
+// The walk-in game rooms have names and trip roles that predate the
+// survey. Avoid presenting those names as real business listings.
+function placeType(item) {
+  const kind = { home: 'Home', apartment: 'Apartment', market: 'Grocer' }[item.service] || places[item.kind] || ''
+  return item.wall && !item.partner ? kind + ' · Game interior' : kind
+}
+
 const PIN_COLOR = '#ffd43b'
 const PIN_DARK = '#081728'
 const ACCENT = '#ff5722'
@@ -1278,7 +1285,7 @@ export function openMap(panel, a, pos, { icon, refresh, primary }) {
 
   function itemSubtitle(k, r) {
     const areaName = k === 'areas' ? '' : a.areas[r.area]?.name
-    const kind = k === 'runs' ? types[r.diff] : k === 'lifts' ? prettyType(r.type) : places[r.kind] || ''
+    const kind = k === 'runs' ? types[r.diff] : k === 'lifts' ? prettyType(r.type) : placeType(r)
     const alt = formatAlt(r.h)
     const len = r.len ? formatDist(r.len) : ''
     return [areaName, kind, alt, len].filter(Boolean).join(' · ')
@@ -1307,7 +1314,7 @@ export function openMap(panel, a, pos, { icon, refresh, primary }) {
         : icon(tabIcons[tab])
     const meta = [
       tab === 'areas' ? '' : a.areas[r.area]?.name,
-      tab === 'runs' ? types[r.diff] : tab === 'lifts' ? prettyType(r.type) : places[r.kind] || '',
+      tab === 'runs' ? types[r.diff] : tab === 'lifts' ? prettyType(r.type) : placeType(r),
       r.len ? formatDist(r.len) : '',
       d !== null ? formatDist(d) + ' away' : '',
     ]

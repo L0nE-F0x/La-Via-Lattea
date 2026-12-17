@@ -18,7 +18,7 @@ import shapely as g
 from audit import footprint, game, normal
 from coordinates import PROJECT
 from inventory import BUSINESS
-from observations import BANCHETTA, PIZZERIA, SCIATORI, NUBE
+from observations import BANCHETTA, HERMITAGE, PIZZERIA, SCIATORI, SCUOLA, NUBE
 from visits import surface
 
 # Photographic cues for fabric, timber and gold lettering. Original lettering
@@ -286,6 +286,9 @@ def facade_bays(data, hosts, shapes):
 # every name from a matched listing. Failing to match a name requires a
 # new review before rebuilding a sign. Photos only guide its treatment.
 PANELS = {
+    ('hermitage', 'stay'): (0, 6, 20.4, 5.86, HERMITAGE, r'Hotel (Hermitage)'),
+    ('scuolabg', 'service'): (4, 6, 13.59, 3.546, SCUOLA, r'(Scuola Sci) Sestriere Borgata'),
+    ('scuolabg', 'bar'): (4, 6, 10.7, 3.723, SCUOLA, r'(Bar) Scuola Sci Borgata'),
     ('sciatori', 'stay'): (14, 0, 16.5, 4.156, SCIATORI, r'(Sciatori Hotel) & SPA'),
     ('nube', 'stay'): (1, 2, 15.7, 5.069, NUBE, r"(Residence Nube d'Argento)"),
     ('banchetta', 'stay'): (20, 21, 19.7, 5.4, BANCHETTA, r'(Hotel Banchetta)'),
@@ -294,7 +297,12 @@ PANELS = {
 
 # Fraction of the frontage to centre in portrait as well as landscape.
 # Nube's tall sign is on the left side of the covered gallery.
-FRAMING = {('nube', 'stay'): 0.225}
+FRAMING = {
+    ('nube', 'stay'): 0.225,
+    ('hermitage', 'stay'): 0.21,
+    ('scuolabg', 'service'): 0.577,
+    ('scuolabg', 'bar'): 0.101,
+}
 
 
 def signboards(data):

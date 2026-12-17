@@ -13,7 +13,7 @@ import { signBatch } from './town-motor.js'
 export function storefronts(scene, doors) {
   const b = new Batch()
   const windows = doorGlass()
-  b.box(0x271a18, 0, 1.15, 0.255, 2.12, 2.84, 0.28)
+  b.box(0x271a18, 0, 1.15, 0.18, 2.12, 2.84, 0.43)
   b.box(0x77432b, 0, 1.07, 0.407, 1.77, 2.22, 0.04)
   for (const s of [-1, 1]) {
     b.box(0x573523, s * 0.937, 1.07, 0.45, 0.127, 2.18, 0.14)

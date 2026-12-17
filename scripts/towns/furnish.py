@@ -137,8 +137,10 @@ def restrictions(data, shapes, walking=False):
     for p in data['parts']:
         if 'radius' in p:
             keep.append(g.Point(p['x'], p['z']).buffer(p['radius']))
-    for d in old['doors']:
+    rooms = {q['index']: q for q in data.get('rooms', [])}
+    for index, d in enumerate(old['doors']):
         if d['area'] == data['area']:
+            d = rooms.get(index, d)
             keep.append(g.LineString([d['wall'], offset(d['wall'], d['yaw'], 4.2)]).buffer(1.74))
     for q in data['places']:
         f = q.get('front')

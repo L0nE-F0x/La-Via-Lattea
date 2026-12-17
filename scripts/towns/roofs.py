@@ -18,7 +18,8 @@ def frame(shape):
     spans = np.linalg.norm(edges, axis=1)
     # Millimetre differences between parallel edges must not reverse a ridge.
     pick = min(
-        (i for i in range(4) if spans[i] >= spans.max() - 0.001), key=lambda i: (-edges[i][0], -edges[i][1])
+        (i for i in range(4) if spans[i] >= spans.max() - 0.001),
+        key=lambda i: (-edges[i][0], -edges[i][1]),
     )
     u = edges[pick] / spans[pick]
     return corners.mean(axis=0), np.array([u, [-u[1], u[0]]]), spans.max() * 0.5, spans.min() * 0.5
@@ -45,7 +46,9 @@ def triangulate(shape, kind, pitch):
         if kind == 'flat':
             return 0.0
         u, v = (np.array([x, z]) - center) @ basis.T
-        delta = b - abs(v)
+        # The centreline runs along the long axis, so a single slope
+        # gains height across both halves of the short dimension.
+        delta = b + v if kind == 'skillion' else b - abs(v)
         if kind == 'hipped':
             delta = min(delta, a - abs(u))
         return round(max(0, delta) * pitch, 3)
@@ -96,9 +99,11 @@ if __name__ == '__main__':
         g.box(-200, 123, -180, 163).difference(g.box(-198, 136, -186, 142)),
         g.Polygon([(0, 0), (7, 1), (9, 5), (7, 5), (7, 8), (1, 7)]),
     ]:
-        for kind in ('gabled', 'hipped', 'flat'):
+        for kind in ('gabled', 'hipped', 'flat', 'skillion'):
             v, t, e = triangulate(shape, kind, 0.31)
             assert (kind == 'flat') == all(q[2] == 0 for q in v)
             assert not e if kind == 'flat' else True
             assert min(q[2] for q in v) >= 0
-    print('Flat, gabled and hipped roofs passed, including an open court and a re-entrant corner')
+            if kind == 'skillion':
+                assert abs(max(q[2] for q in v) - 2 * frame(shape)[3] * 0.31) < 0.001
+    print('Flat, gabled, hipped and single slopes passed, including an open court and a re-entrant corner')

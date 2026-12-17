@@ -7,7 +7,9 @@ import { mountainRoad } from '../src/road.js'
 import { liftLines } from '../src/lift-lines.js'
 import { quarterWalls } from '../src/quarter.js'
 import { slideBox } from '../src/contacts.js'
-import { entrances } from '../src/entrances.js'
+import { doorAt, entrances } from '../src/entrances.js'
+import { fitDoor, villageSurface } from '../src/base-ground.js'
+import { createSnowSurface } from '../src/snow-surface.js'
 import { point, prepare } from '../src/routes.js'
 import { promenade } from '../src/sestriere-centre.js'
 import { decodeTowns } from '../src/town-field.js'
@@ -116,6 +118,67 @@ test('Sestriere holiday doors, the promenade and lift exits stay clear after the
   }
 })
 
+test('playable rooms keep their identities and have a clear walk to a real wall on both terrain grids', () => {
+  const old = entrances(atlas, lines, ground)
+  const doors = entrances(atlas, lines, ground, sample.districts)
+  const identity = ({ name, kind, area, building, service, partner }) => [
+    name,
+    kind,
+    area,
+    building,
+    service,
+    partner,
+  ]
+  assert.deepEqual(doors.map(identity), old.map(identity))
+  const snow = createSnowSurface(atlas.runs)
+  const moved = new Set()
+  for (const district of sample.districts) {
+    const town = read('towns/' + district.id + '.json')
+    for (const r of town.rooms ?? []) {
+      const door = doors[r.index]
+      assert(!door.partner && !moved.has(r.index))
+      moved.add(r.index)
+      assert.equal(door.host, r.host)
+      assert.deepEqual(door.wall, r.wall)
+      assert.equal(door.yaw, r.yaw)
+      assert(district.hides.includes(door.building))
+      const b = town.buildings[r.host]
+      assert.equal(r.source[b.ref], b.day)
+      assert(r.estimated.includes('gameEntrance'))
+      const block = district.blocks.find(
+        (q) =>
+          q.i === r.host && q.shops?.some(([x, z]) => Math.hypot(x - door.wall[0], z - door.wall[1]) < 0.002),
+      )
+      assert(block && !block.art && !block.annex)
+      const side = bayLayout(block).find((w) => {
+        if (w.ring || w.edge !== r.module[0]) return false
+        const [x, z] = onFace(w, (r.module[1] + 0.5 - w.count / 2) * w.width)
+        return (
+          Math.hypot(x - door.wall[0], z - door.wall[1]) < 0.008 && Math.cos(w.angle - door.yaw) > 0.99999
+        )
+      })
+      assert(side, district.id + ' ' + door.name + ' detached from bay')
+      assert.equal(doorAt(doors, door.p), door)
+      for (const step of [1.5, 2]) {
+        const d = fitDoor(door, villageSurface(ground, snow, step))
+        assert(!slideBox([...door.p], d.block, 0.455))
+      }
+      const near = plan.footprints.filter(
+        ([x, z, w, d]) => Math.hypot(x - door.p[0], z - door.p[1]) < 8 + w + d,
+      )
+      for (const u of [0.84, 1.56, 1.95, 2.6, 3.8, 4.6, 5.5]) {
+        const p = point(door.wall, door.yaw, u)
+        assert(!near.some((b) => slideBox([...p], b, 0.46)), door.name + ' blocked ' + p)
+      }
+    }
+  }
+  assert(moved.size >= 17)
+  for (const [i, d] of old.entries()) {
+    if (!d.area || !plan.replaces.has(d.building)) assert.deepEqual(doors[i], d)
+    else assert(moved.has(i), d.name + ' lost its building')
+  }
+})
+
 test('every rendered wall has a finite bay pitch and a consistently outward axis', () => {
   for (const block of plan.blocks) {
     for (const face of bayLayout(block)) {
@@ -146,7 +209,7 @@ test('Blender pieces reuse a named mesh, match the roof and stay out of doors an
     ])
     assert(model.accessors[part.indices].count < 3 * 1250)
   }
-  const doors = entrances(atlas, lines, ground)
+  const doors = entrances(atlas, lines, ground, sample.districts)
   const used = new Set()
   let balconies = 0
   for (const block of plan.blocks) {

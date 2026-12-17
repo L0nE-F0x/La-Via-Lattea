@@ -15,6 +15,11 @@ export function districtPlan(towns, quarter, lines) {
       if (!shops.has(i)) shops.set(i, [])
       shops.get(i).push([x, z])
     }
+    // Reserve the same opening in the distant wall and the street joinery.
+    for (const [, , i, x, z] of district.rooms ?? []) {
+      if (!shops.has(i)) shops.set(i, [])
+      shops.get(i).push([x, z])
+    }
     for (const block of district.blocks) {
       block.area = district.area
       if (shops.has(block.i)) block.shops = shops.get(block.i)

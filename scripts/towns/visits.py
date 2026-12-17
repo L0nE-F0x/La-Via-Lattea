@@ -117,6 +117,10 @@ def visits(data, shapes):
         sign = place.get('sign')
         if ref == 'teit' and place['kind'] == 'stay':
             sign = {'wall': [18, 0], 'distance': 11.1, 'aim': 4.1}
+        if ref == 'hermitage' and place['kind'] == 'restaurant':
+            # The cafe pin falls inside the same hotel. Face its row of
+            # ground-floor arches, beyond the firs in the garden.
+            sign = {'wall': [0, 6], 'frame': 0.584, 'distance': 10.9, 'aim': 2.686}
         if sign:
             ring = row.get('modelPolygons', row['polygons'])[0][0]
             a, b = (ring[k] for k in sign['wall'])

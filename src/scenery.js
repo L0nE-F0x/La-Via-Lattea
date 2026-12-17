@@ -277,7 +277,7 @@ export function scenery(view, a, snow, calm = () => false) {
     barriers = []
   const signs = pisteSigns(a, snow, lines, H)
   const surfaceAt = villageSurface(H, snow, view.terrain.nearStep)
-  a.doors = entrances(a, lines, H).map((door) => fitDoor(door, surfaceAt))
+  a.doors = entrances(a, lines, H, view.terrain.towns?.districts).map((door) => fitDoor(door, surfaceAt))
   const survey = townBlocks(scene, plan, H, surfaceAt, a.doors, view.terrain.nearStep >= 2)
   const streetGround = (x, z) => Math.max(surfaceAt(x, z), view.terrain.walkHeight?.(x, z) ?? -Infinity)
   const objects = townObjects(scene, view.terrain.towns, streetGround, view.terrain.nearStep >= 2, calm)

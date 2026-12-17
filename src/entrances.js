@@ -26,7 +26,7 @@ export function insideQuarter([x, z], quarter) {
 
 // Keep the directory, walking interactions and exterior signs on the same
 // surveyed wall. +Z is out of the building. The map drops you on the pavement.
-export function entrances(a, lines, H) {
+export function entrances(a, lines, H, districts = []) {
   const boxes = lines.footprints.concat(lines.lanes, lines.buildings)
   const doors = []
   const clear = (p) =>
@@ -129,6 +129,17 @@ export function entrances(a, lines, H) {
       arcade: true,
       building: undefined,
     })
+  }
+  // Stable indices still resolve the original room, trip and interactions.
+  // Only the approach changes when the old rectangular host is replaced.
+  // Check both identities before applying a survey from another build.
+  for (const district of districts) {
+    for (const [index, building, host, x, z, yaw] of district.rooms ?? []) {
+      const d = doors[index]
+      if (!d || d.area !== district.area || d.building !== building || d.partner) continue
+      const wall = [x, z]
+      Object.assign(d, { host, wall, yaw, p: point(wall, yaw, 1.95), h: H(x, z) })
+    }
   }
   return doors
 }

@@ -16,7 +16,8 @@ a.runs.forEach(prepare)
 const H = mountainRoad(a.road, height).terrain
 const snow = createSnowSurface(a.runs)
 const surfaces = [1.5, 2].map((step) => villageSurface(H, snow, step))
-const reserved = entrances(a, liftLines(a, H), H).map((d) => d.wall)
+const groups = JSON.parse(readFileSync(0, 'utf8'))
+const reserved = entrances(a, liftLines(a, H), H, groups).map((d) => d.wall)
 function entrance(block, bays) {
   if (
     block.original !== undefined ||
@@ -61,5 +62,4 @@ function entrance(block, bays) {
   }
   return best ?? null
 }
-const groups = JSON.parse(readFileSync(0, 'utf8'))
 console.log(JSON.stringify(groups.map(({ blocks, shops }) => blocks.map((b) => entrance(b, shops)))))

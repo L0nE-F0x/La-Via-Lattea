@@ -67,14 +67,20 @@ CHISONETTO = 'https://www.jetcamp.com/nl/italie/camping-chisonetto/'
 SITES = {
     # Via del Colle. The camping pitches and adjoining amber apartments
     # are district patterns rather than 125 individual photo matches.
-    '001263/edifc/221': Observation(HERMITAGE, 4, 'gabled', 'savoy', 'fff7e8'),
+    # Three balcony tiers sit between the partly exposed ground floor
+    # and the upper gallery. The photograph shows a very shallow roof.
+    '001263/edifc/221': Observation(
+        HERMITAGE, 5, 'flat', 'modern', 'fffaf2', landmark='hermitage', eave=13.62
+    ),
     '001263/edifc/624': Observation(
         BANCHETTA, 3, 'gabled', 'savoy', 'f1e4d2', landmark='banchetta', pitch=0.377
     ),
     '001263/edifc/634': Observation(
         SCIATORI, 3, 'gabled', 'savoy', 'e2d7c1', landmark='sciatori', eave=7.786, pitch=0.449
     ),
-    '001263/edifc/175': Observation(SCUOLA, 2, 'gabled', 'timber', '68432f'),
+    '001263/edifc/175': Observation(
+        SCUOLA, 2, 'skillion', 'timber', '583a2e', landmark='scuolabg', eave=3.442, pitch=0.169
+    ),
     # On the court, the basement is fully exposed below the lodgings.
     '001263/edifc/177': Observation(
         PIZZERIA, 3, 'gabled', 'stucco', 'd8caba', landmark='teit', eave=6.64, pitch=0.365

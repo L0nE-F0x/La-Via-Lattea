@@ -19,8 +19,8 @@ Estimated attributes are counted independently. Even a photo may show only one w
 | Base | Height estimates | Floor estimates | Roof estimates | Facade estimates | Photo references by building | Individual landmark files |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | [Sestriere](../public/towns/sestriere.json) | 146 | 333 | 334 | 334 | 30 | 5 |
-| [Borgata](../public/towns/borgata.json) | 135 | 247 | 247 | 247 | 10 | 6 |
-| **Total** | 281 | 580 | 581 | 581 | 40 | 11 |
+| [Borgata](../public/towns/borgata.json) | 135 | 247 | 247 | 247 | 10 | 8 |
+| **Total** | 281 | 580 | 581 | 581 | 40 | 13 |
 
 ## Business locations
 
@@ -29,8 +29,8 @@ Counted after matching repeated records and checking for conflicting names and a
 | Base | In guide | Operator checks | Linked to shape | Signs | Partner doors | Unresolved records |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | [Sestriere](../public/towns/sestriere.json) | 154 | 14 | 141 | 75 | 2 | 10 |
-| [Borgata](../public/towns/borgata.json) | 17 | 5 | 15 | 7 | 0 | 0 |
-| **Total** | 171 | 19 | 156 | 82 | 2 | 10 |
+| [Borgata](../public/towns/borgata.json) | 17 | 5 | 15 | 8 | 0 | 0 |
+| **Total** | 171 | 19 | 156 | 83 | 2 | 10 |
 
 An address estimate uses the location of a street number. A site or point comes from the map. These figures describe location evidence and include no claim about the exact entrance.
 
@@ -57,8 +57,8 @@ A mapped point comes from OpenStreetMap. Canopy peaks come from [WRI and Meta CH
 | Base | OSM points | Points used | Canopy estimates | Photo estimates | Total in game |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | [Sestriere](../public/towns/sestriere.json) | 15 | 10 | 393 | 0 | 403 |
-| [Borgata](../public/towns/borgata.json) | 0 | 0 | 62 | 5 | 67 |
-| **Total** | 15 | 10 | 455 | 5 | 470 |
+| [Borgata](../public/towns/borgata.json) | 0 | 0 | 61 | 7 | 68 |
+| **Total** | 15 | 10 | 454 | 7 | 471 |
 
 ## Gaps to check
 
