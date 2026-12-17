@@ -84,3 +84,30 @@ def rainpipe(p, path, r=0.043, material=dark):
     for a, b in zip(path, path[1:]):
         if dist(a, b) > 0.003:
             p.rod(material, a, b, r, count=7)
+
+
+def hipped(p, x, z, width, depth, eave, pitch, timber=walnut):
+    """A low four-sided roof about the current origin, with a true hip."""
+    from blender_mesh import slate, snow
+
+    a, b = width / 2, depth / 2
+    rise = min(a, b) * pitch
+    at = [(x - a, z + b), (x + a, z + b), (x + a, z - b), (x - a, z - b)]
+    ridge = [(x + (u - x) * max(0, 1 - b / a), z + (v - z) * max(0, 1 - a / b)) for u, v in at]
+    p.polygon(timber, [(u, eave - 0.118, v) for u, v in at[::-1]], shade=0.74)
+    for j, a in enumerate(at):
+        k = (j + 1) % 4
+        edge = [a, at[k]]
+        path = [ridge[k]]
+        if dist(ridge[k], ridge[j]) > 0.0001:
+            path.append(ridge[j])
+        for y0, y1, finish in ((-0.118, 0, timber), (0, 0.056, slate), (0.056, 0.174, snow)):
+            p.polygon(
+                finish, [(u, eave + y0, v) for u, v in edge] + [(u, eave + y1, v) for u, v in edge[::-1]]
+            )
+        p.polygon(
+            snow, [(u, eave + 0.174, v) for u, v in edge] + [(u, eave + rise + 0.174, v) for u, v in path]
+        )
+        if p.close:
+            p.rod(tin, (a[0], eave - 0.074, a[1]), (at[k][0], eave - 0.074, at[k][1]), 0.075, count=7)
+    return rise

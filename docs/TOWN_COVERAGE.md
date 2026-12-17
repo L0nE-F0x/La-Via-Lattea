@@ -19,8 +19,8 @@ Estimated attributes are counted independently. Even a photo may show only one w
 | Base | Height estimates | Floor estimates | Roof estimates | Facade estimates | Photo references by building | Individual landmark files |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | [Sestriere](../public/towns/sestriere.json) | 146 | 333 | 334 | 334 | 30 | 5 |
-| [Borgata](../public/towns/borgata.json) | 133 | 247 | 247 | 247 | 8 | 3 |
-| **Total** | 279 | 580 | 581 | 581 | 38 | 8 |
+| [Borgata](../public/towns/borgata.json) | 133 | 247 | 247 | 247 | 8 | 4 |
+| **Total** | 279 | 580 | 581 | 581 | 38 | 9 |
 
 ## Business locations
 

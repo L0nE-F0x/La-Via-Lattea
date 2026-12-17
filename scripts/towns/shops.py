@@ -18,7 +18,7 @@ import shapely as g
 from audit import footprint, game, normal
 from coordinates import PROJECT
 from inventory import BUSINESS
-from observations import PIZZERIA
+from observations import BANCHETTA, PIZZERIA
 from visits import surface
 
 # Photographic cues for fabric, timber and gold lettering. Original lettering
@@ -286,6 +286,7 @@ def facade_bays(data, hosts, shapes):
 # every name from a matched listing. Failing to match a name requires a
 # new review before rebuilding a sign. Photos only guide its treatment.
 PANELS = {
+    ('banchetta', 'stay'): (20, 21, 19.7, 5.4, BANCHETTA, r'(Hotel Banchetta)'),
     ('teit', 'restaurant'): (18, 0, 8.2, 2.45, PIZZERIA, r"(L'Teit) Pizzeria Ristorante"),
 }
 

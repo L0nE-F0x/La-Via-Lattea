@@ -67,7 +67,9 @@ SITES = {
     # Via del Colle. The camping pitches and adjoining amber apartments
     # are district patterns rather than 125 individual photo matches.
     '001263/edifc/221': Observation(HERMITAGE, 4, 'gabled', 'savoy', 'fff7e8'),
-    '001263/edifc/624': Observation(BANCHETTA, 3, 'gabled', 'savoy', 'f1e4d2'),
+    '001263/edifc/624': Observation(
+        BANCHETTA, 3, 'gabled', 'savoy', 'f1e4d2', landmark='banchetta', pitch=0.377
+    ),
     '001263/edifc/634': Observation(SCIATORI, 2, 'gabled', 'timber', '926f57'),
     '001263/edifc/175': Observation(SCUOLA, 2, 'gabled', 'timber', '68432f'),
     # On the court, the basement is fully exposed below the lodgings.

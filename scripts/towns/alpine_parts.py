@@ -227,3 +227,49 @@ def traced_panel(p, text, x, y, z, w, h, material=castagno, ink=white, rise=0.17
             ink,
         )
     p.matrix = base
+
+
+def banners(p, x, y, z, order, spacing=1.52, size=1):
+    """Cloth on short inclined poles along a gallery."""
+    from blender_mesh import STUCCO
+
+    red, blue, green, cream = (0xDE293A, 0x1A4EB6, 0x128649, 0xFCF2DF)
+    arrangements = {
+        'it': (green, cream, red),
+        'fr': (blue, cream, red),
+        'blue': (blue, blue, blue),
+        'gold': (0xF3C042, 0xF3C042, 0xF3C042),
+    }
+    for j, name in enumerate(order):
+        colours = arrangements[name]
+        a = x + (j + 0.5 - len(order) * 0.5) * spacing
+        start = (a, y, z)
+        end = (a, y + 1.55 * size, z + 0.778 * size)
+        p.rod(tin, start, end, 0.021 * size, count=6 if p.close else 4)
+        if p.close:
+            p.rod(brass, end, (a, end[1] + 0.064 * size, end[2] + 0.032 * size), 0.041 * size, count=6)
+
+        def pt(u, v):
+            wave = sin(6.9 * u - 1.2 * v + j)
+            tail = (1 - u) * v
+            return (
+                a + size * u * (0.685 + 0.087 * wave),
+                end[1] - size * (0.058 + v * 0.766 + u * 0.437 + 0.095 * wave * u),
+                end[2] - size * (0.391 * tail - u * 0.123 + wave * u * 0.137),
+            )
+
+        count = 3 if p.close else 1
+        for i, colour in enumerate(colours):
+            for k in range(count):
+                u = (i + k / count) / 3
+                t = (i + (k + 1) / count) / 3
+                for h in range(count):
+                    # Single cloth, visible from both the court and the rooms.
+                    points = [
+                        pt(u, h / count),
+                        pt(u, (h + 1) / count),
+                        pt(t, (h + 1) / count),
+                        pt(t, h / count),
+                    ]
+                    p.polygon((STUCCO, colour), points)
+                    p.polygon((STUCCO, colour), points[::-1])
