@@ -1,7 +1,7 @@
 import { equipment } from './surface-detail.js'
 import * as T from 'three/webgpu'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-import { attribute, normalWorldGeometry, texture } from 'three/tsl'
+import { attribute, materialColor, normalWorldGeometry } from 'three/tsl'
 import { Batch, group, mesh, random } from './geometry.js'
 import { point } from './routes.js'
 import { glassView } from './alpine-surface.js'
@@ -9,6 +9,7 @@ import { Craft, powder, sheet, stone } from './craft.js'
 import { rubbleWall, wall } from './stonework.js'
 import { icicle } from './facade.js'
 import { darkness } from './daylight.js'
+import { getGLTFLoader } from './resort-models.js'
 
 // All machine-floor details are in the cable frame. The four piers are
 // fitted to the ground independently, keeping both carrier lanes open.
@@ -22,7 +23,9 @@ const ink = 0x1b2631,
   metal = 0x859098,
   silver = 0xc4cbd2,
   snow = 0xf7faff
-const signs = new WeakMap()
+const signs = new Map()
+const MAX_SIGNS = 16
+const signColorNode = materialColor.rgb.mul(darkness.mul(-0.22).add(1))
 const templates = new Map()
 const sides = [-1, 1]
 const enamel = equipment('metal', 0.37, 0.23, 0.64, { side: T.FrontSide })
@@ -42,7 +45,13 @@ function windows() {
 const glass = windows()
 
 function sign(l) {
-  if (signs.has(l)) return signs.get(l)
+  const cached = signs.get(l)
+  if (cached) {
+    // Refresh LRU position so nearby active stations stay resident.
+    signs.delete(l)
+    signs.set(l, cached)
+    return cached.material
+  }
   const canvas = document.createElement('canvas')
   canvas.width = 1024
   canvas.height = 172
@@ -96,9 +105,16 @@ function sign(l) {
   const map = new T.CanvasTexture(canvas)
   map.colorSpace = T.SRGBColorSpace
   map.anisotropy = 4
-  const material = new T.MeshBasicNodeMaterial()
-  material.colorNode = texture(map).rgb.mul(darkness.mul(-0.22).add(1))
-  signs.set(l, material)
+  const material = new T.MeshBasicNodeMaterial({ map })
+  material.colorNode = signColorNode
+  signs.set(l, { material, map })
+  if (signs.size > MAX_SIGNS) {
+    const oldest = signs.keys().next().value
+    const evicted = signs.get(oldest)
+    signs.delete(oldest)
+    evicted.map.dispose()
+    evicted.material.dispose()
+  }
   return material
 }
 
@@ -658,8 +674,8 @@ function transfer(b, l, node, y, dir, ceiling) {
 // support. Both ends use the same cable-space model, facing outwards.
 let canopy
 export async function loadCitRoc() {
-  const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js')
-  const { scene } = await new GLTFLoader().loadAsync('./cit-roc.glb')
+  const loader = await getGLTFLoader()
+  const { scene } = await loader.loadAsync('./cit-roc.glb')
   const parts = ['Canopy', 'CanopyDistant'].map((name) => scene.getObjectByName(name))
   const shell = equipment('metal', 0.36, 0.26, 0.68)
   for (const part of parts) {

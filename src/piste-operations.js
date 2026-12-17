@@ -785,14 +785,14 @@ export function createPisteOperations(view, atlas, world, options = {}) {
   const H = (x, z) => view.terrain.height(x, z)
   const surface = (x, z) => (view.terrain.snowHeight ?? view.terrain.height)(x, z)
   atlas.runs.forEach((r) => !r.s && prepare(r))
-  const free = obstacleIndex(
+  const free = (world.obstacleIndex ??= obstacleIndex(
     {
       buildings: world.buildings ?? [],
       footprints: world.footprints ?? [],
       laneBoxes: world.laneBoxes ?? [],
     },
     atlas,
-  )
+  ))
   const snow = world.snow
   const zones = exclusionZones(atlas)
   const ctx = { H, free, snow, zones }
@@ -802,33 +802,82 @@ export function createPisteOperations(view, atlas, world, options = {}) {
   const rigs = []
   const swaths = new Map()
   const boxes = []
+  const camFwd = new T.Vector3()
+  const playerBuf = [0, 0]
+  const hazardBuf = []
   let last = null,
     lastHour = null,
     lastDay = null,
+    jumpHour = null,
+    jumpDay = null,
     rate = 12,
     clockTime = 0,
     nearby = []
+  const sinceJumpDt = []
+  const gradeOf = (c) => (H(c.x + Math.sin(c.yaw) * 4, c.z + Math.cos(c.yaw) * 4) - H(c.x, c.z)) / 4
 
-  // Plan every base once, in order, so no two machines share a piste. The
-  // planner is arithmetic on the atlas and takes a few milliseconds a base.
+  // Plan bases lazily in exact deterministic order (level 0: 0..8, then level 1: 0..8)
+  // so no two machines share a piste while avoiding 8 unneeded boot plans on frame 0.
   const taken = new Set(options.avoid ?? [])
   ctx.taken = taken
+  const catchUpCrew = (crew) => {
+    if (jumpHour === null) return
+    resync(crew, jumpHour, jumpDay)
+    for (let k = 0; k < sinceJumpDt.length; k++) {
+      let left = sinceJumpDt[k]
+      while (left > 1e-6) {
+        const h = Math.min(left, 0.2)
+        stepCrew(crew, h, 1, gradeOf)
+        left -= h
+      }
+    }
+  }
   const claim = (i, plan) => {
     taken.add(plan.run)
     plans[i] = plan
     crews[i] = createCrew(plan)
     crews[i].cover = fullCover(plan)
+    catchUpCrew(crews[i])
   }
-  // The normal survey first, then a wider one for any base left without a
-  // site of its own, so nine bases always mean nine working sites.
-  for (let level = 0; level < levels.length; level++)
-    atlas.areas.forEach((_, i) => {
-      if (plans[i]) return
+  let nextLevel = 0,
+    nextArea = 0,
+    allPlanned = false
+  function stepPlanOne() {
+    while (nextLevel < levels.length) {
+      const i = nextArea++
+      if (nextArea >= atlas.areas.length) {
+        nextArea = 0
+        nextLevel++
+      }
+      if (plans[i]) continue
+      const level = nextArea === 0 ? nextLevel - 1 : nextLevel
       const plan = planArea(atlas, i, ctx, level)
-      if (plan) claim(i, plan)
-    })
-  const crewOf = (i) => crews[i] ?? null
-  const all = () => crews
+      if (plan) {
+        claim(i, plan)
+        return i
+      }
+    }
+    allPlanned = true
+    return -1
+  }
+  function ensurePlanned(targetArea = -1) {
+    if (allPlanned) return
+    if (targetArea >= 0 && plans[targetArea]) return
+    while (!allPlanned) {
+      stepPlanOne()
+      if (targetArea >= 0 && plans[targetArea]) return
+    }
+  }
+  // Plan Sestriere (base 0) immediately at boot; distant bases stream incrementally.
+  stepPlanOne()
+  const crewOf = (i) => {
+    if (i >= 0 && i < atlas.areas.length) ensurePlanned(i)
+    return crews[i] ?? null
+  }
+  const all = () => {
+    ensurePlanned(-1)
+    return crews
+  }
 
   // A stopped machine can still block a skier. Before leaving the bay,
   // check the local guest's whole return route, even beyond draw range.
@@ -898,31 +947,58 @@ export function createPisteOperations(view, atlas, world, options = {}) {
     clockTime = time
     // A clock that ran backwards (a replay seek) is not simulated.
     dt = jumped ? 0 : clamp(dt, 0, 20)
-    const player = [p[0], p[1]]
+    if (jumped) {
+      jumpHour = hour
+      jumpDay = day
+      sinceJumpDt.length = 0
+    }
+    playerBuf[0] = p[0]
+    playerBuf[1] = p[1]
+    const player = playerBuf
     const observer = mode === 'observer'
+    if (!allPlanned) {
+      // Immediately plan any village the player is approaching or fast-travelled to.
+      for (let i = 0; i < atlas.areas.length; i++) {
+        if (!plans[i] && distance(player, atlas.areas[i].p) < 1600) ensurePlanned(i)
+      }
+      if (!allPlanned) stepPlanOne()
+    }
     nearby.length = 0
     for (let i = 0; i < atlas.areas.length; i++) {
       const crew = crews[i]
       if (!crew) continue
-      const d = distance(player, [crew.x, crew.z])
+      const d = Math.hypot(player[0] - crew.x, player[1] - crew.z)
       if (jumped) resync(crew, hour, day)
       else decide(crew, hour, day, d > 260)
       // A viewing camera is not a person on the snow: it neither yields nor holds anything up.
       const close = (!observer && d < range.yield + 20) || hazards.length > 0
-      const gradeOf = (c) => (H(c.x + Math.sin(c.yaw) * 4, c.z + Math.cos(c.yaw) * 4) - H(c.x, c.z)) / 4
       // Sub-steps keep the follower stable at any frame rate.
       let left = dt
+      let list = hazards
+      if (close && crew.state !== 'parked' && !observer) {
+        hazardBuf.length = 0
+        hazardBuf.push(player)
+        for (let hi = 0; hi < hazards.length; hi++) hazardBuf.push(hazards[hi])
+        list = hazardBuf
+      }
       while (left > 1e-6) {
         const h = Math.min(left, 0.2)
-        const scale =
-          close && crew.state !== 'parked' ? caution(crew, observer ? hazards : [player, ...hazards]) : 1
+        const scale = close && crew.state !== 'parked' ? caution(crew, list) : 1
         stepCrew(crew, h, scale, gradeOf)
         left -= h
       }
       // A base's snow matters while any part of its work is within reach.
-      const reach = Math.min(d, ...crew.plan.anchors.map((a) => distance(a, player)))
+      let reach = d
+      const anchors = crew.plan.anchors
+      for (let ai = 0; ai < anchors.length; ai++) {
+        const a = anchors[ai]
+        const ad = Math.hypot(a[0] - player[0], a[1] - player[1])
+        if (ad < reach) reach = ad
+      }
       if (d < range.rig + 60 || reach < range.swath) nearby.push({ crew, d, reach })
     }
+    if (!allPlanned && !jumped && dt > 0) sinceJumpDt.push(dt)
+    else if (allPlanned && sinceJumpDt.length) sinceJumpDt.length = 0
     nearby.sort((a, b) => a.d - b.d)
     dress(nearby, player, hour, time, dt)
     return nearby.length
@@ -936,20 +1012,64 @@ export function createPisteOperations(view, atlas, world, options = {}) {
       const keep = wanted.find((w) => w.crew === rig.crew)
       if (!keep) {
         rig.crew = null
+        rig.settled = false
+        rig.culled = false
         rig.rig.detach()
       }
+    }
+    const cam = view.camera
+    const useCull = cam && Math.hypot(cam.position.x - player[0], cam.position.z - player[1]) < 40
+    let cx = 0,
+      cz = 0,
+      fx = 0,
+      fz = 0
+    if (useCull) {
+      cam.getWorldDirection(camFwd)
+      cx = cam.position.x
+      cz = cam.position.z
+      fx = camFwd.x
+      fz = camFwd.z
     }
     for (const { crew, d } of wanted) {
       let slot = rigs.find((r) => r.crew === crew)
       if (!slot) {
         slot = rigs.find((r) => !r.crew)
-        if (!slot && rigs.length < 2) rigs.push((slot = { rig: buildSnowcat(), crew: null, carry: 0 }))
+        if (!slot && rigs.length < 2)
+          rigs.push((slot = { rig: buildSnowcat(), crew: null, carry: 0, settled: false, culled: false }))
         if (!slot) continue
         slot.crew = crew
         slot.fresh = true
+        slot.settled = false
+        slot.culled = false
         slot.rig.attach(view.scene)
       }
       const lit = lampLevel(crew, hour)
+      slot.rig.setShadows(d < range.shadow)
+      const staticParked =
+        !slot.fresh &&
+        !slot.culled &&
+        slot.settled &&
+        !crew.engine &&
+        crew.speed === 0 &&
+        lit === 0 &&
+        slot.lastX === crew.x &&
+        slot.lastZ === crew.z &&
+        slot.lastYaw === crew.yaw &&
+        slot.lastWork === crew.work &&
+        slot.lastOdoL === crew.odoL &&
+        slot.lastOdoR === crew.odoR
+      if (staticParked) {
+        if (slot.rig.sprayActive) stepSpray(slot.rig, null, surface, dt)
+        continue
+      }
+      // Off-screen moving machine beyond shadow/audio reach: kinematics keep
+      // running continuously, rig snaps back on the exact frame it re-enters.
+      if (!slot.fresh && useCull && d > 65 && (crew.x - cx) * fx + (crew.z - cz) * fz < -d * 0.28) {
+        slot.culled = true
+        if (slot.rig.sprayActive) stepSpray(slot.rig, null, surface, dt)
+        continue
+      }
+      const snap = slot.fresh || slot.culled
       const state = {
         x: crew.x,
         z: crew.z,
@@ -960,13 +1080,25 @@ export function createPisteOperations(view, atlas, world, options = {}) {
         engine: crew.engine,
         lamps: lit,
         clock: time,
-        snap: slot.fresh,
+        snap,
       }
       slot.fresh = false
-      slot.rig.setShadows(d < range.shadow)
+      slot.culled = false
       poseSnowcat(slot.rig, state, surface, Math.min(dt || 1 / 60, 0.1))
       if (d < 220) drapeLight(slot.rig, state, surface)
       else slot.rig.front.visible = slot.rig.back.visible = false
+      slot.lastX = crew.x
+      slot.lastZ = crew.z
+      slot.lastYaw = crew.yaw
+      slot.lastWork = crew.work
+      slot.lastOdoL = crew.odoL
+      slot.lastOdoR = crew.odoR
+      slot.settled =
+        !crew.engine &&
+        crew.speed === 0 &&
+        lit === 0 &&
+        Math.abs(slot.rig.smooth.blade - crew.work) < 1e-4 &&
+        Math.abs(slot.rig.smooth.tiller - crew.work) < 1e-4
       // Snow thrown behind the tiller while it works.
       if (crew.work > 0.7 && crew.speed > 0.4 && d < range.spray) {
         slot.carry += dt * 22
@@ -976,7 +1108,7 @@ export function createPisteOperations(view, atlas, world, options = {}) {
           slot.rig.spawn(back[0], surface(...back) + 0.1, back[1], crew.yaw, crew.speed)
         }
       }
-      stepSpray(slot.rig, state, surface, dt)
+      if (slot.rig.sprayActive) stepSpray(slot.rig, state, surface, dt)
     }
     // Ribbons of groomed snow for the bases near enough to matter.
     for (const { crew, reach } of near) if (reach < range.swath) swath(crew, hour)
@@ -1022,19 +1154,24 @@ export function createPisteOperations(view, atlas, world, options = {}) {
   }
 
   function resetAll(clock) {
+    ensurePlanned(-1)
     for (const slot of rigs)
       if (slot.crew) {
         slot.crew = null
+        slot.settled = false
+        slot.culled = false
         slot.rig.detach()
       }
     for (const crew of crews) if (crew) park(crew, -1)
-    last = lastHour = lastDay = null
+    last = lastHour = lastDay = jumpHour = jumpDay = null
+    sinceJumpDt.length = 0
     if (clock) {
       for (const crew of crews) if (crew) resync(crew, clock.hour, clock.day)
     }
   }
 
   function status() {
+    ensurePlanned(-1)
     const list = crews.map((crew, i) => {
       if (!crew) return { area: i, name: atlas.areas[i].name, planned: false }
       const { plan } = crew

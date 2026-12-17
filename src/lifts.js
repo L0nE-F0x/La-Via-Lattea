@@ -52,22 +52,26 @@ export function liftScene(scene, a, H, ribbon, cable, traffic) {
   const terminals = stations(infrastructure, H, ribbon)
   const stock = new Map()
   const temp = new T.Object3D()
+  const camFwd = new T.Vector3()
+  const gripBuf = {}
+  const cableInto = cable.into
   let center = [Infinity, Infinity],
     routes = []
   function pool(type) {
     const key = type
     if (!stock.has(key)) {
       const far = new T.InstancedMesh(distant(type), solid, 256)
+      far.instanceMatrix.setUsage(T.DynamicDrawUsage)
       far.frustumCulled = false
       far.count = 0
+      far.visible = false
       scene.add(far)
       stock.set(key, { far, near: [], used: 0 })
     }
     return stock.get(key)
   }
-  function position(r, q, p, t) {
+  function position(r, q, d, t) {
     const { type, l } = r
-    const d = Math.hypot(p[0] - q.x, p[1] - q.z)
     if (d > 700) return
     const set = pool(type)
     temp.position.set(q.x, q.y, q.z)
@@ -91,7 +95,11 @@ export function liftScene(scene, a, H, ribbon, cable, traffic) {
             : guestTow(r, q, t)
         // The pull line leads the skier. Follow the actual cable on
         // inclines, then shorten that lead going into the return wheel.
-        const grip = tow?.tension ? cable(l, q.s + r.dir * 1.43 * tow.tension, r.dir) : q
+        const grip = tow?.tension
+          ? cableInto
+            ? cableInto(l, q.s + r.dir * 1.43 * tow.tension, r.dir, gripBuf)
+            : cable(l, q.s + r.dir * 1.43 * tow.tension, r.dir)
+          : q
         fitHanger(actor, l, q, tow, grip)
       } else fitHanger(actor, l, q)
       if (isChair(type)) {
@@ -109,12 +117,17 @@ export function liftScene(scene, a, H, ribbon, cable, traffic) {
   return function update(p, clock, queue) {
     const now = clock.now
     if (distance(p, center) > 130) {
-      center = [...p]
+      center = [p[0], p[1]]
       disposeGroup(infrastructure)
       terminals.clear()
       gates.length = 0
       const b = new Batch()
-      routes = a.lifts.filter((l) => nearest(l, p).d < 830)
+      routes = a.lifts.filter((l) => {
+        const bounds = l.bounds
+        if (bounds && (p[0] < bounds[0] - 830 || p[0] > bounds[1] + 830 || p[1] < bounds[2] - 830 || p[1] > bounds[3] + 830))
+          return false
+        return nearest(l, p).d < 830
+      })
       for (const l of routes) {
         terminals.build(l, p, b)
         for (const st of l.stations) if (distance(p, st.center) < 245) gates.push(gate(infrastructure, st))
@@ -125,10 +138,27 @@ export function liftScene(scene, a, H, ribbon, cable, traffic) {
       set.far.count = 0
       set.used = 0
     }
+    const cam = traffic.camera
+    const useCull = cam && Math.hypot(cam.position.x - p[0], cam.position.z - p[1]) < 40
+    let cx = 0,
+      cz = 0,
+      fx = 0,
+      fz = 0
+    if (useCull) {
+      cam.getWorldDirection(camFwd)
+      cx = cam.position.x
+      cz = cam.position.z
+      fx = camFwd.x
+      fz = camFwd.z
+    }
     people.begin(p)
-    for (const l of routes) {
+    const px = p[0],
+      pz = p[1]
+    for (let li = 0; li < routes.length; li++) {
+      const l = routes[li]
       const op = l.ops
-      for (const dir of [1, -1]) {
+      for (let di = 0; di < 2; di++) {
+        const dir = di === 0 ? 1 : -1
         const latest = op.number(now, dir)
         // At the other end, this same carrier is the next departure
         // on the opposite side. Each half-open interval draws it once.
@@ -137,11 +167,23 @@ export function liftScene(scene, a, H, ribbon, cable, traffic) {
           const t = now - r.at
           if (t >= op.half) continue
           const q = carrierAt(r, t, cable)
-          if (!l.carpet) position(r, q, p, t)
-          if (r.seats.length) people.onBoard(r, q, t)
+          const d = Math.hypot(px - q.x, pz - q.z)
+          const behind = useCull && d > 55 && (q.x - cx) * fx + (q.z - cz) * fz < -d * 0.28
+          if (!l.carpet && !behind) position(r, q, d, t)
+          if (r.seats.length && d <= 400) {
+            if (!behind) people.onBoard(r, q, t)
+            else {
+              for (let si = 0; si < r.seats.length; si++) {
+                if (r.seats[si].journey) {
+                  people.onBoard(r, q, t)
+                  break
+                }
+              }
+            }
+          }
         }
         const st = l.stations[dir > 0 ? 0 : 1]
-        if (distance(p, dir === 1 ? l.p[0] : l.p.at(-1)) > 455) continue
+        if (distance(p, dir === 1 ? l.p[0] : l.p[l.p.length - 1]) > 455) continue
         if (st) people.lineUp(st, clock)
         const last = op.number(now - op.trip, -dir)
         // Cover the entire discharge interval, even on short, frequent tows.
@@ -155,7 +197,12 @@ export function liftScene(scene, a, H, ribbon, cable, traffic) {
     terminals.move(now)
     for (const animate of gates) animate(clock, queue)
     for (const { far, near, used } of stock.values()) {
-      if (far.count) far.instanceMatrix.needsUpdate = true
+      far.visible = far.count > 0
+      if (far.visible) {
+        far.instanceMatrix.clearUpdateRanges()
+        far.instanceMatrix.addUpdateRange(0, far.count * 16)
+        far.instanceMatrix.needsUpdate = true
+      }
       for (let i = used; i < near.length; i++) near[i].visible = false
     }
   }

@@ -915,7 +915,7 @@ export function guestJourneys(atlas, world, { terrain, free, observed = () => fa
     queue: (s) => 'Waiting for ' + s.record.lift,
     lift: (s) => 'Riding ' + s.record.lift,
     unload: (s) => 'Getting off ' + s.record.lift,
-    piste: (s, q) => (q.walk ? 'On foot · ' : 'Skiing down ') + s.record.runs.join(', '),
+    piste: (s, q) => (q.walk ? 'On foot · ' : 'Skiing down ') + (s.runsText ??= s.record.runs.join(', ')),
     street: (s) => 'Walking to ' + s.record.lift,
     gear: (s) => 'Getting ready at ' + s.record.lift,
     cafe: (s) => 'Walking to ' + s.record.place,
@@ -932,13 +932,42 @@ export function guestJourneys(atlas, world, { terrain, free, observed = () => fa
   }
   // Where the crowd draws the boots, so that a camera can follow `record.y`
   // from the snow to a carrier and back.
-  const soles = (s, [x, z], walking) =>
+  const soles = (s, x, z, walking) =>
     H(x, z) + footing(walking, !walking, world.snow.groomedAt(x, z), s.guest.scale)
+
+  // Lazily evaluate record.y for distant guests (>450 m) so far-away villages
+  // never pay for H() + snow.groomedAt() until followed or inspected.
+  for (const s of travellers) {
+    s.yVal = s.record.y ?? 0
+    s.yDirty = false
+    s.yWalk = true
+    s.ySettle = 0
+    Object.defineProperty(s.record, 'y', {
+      enumerable: true,
+      configurable: true,
+      get() {
+        if (s.yDirty) {
+          s.yVal = soles(s, s.record.p[0], s.record.p[1], s.yWalk) + s.ySettle
+          s.yDirty = false
+        }
+        return s.yVal
+      },
+      set(v) {
+        s.yVal = v
+        s.yDirty = false
+      },
+    })
+  }
 
   function note(s, q, leg) {
     const { record } = s
     record.stage = stageOf[leg] ?? leg
-    record.activity = doing[leg](s, q)
+    const walkKey = leg === 'piste' ? Boolean(q.walk) : false
+    if (s.actLeg !== leg || s.actWalk !== walkKey || !record.activity) {
+      s.actLeg = leg
+      s.actWalk = walkKey
+      record.activity = doing[leg](s, q)
+    }
     // The café stage includes the walk back. Finish only on arrival.
     record.doneForDay = leg === 'rest' && !clockOf(s).open
     record.p[0] = q.x
@@ -990,18 +1019,29 @@ export function guestJourneys(atlas, world, { terrain, free, observed = () => fa
       }
       if (guest.fall) delayJourney(guest, t, s)
       const q = pose(s)
-      giveWay(s, q, p, onFoot, dt)
+      const dist = Math.hypot(p[0] - q.x, p[1] - q.z)
+      if (dist < 4) giveWay(s, q, p, onFoot, dt)
+      else if (s.pace < 1 || s.held > 0) giveWay(s, q, p, onFoot, dt)
       const leg = s.riding ? 'gear' : s.leg
       note(s, q, leg)
-      record.y = soles(s, [q.x, q.z], q.walk) + (q.settle?.y ?? 0)
+      const settleY = q.settle?.y ?? 0
+      if (dist <= 450) {
+        s.yVal = soles(s, q.x, q.z, q.walk) + settleY
+        s.yDirty = false
+      } else {
+        s.yWalk = q.walk
+        s.ySettle = settleY
+        s.yDirty = true
+      }
       record.wait = null
       // Off home after the last run, once out of sight.
       if (record.doneForDay && t - s.started > rest && !observed(record.p)) {
         record.present = false
+        s.actLeg = null
         record.activity = 'Home until the first lift'
         continue
       }
-      emit(guest, q)
+      if (dist <= 450 || guest.fall) emit(guest, q)
     }
   }
 

@@ -1,6 +1,6 @@
 import { quarterWalls } from './quarter.js'
 import { mix, clamp } from './geometry.js'
-import { bearing, distance, point, prepare, at, wrap } from './routes.js'
+import { bearing, distance, point, prepare, at, atInto, wrap } from './routes.js'
 import { slideBox } from './contacts.js'
 import { schedule, platformFor } from './lift-system.js'
 import { surfaceRunout } from './unload.js'
@@ -8,6 +8,7 @@ import { fallLine, motion, rideStep } from './motion.js'
 import { groomedSnow, deepSnow } from './snow-surface.js'
 
 const halfPi = Math.PI / 2
+const _carpetP = [0, 0]
 const transverse = (q, dir) => point(q.p, q.yaw + halfPi, dir)
 
 function cabinLimit(l, H, p, r) {
@@ -134,6 +135,14 @@ function profile(l, H) {
     if (end < span) for (let j = transition; j >= 0; j--) knot(span - flat - j)
   }
   knots.push(nodes.at(-1))
+  // Precompute transverse unit * gauge offsets on every knot so per-frame
+  // cable() lookups need zero trig calls and zero array allocations.
+  for (let i = 0; i < knots.length; i++) {
+    const k = knots[i]
+    const r = k.yaw + halfPi
+    k.tx = Math.sin(r) * l.gauge
+    k.tz = Math.cos(r) * l.gauge
+  }
   l.rope = knots
 }
 
@@ -344,11 +353,17 @@ export function liftLines(a, H) {
       }
     return exit
   }
-  function cable(l, distanceAlong, dir = 1) {
+  function cableInto(l, distanceAlong, dir = 1, out = {}) {
     const s = clamp(distanceAlong, 0, l.len)
     if (l.carpet) {
-      const [x, z] = at(l, s)
-      return { x, z, y: H(x, z) + 0.275, yaw: bearing(l.p[0], l.p.at(-1)) }
+      atInto(l, s, _carpetP)
+      const x = _carpetP[0],
+        z = _carpetP[1]
+      out.x = x
+      out.z = z
+      out.y = H(x, z) + 0.275
+      out.yaw = bearing(l.p[0], l.p[l.p.length - 1])
+      return out
     }
     const nodes = l.rope
     let i = 0,
@@ -361,27 +376,43 @@ export function liftLines(a, H) {
     const a = nodes[i],
       b = nodes[j],
       f = (s - a.s) / (b.s - a.s)
-    const A = transverse(a, l.gauge * dir),
-      B = transverse(b, l.gauge * dir)
-    const x = mix(A[0], B[0], f),
-      z = mix(A[1], B[1], f),
-      h = mix(a.h, b.h, f)
+    const ax = a.p[0] + a.tx * dir,
+      az = a.p[1] + a.tz * dir
+    const bx = b.p[0] + b.tx * dir,
+      bz = b.p[1] + b.tz * dir
+    const x = ax + (bx - ax) * f,
+      z = az + (bz - az) * f,
+      h = a.h + (b.h - a.h) * f
     const yaw = a.yaw + wrap(b.yaw - a.yaw) * f + (dir < 0 ? Math.PI : 0)
     // A grip spans both inclines as its wheels cross a support. Blend
     // their slopes over the wheelbase, keeping the pivot on the rope.
-    const slope = (u, v) => (v.h - u.h) / (v.s - u.s)
     const reach = l.tram ? 1.98 : 0.51
     const lead = Math.min(reach, (b.s - a.s) / 2)
-    let grade = slope(a, b)
+    let grade = (b.h - a.h) / (b.s - a.s)
     if (!l.surface) {
-      if (i && s - a.s < lead) grade = mix(grade, slope(nodes[i - 1], a), 0.5 * (1 - (s - a.s) / lead))
-      else if (j + 1 < nodes.length && b.s - s < lead)
-        grade = mix(grade, slope(b, nodes[j + 1]), 0.5 * (1 - (b.s - s) / lead))
+      if (i && s - a.s < lead) {
+        const prev = nodes[i - 1]
+        grade = mix(grade, (a.h - prev.h) / (a.s - prev.s), 0.5 * (1 - (s - a.s) / lead))
+      } else if (j + 1 < nodes.length && b.s - s < lead) {
+        const next = nodes[j + 1]
+        grade = mix(grade, (next.h - b.h) / (next.s - b.s), 0.5 * (1 - (b.s - s) / lead))
+      }
     }
     const pitch = -Math.atan(dir * grade)
     const pole = dir > 0 ? a : b
     const roller = pole.end === false ? dir * (s - pole.s) : Infinity
-    return { x, z, y: l.surface ? H(x, z) + 0.11 : h - l.drop, h, yaw, pitch, roller }
+    out.x = x
+    out.z = z
+    out.y = l.surface ? H(x, z) + 0.11 : h - l.drop
+    out.h = h
+    out.yaw = yaw
+    out.pitch = pitch
+    out.roller = roller
+    return out
   }
+  function cable(l, distanceAlong, dir = 1) {
+    return cableInto(l, distanceAlong, dir, {})
+  }
+  cable.into = cableInto
   return { stations, lanes, start, footprints, liftClear, buildings, landing, cable }
 }
