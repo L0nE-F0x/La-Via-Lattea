@@ -6,6 +6,12 @@
     <title>Via Lattea · Alpine Snowboarding</title>
     <meta name="description" content="Ride from Italy to France on a snowboard. Catch a chair in Sestriere, carve through the trees and land tricks in this browser game." />
     <meta name="theme-color" content="#091525" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Via Lattea" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
     <link rel="canonical" href="https://la-via-lattea.netlify.app/" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Via Lattea" />
@@ -45,10 +51,25 @@
           <button data-act="stats"><i data-lucide="trophy"></i>Stats</button>
           <button data-act="controls"><i data-lucide="gamepad-2"></i>Controls</button>
         </div>
+        <button id="pwa-home-btn" class="pwa-home-btn" data-act="pwa:install" hidden>
+          <i data-lucide="smartphone"></i>
+          <span>Add to Home Screen</span>
+        </button>
       </section>
       <button class="trip-entry" data-act="trip:home">
         <i data-lucide="ticket"></i><span><small>Sestriere · Italy</small>Plan a trip</span><i data-lucide="arrow-right"></i>
       </button>
+      <aside id="pwa-prompt" class="pwa-prompt" hidden aria-label="Install Via Lattea">
+        <img class="pwa-prompt-icon" src="/icons/icon-192.png" width="52" height="52" alt="Via Lattea app icon" />
+        <div class="pwa-prompt-copy">
+          <strong>Add Via Lattea to your Home Screen</strong>
+          <span>Launch full-screen right from your home screen</span>
+        </div>
+        <div class="pwa-prompt-actions">
+          <button class="pwa-install-cta" data-act="pwa:install">Install app</button>
+          <button class="pwa-dismiss-btn" data-act="pwa:dismiss">Not now</button>
+        </div>
+      </aside>
       <footer>
         <div class="location" aria-live="polite">
           <i data-lucide="map-pin"></i><b>Monti della Luna</b><em></em><span>Claviere, Italy</span>

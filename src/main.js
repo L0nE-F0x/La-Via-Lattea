@@ -44,6 +44,8 @@ import {
   Flame,
   Award,
   Scissors,
+  Smartphone,
+  Download,
 } from 'lucide'
 import './holiday.css'
 import { normalizeKit, readKit, saveKit, riders, decks } from './rider-kit.js'
@@ -54,6 +56,7 @@ import { createLineHUD } from './line-challenge.js'
 import { createStatsObserver } from './stats-observer.js'
 import { createReplayAdapter, createTelemetryReplayBuffer } from './replay-contract.js'
 import { createHoliday } from './holiday.js'
+import { createPWA } from './pwa.js'
 const icons = {
   ArrowRight,
   Map,
@@ -99,6 +102,8 @@ const icons = {
   Flame,
   Award,
   Scissors,
+  Smartphone,
+  Download,
 }
 const $ = (s) => document.querySelector(s),
   panel = $('#panel'),
@@ -343,7 +348,7 @@ document.addEventListener('visibilitychange', () => {
 addEventListener('pagehide', () => riderStats.flush(true))
 function wakeAudio(e) {
   const target = e?.target
-  if (target?.closest?.('[data-act="audio"]')) return
+  if (target?.closest?.('[data-act="audio"], [data-act^="pwa:"]')) return
   if (!playEl.hidden || target?.closest?.('[data-act]')) sound.unlock()
   sound.resume()
 }
@@ -380,6 +385,19 @@ function primary(label, action) {
   return `<button class="primary" data-act="${action}"><span>${label}${icon('arrow-right')}</span></button>`
 }
 const row = (a, b) => `<div class="row"><span>${a}</span><div>${b}</div></div>`
+const pwa = createPWA({
+  promptEl: $('#pwa-prompt'),
+  homeBtn: $('#pwa-home-btn'),
+  show,
+  primary,
+  message,
+  onStateChange: (state) => {
+    if (modal === 'settings') {
+      const btn = panel.querySelector('[data-act="pwa:install"]')
+      if (btn && !state.showSettingsAction) btn.closest('.row')?.remove()
+    }
+  },
+})
 let guidePage = 0,
   touchGuide = matchMedia('(pointer:coarse)').matches
 async function controls() {
@@ -412,6 +430,12 @@ function settings() {
       )
       .join('') +
       row('Sound', `<button data-act="audio" class="plain">${prefs.audio ? 'On' : 'Off'}</button>`) +
+      (pwa.canShowSettingsAction()
+        ? row(
+            'Home Screen',
+            `<button data-act="pwa:install" class="plain pwa-settings-btn">${icon('download')} ${pwa.getActionLabel()}</button>`,
+          )
+        : '') +
       `<p class="mini">${game?.backend || 'Three.js · WebGPU / WebGL 2'}</p>` +
       '<p id="setting-note" role="status" hidden></p>' +
       primary('Done', 'close'),
@@ -559,11 +583,15 @@ addEventListener('vialattea:replay-ready', (e) => {
 async function act(value) {
   if (!value || loading) return
   const [a, b] = value.split(':')
-  if (a !== 'audio') {
+  if (a !== 'audio' && a !== 'pwa') {
     sound.unlock()
     sound.click()
   }
   switch (a) {
+    case 'pwa':
+      if (b === 'dismiss') pwa.dismissPrompt()
+      else if (b === 'install') await pwa.install()
+      return
     case 'trip':
       return openTrip(b)
     case 'reload':
@@ -741,6 +769,7 @@ async function act(value) {
       homeEl.hidden = false
       playEl.hidden = true
       document.body.classList.remove('playing')
+      pwa.syncUI()
       runSnow()
       break
     default:

@@ -1206,3 +1206,78 @@ body:has(.conversation[open]) :is(#play, #tools) {
     background: rgba(6, 20, 41, 0.68);
   }
 }
+
+/* Standalone PWA safe-area support and redundant fullscreen button cleanup */
+.pwa-standalone header,
+.pwa-standalone .brand {
+  top: max(5vh, calc(env(safe-area-inset-top) + 10px));
+}
+.pwa-standalone header {
+  right: max(var(--pad), calc(env(safe-area-inset-right) + 12px));
+}
+.pwa-standalone .brand {
+  left: max(var(--pad), calc(env(safe-area-inset-left) + 12px));
+}
+.pwa-standalone #home footer {
+  bottom: max(5vh, calc(env(safe-area-inset-bottom) + 12px));
+  left: max(var(--pad), calc(env(safe-area-inset-left) + 12px));
+  right: max(var(--pad), calc(env(safe-area-inset-right) + 12px));
+}
+.pwa-standalone .playing header {
+  top: max(10px, calc(env(safe-area-inset-top) + 8px));
+  right: max(10px, calc(env(safe-area-inset-right) + 10px));
+}
+.pwa-standalone .playing .place {
+  top: max(9px, calc(env(safe-area-inset-top) + 8px));
+  left: max(8px, calc(env(safe-area-inset-left) + 10px));
+}
+.pwa-standalone #home .splash {
+  left: max(8.5vw, calc(env(safe-area-inset-left) + 16px));
+}
+.pwa-standalone #touch {
+  bottom: max(15px, calc(env(safe-area-inset-bottom) + 10px));
+  left: max(15px, calc(env(safe-area-inset-left) + 10px));
+  right: max(15px, calc(env(safe-area-inset-right) + 10px));
+}
+.pwa-standalone.pwa-mobile #tools [data-act='full'],
+.pwa-standalone.pwa-ios #tools [data-act='full'] {
+  display: none;
+}
+@media (display-mode: standalone) {
+  header,
+  .brand {
+    top: max(5vh, calc(env(safe-area-inset-top) + 10px));
+  }
+  header {
+    right: max(var(--pad), calc(env(safe-area-inset-right) + 12px));
+  }
+  .brand {
+    left: max(var(--pad), calc(env(safe-area-inset-left) + 12px));
+  }
+  #home .splash {
+    left: max(8.5vw, calc(env(safe-area-inset-left) + 16px));
+  }
+  #home footer {
+    bottom: max(5vh, calc(env(safe-area-inset-bottom) + 12px));
+    left: max(var(--pad), calc(env(safe-area-inset-left) + 12px));
+    right: max(var(--pad), calc(env(safe-area-inset-right) + 12px));
+  }
+  .playing header {
+    top: max(10px, calc(env(safe-area-inset-top) + 8px));
+    right: max(10px, calc(env(safe-area-inset-right) + 10px));
+  }
+  .playing .place {
+    top: max(9px, calc(env(safe-area-inset-top) + 8px));
+    left: max(8px, calc(env(safe-area-inset-left) + 10px));
+  }
+  #touch {
+    bottom: max(15px, calc(env(safe-area-inset-bottom) + 10px));
+    left: max(15px, calc(env(safe-area-inset-left) + 10px));
+    right: max(15px, calc(env(safe-area-inset-right) + 10px));
+  }
+}
+@media (display-mode: standalone) and (pointer: coarse) {
+  #tools [data-act='full'] {
+    display: none;
+  }
+}

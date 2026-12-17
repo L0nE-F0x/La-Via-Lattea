@@ -22,6 +22,7 @@ const entryModules = new Set([
   'replay-contract.js',
   'holiday.js',
   'provisions.js',
+  'pwa.js',
 ])
 
 // On-demand title modals stay out of game-core so cold boot never fetches them.
