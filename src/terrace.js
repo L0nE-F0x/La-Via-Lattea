@@ -1,7 +1,60 @@
 import { Batch, clamp, mesh, solid } from './geometry.js'
+import { Craft, stone } from './craft.js'
+import { quoins, rect, rubbleWall, wall } from './stonework.js'
 import { bearing, wrap } from './routes.js'
 import { dressChalet } from './chalet.js'
 import { fallLine } from './motion.js'
+
+// The same chalet moves between sites. On steep pitches the rear of the
+// house can be ten metres above the snow even when the steps meet it.
+function foundations(ground, floor) {
+  const rock = new Craft(82)
+  function support(half, back, front, top, existingBottom, cellar = false) {
+    // Sample the whole rim in the rotated chalet frame. Bury the footing
+    // slightly to allow for the terrain mesh interpolating between samples.
+    function foot(x, z, dx, dz) {
+      let low = floor
+      for (let i = 0; i <= 14; i++) low = Math.min(low, ground(x + (dx * i) / 14, z + (dz * i) / 14))
+      return low - floor - 0.4
+    }
+    const z = (front + back) / 2
+    const depth = front - back
+    const rear = foot(-half, back, 2 * half, 0)
+    const left = foot(-half, back, 0, depth)
+    const right = foot(half, back, 0, depth)
+    const bottom = Math.min(rear, left, right, foot(-half, front, 2 * half, 0))
+    if (bottom >= existingBottom) return
+    rock.box(0x746e62, 0, (top + bottom) / 2, z, 2 * half, top - bottom, depth)
+    rock.box(0x938578, 0, top - 0.08, z, 2 * half + 0.24, 0.18, depth + 0.24)
+    function face(frame, span, low, bays) {
+      if (low > top - 0.2) return
+      const holes = []
+      // Small recessed grilles break up the tall downhill cellar wall.
+      for (const u of bays) {
+        const [x, , v] = frame.point(u, 0, 0)
+        if (ground(x, v) > floor - 3.8) continue
+        const panel = (color, y, d, w, h, depth) =>
+          rock.box(color, ...frame.point(u, y, d), w, h, depth, 0, Math.atan2(frame.n.x, frame.n.z))
+        holes.push(rect(u, -2.7, 1.42, 0.83))
+        panel(0x31281e, -2.7, 0.014, 1.44, 0.84, 0.04)
+        for (let i = -2; i <= 2; i++) panel(0x64412c, -2.7 + i * 0.14, 0.052, 1.3, 0.09, 0.068)
+        panel(0x948778, -2.25, 0.062, 1.76, 0.16, 0.25)
+        panel(0xb2a89b, -3.13, 0.08, 1.68, 0.14, 0.28)
+      }
+      rubbleWall(rock, frame, [-span, span], [low, top - 0.17], { size: 0.64, depth: 0.07, holes })
+    }
+    if (cellar) face(wall([0, 0, back], [-1, 0, 0]), half, rear, [-4, 0, 4])
+    for (const s of [-1, 1]) {
+      face(wall([s * half, 0, z], [0, 0, -s]), depth / 2, s < 0 ? left : right, cellar ? [-2, 2] : [])
+      quoins(rock, s * half, back, bottom, top - 0.17, s, -1, 0.42)
+    }
+  }
+  // Match the stone courses on the shell and the wider terrace. Overlap
+  // beneath the serving hatch so no daylight shows between the two.
+  support(6.1, -11.7, -3.7, -1.2, -4.2, true)
+  support(6.91, -3.93, 4.02, -2.5, -3.85)
+  return rock.p.length ? rock.geom() : null
+}
 
 // The chalet faces uphill. Keep the full deck above the snow and join it
 // to the uphill approach with steps sampled from the same height function
@@ -64,7 +117,7 @@ export function terraceAccess(hut, H) {
     })
     if (steps) {
       hut.remove(steps)
-      steps.geometry.dispose()
+      steps.traverse((part) => part.geometry.dispose())
     }
     // Each tread spans the full approach. Adjacent samples share the
     // same top edge so the wood follows the cross slope without gaps.
@@ -72,15 +125,22 @@ export function terraceAccess(hut, H) {
     if (street) b.box(0x736b63, 0, -4.48, 0, 13.72, 1.72, 7.72)
     for (let j = 0; j < Math.round(run / 0.3); j++) {
       const v = 4.15 + j * 0.3
+      // Tuck the first riser behind the recessed stonework at the deck edge.
+      const lap = j === 0 ? 0.16 : 0
       for (let u = -7; u < 7; u++) {
         const start = b.p.length
-        b.box(j % 2 ? 0x98603c : 0x794527, u + 0.5, -1.5, v, 1, 3, 0.3)
-        for (let k = start; k < b.p.length; k += 3) b.p[k + 1] += stepHeight(b.p[k], v) - hut.position.y
+        b.box(j % 2 ? 0x98603c : 0x794527, u + 0.5, -0.5, v - lap / 2, 1, 1, 0.3 + lap)
+        for (let k = start; k < b.p.length; k += 3) {
+          const y = b.p[k + 1] < 0 ? ground(b.p[k], b.p[k + 2]) - 0.4 : stepHeight(b.p[k], v)
+          b.p[k + 1] = y - hut.position.y
+        }
       }
     }
     const treads = b.geom()
     treads.computeVertexNormals()
     steps = mesh(treads, solid, hut)
+    const base = !street && foundations(ground, hut.position.y)
+    if (base) mesh(base, stone, steps)
     boxes.length = 0
     const add = (u, v, w, d) => boxes.push([x + u * c + v * s, z - u * s + v * c, w, d, r])
     add(0, -7.44, 12, 8.6)

@@ -1,8 +1,10 @@
 # Via Lattea handoff · 17 December 2026
 
-## Start here · Checkpoint 35
+## Start here · Checkpoint 36
 
-[Play Via Lattea](https://la-via-lattea.netlify.app/) · [Latest gameplay gallery](https://la-via-lattea.netlify.app/progress/#checkpoint-35) · [Phase 7 walkthrough](docs/phase7/README.md)
+[Play Via Lattea](https://la-via-lattea.netlify.app/) · [Latest gameplay gallery](https://la-via-lattea.netlify.app/progress/#checkpoint-36) · [Phase 7 walkthrough](docs/phase7/README.md)
+
+**Piste map → Chalets → La Tana della Volpe → Visit chalet** opens the menu on the terrace. Close it, back down the steps and head right across the piste for the view of the new foundations.
 
 **Phase 7 · Building materials** covers all nine bases. Choose **Plan a trip → Streets → Sestriere → Park by Surf Shoppe** and change the time with **T**. Check the glass from the street and the timber inside the shop. See [art sources, limitations and rebuild commands](docs/phase7/materials.md).
 
@@ -50,6 +52,11 @@ Commit each completed checkpoint and push it to [GitHub main](https://github.com
 ## Checkpoint history
 
 Everything below is a record of the project at the time of each checkpoint. Earlier “Next” notes, spending limits, filenames and branch tips may have been superseded. Use the roadmap and integration notes above for current work.
+
+## Checkpoint 36 · La Tana della Volpe
+
+- The slope drops about 10 m below the chalet’s back corner. Mountain chalets now extend the masonry where their fixed foundations fall short. The stairs follow the ground underneath each tread. The mapped position, deck height, tables and walking surface are unchanged.
+- All 695 tests passed, including a check for gaps above both terrain grids. WebGPU covered the original view across the piste. WebGL 2 covered the rear wall, walking down and back up the stairs, and lunch on the terrace. [Three views from play](https://la-via-lattea.netlify.app/progress/#checkpoint-36).
 
 ## Checkpoint 35 · Evening lights at Surf Shoppe
 

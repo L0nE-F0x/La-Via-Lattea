@@ -2,6 +2,12 @@
 
 [Play on Netlify](https://la-via-lattea.netlify.app/) · These browser captures show builds on this branch, which can be ahead of the live game. Open any picture for the full view.
 
+## 36 · La Tana della Volpe
+
+<a href="public/progress/36/volpe.webp"><img width="100%" src="public/progress/36/volpe.webp" alt="The stone foundation under La Tana della Volpe meets the piste at Borgata" /></a>
+
+Walk downhill from the terrace to see the cellar wall, then climb back up for polenta. [See the three views](https://la-via-lattea.netlify.app/progress/#checkpoint-36).
+
 ## 35 · Evening lights at Surf Shoppe
 
 <a href="public/progress/35/du-col.webp"><img width="100%" src="public/progress/35/du-col.webp" alt="Timber gables and glass balconies above the rental shop" /></a>
