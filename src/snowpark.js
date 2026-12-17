@@ -636,13 +636,24 @@ export function snowpark(view, atlas, world, { site = parkSite, now, tell = anno
     focus(foot, ...rest)
   }
   const center = at(line, (gate + shape.features.at(-1).lip) / 2)
+  const allBoxes = boxes.map((o) => o.box)
+  let minTop = Infinity
+  for (let i = 0; i < boxes.length; i++) if (boxes[i].top < minTop) minTop = boxes[i].top
+  const airBoxes = []
   return {
     shape,
     ride,
     height: shape.height,
     flags,
     // Solid objects near the rider's altitude.
-    boxes: (air) => boxes.filter((o) => air < o.top).map((o) => o.box),
+    boxes(air) {
+      if (air < minTop) return allBoxes
+      airBoxes.length = 0
+      for (let i = 0; i < boxes.length; i++) {
+        if (air < boxes[i].top) airBoxes.push(boxes[i].box)
+      }
+      return airBoxes
+    },
     update(p, t) {
       props.visible = distance(p, center) < 620
       clock.value = t % 628.318

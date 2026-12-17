@@ -17,6 +17,9 @@ function airWatch(emit) {
     last = null,
     crash = null,
     landed = null
+  const lastA = { time: 0, x: 0, z: 0, speed: 0, spin: 0, flip: 0 }
+  const lastB = { time: 0, x: 0, z: 0, speed: 0, spin: 0, flip: 0 }
+  let flipSlot = false
   function close(time, p, clean) {
     const { from } = jump
     const flip = Math.round(jump.flip / tau)
@@ -27,7 +30,7 @@ function airWatch(emit) {
         end: time,
         airtime,
         height: jump.height,
-        distance: distance([from.x, from.z], [p.x, p.z]),
+        distance: Math.hypot(from.x - p.x, from.z - p.z),
         speed: from.speed,
         spin: Math.round(jump.spin / Math.PI) * 180,
         flip,
@@ -57,13 +60,28 @@ function airWatch(emit) {
         jump = last = landed = null
         crash = null
       }
-      const moved = last ? distance([p.x, p.z], [last.x, last.z]) / (time - last.time) : 0
+      const moved = last ? Math.hypot(p.x - last.x, p.z - last.z) / (time - last.time) : 0
       const speed = effects?.speed ?? moved
-      const here = { time, x: p.x, z: p.z, speed, spin, flip: carve?.flip ?? 0 }
+      const here = (flipSlot = !flipSlot) ? lastA : lastB
+      here.time = time
+      here.x = p.x
+      here.z = p.z
+      here.speed = speed
+      here.spin = spin
+      here.flip = carve?.flip ?? 0
       // A pop off the end is still part of the slide. Preserve its real
       // pose on tape but leave the marker to the settled box result.
       const air = kind === 'board' && !fall && !carve?.boxExit ? (carve?.clearance ?? 0) : 0
-      if (air > 0) jump ??= { from: last ?? here, spin: 0, flip: 0, grab: 0, height: 0 }
+      if (air > 0 && !jump) {
+        const src = last ?? here
+        jump = {
+          from: { time: src.time, x: src.x, z: src.z, speed: src.speed },
+          spin: 0,
+          flip: 0,
+          grab: 0,
+          height: 0,
+        }
+      }
       if (jump && last) {
         const flip = carve?.flip ?? last.flip
         jump.spin += wrap(spin - last.spin)
@@ -96,12 +114,17 @@ export function createRecorder({ seconds = 45 } = {}) {
     lastFall = null
   let moments = [],
     cues = [],
+    cueHead = 0,
     scenery = [],
+    sceneryHead = 0,
     pending = []
   const row = (i) => (head + i) % capacity
   const time = (i) => data[row(i) * stride + T]
   const starts = (i) => data[row(i) * stride + CUT] === 1
-  let previous = null
+  const prevRec = { time: 0, x: 0, z: 0, kind: '', cut: false }
+  const frameScratch = {}
+  const fallScratch = {}
+  let hasPrev = false
 
   function emit(type, values) {
     const moment = { ...values, id: ++ids, type }
@@ -113,29 +136,56 @@ export function createRecorder({ seconds = 45 } = {}) {
   // A fast travel or a visit indoors moves the rider or the clock further
   // than anyone can ride. Lifts cover more ground when fast forwarding.
   function teleported({ time: now, p, kind }) {
-    if (!previous) return true
-    const dt = now - previous.time
-    const limit = 0.6 + dt * (kind === 'seat' || previous.kind === 'seat' ? 120 : 45)
-    return dt > 0.25 || distance([p.x, p.z], [previous.x, previous.z]) > limit
+    if (!hasPrev) return true
+    const dt = now - prevRec.time
+    const limit = 0.6 + dt * (kind === 'seat' || prevRec.kind === 'seat' ? 120 : 45)
+    return dt > 0.25 || Math.hypot(p.x - prevRec.x, p.z - prevRec.z) > limit
   }
 
   function forget() {
     const oldest = count ? time(0) : Infinity
-    const stale = (item) => (item.end ?? item.time) < oldest
-    while (cues.length && stale(cues[0])) cues.shift()
-    if (moments.some(stale)) moments = moments.filter((m) => !stale(m))
+    while (cues.length > cueHead && (cues[cueHead].end ?? cues[cueHead].time) < oldest) cueHead++
+    if (cueHead > 32 && cueHead * 2 >= cues.length) {
+      cues.splice(0, cueHead)
+      cueHead = 0
+    }
+    if (moments.length) {
+      let hasStale = false
+      for (let i = 0; i < moments.length; i++) {
+        const m = moments[i]
+        if ((m.end ?? m.time) < oldest) {
+          hasStale = true
+          break
+        }
+      }
+      if (hasStale) {
+        let w = 0
+        for (let i = 0; i < moments.length; i++) {
+          const m = moments[i]
+          if ((m.end ?? m.time) >= oldest) moments[w++] = m
+        }
+        moments.length = w
+      }
+    }
     // Keep the last note before the oldest frame, it still applies there.
-    while (scenery.length > 1 && scenery[1].time < oldest) scenery.shift()
+    while (scenery.length - sceneryHead > 1 && scenery[sceneryHead + 1].time < oldest) sceneryHead++
+    if (sceneryHead > 32 && sceneryHead * 2 >= scenery.length) {
+      scenery.splice(0, sceneryHead)
+      sceneryHead = 0
+    }
   }
 
   function clear() {
     head = count = 0
     guests.clear()
-    moments = []
-    cues = []
-    scenery = []
-    pending = []
-    previous = lastFall = null
+    moments.length = 0
+    cues.length = 0
+    cueHead = 0
+    scenery.length = 0
+    sceneryHead = 0
+    pending.length = 0
+    hasPrev = false
+    lastFall = null
     watch = airWatch(emit)
   }
 
@@ -171,13 +221,16 @@ export function createRecorder({ seconds = 45 } = {}) {
     // entries are replaced rather than edited as the rider moves, so it is
     // enough to note the references every few metres.
     frame(input, surroundings) {
-      if (previous && input.time < previous.time) clear()
+      if (hasPrev && input.time < prevRec.time) clear()
       // A fast display draws one simulation tick twice. Keep the later one.
-      const again = previous && input.time === previous.time
-      const cut = again ? previous.cut : teleported(input)
+      const again = hasPrev && input.time === prevRec.time
+      const cut = again ? prevRec.cut : teleported(input)
       // A burst can outlast its impact, but cannot follow a fast travel.
-      if (cut && previous && !again) {
-        for (const cue of cues) if (cue.end > previous.time) cue.end = previous.time
+      if (cut && hasPrev && !again) {
+        for (let i = cueHead; i < cues.length; i++) {
+          const cue = cues[i]
+          if (cue.end > prevRec.time) cue.end = prevRec.time
+        }
       }
       if (input.fall && input.fall !== lastFall) falls++
       lastFall = input.fall ?? null
@@ -190,30 +243,49 @@ export function createRecorder({ seconds = 45 } = {}) {
         }
         count++
       }
-      const fall = input.fall && { ...input.fall, id: falls }
-      writeFrame(data, row(count - 1), { ...input, fall, cut }, strings)
-      previous = { time: input.time, x: input.p.x, z: input.p.z, kind: input.kind, cut }
+      let fall = null
+      if (input.fall) {
+        for (const k in fallScratch) delete fallScratch[k]
+        Object.assign(fallScratch, input.fall)
+        fallScratch.id = falls
+        fall = fallScratch
+      }
+      for (const k in frameScratch) delete frameScratch[k]
+      Object.assign(frameScratch, input)
+      frameScratch.fall = fall
+      frameScratch.cut = cut
+      writeFrame(data, row(count - 1), frameScratch, strings)
+      hasPrev = true
+      prevRec.time = input.time
+      prevRec.x = input.p.x
+      prevRec.z = input.p.z
+      prevRec.kind = input.kind
+      prevRec.cut = cut
       if (!again) {
-        guests.record(
-          input.visitors,
-          input.time,
-          cut,
-          pending.some((p) => p.type === 'burst'),
-          time(0),
-        )
+        let hasBurst = false
+        for (let i = 0; i < pending.length; i++) {
+          if (pending[i].type === 'burst') {
+            hasBurst = true
+            break
+          }
+        }
+        guests.record(input.visitors, input.time, cut, hasBurst, time(0))
         watch.push(input, cut)
-        const note = scenery.at(-1)
-        if (surroundings && (cut || !note || distance(note.p, [input.p.x, input.p.z]) > 12))
+        const note = scenery.length > sceneryHead ? scenery[scenery.length - 1] : null
+        if (surroundings && (cut || !note || Math.hypot(note.p[0] - input.p.x, note.p[1] - input.p.z) > 12))
           scenery.push({ time: input.time, p: [input.p.x, input.p.z], ...surroundings(input.p) })
         forget()
       }
-      for (const { type, data, cue, lifetime } of pending) {
-        if (cue) cues.push({ type, time: input.time, end: input.time + lifetime, data })
-        else if (type === 'landing') watch.touch(data, input.time)
-        else if (type !== 'trick' || !watch.award(data, input.time))
-          emit(type, { ...data, time: input.time, end: input.time })
+      if (pending.length) {
+        for (let i = 0; i < pending.length; i++) {
+          const { type, data: payload, cue, lifetime } = pending[i]
+          if (cue) cues.push({ type, time: input.time, end: input.time + lifetime, data: payload })
+          else if (type === 'landing') watch.touch(payload, input.time)
+          else if (type !== 'trick' || !watch.award(payload, input.time))
+            emit(type, { ...payload, time: input.time, end: input.time })
+        }
+        pending.length = 0
       }
-      pending.length = 0
     },
 
     // 'trick' and 'landing' describe the jump that has just ended. Any other
@@ -245,8 +317,15 @@ export function createRecorder({ seconds = 45 } = {}) {
       const trees = new Map(),
         markers = new Map(),
         boxes = new Set()
-      const first = scenery.findLastIndex((note) => note.time <= start)
-      for (const note of scenery.slice(Math.max(0, first))) {
+      let first = sceneryHead
+      for (let i = scenery.length - 1; i >= sceneryHead; i--) {
+        if (scenery[i].time <= start) {
+          first = i
+          break
+        }
+      }
+      for (let i = first; i < scenery.length; i++) {
+        const note = scenery[i]
         if (note.time > end) break
         for (const tree of note.trees ?? []) trees.set(tree[0] + ' ' + tree[1] + ' ' + tree[2], tree)
         // Thin poles need only a place. The game sends them as solid boxes with five
@@ -259,7 +338,7 @@ export function createRecorder({ seconds = 45 } = {}) {
         data: frames,
         strings: [...strings.list],
         moments: moments.filter(inside).map((m) => ({ ...m })),
-        cues: cues.filter(inside),
+        cues: cues.slice(cueHead).filter(inside),
         guests: guests.capture(start, end),
         trees: [...trees.values()],
         boxes: [...boxes],

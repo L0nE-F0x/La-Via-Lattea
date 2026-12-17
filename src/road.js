@@ -1,4 +1,4 @@
-import { clamp, mix } from './geometry.js'
+import { clamp, mix } from './math.js'
 import { smooth } from './lift-system.js'
 import { at, prepare, smoothRoad } from './routes.js'
 
@@ -20,7 +20,23 @@ export function mountainRoad(points, survey) {
   const road = prepare({ p: smoothRoad(points) })
   const n = Math.ceil(road.len / 4)
   const step = road.len / n
-  const path = Array.from({ length: n + 1 }, (_, i) => at(road, step * i))
+  const path = new Array(n + 1)
+  const rp = road.p,
+    rs = road.s,
+    lastSeg = rp.length - 2
+  let seg = 0
+  for (let i = 0; i <= n; i++) {
+    const s = step * i
+    if (s <= 0) {
+      path[i] = rp[0]
+    } else if (s >= road.len) {
+      path[i] = rp[rp.length - 1]
+    } else {
+      while (seg < lastSeg && rs[seg + 1] < s) seg++
+      const t = (s - rs[seg]) / (rs[seg + 1] - rs[seg])
+      path[i] = [mix(rp[seg][0], rp[seg + 1][0], t), mix(rp[seg][1], rp[seg + 1][1], t)]
+    }
+  }
   const levels = path.map(([x, z]) => survey(x, z))
   for (const [start, end] of tunnels) {
     const low = survey(...at(road, start)),

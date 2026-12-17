@@ -1,4 +1,4 @@
-import { clamp } from './geometry.js'
+import { clamp } from './math.js'
 
 export const playerRadius = 0.42
 
@@ -53,10 +53,12 @@ export function sweepContact(from, to, trees, bodies, air = 0, dt = 0, startTime
 // Project a board or walker back to the edge of a solid footprint. The
 // distance along the face remains free, so a wall can be followed naturally.
 export function slideBox(point, [x, z, width, depth, rotation], margin = 0.33) {
-  const c = Math.cos(rotation),
-    s = Math.sin(rotation)
   const dx = point[0] - x,
     dz = point[1] - z
+  const reach = (width + depth) * 0.5 + margin * 1.42
+  if (dx > reach || dx < -reach || dz > reach || dz < -reach) return 0
+  const c = Math.cos(rotation),
+    s = Math.sin(rotation)
   const u = c * dx - s * dz,
     v = s * dx + c * dz
   const a = width * 0.5 + margin - Math.abs(u),
@@ -72,8 +74,9 @@ export function slideTree(point, [x, z, radius], extra = 0) {
   radius += extra
   const dx = point[0] - x,
     dz = point[1] - z
-  const d = Math.hypot(dx, dz)
-  if (d >= radius) return 0
+  const d2 = dx * dx + dz * dz
+  if (d2 >= radius * radius) return 0
+  const d = Math.sqrt(d2)
   point[0] = x + radius * (d ? dx / d : 1)
   point[1] = z + radius * (d ? dz / d : 0)
   return radius - d

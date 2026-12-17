@@ -44,11 +44,27 @@ function init() {
   const Context = window.AudioContext || window.webkitAudioContext
   if (!Context) return
   try {
+    // Allow iOS Safari playback even when the physical Ring/Silent switch is on.
+    if (typeof navigator !== 'undefined' && navigator.audioSession) {
+      navigator.audioSession.type = 'playback'
+    }
+  } catch {
+    // Ignore browsers where audioSession is read-only or restricted.
+  }
+  try {
     ctx = new Context({ latencyHint: 'interactive' })
   } catch {
     // Allow play and captions if the device has no audio output available.
     return
   }
+  ctx.addEventListener?.('statechange', () => {
+    // iOS Safari transitions AudioContext to 'interrupted' after calls, Siri or
+    // app switches; recover automatically when the page is foregrounded again.
+    if (!ctx || !enabled || document.hidden) return
+    if (ctx.state === 'interrupted' || ctx.state === 'suspended') {
+      ctx.resume().catch(() => {})
+    }
+  })
   master = ctx.createGain()
   const ceiling = ctx.createWaveShaper()
   // Unity through normal levels. Round off overlapping peaks below -2 dB.

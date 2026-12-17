@@ -118,19 +118,62 @@ const cafes = [
 ]
 const safe = (s) => String(s).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
 const pretty = (s) => s.replaceAll('_', ' ').replace(/\b\w/g, (c) => c.toUpperCase())
+const borderBounds = new WeakMap()
+function getBorderBounds(border) {
+  let cached = borderBounds.get(border)
+  if (cached) return cached
+  cached = border.map((p) => {
+    let minZ = Infinity,
+      maxZ = -Infinity,
+      minX = Infinity
+    for (let i = 0; i < p.length; i++) {
+      const px = p[i][0],
+        pz = p[i][1]
+      if (pz < minZ) minZ = pz
+      if (pz > maxZ) maxZ = pz
+      if (px < minX) minX = px
+    }
+    return [minZ, maxZ, minX]
+  })
+  borderBounds.set(border, cached)
+  return cached
+}
 function france(a, [x, z]) {
   if (z > 9500) return x < -4800
+  const bounds = getBorderBounds(a.border)
   let crossings = 0
-  for (const p of a.border)
+  for (let i = 0; i < a.border.length; i++) {
+    const b = bounds[i]
+    if (z < b[0] || z > b[1] || b[2] >= x) continue
+    const p = a.border[i]
     for (let j = 1; j < p.length; j++) {
-      const [u, v] = p[j - 1],
-        [U, W] = p[j]
-      if (v > z !== W > z && mix(u, U, (z - v) / (W - v)) < x) crossings++
+      const u = p[j - 1][0],
+        v = p[j - 1][1],
+        U = p[j][0],
+        W = p[j][1]
+      if (v > z !== W > z && u + ((U - u) * (z - v)) / (W - v) < x) crossings++
     }
+  }
   return crossings % 2 === 0
 }
-function closest(items, p, coord = (r) => r.p) {
-  return items.reduce((a, b) => (distance(p, coord(a)) < distance(p, coord(b)) ? a : b))
+function closest(items, p, coord) {
+  let best = items[0]
+  const px = p[0],
+    pz = p[1]
+  let q = coord ? coord(best) : best.p
+  let bestD2 = (q[0] - px) ** 2 + (q[1] - pz) ** 2
+  for (let i = 1; i < items.length; i++) {
+    const item = items[i]
+    q = coord ? coord(item) : item.p
+    const dx = q[0] - px,
+      dz = q[1] - pz
+    const d2 = dx * dx + dz * dz
+    if (d2 < bestD2) {
+      bestD2 = d2
+      best = item
+    }
+  }
+  return best
 }
 const options = (items, act, name, hint) =>
   items
@@ -177,6 +220,27 @@ export async function createGame(a, prefs, ui) {
   view.terrain.forestClear = (x, z) => plaza.clear(x, z) || !!clearForest?.(x, z)
   motor.obstacles.push(() => resort.boxes())
   districts.obstacles.push(() => resort.boxes())
+  const toastEl = $('#toast'),
+    touchEl = $('#touch'),
+    shortcutsEl = $('#shortcuts'),
+    resortTimeEl = $('#resortTime'),
+    placeEl = $('#place'),
+    tripTrackerEl = $('#tripTracker'),
+    objectiveEl = $('#objective'),
+    calloutEl = $('#callout'),
+    gaugeEl = $('#gauge'),
+    panelEl = $('#panel'),
+    radarCanvasEl = $('#radar canvas')
+  let viewW = innerWidth,
+    viewH = innerHeight
+  addEventListener(
+    'resize',
+    () => {
+      viewW = innerWidth
+      viewH = innerHeight
+    },
+    { passive: true },
+  )
   const journey = journeyPanel($('#journey'))
   let following = null
   view.setResort(world, a.lifts)
@@ -206,10 +270,47 @@ export async function createGame(a, prefs, ui) {
     )
   // At Ciclabile bassa the piste and SP23 share the same ledge.
   const boardFloor = (x, z) => Math.max(deck.height(x, z), valley.walk(x, z), districts.floor(x, z))
-  const floorAtPlayer = () => slide.floor(p, mode === 'walk' ? walkingFloor(...p) : boardFloor(...p))
-  const snowAtPlayer = () => slide.under ?? snow.sample(p, clock.hour)
+  let floorCacheX = NaN,
+    floorCacheZ = NaN,
+    floorCacheMode = '',
+    floorCacheHut = null,
+    floorCacheVal = 0
+  let snowCacheX = NaN,
+    snowCacheZ = NaN,
+    snowCacheHour = NaN,
+    snowCacheVal = null
+  const floorAtPlayer = () => {
+    if (
+      !slide.sliding &&
+      p[0] === floorCacheX &&
+      p[1] === floorCacheZ &&
+      mode === floorCacheMode &&
+      localHut === floorCacheHut
+    )
+      return floorCacheVal
+    const val = slide.floor(p, mode === 'walk' ? walkingFloor(p[0], p[1]) : boardFloor(p[0], p[1]))
+    floorCacheX = p[0]
+    floorCacheZ = p[1]
+    floorCacheMode = mode
+    floorCacheHut = localHut
+    floorCacheVal = val
+    return val
+  }
+  const snowAtPlayer = () => {
+    if (slide.under) return slide.under
+    if (p[0] === snowCacheX && p[1] === snowCacheZ && clock.hour === snowCacheHour) return snowCacheVal
+    snowCacheX = p[0]
+    snowCacheZ = p[1]
+    snowCacheHour = clock.hour
+    return (snowCacheVal = snow.sample(p, clock.hour))
+  }
   const gradient = (d) => slide.slope(p, d) ?? fallLine(boardFloor, p, d)
   const towers = a.towers.map(([x, z, , radius]) => [x, z, radius + playerRadius])
+  const towerContacts = a.towers.map(([x, z, , radius]) => [x, z, radius + 0.35])
+  const parkSiteInfo = park.shape.site
+  const parkMidX = (parkSiteInfo.startPoint[0] + parkSiteInfo.endPoint[0]) * 0.5
+  const parkMidZ = (parkSiteInfo.startPoint[1] + parkSiteInfo.endPoint[1]) * 0.5
+  const boxBounds = box.shape.bounds
   let pausedResort = null
   // A 45-second clip can reach back beyond the draw distance of the park.
   // Reposition the scenery without rolling the live resort clock back.
@@ -266,7 +367,7 @@ export async function createGame(a, prefs, ui) {
   wideShortcuts.addEventListener('change', () => {
     if (mode === 'ride') hudKeys()
   })
-  const stick = thumbstick($('#touch'), ui.paused)
+  const stick = thumbstick(touchEl, ui.paused)
   let body = motion(0),
     change = null,
     pin = null,
@@ -317,6 +418,7 @@ export async function createGame(a, prefs, ui) {
     lastGate = -120,
     lastSchool = -60,
     keys = new Set(),
+    heldButtons = new Map(),
     pendingJump = false,
     pendingGrab = 0,
     pendingFlip = 0,
@@ -329,6 +431,124 @@ export async function createGame(a, prefs, ui) {
   let crossSlope = 0,
     chosen = null
   let attempt = 0
+  let lastFrX = Infinity,
+    lastFrZ = Infinity
+  let lastHintRun = null,
+    lastHintSeg = 1
+  function nearestHint(line, q) {
+    if (!line.s) prepare(line)
+    const pts = line.p
+    const len = pts.length
+    const x = q[0],
+      z = q[1]
+    if (line === lastHintRun && lastHintSeg >= 1 && lastHintSeg < len) {
+      const lo = Math.max(1, lastHintSeg - 6)
+      const hi = Math.min(len - 1, lastHintSeg + 6)
+      let best = Infinity,
+        bestI = lo,
+        s = 0
+      for (let i = lo; i <= hi; i++) {
+        const a0 = pts[i - 1][0],
+          b0 = pts[i - 1][1]
+        const u = pts[i][0] - a0,
+          v = pts[i][1] - b0
+        const t = clamp(((x - a0) * u + (z - b0) * v) / (u * u + v * v || 1))
+        const d = (x - a0 - t * u) ** 2 + (z - b0 - t * v) ** 2
+        if (d < best) {
+          best = d
+          bestI = i
+          s = mix(line.s[i - 1], line.s[i], t)
+        }
+      }
+      if (best < 225 && (bestI > lo || lo === 1) && (bestI < hi || hi === len - 1)) {
+        lastHintSeg = bestI
+        return { line, s, d: Math.sqrt(best) }
+      }
+    }
+    let best = Infinity,
+      bestI = 1,
+      s = 0
+    for (let i = 1; i < len; i++) {
+      const a0 = pts[i - 1][0],
+        b0 = pts[i - 1][1]
+      const u = pts[i][0] - a0,
+        v = pts[i][1] - b0
+      const t = clamp(((x - a0) * u + (z - b0) * v) / (u * u + v * v || 1))
+      const d = (x - a0 - t * u) ** 2 + (z - b0 - t * v) ** 2
+      if (d < best) {
+        best = d
+        bestI = i
+        s = mix(line.s[i - 1], line.s[i], t)
+      }
+    }
+    lastHintRun = line
+    lastHintSeg = bestI
+    return { line, s, d: Math.sqrt(best) }
+  }
+  const telBufs = [
+    { p: [0, 0] },
+    { p: [0, 0] },
+  ]
+  let telSlot = 0,
+    lastTelMs = -Infinity,
+    lastTelMode = '',
+    lastTelAir = false,
+    lastTelFall = false,
+    lastTelLanding = false,
+    lastTelScore = 0,
+    lastTelBoxId = undefined
+  function emitTelemetry(surface, floorHeight, slopeObj) {
+    if (!ui.onTelemetry || following || ui.paused()) return
+    const nowMs = performance.now()
+    const fast = mode === 'ride' || mode === 'skate'
+    const inAir = air > 0.04
+    const hasFall = Boolean(fall)
+    const hasLanding = Boolean(body.landing)
+    const boxId = slide.result?.id
+    const urgent =
+      lastTelMs < 0 ||
+      mode !== lastTelMode ||
+      inAir !== lastTelAir ||
+      hasFall !== lastTelFall ||
+      hasLanding !== lastTelLanding ||
+      Boolean(body.landing?.settled) ||
+      score !== lastTelScore ||
+      boxId !== lastTelBoxId
+    if (!urgent && nowMs - lastTelMs < (fast ? 32 : 100)) return
+    lastTelMs = nowMs
+    lastTelMode = mode
+    lastTelAir = inAir
+    lastTelFall = hasFall
+    lastTelLanding = hasLanding
+    lastTelScore = score
+    lastTelBoxId = boxId
+    const snap = telBufs[(telSlot ^= 1)]
+    snap.p[0] = p[0]
+    snap.p[1] = p[1]
+    snap.rot = yaw
+    snap.mode = mode
+    snap.time = time
+    snap.speed = speed
+    snap.surface = surface ? surface.kind : 'groomed'
+    snap.pitch = slopeObj ? Math.round((Math.atan(slopeObj.grade) * 180) / Math.PI) : 0
+    snap.air = air
+    snap.switch = body.switch
+    snap.spin = body.spin
+    snap.flip = body.flip
+    snap.landing = body.landing ? { ...body.landing } : null
+    snap.park = park.shape.site
+    snap.boxResult = slide.result ? { ...slide.result } : null
+    snap.score = score
+    snap.wipeout = fall ? { kind: fall.kind, age: fall.age, impact: fall.impact } : null
+    snap.height = floorHeight
+    snap.camYaw = camYaw + viewOffset
+    snap.hour = clock.hour
+    snap.lift = ride?.l.name ?? queue?.st.l.name
+    snap.departure = queue?.r.seq ?? ride?.seq
+    snap.direction = ride?.dir
+    snap.route = !free ? run?.name : null
+    ui.onTelemetry(snap)
+  }
   const pos = () => ({ p, rot: yaw, route: mode === 'ride' && !free ? run : null, s: routeS, pin })
   const onBoard = () => mode === 'ride' || mode === 'skate'
   const snapshot = (details = false) => ({
@@ -410,9 +630,9 @@ export async function createGame(a, prefs, ui) {
   })
   function toast(text) {
     clearTimeout(popupTimer)
-    $('#toast').innerHTML = text
-    $('#toast').classList.add('show')
-    popupTimer = setTimeout(() => $('#toast').classList.remove('show'), 3450)
+    toastEl.innerHTML = text
+    toastEl.classList.add('show')
+    popupTimer = setTimeout(() => toastEl.classList.remove('show'), 3450)
   }
   function say(key, dialog = false) {
     const line = sound.speak(key, fr)
@@ -438,6 +658,12 @@ export async function createGame(a, prefs, ui) {
     // Keyup still runs while a menu is open. Keep the brake or direction
     // held across a pause, but never carry a jump or grab into a new mode.
     for (const key of keys) if (!keepMovement || !movementKeys.has(key)) keys.delete(key)
+    for (const [pid, key] of heldButtons) {
+      if (!keepMovement || !movementKeys.has(key)) {
+        keys.delete(key)
+        heldButtons.delete(pid)
+      }
+    }
     if (!keepStick) stick.reset()
     charge = jumpUntil = pendingGrab = pendingFlip = 0
     hop.cancel()
@@ -479,9 +705,12 @@ export async function createGame(a, prefs, ui) {
     nextHUD = 0
     interact = ''
     fr = france(a, q)
+    lastFrX = q[0]
+    lastFrZ = q[1]
+    lastHintRun = null
     routeClock = 0
     if (!changingGear || !onBoard()) tilt = crossSlope = 0
-    $('#toast').classList.remove('show')
+    toastEl.classList.remove('show')
     hudKeys()
   }
   function hudKeys() {
@@ -556,7 +785,7 @@ export async function createGame(a, prefs, ui) {
         ['F', 'Leave table'],
       ],
     }[controls]
-    $('#shortcuts').innerHTML = def.map(([k, v]) => `<span><kbd>${k}</kbd>${v}</span>`).join('')
+    shortcutsEl.innerHTML = def.map(([k, v]) => `<span><kbd>${k}</kbd>${v}</span>`).join('')
     const buttons = {
       inside: [' ', 'f'],
       walk: [' ', 'l', 'c', 'f'],
@@ -589,13 +818,21 @@ export async function createGame(a, prefs, ui) {
       mode === 'walk' || mode === 'inside' || mode === 'ride' || mode === 'drive' || loose
         ? '<button class="stick" aria-label="Drag to move or steer"></button>'
         : ''
-    const touch = $('#touch')
+    for (const [pid, k] of heldButtons) {
+      if (!buttons.includes(k)) {
+        release(k)
+        heldButtons.delete(pid)
+      }
+    }
     const actions = buttons.map((k) => `<button data-key="${k}">${names[k]}</button>`).join('')
     // Replacing the thumbstick itself breaks an active pointer capture.
-    if (joystick && touch.querySelector('.stick')) {
-      touch.querySelectorAll('[data-key]').forEach((button) => button.remove())
-      touch.insertAdjacentHTML('beforeend', actions)
-    } else touch.innerHTML = joystick + actions
+    if (joystick && touchEl.querySelector('.stick')) {
+      touchEl.querySelectorAll('[data-key]').forEach((button) => button.remove())
+      touchEl.insertAdjacentHTML('beforeend', actions)
+    } else {
+      if (!joystick && touchEl.querySelector('.stick')) stick.reset()
+      touchEl.innerHTML = joystick + actions
+    }
   }
   function setArea(ar) {
     area = ar
@@ -962,14 +1199,15 @@ export async function createGame(a, prefs, ui) {
     portrait.t += dt
     pose(0.08 * Math.sin(portrait.t * 2), 0, 0, 0, 0, 0, portrait.t, false, undefined, true)
     const scale = root.scale.y
-    const level = root.getWorldPosition(V()).y - (seated ? 0.32 : 0)
-    const stacked = innerWidth < 660 || innerWidth < innerHeight
+    const level = root.getWorldPosition(guestPosVec).y - (seated ? 0.32 : 0)
+    const stacked = viewW < 660 || viewW < viewH
     const [x, z] = point(contact, heading, (seated ? -1.29 : -1.57) * scale)
     const offset = stacked ? 0 : Math.min(view.camera.aspect * 0.177, 0.44) * scale
     const [u, v] = point(contact, heading - Math.PI / 2, offset)
-    const aim = V(u, level + (stacked ? 1.29 : 1.45) * scale, v)
-    const eye = V(x, level + 1.52 * scale, z)
-    view.draw(V(p[0], deck.height(...p), p[1]), 'none', aim, eye, heading, 0, 0, 0, 0, 0, 0)
+    guestAimVec.set(u, level + (stacked ? 1.29 : 1.45) * scale, v)
+    guestEyeVec.set(x, level + 1.52 * scale, z)
+    guestFocusVec.set(p[0], deck.height(p[0], p[1]), p[1])
+    view.draw(guestFocusVec, 'none', guestAimVec, guestEyeVec, heading, 0, 0, 0, 0, 0, 0)
   }
   function chat() {
     if (!guest) return
@@ -1747,19 +1985,23 @@ export async function createGame(a, prefs, ui) {
   })
   addEventListener('keyup', (e) => release(e.key.toLowerCase()))
   addEventListener('blur', () => clear())
-  $('#touch').addEventListener('click', (e) => {
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) clear()
+  })
+  touchEl.addEventListener('click', (e) => {
     const k = e.target.dataset.key
     if (['l', 'c', 'f', 'r', 'v'].includes(k)) {
       press(k)
       release(k)
     }
   })
-  const heldButtons = new Map()
   addEventListener('pointerdown', (e) => {
     if (ui.paused()) return
     const k = e.target.dataset.key
     if (k && !['l', 'c', 'f', 'r', 'v'].includes(k)) {
-      e.target.setPointerCapture(e.pointerId)
+      try {
+        e.target.setPointerCapture?.(e.pointerId)
+      } catch {}
       heldButtons.set(e.pointerId, k)
       press(k)
     } else if (e.target.id === 'game' && !e.altKey) {
@@ -1767,7 +2009,7 @@ export async function createGame(a, prefs, ui) {
         // A plain mouse already looks around. One click enables unlimited
         // travel in browsers that support pointer lock.
         if (e.button === 0 && !document.pointerLockElement) e.target.requestPointerLock?.()?.catch?.(() => {})
-      } else drag = [e.clientX, e.clientY, viewOffset, lookUp, e.pointerId]
+      } else if (!drag) drag = [e.clientX, e.clientY, viewOffset, lookUp, e.pointerId]
     }
   })
   addEventListener('pointermove', (e) => {
@@ -1791,7 +2033,7 @@ export async function createGame(a, prefs, ui) {
     } else return
     lookDelay = time + 2
   })
-  for (const key of ['pointerup', 'pointercancel'])
+  for (const key of ['pointerup', 'pointercancel', 'lostpointercapture'])
     addEventListener(key, (e) => {
       const k = heldButtons.get(e.pointerId)
       if (k) {
@@ -1804,6 +2046,43 @@ export async function createGame(a, prefs, ui) {
       }
     })
   const footprint = (obj, w, d) => [obj.position.x, obj.position.z, w, d, obj.rotation.y]
+  const boothFoot = [0, 0, 4.1, 3.06, 0]
+  const carFoot = [0, 0, 2.07, 4.4, 0]
+  const solidsBuf = []
+  const wallsBuf = []
+  const guestDownBuf = [0, 0, 0]
+  const playerVec = V(),
+    camVec = V(),
+    aimVec = V(),
+    guestPosVec = V(),
+    guestFocusVec = V(),
+    guestAimVec = V(),
+    guestEyeVec = V()
+  const soundPayload = {
+    mode: 'walk',
+    speed: 0,
+    air: 0,
+    surface: null,
+    board: false,
+    edge: 0,
+    slip: 0,
+    sliding: false,
+    altitude: 0,
+    storm: false,
+    cabin: false,
+    span: 0,
+    clearing: 0,
+    station: false,
+    cafe: 0,
+    bodies: null,
+    p: null,
+    yaw: 0,
+    dt: 0,
+  }
+  function pushList(dst, src) {
+    if (!src) return
+    for (let i = 0; i < src.length; i++) dst.push(src[i])
+  }
   function crash(hit, impact) {
     change = null
     park.ride.clear()
@@ -1820,32 +2099,54 @@ export async function createGame(a, prefs, ui) {
     landingSpray = null
     nextHUD = 0
     interact = ''
-    $('#toast').classList.remove('show')
+    toastEl.classList.remove('show')
   }
   function solids(extra = 0) {
-    const booth = footprint(counter, 4.1, 3.06),
-      car = footprint(vehicle, 2.07, 4.4)
-    const objects = [
-      booth,
-      car,
-      ...deck.boxes,
-      ...world.lanes,
-      ...town.posts,
-      ...valley.posts,
-      ...motor.posts,
-      ...motor.boxes,
-      ...districts.boxes,
-      ...plaza.boxes,
-      ...(mode === 'walk' ? [] : plaza.rideBoxes),
-      ...resort.boxes(),
-      ...park.boxes(air),
-      ...box.boxes(air),
-      ...slide.walls(p, air),
-    ]
-    avoid(p, world.solids, view.trunks, objects, air, extra)
-    for (const [x, z, , radius] of a.towers) slideTree(p, [x, z, radius + 0.35], extra)
-    if (counter.visible) for (const { contact } of counter.userData.guests) slideTree(p, contact, extra)
-    if (air < 1.6) for (const boots of world.traffic.platform) slideTree(p, boots, extra)
+    boothFoot[0] = counter.position.x
+    boothFoot[1] = counter.position.z
+    boothFoot[4] = counter.rotation.y
+    carFoot[0] = vehicle.position.x
+    carFoot[1] = vehicle.position.z
+    carFoot[4] = vehicle.rotation.y
+    solidsBuf.length = 0
+    solidsBuf.push(boothFoot, carFoot)
+    pushList(solidsBuf, deck.boxes)
+    pushList(solidsBuf, world.lanes)
+    pushList(solidsBuf, town.posts)
+    pushList(solidsBuf, valley.posts)
+    pushList(solidsBuf, motor.posts)
+    pushList(solidsBuf, motor.boxes)
+    pushList(solidsBuf, districts.boxes)
+    pushList(solidsBuf, plaza.boxes)
+    if (mode !== 'walk') pushList(solidsBuf, plaza.rideBoxes)
+    pushList(solidsBuf, resort.boxes())
+    if (Math.abs(p[0] - parkMidX) < 350 && Math.abs(p[1] - parkMidZ) < 350)
+      pushList(solidsBuf, park.boxes(air))
+    if (
+      p[0] > boxBounds[0] - 40 &&
+      p[0] < boxBounds[2] + 40 &&
+      p[1] > boxBounds[1] - 40 &&
+      p[1] < boxBounds[3] + 40
+    ) {
+      pushList(solidsBuf, box.boxes(air))
+      pushList(solidsBuf, slide.walls(p, air))
+    }
+    avoid(p, world.solids, view.trunks, solidsBuf, air, extra)
+    const px = p[0],
+      pz = p[1]
+    for (let i = 0; i < towerContacts.length; i++) {
+      const tc = towerContacts[i]
+      const r = tc[2] + extra
+      if (Math.abs(px - tc[0]) < r && Math.abs(pz - tc[1]) < r) slideTree(p, tc, extra)
+    }
+    if (counter.visible) {
+      const cGuests = counter.userData.guests
+      for (let i = 0; i < cGuests.length; i++) slideTree(p, cGuests[i].contact, extra)
+    }
+    if (air < 1.6) {
+      const platform = world.traffic.platform
+      for (let i = 0; i < platform.length; i++) slideTree(p, platform[i], extra)
+    }
   }
   function contacts(dt) {
     const previous = p
@@ -1897,7 +2198,12 @@ export async function createGame(a, prefs, ui) {
     const extra = 0.46 * fall.tilt
     if (!air) {
       for (const guest of fx.bodies) {
-        if (guest.down) slideTree(p, [guest.x, guest.z, guest.radius + playerRadius], extra * 0.6)
+        if (guest.down) {
+          guestDownBuf[0] = guest.x
+          guestDownBuf[1] = guest.z
+          guestDownBuf[2] = guest.radius + playerRadius
+          slideTree(p, guestDownBuf, extra * 0.6)
+        }
       }
     }
     solids(extra)
@@ -2129,7 +2435,7 @@ export async function createGame(a, prefs, ui) {
       edge = body.edge
       body.compression = mix(body.compression, body.push * 0.24, ease(15, dt))
     } else if (mode === 'ride') {
-      const n = nearest(run, p)
+      const n = nearestHint(run, p)
       if (!free) routeS = n.s
       if (chosen && n.s >= chosen.exit - 1.2 && n.d < 14 && !air) {
         follow(chosen)
@@ -2274,10 +2580,14 @@ export async function createGame(a, prefs, ui) {
       toast('Returned to base')
       return
     }
-    if (france(a, p) !== fr) {
-      fr = !fr
-      if (mode === 'drive') toast(fr ? 'Bienvenue en France' : 'Benvenuti in Italia')
-      else say(fr ? 'welcome' : 'hello')
+    if (Math.abs(p[0] - lastFrX) + Math.abs(p[1] - lastFrZ) > 2) {
+      lastFrX = p[0]
+      lastFrZ = p[1]
+      if (france(a, p) !== fr) {
+        fr = !fr
+        if (mode === 'drive') toast(fr ? 'Bienvenue en France' : 'Benvenuti in Italia')
+        else say(fr ? 'welcome' : 'hello')
+      }
     }
     if (mode === 'walk' || mode === 'meal' || queue || (mode === 'ride' && speed <= 0.8 && !change)) return
     if (!drag && time > lookDelay && !ride) {
@@ -2292,6 +2602,24 @@ export async function createGame(a, prefs, ui) {
   function pitch() {
     return Math.round((Math.atan(gradient().grade) * 180) / Math.PI)
   }
+  let placeMiniEl = null,
+    placeTitleEl = null,
+    placeBalEl = null,
+    lastPlaceMini = '',
+    lastPlaceTitle = '',
+    lastPlaceBal = '',
+    lastClockText = '',
+    lastTripHidden = null,
+    lastTripText = '',
+    lastObjHtml = null
+  let gaugeActive = false,
+    gaugeStrongEl = null,
+    gaugeUnitNode = null,
+    gaugeSmallEl = null,
+    gaugeProgEl = null,
+    lastGaugeVal = '',
+    lastGaugeSmall = null,
+    lastGaugeCharge = -1
   function hud(surface) {
     const walking = mode === 'walk',
       skating = mode === 'skate',
@@ -2308,7 +2636,11 @@ export async function createGame(a, prefs, ui) {
     if (cafe !== localHut && d < 250) placeHut(cafe)
     if (walking && area !== near && distance(near.p, p) < 55) setArea(near)
     const nearTown = distance(p, near.p) < 105
-    $('#resortTime').textContent = clockText(clock.hour)
+    const nextClock = clockText(clock.hour)
+    if (nextClock !== lastClockText) {
+      resortTimeEl.textContent = nextClock
+      lastClockText = nextClock
+    }
     const title = driver
       ? driver.street || area.name
       : gateway
@@ -2345,10 +2677,33 @@ export async function createGame(a, prefs, ui) {
                             ? exitLift.name
                             : near.name
     const h = Math.round(ride ? ride.pose.y : mode === 'drive' ? asphalt(...p) : floorAtPlayer() + air)
-    $('#place').innerHTML =
-      `<div class="mini">${fr ? 'France' : 'Italy'} · ${h.toLocaleString('en-US')} m</div><h3>${safe(title)}</h3><div class="balance">${holiday.mode === 'free' ? 'Free ride' : pass ? (holiday.active && currentTrip.until > currentTrip.day ? 'Lift pass' : 'Day pass') : 'No pass'} · €${money} · ${score} pts</div>`
-    const tracker = $('#tripTracker')
-    tracker.hidden = !holiday.active
+    if (!placeMiniEl) {
+      placeMiniEl = document.createElement('div')
+      placeMiniEl.className = 'mini'
+      placeTitleEl = document.createElement('h3')
+      placeBalEl = document.createElement('div')
+      placeBalEl.className = 'balance'
+      placeEl.replaceChildren(placeMiniEl, placeTitleEl, placeBalEl)
+    }
+    const nextMini = `${fr ? 'France' : 'Italy'} · ${h.toLocaleString('en-US')} m`
+    if (nextMini !== lastPlaceMini) {
+      placeMiniEl.textContent = nextMini
+      lastPlaceMini = nextMini
+    }
+    if (title !== lastPlaceTitle) {
+      placeTitleEl.textContent = title
+      lastPlaceTitle = title
+    }
+    const nextBal = `${holiday.mode === 'free' ? 'Free ride' : pass ? (holiday.active && currentTrip.until > currentTrip.day ? 'Lift pass' : 'Day pass') : 'No pass'} · €${money} · ${score} pts`
+    if (nextBal !== lastPlaceBal) {
+      placeBalEl.textContent = nextBal
+      lastPlaceBal = nextBal
+    }
+    const nextTripHidden = !holiday.active
+    if (nextTripHidden !== lastTripHidden) {
+      tripTrackerEl.hidden = nextTripHidden
+      lastTripHidden = nextTripHidden
+    }
     if (holiday.active) {
       const t = currentTrip
       const status =
@@ -2361,7 +2716,11 @@ export async function createGame(a, prefs, ui) {
               : t.setup
                 ? boardProfiles[t.setup.board].name
                 : 'My trip'
-      tracker.textContent = `Day ${t.day} · ${status} · ${Math.ceil(t.energy)}%`
+      const nextTripText = `Day ${t.day} · ${status} · ${Math.ceil(t.energy)}%`
+      if (nextTripText !== lastTripText) {
+        tripTrackerEl.textContent = nextTripText
+        lastTripText = nextTripText
+      }
     }
     let prompt = '',
       sub = ''
@@ -2523,10 +2882,11 @@ export async function createGame(a, prefs, ui) {
     } else if (queue) {
       const wait = queue.r.at - clock.now
       if (queue.scanned) {
-        $('#shortcuts span:first-child').hidden = true
+        if (shortcutsEl.firstElementChild) shortcutsEl.firstElementChild.hidden = true
         if (wait <= gateLead) {
-          $('#shortcuts span:last-child').hidden = true
-          $('#touch [data-key="f"]').hidden = true
+          if (shortcutsEl.lastElementChild) shortcutsEl.lastElementChild.hidden = true
+          const fBtn = touchEl.querySelector('[data-key="f"]')
+          if (fBtn) fBtn.hidden = true
         }
       }
       const ahead = queue.ready ? 0 : Math.max(0, Math.floor((wait - gateLead) / queue.st.l.ops.spacing))
@@ -2582,7 +2942,20 @@ export async function createGame(a, prefs, ui) {
       interact = bites ? 'eat' : 'leave'
       prompt = bites ? 'Enjoy ' + meal + ' · ' + bites : 'Leave table'
     }
-    const hint = $('#objective')
+    let progressFraction = -1
+    if (mode === 'lift' || (mode === 'drive' && !driver)) {
+      const lift = mode === 'lift'
+      progressFraction = gateway
+        ? Math.abs(routeS - gateway.start) / gateway.distance
+        : lift
+          ? ride.dir > 0
+            ? ride.s / ride.l.len
+            : 1 - ride.s / ride.l.len
+          : driveDir === 1
+            ? routeS / road.len
+            : 1 - routeS / road.len
+    }
+    const hint = objectiveEl
     if (hint.firstElementChild?.matches('button') && sub.startsWith('<button')) {
       const current = hint.firstElementChild
       current.firstElementChild.textContent = branch.side === 'left' ? '←' : '→'
@@ -2592,7 +2965,8 @@ export async function createGame(a, prefs, ui) {
         ' · ' +
         Math.max(0, Math.round(branch.exit - routeS)) +
         ' m'
-    } else if (hint.querySelector('.direction') && sub.startsWith('<span class="direction"')) {
+      lastObjHtml = null
+    } else if (hint.firstElementChild?.classList.contains('direction') && sub.startsWith('<span class="direction"')) {
       // Keep the dismiss button under the user's pointer between HUD updates.
       const direction = hint.firstElementChild
       const target = pin || cafe
@@ -2600,20 +2974,82 @@ export async function createGame(a, prefs, ui) {
         'rotate(' + wrap(camYaw + viewOffset - bearing(p, target.p)) + 'rad)'
       direction.childNodes[1].textContent = target.name + ' · ' + Math.round(distance(p, target.p)) + ' m'
       if (!!direction.querySelector('button') !== !!pin) hint.innerHTML = sub
-    } else hint.innerHTML = sub
-    const callout = $('#callout'),
+      lastObjHtml = null
+    } else if (progressFraction >= 0 && hint.firstElementChild?.tagName === 'PROGRESS' && sub.startsWith('<progress')) {
+      hint.firstElementChild.value = progressFraction
+      const pctText = ` ${Math.round(progressFraction * 100)}%`
+      if (hint.lastChild && hint.lastChild.nodeValue !== pctText) hint.lastChild.nodeValue = pctText
+      lastObjHtml = null
+    } else if (sub !== lastObjHtml) {
+      hint.innerHTML = sub
+      lastObjHtml = sub
+    }
+    const callout = calloutEl,
       html = prompt ? `<button data-act="interact"><kbd>E</kbd>${safe(prompt)}</button>` : ''
     if (callout.dataset.content !== html) {
       callout.classList.toggle('skip', interact === 'skip' || !!outing)
       callout.innerHTML = html
       callout.dataset.content = html
     }
-    $('#gauge').innerHTML =
-      mode === 'drive' || riding || skating
-        ? `<strong>${speed < -0.05 ? 'R ' : ''}${Math.round(Math.abs(speed) * 3.6)}</strong> km/h${skating ? '<small>One foot</small>' : riding ? `<small>${pitch()}° · ${surface.kind}${body.switch ? ' · Switch' : ''}</small>` : ''}${charge ? '<progress value="' + charge + '" max=".75"></progress>' : ''}`
-        : ''
+    if (mode === 'drive' || riding || skating) {
+      if (!gaugeActive) {
+        if (!gaugeStrongEl) {
+          gaugeStrongEl = document.createElement('strong')
+          gaugeUnitNode = document.createTextNode(' km/h')
+        }
+        gaugeEl.replaceChildren(gaugeStrongEl, gaugeUnitNode)
+        gaugeActive = true
+        lastGaugeVal = ''
+        lastGaugeSmall = null
+        lastGaugeCharge = -1
+      }
+      const nextVal = `${speed < -0.05 ? 'R ' : ''}${Math.round(Math.abs(speed) * 3.6)}`
+      if (nextVal !== lastGaugeVal) {
+        gaugeStrongEl.textContent = nextVal
+        lastGaugeVal = nextVal
+      }
+      const nextSmall = skating
+        ? 'One foot'
+        : riding
+          ? `${pitch()}° · ${surface.kind}${body.switch ? ' · Switch' : ''}`
+          : null
+      if (nextSmall !== null) {
+        if (!gaugeSmallEl) gaugeSmallEl = document.createElement('small')
+        if (gaugeSmallEl.parentNode !== gaugeEl) {
+          if (gaugeProgEl && gaugeProgEl.parentNode === gaugeEl) gaugeEl.insertBefore(gaugeSmallEl, gaugeProgEl)
+          else gaugeEl.appendChild(gaugeSmallEl)
+        }
+        if (nextSmall !== lastGaugeSmall) {
+          gaugeSmallEl.textContent = nextSmall
+          lastGaugeSmall = nextSmall
+        }
+      } else if (gaugeSmallEl && gaugeSmallEl.parentNode === gaugeEl) {
+        gaugeSmallEl.remove()
+        lastGaugeSmall = null
+      }
+      if (charge) {
+        if (!gaugeProgEl) {
+          gaugeProgEl = document.createElement('progress')
+          gaugeProgEl.max = 0.75
+        }
+        if (gaugeProgEl.parentNode !== gaugeEl) gaugeEl.appendChild(gaugeProgEl)
+        if (charge !== lastGaugeCharge) {
+          gaugeProgEl.value = charge
+          lastGaugeCharge = charge
+        }
+      } else if (gaugeProgEl && gaugeProgEl.parentNode === gaugeEl) {
+        gaugeProgEl.remove()
+        lastGaugeCharge = -1
+      }
+    } else if (gaugeActive || gaugeEl.firstChild) {
+      gaugeEl.textContent = ''
+      gaugeActive = false
+      lastGaugeVal = ''
+      lastGaugeSmall = null
+      lastGaugeCharge = -1
+    }
     if (driver || gateway)
-      townRadar($('#radar canvas'), driver ?? { p, yaw }, driver ? road : motor, town, gateway ? road : null)
+      townRadar(radarCanvasEl, driver ?? { p, yaw }, driver ? road : motor, town, gateway ? road : null)
     else ui.drawRadar(a, pos())
   }
   function stopFollowing() {
@@ -2749,7 +3185,9 @@ export async function createGame(a, prefs, ui) {
         hud(surface)
         nextHUD = time + 0.14
       }
-      sound.update({ mode, speed: 0, air: 0, altitude: H(...p), surface, p, yaw, dt })
+      const alt = H(p[0], p[1])
+      sound.update({ mode, speed: 0, air: 0, altitude: alt, surface, p, yaw, dt })
+      emitTelemetry(surface, alt, null)
       return
     }
     if (room) {
@@ -2765,6 +3203,7 @@ export async function createGame(a, prefs, ui) {
         nextHUD = time + 0.14
       }
       sound.update({ mode, speed, air, altitude: 0, cafe: Number(room.door.kind === 'cafe') })
+      emitTelemetry(outside, floorAtPlayer(), null)
       return
     }
     const walk = mode === 'walk',
@@ -2801,7 +3240,7 @@ export async function createGame(a, prefs, ui) {
         : sitting
           ? hut.position.y
           : standing + (riding ? 0.008 + snow.pisteHeight(...p) : 0.025)
-    const player = V(p[0], h + air, p[1])
+    const player = playerVec.set(p[0], h + air, p[1])
     const rot = lift ? ride.pose.yaw : yaw + (riding ? body.slip : 0)
     const carve = mode === 'ride' && !fall ? slide.pose(carvePose(body), body) : null
     if (carve && slide.dropping) carve.boxExit = true
@@ -2895,8 +3334,8 @@ export async function createGame(a, prefs, ui) {
     const grade = riding || unloading ? slopeAhead(H, p, r) * (riding ? 1 : clearing) : 0
     cameraSlope = followSlope(cameraSlope, grade, dt)
     const first = prefs.camera === 'First person' && !sitting
-    const cam = V(),
-      aim = V()
+    const cam = camVec,
+      aim = aimVec
     let widen = 0
     if (first) {
       if (chase.range) chase = {}
@@ -2914,17 +3353,27 @@ export async function createGame(a, prefs, ui) {
         z,
       )
     } else if (walk || riding) {
-      const walls = [
-        footprint(counter, 4.1, 3.06),
-        footprint(vehicle, 2.07, 4.4),
-        ...deck.boxes.slice(0, 1),
-        ...world.barriers,
-        ...plaza.cameraBoxes,
-        ...motor.boxes,
-        ...districts.boxes,
-        ...resort.boxes(),
-        ...box.boxes(0),
-      ]
+      boothFoot[0] = counter.position.x
+      boothFoot[1] = counter.position.z
+      boothFoot[4] = counter.rotation.y
+      carFoot[0] = vehicle.position.x
+      carFoot[1] = vehicle.position.z
+      carFoot[4] = vehicle.rotation.y
+      wallsBuf.length = 0
+      wallsBuf.push(boothFoot, carFoot)
+      if (deck.boxes.length) wallsBuf.push(deck.boxes[0])
+      pushList(wallsBuf, world.barriers)
+      pushList(wallsBuf, plaza.cameraBoxes)
+      pushList(wallsBuf, motor.boxes)
+      pushList(wallsBuf, districts.boxes)
+      pushList(wallsBuf, resort.boxes())
+      if (
+        p[0] > boxBounds[0] - 40 &&
+        p[0] < boxBounds[2] + 40 &&
+        p[1] > boxBounds[1] - 40 &&
+        p[1] < boxBounds[3] + 40
+      )
+        pushList(wallsBuf, box.boxes(0))
       const shot = chaseView(chase, dt, {
         p,
         angle: r,
@@ -2940,7 +3389,7 @@ export async function createGame(a, prefs, ui) {
         skating: mode === 'skate',
         lookUp,
         boxes: world.solids,
-        walls,
+        walls: wallsBuf,
         trees: view.trunks,
         towers,
       })
@@ -2965,13 +3414,11 @@ export async function createGame(a, prefs, ui) {
         range = mix(range, Math.min(range, clearance), smooth(-14, -2, tunnelDepth(routeS)))
       }
       if (driver) {
-        const clearance = clearRange(
-          p,
-          r,
-          range,
-          [...world.solids, ...motor.boxes, ...districts.boxes],
-          view.trunks,
-        )
+        wallsBuf.length = 0
+        pushList(wallsBuf, world.solids)
+        pushList(wallsBuf, motor.boxes)
+        pushList(wallsBuf, districts.boxes)
+        const clearance = clearRange(p, r, range, wallsBuf, view.trunks)
         range = Math.max(1.8, clearance)
       }
       if (unloading) chase.range = range
@@ -3107,27 +3554,27 @@ export async function createGame(a, prefs, ui) {
       nextHUD = time + 0.14
     }
     // Contact sounds follow the same foot, edge and camera as this frame.
-    sound.update({
-      mode,
-      speed,
-      air,
-      surface,
-      board: riding || unloading || gliding || (surfaceLift && !carpet),
-      edge: cut,
-      slip: body.slip + body.skidAngle,
-      sliding: !!fall,
-      altitude: h,
-      storm: prefs.weather === 'Snowfall',
-      cabin: lift && (gondola || tram),
-      span: onLine,
-      clearing,
-      station: clock.open && !!nearGate,
-      cafe: Math.max(localHut ? smooth(20, 5, distance(p, localHut.p)) : 0, walk ? resort.cafeLevel(p) : 0),
-      bodies: !fall && (walk || riding) ? fx.bodies : null,
-      p,
-      yaw: r,
-      dt,
-    })
+    soundPayload.mode = mode
+    soundPayload.speed = speed
+    soundPayload.air = air
+    soundPayload.surface = surface
+    soundPayload.board = riding || unloading || gliding || (surfaceLift && !carpet)
+    soundPayload.edge = cut
+    soundPayload.slip = body.slip + body.skidAngle
+    soundPayload.sliding = !!fall
+    soundPayload.altitude = h
+    soundPayload.storm = prefs.weather === 'Snowfall'
+    soundPayload.cabin = lift && (gondola || tram)
+    soundPayload.span = onLine
+    soundPayload.clearing = clearing
+    soundPayload.station = clock.open && !!nearGate
+    soundPayload.cafe = Math.max(localHut ? smooth(20, 5, distance(p, localHut.p)) : 0, walk ? resort.cafeLevel(p) : 0)
+    soundPayload.bodies = !fall && (walk || riding) ? fx.bodies : null
+    soundPayload.p = p
+    soundPayload.yaw = r
+    soundPayload.dt = dt
+    sound.update(soundPayload)
+    emitTelemetry(surface, floor, slope)
   }
   let started = false,
     last,
@@ -3150,7 +3597,8 @@ export async function createGame(a, prefs, ui) {
       replay.frame(dt)
       return
     }
-    if (ui.paused() && $('#panel').matches('.conversation[open]')) {
+    const paused = ui.paused()
+    if (paused && panelEl.open && panelEl.classList.contains('conversation')) {
       showGuest(dt)
       return
     }
@@ -3160,7 +3608,7 @@ export async function createGame(a, prefs, ui) {
       view.camera.updateProjectionMatrix()
       portrait = null
     }
-    if (ui.paused()) return
+    if (paused) return
     const prev = time
     accumulator += following ? Math.min(0.12, dt * journey.rate) : dt
     while (accumulator >= tick) {

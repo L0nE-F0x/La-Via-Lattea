@@ -43,6 +43,20 @@ export function createReplay({
   const frame = emptyFrame()
   const shot = { eye: V(), aim: V(), fov: 50, shot: 0, camera: 'ridden' }
   const centre = V()
+  const runBuf = {
+    yaw: 0,
+    mode: '',
+    speed: 0,
+    edge: 0,
+    air: 0,
+    slip: 0,
+    groomed: false,
+    open: false,
+    hour: 0,
+    surface: null,
+  }
+  const drawIn = { first: false, fov: 50, effects: null, time: 0, visitors: null }
+  const homePos = [0, 0]
   let run = null,
     scene = null
 
@@ -71,15 +85,21 @@ export function createReplay({
   })
 
   view.draw = (...args) => {
-    const input = { first: prefs.camera === 'First person', fov: view.camera.fov, effects: run }
-    drawInputs.forEach((name, i) => (input[name] = args[i]))
+    drawIn.first = prefs.camera === 'First person'
+    drawIn.fov = view.camera.fov
+    drawIn.effects = run
+    for (let i = 0; i < drawInputs.length; i++) drawIn[drawInputs[i]] = args[i]
     // Only the player's own time orders the tape. A conversation redraws the
     // scene with a frozen clock, which overwrites nothing worth keeping.
-    input.time = input.clock
-    input.visitors = scene?.visitors
-    if (input.kind !== 'none' && Number.isFinite(input.time)) recorder.frame(input, surroundings)
+    drawIn.time = drawIn.clock
+    drawIn.visitors = scene?.visitors
+    if (drawIn.kind !== 'none' && Number.isFinite(drawIn.time)) recorder.frame(drawIn, surroundings)
     run = null
-    if (input.p) home = [input.p.x, input.p.z]
+    if (drawIn.p) {
+      homePos[0] = drawIn.p.x
+      homePos[1] = drawIn.p.z
+      home = homePos
+    }
     return draw(...args)
   }
 
@@ -92,7 +112,17 @@ export function createReplay({
     scene = fx
     const tapped = (...args) => {
       const [, yaw, mode, , pace, edge, air, slip, groomed, open, hour, surface, landing] = args
-      run = { yaw, mode, speed: pace, edge, air, slip, groomed, open, hour, surface }
+      runBuf.yaw = yaw
+      runBuf.mode = mode
+      runBuf.speed = pace
+      runBuf.edge = edge
+      runBuf.air = air
+      runBuf.slip = slip
+      runBuf.groomed = groomed
+      runBuf.open = open
+      runBuf.hour = hour
+      runBuf.surface = surface
+      run = runBuf
       if (landing) recorder.cue('landing', { ...landing, p: [...landing.p] })
       return fx(...args)
     }

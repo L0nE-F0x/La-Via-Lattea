@@ -179,7 +179,9 @@ function lerp(a, b, t) {
  */
 export function createTelemetryReplayBuffer({ maxDuration = MAX_BUFFER_SECONDS } = {}) {
   const frames = []
+  let frameHead = 0
   const markers = []
+  let markerHead = 0
   let active = false
   let playing = false
   let currentTime = 0
@@ -197,20 +199,30 @@ export function createTelemetryReplayBuffer({ maxDuration = MAX_BUFFER_SECONDS }
 
   function trimToWindow(latestTime) {
     const cutoff = latestTime - maxDuration
-    while (frames.length > 2 && frames[0].time < cutoff) frames.shift()
-    const firstTime = frames.length ? frames[0].time : cutoff
-    while (markers.length && markers[0].time < firstTime - 0.5) markers.shift()
+    while (frames.length - frameHead > 2 && frames[frameHead].time < cutoff) frameHead++
+    if (frameHead > 64 && frameHead * 2 >= frames.length) {
+      frames.splice(0, frameHead)
+      frameHead = 0
+    }
+    const firstTime = frames.length > frameHead ? frames[frameHead].time : cutoff
+    while (markers.length > markerHead && markers[markerHead].time < firstTime - 0.5) markerHead++
+    if (markerHead > 32 && markerHead * 2 >= markers.length) {
+      markers.splice(0, markerHead)
+      markerHead = 0
+    }
   }
 
   function recordFrame(sample) {
     if (active || !sample || !Number.isFinite(Number(sample.time))) return
     const t = Number(sample.time)
-    if (frames.length) {
+    if (frames.length > frameHead) {
       const last = frames[frames.length - 1]
       if (t < last.time - 0.05) {
         // Simulation reset
         frames.length = 0
+        frameHead = 0
         markers.length = 0
+        markerHead = 0
         loopStart = loopEnd = null
       } else if (t - last.time < MIN_SAMPLE_INTERVAL) {
         return
@@ -239,20 +251,28 @@ export function createTelemetryReplayBuffer({ maxDuration = MAX_BUFFER_SECONDS }
   }
 
   function addMarker(raw) {
-    const m = normalizeMarker(raw, markers.length)
+    const count = markers.length - markerHead
+    const m = normalizeMarker(raw, count)
     if (!m) return null
     markers.push(m)
-    if (markers.length > 60) markers.shift()
+    if (markers.length - markerHead > 60) {
+      markerHead++
+      if (markerHead > 32 && markerHead * 2 >= markers.length) {
+        markers.splice(0, markerHead)
+        markerHead = 0
+      }
+    }
     if (active) notify()
     return m
   }
 
   function sampleAt(timeSec) {
-    if (!frames.length) return null
-    if (frames.length === 1 || timeSec <= frames[0].time) return { ...frames[0] }
+    const count = frames.length - frameHead
+    if (!count) return null
+    if (count === 1 || timeSec <= frames[frameHead].time) return { ...frames[frameHead] }
     const last = frames[frames.length - 1]
     if (timeSec >= last.time) return { ...last }
-    let lo = 0
+    let lo = frameHead
     let hi = frames.length - 1
     while (lo + 1 < hi) {
       const mid = (lo + hi) >> 1
@@ -275,20 +295,21 @@ export function createTelemetryReplayBuffer({ maxDuration = MAX_BUFFER_SECONDS }
   }
 
   function bounds() {
-    if (!frames.length) return { startTime: 0, endTime: 0 }
-    return { startTime: frames[0].time, endTime: frames[frames.length - 1].time }
+    if (frames.length <= frameHead) return { startTime: 0, endTime: 0 }
+    return { startTime: frames[frameHead].time, endTime: frames[frames.length - 1].time }
   }
 
   function getState() {
     const { startTime, endTime } = bounds()
     const t = clamp(currentTime, startTime, endTime)
+    const frameCount = frames.length - frameHead
     return normalizeReplayState(
       {
         active,
         playing,
         isLiveEngine: false,
         engineName: 'Telemetry timeline',
-        canReplay: frames.length >= 2 && endTime - startTime >= 0.05,
+        canReplay: frameCount >= 2 && endTime - startTime >= 0.05,
         startTime,
         endTime,
         currentTime: t,
@@ -299,9 +320,9 @@ export function createTelemetryReplayBuffer({ maxDuration = MAX_BUFFER_SECONDS }
         loopStart,
         loopEnd,
         fps: DEFAULT_FPS,
-        frameCount: frames.length,
+        frameCount,
         telemetry: sampleAt(t),
-        markers,
+        markers: markerHead ? markers.slice(markerHead) : markers,
       },
       { isLiveEngine: false },
     )
@@ -426,7 +447,9 @@ export function createTelemetryReplayBuffer({ maxDuration = MAX_BUFFER_SECONDS }
 
   function clear() {
     frames.length = 0
+    frameHead = 0
     markers.length = 0
+    markerHead = 0
     loopStart = loopEnd = null
     active = playing = false
     currentTime = 0
@@ -436,8 +459,9 @@ export function createTelemetryReplayBuffer({ maxDuration = MAX_BUFFER_SECONDS }
   return {
     recordFrame,
     addMarker,
+    isActive: () => active,
     getState,
-    getMarkers: () => markers.map((m) => ({ ...m })),
+    getMarkers: () => markers.slice(markerHead).map((m) => ({ ...m })),
     getCameras: () => DEFAULT_REPLAY_CAMERAS.map((c) => ({ ...c })),
     enter,
     exit,
@@ -715,6 +739,17 @@ export function createReplayAdapter({ engine = null, fallback = null } = {}) {
     return jumpToMarker(prev, leadInSec)
   }
 
+  function isActive() {
+    if (!live) {
+      if (!fallback) return false
+      if (typeof fallback.isActive === 'function') return Boolean(fallback.isActive())
+      return Boolean(readRaw(fallback).active)
+    }
+    if (typeof live.isActive === 'function') return Boolean(live.isActive())
+    if (live.source && typeof live.source.active === 'boolean') return live.source.active
+    return Boolean(readRaw(live).active)
+  }
+
   function tick(dtSec) {
     if (!live) {
       fallback?.tick?.(dtSec)
@@ -724,18 +759,19 @@ export function createReplayAdapter({ engine = null, fallback = null } = {}) {
       live.tick(dtSec)
     }
     // Enforce A-B loop range even if the live engine doesn't implement setLoopRange natively
-    const s = getState()
-    if (s.active && s.playing && s.loopStart !== null && s.loopEnd !== null && !live.setLoopRange) {
-      if (s.currentTime >= s.loopEnd) {
-        if (s.loop) seek(s.loopStart)
-        else pause()
+    if (!live.setLoopRange && localLoopStart !== null && localLoopEnd !== null && isActive()) {
+      const s = getState()
+      if (s.active && s.playing && s.loopStart !== null && s.loopEnd !== null) {
+        if (s.currentTime >= s.loopEnd) {
+          if (s.loop) seek(s.loopStart)
+          else pause()
+        }
       }
     }
   }
 
   function blocksSimulation() {
-    const s = getState()
-    if (!s.active) return false
+    if (!isActive()) return false
     if (!live) return true
     if (typeof live.blocksSimulation === 'function') return Boolean(live.blocksSimulation())
     if (typeof live.blocksSimulation === 'boolean') return live.blocksSimulation
@@ -748,6 +784,7 @@ export function createReplayAdapter({ engine = null, fallback = null } = {}) {
     get isLiveEngine() {
       return Boolean(live)
     },
+    isActive,
     getState,
     enter,
     exit,

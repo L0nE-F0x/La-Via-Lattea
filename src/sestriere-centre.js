@@ -1,5 +1,5 @@
 import { centreRoads, viaPinerolo, viaLouset, fraiteveSquare, kandaharLot } from './centre-survey.js'
-import { clamp, mix } from './geometry.js'
+import { clamp, mix } from './math.js'
 import { lotEdge } from './kandahar.js'
 import { point, prepare, smoothRoad } from './routes.js'
 import { paveStreets } from './town-lanes.js'

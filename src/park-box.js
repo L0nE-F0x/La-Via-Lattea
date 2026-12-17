@@ -550,13 +550,24 @@ export function parkBox(view, atlas, world, { site = boxSite, size = boxSize, no
     focus(spot, on && gap < 0.3 ? 'none' : kind, heading, ...rest)
   }
   const middle = shape.place(size.length / 2)
+  const allPosts = posts.map((o) => o.box)
+  let minTop = Infinity
+  for (let i = 0; i < posts.length; i++) if (posts[i].top < minTop) minTop = posts[i].top
+  const airPosts = []
   return {
     shape,
     ride,
     height: shape.height,
     flags,
     // Posts near the rider's altitude, for contacts and for the cameras.
-    boxes: (air) => posts.filter((o) => air < o.top).map((o) => o.box),
+    boxes(air) {
+      if (air < minTop) return allPosts
+      airPosts.length = 0
+      for (let i = 0; i < posts.length; i++) {
+        if (air < posts[i].top) airPosts.push(posts[i].box)
+      }
+      return airPosts
+    },
     update(p) {
       root.visible = distance(p, middle) < 620
     },

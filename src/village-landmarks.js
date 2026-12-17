@@ -32,7 +32,22 @@ export function createVillageLandmarks(view, atlas, world = null) {
   const root = group(scene)
   root.name = 'VillageLandmarks'
 
-  const built = resolved.map((place) => buildVillageLandmark(place, surface, materials, root))
+  const builtSlots = new Array(resolved.length).fill(null)
+
+  function ensureBuilt(index) {
+    let item = builtSlots[index]
+    if (!item) {
+      item = buildVillageLandmark(resolved[index], surface, materials, root)
+      item.root.visible = false
+      builtSlots[index] = item
+    }
+    return item
+  }
+
+  function ensureAll() {
+    for (let i = 0; i < resolved.length; i++) ensureBuilt(i)
+    return builtSlots
+  }
 
   const places = resolved.map((place) => ({
     area: place.area,
@@ -70,8 +85,14 @@ export function createVillageLandmarks(view, atlas, world = null) {
     const hourAngle = -((((h % 12) + 12) % 12) / 12) * Math.PI * 2
     const minAngle = -(((h % 1) + 1) % 1) * Math.PI * 2
 
-    for (const item of built) {
-      const dist = p ? distance(p, item.place.p) : 0
+    for (let i = 0; i < resolved.length; i++) {
+      const place = resolved[i]
+      const dist = p ? distance(p, place.p) : 0
+      let item = builtSlots[i]
+      if (!item) {
+        if (dist >= DRAW_RANGE + 150) continue
+        item = ensureBuilt(i)
+      }
       const visible = dist < DRAW_RANGE
       item.root.visible = visible
       if (!visible) continue
@@ -108,19 +129,7 @@ export function createVillageLandmarks(view, atlas, world = null) {
     materials.dispose()
   }
 
-  const stats = {
-    materialCount: 11,
-    landmarks: built.map((b) => ({
-      area: b.place.area,
-      name: b.place.name,
-      style: b.place.style,
-      drawCount: b.drawCount,
-      lightCount: b.lightCount,
-      clockCount: b.clockCount,
-      windowTriangles: b.windowTriangles,
-      signQuads: b.signQuads,
-    })),
-  }
+  let cachedStats = null
 
   return {
     places,
@@ -130,8 +139,27 @@ export function createVillageLandmarks(view, atlas, world = null) {
     update,
     group: root,
     materials,
-    built,
-    stats,
+    get built() {
+      return ensureAll()
+    },
+    get stats() {
+      if (!cachedStats) {
+        cachedStats = {
+          materialCount: 11,
+          landmarks: ensureAll().map((b) => ({
+            area: b.place.area,
+            name: b.place.name,
+            style: b.place.style,
+            drawCount: b.drawCount,
+            lightCount: b.lightCount,
+            clockCount: b.clockCount,
+            windowTriangles: b.windowTriangles,
+            signQuads: b.signQuads,
+          })),
+        }
+      }
+      return cachedStats
+    },
     dispose,
   }
 }

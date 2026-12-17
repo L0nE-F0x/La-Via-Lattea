@@ -9,6 +9,26 @@ import { distance, nearest, at } from './routes.js'
 import { boxSite, parkRun, parkSite } from './park-shape.js'
 
 const relief = new Image()
+const polyBounds = new WeakMap()
+function boundsOf(pts) {
+  let b = polyBounds.get(pts)
+  if (b) return b
+  let minX = Infinity,
+    maxX = -Infinity,
+    minZ = Infinity,
+    maxZ = -Infinity
+  for (let i = 0; i < pts.length; i++) {
+    const px = pts[i][0],
+      pz = pts[i][1]
+    if (px < minX) minX = px
+    if (px > maxX) maxX = px
+    if (pz < minZ) minZ = pz
+    if (pz > maxZ) maxZ = pz
+  }
+  b = [minX, maxX, minZ, maxZ]
+  polyBounds.set(pts, b)
+  return b
+}
 const colors = ['#4ed797', '#329afe', '#ff525c', '#171d2c', '#f59f43']
 const types = ['Beginner', 'Blue', 'Red', 'Black', 'Itinerary']
 const shortTypes = ['Green', 'Blue', 'Red', 'Black', 'Off-piste']
@@ -198,10 +218,24 @@ function paint(c, a, x, z, scale, opts = {}) {
   c.fillStyle = '#12273c'
   c.fillRect(0, 0, w, h)
 
-  const project = ([X, Z]) => [(X - x) * scale + w / 2, (Z - z) * scale + h / 2]
+  const halfW = w * 0.5,
+    halfH = h * 0.5
+  const pad = 60 / scale
+  const visMinX = x - halfW / scale - pad,
+    visMaxX = x + halfW / scale + pad
+  const visMinZ = z - halfH / scale - pad,
+    visMaxZ = z + halfH / scale + pad
+
+  const project = ([X, Z]) => [(X - x) * scale + halfW, (Z - z) * scale + halfH]
+  const visiblePoly = (pts) => {
+    if (!pts || pts.length < 2) return false
+    const b = boundsOf(pts)
+    return !(b[1] < visMinX || b[0] > visMaxX || b[3] < visMinZ || b[2] > visMaxZ)
+  }
 
   if (relief.naturalWidth) {
-    const [rx, ry] = project([-32768, -24576])
+    const rx = (-32768 - x) * scale + halfW
+    const ry = (-24576 - z) * scale + halfH
     c.drawImage(relief, rx, ry, 49152 * scale, 49152 * scale)
   }
 
@@ -210,24 +244,29 @@ function paint(c, a, x, z, scale, opts = {}) {
   c.lineJoin = 'round'
   c.lineCap = 'round'
 
-  function path(p, col, size, dash = null) {
+  function path(p, col, size, dash = null, cull = true) {
     if (!p || p.length < 2) return
+    if (cull && !visiblePoly(p)) return
     if (dash) c.setLineDash(dash)
     c.strokeStyle = col
     c.lineWidth = size
     c.beginPath()
-    const [x0, y0] = project(p[0])
-    c.moveTo(x0, y0)
+    const p0 = p[0]
+    c.moveTo((p0[0] - x) * scale + halfW, (p0[1] - z) * scale + halfH)
     for (let i = 1; i < p.length; i++) {
-      const [px, py] = project(p[i])
-      c.lineTo(px, py)
+      const pi = p[i]
+      c.lineTo((pi[0] - x) * scale + halfW, (pi[1] - z) * scale + halfH)
     }
     c.stroke()
     if (dash) c.setLineDash([])
   }
 
   function dot(p, col, r, strokeCol = null, strokeW = 0) {
-    const [u, v] = project(p)
+    const px = p[0],
+      pz = p[1]
+    if (px < visMinX || px > visMaxX || pz < visMinZ || pz > visMaxZ) return
+    const u = (px - x) * scale + halfW
+    const v = (pz - z) * scale + halfH
     c.beginPath()
     c.arc(u, v, r, 0, Math.PI * 2)
     if (col) {
@@ -245,8 +284,12 @@ function paint(c, a, x, z, scale, opts = {}) {
     if (!pts || pts.length < 2) return
     let acc = spacingPx * 0.55
     for (let i = 1; i < pts.length; i++) {
-      const [ax, ay] = project(pts[i - 1])
-      const [bx, by] = project(pts[i])
+      const a0 = pts[i - 1],
+        b0 = pts[i]
+      const ax = (a0[0] - x) * scale + halfW,
+        ay = (a0[1] - z) * scale + halfH
+      const bx = (b0[0] - x) * scale + halfW,
+        by = (b0[1] - z) * scale + halfH
       const seg = Math.hypot(bx - ax, by - ay)
       if (seg < 1) continue
       const ang = Math.atan2(by - ay, bx - ax)
@@ -301,9 +344,13 @@ function paint(c, a, x, z, scale, opts = {}) {
 
   if (scale > 0.24 && Math.abs(x) < 500 + w / scale && Math.abs(z - 200) < 500 + h / scale) {
     function fill(p, color) {
+      if (!visiblePoly(p)) return
       c.fillStyle = color
       c.beginPath()
-      for (const v of p) c.lineTo(...project(v))
+      for (let i = 0; i < p.length; i++) {
+        const v = p[i]
+        c.lineTo((v[0] - x) * scale + halfW, (v[1] - z) * scale + halfH)
+      }
       c.closePath()
       c.fill()
     }
@@ -319,16 +366,17 @@ function paint(c, a, x, z, scale, opts = {}) {
   const filteringRuns = !compact && tab === 'runs' && diffFilter !== null
 
   for (const r of a.runs) {
+    if (!visiblePoly(r.p)) continue
     const dimmed = filteringRuns && r.diff !== diffFilter
     const isBlack = r.diff === 3
     if (dimmed) c.globalAlpha = 0.2
     const wLine = filteringRuns && !dimmed ? size * 1.25 : size
     if (isBlack) {
-      path(r.p, 'rgba(190, 216, 244, 0.65)', wLine + (compact ? 3.2 : 2.2))
-      path(r.p, '#141c2b', wLine)
+      path(r.p, 'rgba(190, 216, 244, 0.65)', wLine + (compact ? 3.2 : 2.2), null, false)
+      path(r.p, '#141c2b', wLine, null, false)
     } else {
-      if (!compact && scale > 0.1) path(r.p, 'rgba(7, 19, 34, 0.42)', wLine + 1.5)
-      path(r.p, colors[r.diff], wLine)
+      if (!compact && scale > 0.1) path(r.p, 'rgba(7, 19, 34, 0.42)', wLine + 1.5, null, false)
+      path(r.p, colors[r.diff], wLine, null, false)
     }
     if (dimmed) c.globalAlpha = 1
   }
@@ -337,8 +385,9 @@ function paint(c, a, x, z, scale, opts = {}) {
   const liftW = compact ? 3 : Math.min(2.4, 1.2 + scale * 2.5)
   const stationR = compact ? 4.6 : Math.min(3.8, 1.8 + scale * 4.5)
   for (const l of a.lifts) {
-    path(l.p, 'rgba(8, 22, 37, 0.48)', liftW + (compact ? 2 : 1.4))
-    path(l.p, '#e7f2ff', liftW)
+    if (!visiblePoly(l.p)) continue
+    path(l.p, 'rgba(8, 22, 37, 0.48)', liftW + (compact ? 2 : 1.4), null, false)
+    path(l.p, '#e7f2ff', liftW, null, false)
     if (!compact && scale > 0.14 && l.p.length >= 2) {
       const [ax, ay] = project(l.p[0])
       const [bx, by] = project(l.p.at(-1))
@@ -779,23 +828,111 @@ function paint(c, a, x, z, scale, opts = {}) {
   }
 }
 
+let radarCanvas = null,
+  radarCtx = null,
+  radarBtn = null
+const lastRadar = {
+  x: NaN,
+  z: NaN,
+  rot: NaN,
+  route: null,
+  s: NaN,
+  pinX: NaN,
+  pinZ: NaN,
+  w: -1,
+  h: -1,
+  reliefReady: false,
+}
+const pinRouteCache = {
+  atlas: null,
+  pinX: NaN,
+  pinZ: NaN,
+  fromX: NaN,
+  fromZ: NaN,
+  route: null,
+}
+relief.onload = () => {
+  lastRadar.w = -1
+}
+
 export function drawRadar(a, pos) {
   if (!relief.src) relief.src = './relief.png'
   ensurePrepared(a)
-  const canvas = document.querySelector('#radar canvas')
-  if (!canvas || !pos?.p) return
-  const ctx = canvas.getContext('2d')
+  if (!radarCanvas || !radarCanvas.isConnected) {
+    radarCanvas = document.querySelector('#radar canvas')
+    radarCtx = radarCanvas ? radarCanvas.getContext('2d') : null
+    radarBtn = document.querySelector('#radar')
+    lastRadar.w = -1
+  }
+  if (!radarCanvas || !radarCtx || !pos?.p) return
   const pin = normalizePin(pos.pin)
-  const radarBtn = document.querySelector('#radar')
   if (radarBtn) radarBtn.classList.toggle('has-pin', Boolean(pin))
-  const pinRoute = pin ? planRoute(a, pos.p, pin.p) : null
-  paint(ctx, a, pos.p[0], pos.p[1], 0.49, {
+  const px = pos.p[0],
+    pz = pos.p[1]
+  const rot = pos.rot || 0
+  const s = pos.s || 0
+  const pinX = pin ? pin.p[0] : NaN
+  const pinZ = pin ? pin.p[1] : NaN
+  const samePin =
+    (Number.isNaN(pinX) && Number.isNaN(lastRadar.pinX)) ||
+    (pinX === lastRadar.pinX && pinZ === lastRadar.pinZ)
+  const reliefReady = Boolean(relief.naturalWidth)
+  const w = radarCanvas.width,
+    h = radarCanvas.height
+  if (
+    w === lastRadar.w &&
+    h === lastRadar.h &&
+    reliefReady === lastRadar.reliefReady &&
+    pos.route === lastRadar.route &&
+    samePin &&
+    Math.abs(px - lastRadar.x) < 1.0 &&
+    Math.abs(pz - lastRadar.z) < 1.0 &&
+    Math.abs(rot - lastRadar.rot) < 0.015 &&
+    Math.abs(s - lastRadar.s) < 1.5
+  ) {
+    return
+  }
+  lastRadar.x = px
+  lastRadar.z = pz
+  lastRadar.rot = rot
+  lastRadar.route = pos.route
+  lastRadar.s = s
+  lastRadar.pinX = pinX
+  lastRadar.pinZ = pinZ
+  lastRadar.w = w
+  lastRadar.h = h
+  lastRadar.reliefReady = reliefReady
+
+  let pinRoute = null
+  if (pin) {
+    const pinSame =
+      pinRouteCache.atlas === a &&
+      pinRouteCache.pinX === pinX &&
+      pinRouteCache.pinZ === pinZ &&
+      Math.hypot(px - pinRouteCache.fromX, pz - pinRouteCache.fromZ) <= 15
+    if (pinSame) {
+      pinRoute = pinRouteCache.route
+    } else {
+      pinRoute = planRoute(a, pos.p, pin.p)
+      pinRouteCache.atlas = a
+      pinRouteCache.pinX = pinX
+      pinRouteCache.pinZ = pinZ
+      pinRouteCache.fromX = px
+      pinRouteCache.fromZ = pz
+      pinRouteCache.route = pinRoute
+    }
+  } else {
+    pinRouteCache.route = null
+    pinRouteCache.pinX = NaN
+  }
+
+  paint(radarCtx, a, px, pz, 0.49, {
     pos,
     pin,
     pinRoute,
     compact: true,
-    w: canvas.width,
-    h: canvas.height,
+    w,
+    h,
   })
 }
 

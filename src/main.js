@@ -45,26 +45,15 @@ import {
   Award,
   Scissors,
 } from 'lucide'
-import { openMap, drawRadar } from './map.js'
-import { villageGuide, nearestBase } from './resort-guide.js'
-import './resort-guide.css'
-import { changeRoom, kitMarkup } from './changing-room.js'
+import './holiday.css'
 import { normalizeKit, readKit, saveKit, riders, decks } from './rider-kit.js'
-import { guideMarkup, showGuide } from './guide.js'
 import { settingOptions, loadPreferences, savePreferences, validPreference } from './preferences.js'
 import { sound } from './sound.js'
 import { createRiderStats } from './rider-stats.js'
 import { createLineHUD } from './line-challenge.js'
-import './line-challenge.css'
 import { createStatsObserver } from './stats-observer.js'
 import { createReplayAdapter, createTelemetryReplayBuffer } from './replay-contract.js'
-import { createTrickFeed, openStatsDialog } from './stats-ui.js'
-import { createReplayUI } from './replay-ui.js'
-import './replay-photo.css'
-import './holiday.css'
-import './resort-life.css'
 import { createHoliday } from './holiday.js'
-import { createTripPanel, savePhoto } from './holiday-view.js'
 const icons = {
   ArrowRight,
   Map,
@@ -112,7 +101,21 @@ const icons = {
   Scissors,
 }
 const $ = (s) => document.querySelector(s),
-  panel = $('#panel')
+  panel = $('#panel'),
+  homeEl = $('#home'),
+  playEl = $('#play'),
+  toolsEl = $('#tools'),
+  loadingEl = $('#loading'),
+  loadingH2 = $('#loading h2'),
+  loadingP = $('#loading p'),
+  loadingBar = $('#loading progress'),
+  loadingAscent = $('#loading .ascent'),
+  toastEl = $('#toast'),
+  savedEl = $('#saved'),
+  volumeBtn = $('#volume'),
+  replayEl = $('#replay'),
+  trickFeedEl = $('#trick-feed'),
+  lineEl = $('#line')
 const icon = (name) => `<i data-lucide="${name}"></i>`
 const refresh = () => createIcons({ icons })
 const prefs = loadPreferences()
@@ -127,7 +130,7 @@ const scenes = [
 ]
 function message(text) {
   clearTimeout(notice)
-  const output = modal === 'settings' ? $('#setting-note') : $('#saved')
+  const output = modal === 'settings' ? $('#setting-note') : savedEl
   output.textContent = text
   output.hidden = false
   notice = setTimeout(() => (output.hidden = true), 3500)
@@ -142,10 +145,71 @@ let photo = 0,
   modal = '',
   mapCleanup,
   statsCleanup,
-  telemetryRaf = 0
+  trickFeed = null,
+  lineHUD = null,
+  replayUI = null,
+  openTripFn = null
+
+let mapModPromise,
+  villageGuidePromise,
+  controlsGuidePromise,
+  changingRoomPromise,
+  statsUIPromise,
+  holidayViewPromise,
+  playUIPromise
+
+const loadMap = () => (mapModPromise ??= Promise.all([import('./map.js'), import('./resort-guide.css')]).then(([m]) => m))
+const loadVillageGuide = () =>
+  (villageGuidePromise ??= Promise.all([import('./resort-guide.js'), import('./resort-guide.css')]).then(([m]) => m))
+const loadControlsGuide = () => (controlsGuidePromise ??= import('./guide.js'))
+const loadChangingRoom = () => (changingRoomPromise ??= import('./changing-room.js'))
+const loadStatsUI = () => (statsUIPromise ??= import('./stats-ui.js'))
+async function loadHolidayView() {
+  holidayViewPromise ??= Promise.all([import('./holiday-view.js'), import('./resort-life.css')]).then(([m]) => m)
+  const mod = await holidayViewPromise
+  if (!openTripFn) openTripFn = mod.createTripPanel({ holiday, panel, show, icon, data, start, game: () => game })
+  return mod
+}
+async function openTrip(b) {
+  await loadHolidayView()
+  return openTripFn(b)
+}
+function ensurePlayUI() {
+  return (playUIPromise ??= Promise.all([
+    loadStatsUI(),
+    import('./line-challenge.css'),
+    import('./replay-ui.js'),
+    import('./replay-photo.css'),
+  ]).then(([statsMod, , replayMod]) => {
+    if (!trickFeed) trickFeed = statsMod.createTrickFeed(trickFeedEl)
+    if (!lineHUD) lineHUD = createLineHUD(lineEl, { retryKey: 'Enter' })
+    if (!replayUI) {
+      replayUI = replayMod.createReplayUI({
+        root: replayEl,
+        captureFrame: () => game.captureFrame(),
+        rememberCamera: () => game.rememberCamera(),
+        adapter: replayAdapter,
+        icon,
+        refresh,
+        getRiderName: () => riders[kit.rider].name,
+        onExit() {
+          if (replayEl.contains(document.activeElement)) document.activeElement.blur()
+          game?.clear()
+        },
+        onClickSound: () => {
+          sound.unlock()
+          sound.click()
+        },
+      })
+    }
+  }))
+}
+
 const holiday = createHoliday()
-const openTrip = createTripPanel({ holiday, panel, show, icon, data, start, game: () => game })
-addEventListener('via-photo', (e) => savePhoto(holiday, e.detail))
+addEventListener('via-photo', async (e) => {
+  const { savePhoto } = await loadHolidayView()
+  savePhoto(holiday, e.detail)
+})
 addEventListener('pagehide', () => {
   if (holiday.active) holiday.save()
 })
@@ -155,52 +219,19 @@ document.addEventListener('visibilitychange', () => {
 const riderStats = createRiderStats()
 const telemetryBuffer = createTelemetryReplayBuffer()
 const replayAdapter = createReplayAdapter({ fallback: telemetryBuffer })
-const trickFeed = createTrickFeed($('#trick-feed'))
-const lineHUD = createLineHUD($('#line'), { retryKey: 'Enter' })
 const statsObserver = createStatsObserver({
-  onLine: lineHUD.update,
+  onLine: (state) => lineHUD?.update(state),
   stats: riderStats,
   replayBuffer: telemetryBuffer,
-  onFeed: (entry) => trickFeed.push(entry),
-  getToastText: () => $('#toast')?.textContent || '',
+  shouldRecordFrame: () => !replayAdapter.isLiveEngine,
+  onFeed: (entry) => trickFeed?.push(entry),
+  getToastText: () => toastEl?.textContent || '',
 })
-const replayUI = createReplayUI({
-  root: $('#replay'),
-  captureFrame: () => game.captureFrame(),
-  rememberCamera: () => game.rememberCamera(),
-  adapter: replayAdapter,
-  icon,
-  refresh,
-  getRiderName: () => riders[kit.rider].name,
-  onExit() {
-    if ($('#replay').contains(document.activeElement)) document.activeElement.blur()
-    game?.clear()
-  },
-  onClickSound: () => {
-    sound.unlock()
-    sound.click()
-  },
-})
-function startTelemetryLoop() {
-  if (telemetryRaf) return
-  let lastSlowSample = 0
-  let lastMode = 'walk'
-  const step = (now) => {
-    telemetryRaf = requestAnimationFrame(step)
-    if (!game || loading || modal || $('#play').hidden || replayUI.isOpen() || game.following) return
-    const fast = lastMode === 'ride' || lastMode === 'skate'
-    if (!fast && now - lastSlowSample < 100) return
-    lastSlowSample = now
-    const snap = game.snapshot()
-    lastMode = snap.mode
-    statsObserver.observe(snap)
-  }
-  telemetryRaf = requestAnimationFrame(step)
-}
-function openReplay(opts = {}) {
-  if (!game || $('#play').hidden || game.following) return
+async function openReplay(opts = {}) {
+  if (!game || playEl.hidden || game.following) return
   dismiss()
   sound.pause()
+  await ensurePlayUI()
   replayUI.open(opts)
 }
 const photos = [$('#photos img')]
@@ -240,42 +271,62 @@ gallery(0)
 const snow = $('#flakes'),
   ctx = snow.getContext('2d')
 const reduce = matchMedia('(prefers-reduced-motion: reduce)')
-let flakes
+let flakes,
+  snowW = innerWidth,
+  snowH = innerHeight
+function syncSnowSize() {
+  snowW = innerWidth
+  snowH = innerHeight
+  if (snow.width !== snowW || snow.height !== snowH) {
+    snow.width = snowW
+    snow.height = snowH
+  }
+}
+addEventListener('resize', syncSnowSize, { passive: true })
 function runSnow() {
   cancelAnimationFrame(flakes)
-  ctx.clearRect(0, 0, snow.width, snow.height)
+  syncSnowSize()
+  ctx.clearRect(0, 0, snowW, snowH)
   if (!reduce.matches) flakes = requestAnimationFrame(menuSnow)
 }
 reduce.addEventListener('change', runSnow)
 const dust = Array.from({ length: 145 }, () => [Math.random(), Math.random(), Math.random() ** 2])
+const snowBucketAlphas = [0.1, 0.24, 0.38, 0.5]
+const snowBuckets = [[], [], [], []]
 function menuSnow(t) {
-  if ($('#home').hidden) return
-  const w = innerWidth,
-    h = innerHeight
-  if (snow.width !== w || snow.height !== h) {
-    snow.width = w
-    snow.height = h
-  }
+  if (homeEl.hidden) return
+  const w = snowW,
+    h = snowH
   ctx.clearRect(0, 0, w, h)
   ctx.fillStyle = '#fff'
-  for (const [x, y, r] of dust) {
-    ctx.globalAlpha = 0.28 + 0.26 * Math.sin(t * 0.001 + x * 45)
+  snowBuckets[0].length = snowBuckets[1].length = snowBuckets[2].length = snowBuckets[3].length = 0
+  for (let i = 0; i < dust.length; i++) {
+    const f = dust[i]
+    const alpha = 0.28 + 0.26 * Math.sin(t * 0.001 + f[0] * 45)
+    const b = alpha < 0.17 ? 0 : alpha < 0.31 ? 1 : alpha < 0.44 ? 2 : 3
+    snowBuckets[b].push(f)
+  }
+  for (let b = 0; b < 4; b++) {
+    const list = snowBuckets[b]
+    if (!list.length) continue
+    ctx.globalAlpha = snowBucketAlphas[b]
     ctx.beginPath()
-    ctx.arc(
-      (x * w + 30 * Math.sin(t * 0.00055 + y * 22) + w) % w,
-      (y * h + t * (0.004 + 0.021 * r)) % h,
-      0.6 + r * 2,
-      0,
-      7,
-    )
+    for (let i = 0; i < list.length; i++) {
+      const [x, y, r] = list[i]
+      const px = (x * w + 30 * Math.sin(t * 0.00055 + y * 22) + w) % w
+      const py = (y * h + t * (0.004 + 0.021 * r)) % h
+      const rad = 0.6 + r * 2
+      ctx.moveTo(px + rad, py)
+      ctx.arc(px, py, rad, 0, 6.283185307179586)
+    }
     ctx.fill()
   }
   flakes = requestAnimationFrame(menuSnow)
 }
 runSnow()
 function setAudio() {
-  $('#volume').innerHTML = icon(prefs.audio ? 'volume-2' : 'volume-x')
-  $('#volume').title = prefs.audio ? 'Mute sound' : 'Enable sound'
+  volumeBtn.innerHTML = icon(prefs.audio ? 'volume-2' : 'volume-x')
+  volumeBtn.title = prefs.audio ? 'Mute sound' : 'Enable sound'
   sound.configure(prefs)
   refresh()
 }
@@ -285,8 +336,12 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) riderStats.flush(true)
 })
 addEventListener('pagehide', () => riderStats.flush(true))
-for (const event of ['keydown', 'pointerup', 'touchend', 'pageshow'])
-  addEventListener(event, sound.resume, { passive: true })
+function wakeAudio() {
+  sound.unlock()
+  sound.resume()
+}
+for (const event of ['pointerdown', 'touchstart', 'keydown', 'pointerup', 'touchend', 'pageshow'])
+  addEventListener(event, wakeAudio, { passive: true })
 function dismiss() {
   fitting?.close()
   fitting = undefined
@@ -300,6 +355,7 @@ function dismiss() {
 }
 function show(type, title, body) {
   dismiss()
+  riderStats.flush(true)
   if (document.pointerLockElement) document.exitPointerLock()
   sound.pause()
   modal = type
@@ -316,8 +372,9 @@ function primary(label, action) {
 const row = (a, b) => `<div class="row"><span>${a}</span><div>${b}</div></div>`
 let guidePage = 0,
   touchGuide = matchMedia('(pointer:coarse)').matches
-function controls() {
+async function controls() {
   guidePage = 0
+  const { guideMarkup, showGuide } = await loadControlsGuide()
   show('controls', 'Controls', guideMarkup(touchGuide))
   showGuide(panel, guidePage, touchGuide)
 }
@@ -369,36 +426,44 @@ const stages = {
   frame: 'Drawing the first view…',
   ready: 'Ready',
 }
+const stageKeys = Object.keys(stages)
 function onStage(id) {
-  const index = Object.keys(stages).indexOf(id)
-  const bar = $('#loading progress')
-  bar.value = index
-  $('#loading .ascent').style.setProperty('--arrival', (100 * index) / bar.max + '%')
-  $('#loading p').textContent = stages[id]
+  const index = stageKeys.indexOf(id)
+  loadingBar.value = index
+  loadingAscent.style.setProperty('--arrival', (100 * index) / loadingBar.max + '%')
+  loadingP.textContent = stages[id]
 }
+const isPaused = () => loading || !!modal || playEl.hidden || replayAdapter.blocksSimulation()
 async function start(dest) {
-  if (replayUI.isOpen()) replayUI.close()
+  if (replayUI?.isOpen()) replayUI.close()
   dismiss()
   // Travel returns input to the mountain, even if opening the map
   // originally moved focus from a keyboard-accessible HUD action.
   if (document.activeElement?.matches('button')) document.activeElement.blur()
-  $('#saved').hidden = true
+  savedEl.hidden = true
   if (!game) {
     loading = true
     document.body.classList.add('entering')
-    $('#home').inert = $('#tools').inert = true
-    $('#loading').hidden = false
-    $('#loading h2').textContent = dest ? 'Via Lattea' : 'Sestriere'
+    homeEl.inert = toolsEl.inert = true
+    loadingEl.hidden = false
+    loadingH2.textContent = dest ? 'Via Lattea' : 'Sestriere'
     onStage('map')
+    // Start computing the periodic alpine relief map in a Web Worker while chunks download.
+    import('./alpine-relief.js').then((m) => m.warmAlpineRelief()).catch(() => {})
     let timeout
     const init = async () => {
-      const [engine, network] = await Promise.all([import('./game.js'), data()])
+      const [engine, network, mapMod] = await Promise.all([
+        import('./game.js'),
+        data(),
+        loadMap(),
+        ensurePlayUI(),
+      ])
       const [, key, n] = dest?.match(/^(\D+)(\d+)$/) || []
       const item = network[key]?.[n]
       const area = ['areas', 'streets', 'tour', 'square', 'guest', 'shift', 'night', 'road'].includes(key)
         ? network.areas[n]
         : network.areas[item?.area ?? 0]
-      $('#loading h2').textContent = area.name
+      loadingH2.textContent = area.name
       onStage('engine')
       const instance = await engine.createGame(network, prefs, {
         show,
@@ -406,15 +471,16 @@ async function start(dest) {
         icon,
         refresh,
         dismiss,
-        drawRadar,
+        drawRadar: mapMod.drawRadar,
         kit,
         getKit: () => kit,
         onStage,
         holiday,
         openTrip,
         stats: riderStats,
+        onTelemetry: (snap) => statsObserver.observe(snap),
         onReplayReady: (replayEngine) => replayAdapter.attachEngine(replayEngine),
-        paused: () => loading || !!modal || $('#play').hidden || replayUI.blocksSimulation(),
+        paused: isPaused,
       })
       statsObserver.setAtlas(network)
       const attachedReplay = instance.replay || instance.replayController || window.viaLatteaReplay
@@ -440,16 +506,15 @@ async function start(dest) {
     } finally {
       clearTimeout(timeout)
       loading = false
-      $('#home').inert = $('#tools').inert = false
+      homeEl.inert = toolsEl.inert = false
       document.body.classList.remove('entering')
-      $('#loading').hidden = true
+      loadingEl.hidden = true
       if (modal && !panel.open) panel.showModal()
     }
   } else await game.go(dest || 'home')
-  $('#home').hidden = true
-  $('#play').hidden = false
+  homeEl.hidden = true
+  playEl.hidden = false
   document.body.classList.add('playing')
-  startTelemetryLoop()
   window.viaLattea = {
     state: () => ({ ...game.snapshot(true), kit: { ...kit } }),
     stats: {
@@ -461,7 +526,7 @@ async function start(dest) {
       state: () => replayAdapter.getState(),
       attach: (replayEngine) => replayAdapter.attachEngine(replayEngine),
       open: (opts) => openReplay(opts),
-      close: () => replayUI.close(),
+      close: () => replayUI?.close(),
     },
   }
 }
@@ -490,10 +555,12 @@ async function act(value) {
     case 'reload':
       location.reload()
       break
-    case 'rider':
+    case 'rider': {
+      const { changeRoom, kitMarkup } = await loadChangingRoom()
       show('rider', 'Your rider', kitMarkup(icon, primary))
       fitting = changeRoom(panel, kit, () => sound.click())
       break
+    }
     case 'save-kit': {
       if (!fitting) return
       const next = normalizeKit(fitting.draft)
@@ -527,11 +594,13 @@ async function act(value) {
       break
     }
     case 'guide':
-    case 'device':
+    case 'device': {
       if (a === 'guide') guidePage = Number(b)
       else touchGuide = b === 'touch'
-      showGuide(panel, guidePage, touchGuide)
+      const { showGuide } = await loadControlsGuide()
+      if (modal === 'controls') showGuide(panel, guidePage, touchGuide)
       break
+    }
     case 'next':
       gallery(photo + 1)
       break
@@ -561,20 +630,23 @@ async function act(value) {
     case 'controls':
       controls()
       break
-    case 'stats':
-      if (replayUI.isOpen()) replayUI.close()
+    case 'stats': {
+      if (replayUI?.isOpen()) replayUI.close()
       show('stats', 'Rider Stats', '')
+      const { openStatsDialog } = await loadStatsUI()
+      if (modal !== 'stats') return
       statsCleanup = openStatsDialog(panel, {
         stats: riderStats,
         replay: replayAdapter,
         riderLabel: riders[kit.rider].name + ' · ' + decks[kit.deck],
-        inPlay: Boolean(game && !$('#play').hidden),
+        inPlay: Boolean(game && !playEl.hidden),
         icon,
         refresh,
         onOpenReplay: (opts) => openReplay(opts),
         onNotice: (text) => message(text),
       })
       break
+    }
     case 'replay':
       openReplay()
       break
@@ -582,14 +654,14 @@ async function act(value) {
       settings()
       break
     case 'start':
-      if ($('#play').hidden) holiday.enter('classic')
+      if (playEl.hidden) holiday.enter('classic')
       await start()
       break
     case 'villages': {
       show('villages', 'Village guide', '<section>Opening the guide…</section>')
       const current = panel.querySelector('section')
       try {
-        const { areas } = await data()
+        const [{ areas }, { villageGuide, nearestBase }] = await Promise.all([data(), loadVillageGuide()])
         if (!current.isConnected) return
         const index = b ? Number(b) : nearestBase(areas, game?.position().p)
         villageGuide(panel, areas, index, game?.snapshot().hour ?? 9, icon, refresh)
@@ -602,7 +674,7 @@ async function act(value) {
       show('map', 'Piste map', '<p>Loading terrain…</p>')
       const current = panel.querySelector('p')
       try {
-        const network = await data()
+        const [network, { openMap }] = await Promise.all([data(), loadMap()])
         if (modal === 'map' && current.isConnected)
           mapCleanup = openMap(panel, network, game?.position(), { icon, refresh, primary })
       } catch {
@@ -644,18 +716,19 @@ async function act(value) {
     case 'title':
       holiday.enter('classic')
       sound.stopVoice()
-      if (replayUI.isOpen()) replayUI.close()
-      trickFeed.clear()
+      if (replayUI?.isOpen()) replayUI.close()
+      trickFeed?.clear()
+      riderStats.flush(true)
       dismiss()
-      $('#home').hidden = false
-      $('#play').hidden = true
+      homeEl.hidden = false
+      playEl.hidden = true
       document.body.classList.remove('playing')
       runSnow()
       break
     default:
       if (a === 'newday') {
         riderStats.resetSession()
-        trickFeed.clear()
+        trickFeed?.clear()
         telemetryBuffer.clear()
         statsObserver.resetTracking()
       }
@@ -690,7 +763,7 @@ document.addEventListener('click', (e) => {
 })
 addEventListener('keydown', (e) => {
   if (loading || e.repeat) return
-  if (replayUI.isOpen()) {
+  if (replayUI?.isOpen()) {
     replayUI.handleKeydown(e)
     return
   }
@@ -718,10 +791,10 @@ addEventListener('keydown', (e) => {
   else if (k === 'm') act('map')
   else if (k === 'g') act('villages')
   else if (k === 'i') act('stats')
-  else if ($('#play').hidden) {
+  else if (playEl.hidden) {
     if (k === 'enter') act('start')
     if (k === 'arrowright' || k === 'arrowleft') act(k === 'arrowright' ? 'next' : 'prev')
-  } else if (k === 'enter' && lineHUD.canRetry()) {
+  } else if (k === 'enter' && lineHUD?.canRetry()) {
     e.preventDefault()
     $('#line button').click()
   } else if (k === 'p') {
