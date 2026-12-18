@@ -2,7 +2,7 @@
   "id": "/",
   "name": "Via Lattea",
   "short_name": "Via Lattea",
-  "description": "Ride from Italy to France on a snowboard. Catch a chair in Sestriere, carve through the trees and land tricks in this alpine snowboarding browser game.",
+  "description": "Ski or snowboard from Italy to France. Catch a chair in Sestriere, carve through the trees and land tricks in this browser game.",
   "start_url": "/?source=pwa",
   "scope": "/",
   "display": "standalone",

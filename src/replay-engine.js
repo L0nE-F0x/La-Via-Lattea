@@ -4,7 +4,7 @@ import { cameras } from './replay-cameras.js'
 const hints = {
   auto: 'Cuts between cameras and slows down the jumps',
   ridden: 'The view you had while riding',
-  chase: 'Behind the board, looking down the line',
+  chase: 'Behind the rider, looking down the line',
   front: 'Ahead of the rider, looking back',
   side: 'Gliding alongside, low to the snow',
   planted: 'A tripod beside the piste',

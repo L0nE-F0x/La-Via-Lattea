@@ -11,7 +11,7 @@ const pages = [
       ['Run', 'Shift', 'Push to rim'],
       ['Jump', 'Space', 'Jump'],
       ['Talk or enter', 'E', 'Tap prompt'],
-      ['Put on board', 'F', 'Ride'],
+      ['Put on gear', 'F', 'Ride'],
       ['Find a lift', 'L', 'Lifts'],
       ['Take the car', 'C', 'Car'],
     ],
@@ -20,7 +20,7 @@ const pages = [
     title: 'Lifts',
     image: '13/skate',
     alt: 'Pushing with the rear boot beside the snowboard',
-    tip: 'On an open lift, your front foot stays bound. Glide off, push with your free boot, then strap in.',
+    tip: 'On skis, glide straight off the ramp. On a board, push with the free boot and strap in.',
     moves: [
       ['Join or scan pass', 'E', 'Tap prompt'],
       ['Speed up', 'W', 'Hold Fast'],
@@ -33,16 +33,17 @@ const pages = [
   },
   {
     title: 'Riding',
-    image: '14/heels',
-    alt: 'Heel edge cutting across a slope',
-    tip: 'Point downhill and tuck to carry speed across flats. Amber means someone may cross your line. Carve around them or brake early. Hold the brake to stay put.',
+    image: '41/carve',
+    alt: 'A carved line and fine spray across the Kandahar piste',
+    tip: 'Link left and right turns to score. Tap the brake while steering for a tighter turn. Hold it to stop. On skis, push forward to pole across flats. Amber warns of crossing traffic.',
     moves: [
       ['Carve', 'A D', 'Steer stick'],
       ['Tuck', 'W', 'Push forward'],
       ['Brake or slow a fall', 'S', 'Pull back'],
       ['Take a branch', '← →', 'Tap route'],
       ['Reset to piste', 'R', 'Reset'],
-      ['Take off board', 'F', 'Walk'],
+      ['Retry race', 'R', 'Retry'],
+      ['Take off gear', 'F', 'Walk'],
     ],
   },
   {
@@ -97,10 +98,29 @@ const pages = [
     ],
   },
 ]
-export function guideMarkup(touch) {
+const padGuide = {
+  image: '41/parallel',
+  alt: 'A skier leaning into a turn below the trees',
+  tip: 'On the title screen, use the D-pad to choose equipment. Press A for Quick run or X for Race. While paused, A resumes, X restarts the run and Y returns to the title.',
+  moves: [
+    ['Carve or spin', 'Left stick'],
+    ['Tuck or push', 'Right trigger'],
+    ['Brake', 'Left trigger'],
+    ['Hold and release to jump', 'A'],
+    ['Flip at takeoff', 'Flick up or down'],
+    ['Grab', 'LB / RB'],
+    ['Look around', 'Right stick'],
+    ['Reset or retry race', 'X'],
+    ['Walk', 'Y'],
+    ['Pause or resume', 'Menu'],
+  ],
+}
+
+export function guideMarkup(device) {
   return `<div class="guide-input" role="group" aria-label="Input method">
-    <button data-act="device:keys" aria-pressed="${!touch}">Keyboard</button>
-    <button data-act="device:touch" aria-pressed="${touch}">Touch</button>
+    <button data-act="device:keys" aria-pressed="${device === 'keys'}">Keyboard</button>
+    <button data-act="device:touch" aria-pressed="${device === 'touch'}">Touch</button>
+    <button data-act="device:pad" aria-pressed="${device === 'pad'}">Gamepad</button>
   </div>
   <nav class="guide-tabs" aria-label="Controls by activity">${pages
     .map(({ title }, i) => `<button data-act="guide:${i}">${title}</button>`)
@@ -108,17 +128,27 @@ export function guideMarkup(touch) {
   <div class="guide-spread" aria-live="polite"></div>`
 }
 
-export function showGuide(panel, active, touch) {
-  const page = pages[active]
+export function showGuide(panel, active, device, sport) {
+  const touch = device === 'touch'
+  const pad = device === 'pad'
+  const page = pad ? padGuide : pages[active]
+  panel.querySelector('.guide-tabs').hidden = pad
   for (const [i, button] of panel.querySelectorAll('.guide-tabs button').entries())
     button.setAttribute('aria-pressed', String(i === active))
   for (const button of panel.querySelectorAll('.guide-input button'))
-    button.setAttribute(
-      'aria-pressed',
-      String(button.dataset.act === (touch ? 'device:touch' : 'device:keys')),
-    )
+    button.setAttribute('aria-pressed', String(button.dataset.act === 'device:' + device))
   const rows = page.moves
     .map(([label, keys, gesture]) => {
+      if (pad) return `<div><dt>${label}</dt><dd><b>${keys}</b></dd></div>`
+      if (sport === 'Skis' && page.title === 'Lifts') {
+        if (gesture === 'Strap in') return ''
+        if (label === 'Skate') label = 'Pole on flats'
+        if (gesture === 'Walk') label = 'Take off skis'
+      }
+      if (sport === 'Skis' && (gesture === 'Indy' || gesture === 'Melon')) {
+        gesture = keys === 'Q' ? 'Left' : 'Right'
+        label = gesture + ' grab'
+      }
       if (touch && !gesture) return ''
       const binding = touch
         ? `<b>${gesture}</b>`

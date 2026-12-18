@@ -1,5 +1,5 @@
 import * as T from 'three/webgpu'
-import { cameraPosition, fog, mix as blend, normalize, positionWorld, uniform } from 'three/tsl'
+import { cameraPosition, fog, mix as blend, normalize, positionWorld, uniform, vec3 } from 'three/tsl'
 import { V, clamp, mix } from './geometry.js'
 import { skyDome } from './sky.js'
 
@@ -174,12 +174,29 @@ export function daylight(scene, grain, direction, dynamic, shadowStrength, wind)
   const w = positionWorld,
     range = w.distance(cameraPosition)
   const valley = w.y.smoothstep(1630, 2760).oneMinus()
-  const opticalDepth = range.mul(density).mul(valley.mul(0.99).add(0.74))
-  const mist = opticalDepth.mul(opticalDepth.mul(0.27).add(0.73)).negate().exp().oneMinus()
+  // Integrate a layer of suspended ice between the two elevations.
+  // The integral of a triangular profile is piecewise quadratic, so a
+  // horizontal view through the valley needs no expensive marching loop.
+  function column(y) {
+    const d = y.sub(2040).div(168)
+    const tail = d.abs().oneMinus().clamp()
+    return d.greaterThan(0).select(tail.mul(tail).mul(-0.5).add(1), tail.mul(tail).mul(0.5))
+  }
+  const rise = w.y.sub(cameraPosition.y).abs()
+  const level = w.y.add(cameraPosition.y).mul(0.5).sub(2040).abs().div(168).oneMinus().clamp()
+  const integral = column(w.y).sub(column(cameraPosition.y)).abs().mul(168).div(rise.max(0.1))
+  const ice = blend(level, integral, rise.smoothstep(0.1, 1)).mul(range.smoothstep(16, 145))
+  const fogDistance = range.mul(density)
+  const opticalDepth = fogDistance.mul(valley.mul(0.99).add(0.74))
   const intoLight = normalize(w.sub(cameraPosition)).dot(solarVector).clamp().pow(5)
+  const veil = ice.mul(fogDistance.mul(1.81).add(storm.mul(0.13))).min(0.78)
+  const extinction = opticalDepth.mul(opticalDepth.mul(0.27).add(0.73)).add(veil)
+  const mist = extinction.negate().exp().oneMinus()
   const layer = opticalDepth.smoothstep(0.32, 2.18).mul(valley.mul(0.16).add(0.16))
-  const air = blend(haze, low, layer.add(intoLight.mul(0.22)).clamp())
-  scene.fogNode = fog(air, mist)
+  const air = blend(haze, low, layer.add(intoLight.mul(0.28)).add(ice.mul(0.29)).clamp())
+  const forward = intoLight.mul(sunshine).mul(ice.mul(0.33).add(0.34))
+  const scattering = blend(vec3(1, 0.84, 0.63), vec3(1.45, 0.67, 0.27), alpenglow).mul(forward)
+  scene.fogNode = fog(air.add(scattering), mist)
   const sky = skyDome(grain, wind, {
     top,
     low,

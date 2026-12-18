@@ -236,7 +236,7 @@ export function createHoliday(env = globalThis) {
     if (type === 'rental') {
       if (!validSetup(setup)) return false
       if (!t.setup && !charge('Surf Shoppe · day rental', prices.rental)) return false
-      if (t.setup) log('Board exchange')
+      if (t.setup) log('Equipment exchange')
       t.setup = { ...setup }
       stamp('surf')
     } else if (type === 'lesson') {

@@ -1,4 +1,5 @@
 export const settingOptions = {
+  sport: ['Snowboard', 'Skis'],
   quality: ['High', 'Balanced', 'Performance'],
   clockRate: ['1', '6', '12', '30', '0'],
   weather: ['Live', 'Clear', 'Golden hour', 'Snowfall'],
@@ -18,6 +19,7 @@ export function validPreference(name, value) {
 
 function preferences(saved) {
   const prefs = {
+    sport: 'Snowboard',
     quality: 'High',
     clockRate: '12',
     weather: 'Live',

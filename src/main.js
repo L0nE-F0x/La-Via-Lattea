@@ -1,7 +1,9 @@
+import { menuGamepad } from './gamepad.js'
 import { visitKey } from './town-field.js'
 import {
   createIcons,
   ArrowRight,
+  Flag,
   Map,
   MapPin,
   Gamepad2,
@@ -60,6 +62,7 @@ import { createHoliday } from './holiday.js'
 import { createPWA } from './pwa.js'
 const icons = {
   ArrowRight,
+  Flag,
   Map,
   MapPin,
   Gamepad2,
@@ -125,6 +128,11 @@ const $ = (s) => document.querySelector(s),
 const icon = (name) => `<i data-lucide="${name}"></i>`
 const refresh = () => createIcons({ icons })
 const prefs = loadPreferences()
+function syncSport() {
+  for (const b of document.querySelectorAll('.sport-picker button'))
+    b.setAttribute('aria-pressed', String(b.dataset.act === 'sport:' + prefs.sport))
+}
+syncSport()
 let kit = readKit(),
   fitting,
   notice
@@ -174,7 +182,8 @@ const loadStatsUI = () => (statsUIPromise ??= import('./stats-ui.js'))
 async function loadHolidayView() {
   holidayViewPromise ??= Promise.all([import('./holiday-view.js'), import('./resort-life.css')]).then(([m]) => m)
   const mod = await holidayViewPromise
-  if (!openTripFn) openTripFn = mod.createTripPanel({ holiday, panel, show, icon, data, start, game: () => game })
+  if (!openTripFn)
+    openTripFn = mod.createTripPanel({ holiday, panel, show, icon, data, start, prefs, game: () => game })
   return mod
 }
 async function openTrip(b) {
@@ -357,6 +366,11 @@ for (const event of ['pointerdown', 'touchstart'])
   addEventListener(event, wakeAudio, { passive: true })
 for (const event of ['keydown', 'pointerup', 'touchend', 'pageshow'])
   addEventListener(event, sound.resume, { passive: true })
+const watchMenuPad = menuGamepad(() => {
+  if (loading) return
+  if (modal === 'pause') return panel
+  if (!modal && !homeEl.hidden) return homeEl
+})
 function dismiss() {
   modalSeq++
   fitting?.close()
@@ -367,6 +381,7 @@ function dismiss() {
   statsCleanup = null
   panel.close()
   modal = ''
+  if (!homeEl.hidden) watchMenuPad()
   game?.clear()
 }
 function show(type, title, body) {
@@ -382,8 +397,9 @@ function show(type, title, body) {
   if (!loading) panel.showModal()
   refresh()
 }
-function primary(label, action) {
-  return `<button class="primary" data-act="${action}"><span>${label}${icon('arrow-right')}</span></button>`
+function primary(label, action, shortcut = '') {
+  const pad = shortcut ? ` data-pad="${shortcut}"` : ''
+  return `<button class="primary" data-act="${action}"><span${pad}>${label}${icon('arrow-right')}</span></button>`
 }
 const row = (a, b) => `<div class="row"><span>${a}</span><div>${b}</div></div>`
 const pwa = createPWA({
@@ -400,32 +416,33 @@ const pwa = createPWA({
   },
 })
 let guidePage = 0,
-  touchGuide = matchMedia('(pointer:coarse)').matches
+  guideInput = matchMedia('(pointer:coarse)').matches ? 'touch' : 'keys'
 async function controls() {
   guidePage = 0
   show('controls', 'Controls', '<p>Loading controls…</p>')
   const current = panel.querySelector('p')
   const { guideMarkup, showGuide } = await loadControlsGuide()
   if (loading || modal !== 'controls' || !current.isConnected) return
-  current.outerHTML = guideMarkup(touchGuide)
+  current.outerHTML = guideMarkup(guideInput)
   refresh()
-  showGuide(panel, guidePage, touchGuide)
+  showGuide(panel, guidePage, guideInput, prefs.sport)
 }
 function settings() {
   show(
     'settings',
     'Settings',
     Object.entries(settingOptions)
-      .filter(([key]) => key !== 'vibration' || typeof navigator.vibrate === 'function')
+      .filter(([key]) => key !== 'vibration' || navigator.vibrate || navigator.getGamepads)
       .map(([k, v]) =>
         row(
           {
+            sport: 'Equipment',
             quality: 'Graphics',
             clockRate: 'Clock speed',
             weather: 'Weather & light',
             camera: 'Camera',
             motion: 'Ride motion',
-            vibration: 'Board vibration',
+            vibration: 'Vibration',
             music: 'Music',
             voices: 'Spoken dialogue',
           }[k],
@@ -523,6 +540,10 @@ async function start(dest) {
         onTelemetry: (snap) => statsObserver.observe(snap),
         onReplayReady: (replayEngine) => replayAdapter.attachEngine(replayEngine),
         paused: isPaused,
+        togglePause() {
+          if (modal === 'pause') dismiss()
+          else if (!isPaused()) act('pause')
+        },
       })
       statsObserver.setAtlas(network)
       const attachedReplay = instance.replay || instance.replayController || window.viaLatteaReplay
@@ -606,9 +627,9 @@ async function act(value) {
       const current = panel.querySelector('p')
       const { changeRoom, kitMarkup } = await loadChangingRoom()
       if (loading || modal !== 'rider' || !current.isConnected) return
-      current.outerHTML = kitMarkup(icon, primary)
+      current.outerHTML = kitMarkup(icon, primary, prefs.sport)
       refresh()
-      fitting = changeRoom(panel, kit, () => sound.click())
+      fitting = changeRoom(panel, kit, () => sound.click(), prefs.sport)
       break
     }
     case 'save-kit': {
@@ -646,9 +667,9 @@ async function act(value) {
     case 'guide':
     case 'device': {
       if (a === 'guide') guidePage = Number(b)
-      else touchGuide = b === 'touch'
+      else guideInput = b
       const { showGuide } = await loadControlsGuide()
-      if (modal === 'controls') showGuide(panel, guidePage, touchGuide)
+      if (modal === 'controls') showGuide(panel, guidePage, guideInput, prefs.sport)
       break
     }
     case 'next':
@@ -703,6 +724,17 @@ async function act(value) {
     case 'settings':
       settings()
       break
+    case 'sport':
+      if (!validPreference('sport', b)) return
+      prefs.sport = b
+      syncSport()
+      persist()
+      break
+    case 'race':
+    case 'quick':
+      holiday.enter('free')
+      await start(a)
+      break
     case 'start':
       if (playEl.hidden) holiday.enter('classic')
       await start()
@@ -744,9 +776,17 @@ async function act(value) {
       show(
         'pause',
         'Paused',
-        primary('Resume', 'close') +
+        primary('Resume', 'close', 'A') +
           [
             ['trip:home', holiday.active ? 'My trip · Day ' + holiday.trip.day : 'Plan a trip'],
+            ...(game?.racing
+              ? [
+                  ['race', 'Restart race', 'X'],
+                  ['leave-race', 'Leave race and keep riding'],
+                ]
+              : game?.canRestartRun()
+                ? [['restart-run', 'Ride from the top', 'X']]
+                : []),
             ['stats', 'Rider stats & tricks'],
             ['replay', 'Instant replay'],
             ['map', 'Piste map'],
@@ -757,11 +797,15 @@ async function act(value) {
             holiday.active
               ? ['trip:free', 'Save trip & free ride']
               : ['newday', 'Restart day · reset wallet & points'],
-            ['title', 'Title screen'],
+            ['title', 'Title screen', 'Y'],
           ]
-            .map(([k, name]) => `<div><button class="plain" data-act="${k}">${name}</button></div>`)
+            .map(([k, name, pad]) => {
+              const shortcut = pad ? ` data-pad="${pad}"` : ''
+              return `<div><button class="plain" data-act="${k}"${shortcut}>${name}</button></div>`
+            })
             .join(''),
       )
+      watchMenuPad()
       break
     case 'title':
       holiday.enter('classic')
@@ -774,6 +818,7 @@ async function act(value) {
       playEl.hidden = true
       document.body.classList.remove('playing')
       pwa.syncUI()
+      watchMenuPad()
       runSnow()
       break
     default:
@@ -800,9 +845,10 @@ panel.onchange = (e) => {
   if (modal === 'settings') {
     if (!validPreference(e.target.name, e.target.value)) return
     prefs[e.target.name] = e.target.value
+    syncSport()
     persist()
     setAudio()
-    game?.configure()
+    game?.configure(e.target.name)
   }
 }
 document.addEventListener('click', (e) => {
@@ -843,8 +889,11 @@ addEventListener('keydown', (e) => {
   else if (k === 'g') act('villages')
   else if (k === 'i') act('stats')
   else if (playEl.hidden) {
-    if (k === 'enter') act('start')
+    if (k === 'enter') act('quick')
     if (k === 'arrowright' || k === 'arrowleft') act(k === 'arrowright' ? 'next' : 'prev')
+  } else if (k === 'enter' && game?.raceResult) {
+    e.preventDefault()
+    act('race')
   } else if (k === 'enter' && lineHUD?.canRetry()) {
     e.preventDefault()
     $('#line button').click()

@@ -703,6 +703,19 @@ dialog p small {
   color: #c3d7ed;
   white-space: nowrap;
 }
+#gauge[data-links]:not([data-links='']):not(:empty)::after {
+  display: block;
+  margin-top: 4px;
+  padding-bottom: 4px;
+  content: attr(data-links);
+  background: linear-gradient(#ffd671, #ffd671) left bottom / var(--remaining, 100%) 2px no-repeat;
+  color: #ffd671;
+  font:
+    700 14px 'Barlow Condensed',
+    sans-serif;
+  letter-spacing: 0.07em;
+  white-space: nowrap;
+}
 #gauge progress {
   display: block;
   width: 88px;
@@ -1292,5 +1305,96 @@ body:has(.conversation[open]) :is(#play, #tools) {
 @media (display-mode: standalone) and (pointer: coarse) {
   #tools [data-act='full'] {
     display: none;
+  }
+}
+
+/* Timed gates take the place of the location card during a sprint. */
+#race {
+  font-variant-numeric: tabular-nums;
+  min-width: 143px;
+}
+.race-time {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.48em;
+  margin: 3px 0;
+}
+.race-time strong {
+  font:
+    400 27px/1.28 Anton,
+    sans-serif;
+  transform: skew(-6deg);
+}
+.race-time b,
+.race-split {
+  font:
+    700 15px/1.1 'Barlow Condensed',
+    sans-serif;
+}
+.race-time b {
+  color: #d4e3fa;
+}
+.race-meter {
+  display: flex;
+  gap: 3px;
+  margin: 5px 0 7px;
+  transform: skew(-13deg);
+}
+.race-meter i {
+  flex: 1;
+  height: 5px;
+  background: #c1dbff51;
+}
+.race-meter .gate {
+  background: #61f3b2;
+}
+.race-meter .miss {
+  background: #ff805c;
+}
+.race-split.ahead {
+  color: #93ffd0;
+}
+.race-split.behind {
+  color: #ffa183;
+}
+.race-split.result {
+  color: #ffe07b;
+}
+#race button {
+  width: 100%;
+  background: var(--accent);
+  padding: 7px 0;
+  margin-top: 8px;
+  text-transform: uppercase;
+  border-radius: 4px;
+  pointer-events: auto;
+  font:
+    700 15px 'Barlow Condensed',
+    sans-serif;
+  letter-spacing: 0.065em;
+}
+@media (max-width: 840px), (max-height: 560px) {
+  #race {
+    min-width: 0;
+    width: min(118px, 100%);
+  }
+  .race-time strong {
+    font-size: 19px;
+  }
+  .race-time b,
+  .race-split {
+    font-size: 13px;
+  }
+  .race-meter {
+    margin: 4px 0 5px;
+    gap: 2px;
+  }
+  .race-meter i {
+    height: 4px;
+  }
+  #race .mini {
+    font-size: 9px;
+    letter-spacing: 0.07em;
   }
 }

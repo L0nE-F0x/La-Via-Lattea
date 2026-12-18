@@ -31,11 +31,17 @@ import { unloadPose, unloadTime, unloadSpeed } from './unload.js'
 import { bindingChange } from './bindings.js'
 import { chaseView, followSlope, slopeAhead } from './chase.js'
 import { clearRange, avoid, contactSteps, playerRadius, slideTree, sweepContact } from './contacts.js'
+import { grabLabel } from './rider-stats.js'
+import { linkedTurns } from './linked-turns.js'
+import { gateRace } from './gate-race.js'
+import { raceCourse } from './race-course.js'
+import { raceHud } from './race-hud.js'
 import { crossingAhead, rideFeedback } from './ride-feedback.js'
 import {
   boardRotation,
   boardStep,
   boardLaunch,
+  popFromCrest,
   boardSlope,
   carvePose,
   touchdown,
@@ -93,6 +99,7 @@ import {
   walkStep,
 } from './motion.js'
 import { terraceAccess } from './terrace.js'
+import { gamepadInput } from './gamepad.js'
 import { thumbstick } from './stick.js'
 
 const $ = (s) => document.querySelector(s)
@@ -245,6 +252,16 @@ export async function createGame(a, prefs, ui) {
     { passive: true },
   )
   const journey = journeyPanel($('#journey'))
+  const kandahar = a.runs.find((line) => line.name === 'Kandahar Agnelli' && line.len > 800)
+  const race = gateRace(kandahar)
+  const showRace = raceHud($('#race'), placeEl)
+  let showGates
+  function leaveRace() {
+    if (!race.state) return
+    race.stop()
+    showRace(null)
+    nextHUD = 0
+  }
   let following = null
   view.setResort(world, a.lifts)
   const resetService = () => {
@@ -318,7 +335,7 @@ export async function createGame(a, prefs, ui) {
   let pausedResort = null
   // A 45-second clip can reach back beyond the draw distance of the park.
   // Reposition the scenery without rolling the live resort clock back.
-  function surround(q, frameTime = time) {
+  function surround(q, frameTime = time, racing = !!race.state) {
     // Seeking changes the visible vehicles and crews. Preserve the live
     // snapshot before the first seek, until the camera returns to the rider.
     if (replay.active) pausedResort ??= resort.snapshot(following?.row)
@@ -338,6 +355,7 @@ export async function createGame(a, prefs, ui) {
     resort.update(q, frameTime, time, following ? 'observer' : mode, drive, fx.bodies)
     park.update(q, frameTime)
     box.update(q)
+    showGates?.(q, racing)
     floorCacheX = NaN
   }
   const replay = createReplay({
@@ -361,6 +379,7 @@ export async function createGame(a, prefs, ui) {
     meta: (into = {}) => {
       into.route = !free && mode === 'ride' ? run?.name ?? '' : ''
       into.area = closest(a.areas, p).name
+      into.race = !!race.state
       return into
     },
   })
@@ -373,6 +392,12 @@ export async function createGame(a, prefs, ui) {
   view.terrain.snowHeight = (x, z) => (box.shape.deck(x, z) ?? deck.height(x, z)) + snow.pisteHeight(x, z)
   const hop = footJump()
   const feedback = rideFeedback()
+  const links = linkedTurns()
+  let turnPoints = 0
+  const skiing = () => prefs.sport === 'Skis'
+  let nudge = 0,
+    nudgeUntil = 0,
+    brakeUntil = 0
   let traffic = null
   let liveFov = view.camera.fov
   const wideShortcuts = matchMedia('(min-width: 1160px) and (pointer: fine)')
@@ -380,6 +405,28 @@ export async function createGame(a, prefs, ui) {
     if (mode === 'ride') hudKeys()
   })
   const stick = thumbstick(touchEl, ui.paused)
+  let usePad = false
+  const padKeys = new Set()
+  const pad = gamepadInput(
+    (key) => {
+      if (key === 'pause') return ui.togglePause()
+      if (key === 'r' && mode !== 'ride') return
+      press(key, padKeys)
+    },
+    (key) => {
+      if (key) release(key, padKeys)
+      else {
+        if (padKeys.has(' ') && !keys.has(' ')) charge = 0
+        padKeys.clear()
+        controllerHints(false)
+      }
+    },
+  )
+  function controllerHints(enabled) {
+    if (enabled === usePad) return
+    usePad = enabled
+    if (onBoard()) hudKeys()
+  }
   let body = motion(0),
     change = null,
     pin = null,
@@ -559,6 +606,9 @@ export async function createGame(a, prefs, ui) {
     snap.landing = body.landing ? { ...body.landing } : null
     snap.park = park.shape.site
     snap.boxResult = slide.result ? { ...slide.result } : null
+    snap.sport = prefs.sport
+    snap.turnPoints = turnPoints
+    snap.linkedTurns = links.count
     snap.score = score
     snap.wipeout = fall ? { kind: fall.kind, age: fall.age, impact: fall.impact } : null
     snap.height = floorHeight
@@ -576,6 +626,9 @@ export async function createGame(a, prefs, ui) {
     ...pos(),
     trip: details ? holiday.status() : undefined,
     backend: view.backend,
+    sport: prefs.sport,
+    race: race.snapshot(),
+    linkedTurns: links.count,
     street:
       driver?.street ??
       (mode === 'drive'
@@ -665,7 +718,7 @@ export async function createGame(a, prefs, ui) {
     if (!dialog) toast(speech)
     return '<p>' + speech + '</p>'
   }
-  const down = (...ids) => ids.some((id) => keys.has(id))
+  const down = (...ids) => ids.some((id) => keys.has(id) || padKeys.has(id))
   const movementKeys = new Set([
     'w',
     'a',
@@ -687,7 +740,9 @@ export async function createGame(a, prefs, ui) {
         heldButtons.delete(pid)
       }
     }
+    padKeys.clear()
     if (!keepStick) stick.reset()
+    nudge = nudgeUntil = brakeUntil = 0
     charge = jumpUntil = pendingGrab = pendingFlip = 0
     hop.cancel()
     pendingJump = false
@@ -696,10 +751,12 @@ export async function createGame(a, prefs, ui) {
   }
   function reset(next, q, r, changingGear = false) {
     attempt++
+    leaveRace()
     clear(changingGear, changingGear)
     vehicle.userData.gear.rest()
     hop.reset()
     feedback.reset()
+    links.reset()
     traffic = null
     streetArrival = null
     park.ride.clear()
@@ -768,13 +825,13 @@ export async function createGame(a, prefs, ui) {
         ...(wideShortcuts.matches ? [['W S', 'Flip in air']] : []),
         ['Q E', 'Grab'],
         ['F', 'Walk'],
-        ['R', 'Reset'],
+        ['R', race.state ? 'Retry' : 'Reset'],
       ],
       skate: [
         ['A D', 'Turn'],
         ['W', 'Push'],
         ['S', 'Brake'],
-        ['Space', 'Strap in'],
+        ['Space', skiing() ? 'Ski' : 'Strap in'],
         ['F', 'Walk'],
       ],
       queue: [
@@ -811,7 +868,20 @@ export async function createGame(a, prefs, ui) {
         ['F', 'Leave table'],
       ],
     }[controls]
-    shortcutsEl.innerHTML = def.map(([k, v]) => `<span><kbd>${k}</kbd>${v}</span>`).join('')
+    const shortcuts =
+      usePad && controls === 'ride'
+        ? [
+            ['L', 'Carve'],
+            ['RT', 'Tuck'],
+            ['LT', 'Brake'],
+            ['A', 'Jump'],
+            ['LB RB', 'Grab'],
+            ['R', 'Look'],
+            ['X', race.state ? 'Retry' : 'Reset'],
+            ['Y', 'Walk'],
+          ]
+        : def
+    shortcutsEl.innerHTML = shortcuts.map(([k, v]) => `<span><kbd>${k}</kbd>${v}</span>`).join('')
     const buttons = {
       inside: [' ', 'f'],
       walk: [' ', 'l', 'c', 'f'],
@@ -835,10 +905,10 @@ export async function createGame(a, prefs, ui) {
           : mode === 'walk'
             ? 'Ride'
             : 'Walk',
-      ' ': loose ? 'Strap in' : 'Jump',
-      r: 'Reset',
-      q: 'Indy',
-      e: 'Melon',
+      ' ': loose ? (skiing() ? 'Ski' : 'Strap in') : 'Jump',
+      r: race.state ? 'Retry' : 'Reset',
+      q: skiing() ? 'Left' : 'Indy',
+      e: skiing() ? 'Right' : 'Melon',
     }
     const joystick =
       mode === 'walk' || mode === 'inside' || mode === 'ride' || mode === 'drive' || loose
@@ -1111,6 +1181,10 @@ export async function createGame(a, prefs, ui) {
         ride = null
         mode = 'skate'
         body = motion(yaw, speed)
+        if (skiing() && change?.to !== 'walk') {
+          change = null
+          enterPiste()
+        }
         nextHUD = 0
       }
       return
@@ -1297,17 +1371,17 @@ export async function createGame(a, prefs, ui) {
         ? 'Connecting trail'
         : line.name
   }
-  function startRun(r, s = 0) {
+  function startRun(r, s = 0, quick = false) {
     if (!pass) return tickets('runs' + a.runs.indexOf(r))
     // Lift and trail ways can share the same station node.
     if (s < 10 && r.len > 30 && a.lifts.some((l) => distance(l.p.at(-1), at(r, s)) < 9))
       s = Math.min(20, r.len * 0.25)
     s = world.start(r, s)
     const loc = at(r, s)
-    reset('ride', loc, bearing(at(r, Math.max(0, s - 1)), at(r, s + 12)))
+    reset('ride', loc, bearing(at(r, Math.max(0, s - 1)), at(r, s + (quick ? 250 : 12))))
     run = r
     routeS = s
-    speed = 3.25
+    speed = quick ? 5 : 3.25
     body = motion(yaw, speed)
     if (r === box.shape.line && s < box.shape.site.at)
       toast('Baby dx · Beginner box<small>Ride on to the left · Hold a turn to boardslide</small>')
@@ -1638,6 +1712,21 @@ export async function createGame(a, prefs, ui) {
       return driveTown({ p: point(bay.p, bay.yaw, 6), yaw: bay.yaw + Math.PI })
     }
     if (dest === 'east' || dest === 'west') return startMountainDrive(dest)
+    if (dest === 'quick' || dest === 'race') {
+      // Late sun across the open pitch, with the lifts still running.
+      clock.set(16, true)
+      resetService()
+      setArea(a.areas[kandahar.area])
+      startRun(kandahar, 82, true)
+      if (dest === 'race') {
+        showGates ??= raceCourse(view.scene, race.gates, (x, z) => H(x, z) + snow.pisteHeight(x, z))
+        race.start(prefs.sport, p, time)
+        showRace(race.state, 'ready')
+        hudKeys()
+        toast('Kandahar Sprint<small>9 gates · +2 s for each miss</small>')
+      } else toast('Kandahar Agnelli<small>Link left and right turns to score</small>')
+      return
+    }
     if (dest === 'home') return visit(a.areas[0])
     if (dest.startsWith('pilot')) {
       let site = dest.slice(5)
@@ -1742,6 +1831,17 @@ export async function createGame(a, prefs, ui) {
         return timePanel()
       case 'hour':
         return setTime(hours[+v][0])
+      case 'leave-race':
+        leaveRace()
+        hudKeys()
+        dismiss()
+        return
+      case 'restart-run':
+        if (mode === 'ride' && run && pass) {
+          dismiss()
+          startRun(run)
+        }
+        return
       case 'newday':
         if (holiday.active) return ui.openTrip('today')
         clock.set(9, true)
@@ -1934,23 +2034,26 @@ export async function createGame(a, prefs, ui) {
     interact = ''
     nextHUD = 0
   }
+  function enterPiste() {
+    mode = 'ride'
+    const here = runsNear(p)[0]
+    free = !here || here.d > widthAt(here.line, here.s) * 0.5
+    run = here?.line || nearRoutes(a.runs, p, Infinity)[0].line
+    routeS = nearest(run, p).s
+    hudKeys()
+  }
   function finishChange() {
     const { to } = change
     const heading = camYaw + viewOffset
     reset(to, p, yaw, true)
     camYaw = heading
-    if (to === 'ride') {
-      const here = runsNear(p)[0]
-      free = !here || here.d > widthAt(here.line, here.s) * 0.5
-      run = here?.line || nearRoutes(a.runs, p, Infinity)[0].line
-      routeS = nearest(run, p).s
-    }
+    if (to === 'ride') enterPiste()
   }
-  function press(k) {
+  function press(k, source = keys) {
     if (ui.paused() || following) return
-    const fresh = !keys.has(k)
+    const fresh = !down(k)
     if (k === ' ' && (mode === 'walk' || mode === 'inside') && fresh) hop.press()
-    keys.add(k)
+    source.add(k)
     if (k === 'alt' && document.pointerLockElement) document.exitPointerLock()
     if (k === 'b' && holiday.active) return ui.openTrip('bag')
     if (k === 'r' && driver) return driveTown(null, road.area ?? 0, driver.tour)
@@ -1994,37 +2097,49 @@ export async function createGame(a, prefs, ui) {
       } else if (mode === 'meal') leaveTable()
       else if (mode === 'walk') {
         if (plaza.raised(...p) || walkingFloor(...p) > deck.height(...p) + 0.15)
-          return toast('Walk back onto the snow to put on your board')
+          return toast('Walk back onto the snow to put on your gear')
         const slope = fallLine(deck.height, p)
         const heading = camYaw + viewOffset
         reset('skate', p, slope.grade > 0.025 ? slope.yaw : yaw, true)
         camYaw = heading
+        if (skiing()) {
+          sound.buckle(true)
+          return enterPiste()
+        }
         return changeGear('ride')
       }
     }
     if (mode === 'ride') {
+      // Keep a steering tap even if both key events arrive between frames.
+      if (fresh && !air && (k === 'a' || k === 'd')) {
+        nudge = k === 'a' ? 1 : -1
+        nudgeUntil = time + 0.034
+      }
+      if (fresh && !air && (k === 's' || k === 'arrowdown')) brakeUntil = time + 0.05
       if (k === 'r') {
+        if (race.state) return go('race')
         if (!pass) reset('walk', p, yaw)
         else startRun(run, Math.max(0, routeS - 4))
       }
       if (k === ' ') {
-        if (air) jumpUntil = time + 0.12
+        if (air) jumpUntil = time + 0.15
         else charge = 0.01
       }
       if (!air && branch && k === (branch.side === 'left' ? 'arrowleft' : 'arrowright')) {
-        keys.delete(k)
+        source.delete(k)
         switchRun()
       }
     }
   }
-  function release(k) {
-    keys.delete(k)
-    if (k === ' ' && charge > 0) pendingJump = true
+  function release(k, source = keys) {
+    source.delete(k)
+    if (k === ' ' && charge > 0 && !down(' ')) pendingJump = true
   }
   addEventListener('keydown', (e) => {
     if (ui.paused() || e.repeat) return
     if (e.key === ' ' && e.target.closest?.('button')) return
     if ([' ', 'ArrowUp', 'ArrowDown', 'ArrowRight', 'ArrowLeft'].includes(e.key)) e.preventDefault()
+    controllerHints(false)
     press(e.key.toLowerCase())
   })
   addEventListener('keyup', (e) => release(e.key.toLowerCase()))
@@ -2131,7 +2246,8 @@ export async function createGame(a, prefs, ui) {
     change = null
     park.ride.clear()
     slide.drop()
-    body.stroke = 0
+    body.stroke = body.push = body.brakeTime = 0
+    links.reset()
     fall = wipeout(body, hit, impact)
     yaw = body.yaw
     speed = fall.speed
@@ -2339,7 +2455,9 @@ export async function createGame(a, prefs, ui) {
     replay.mark('trick', { degrees, points, grab, flip, save, switch: body.switch })
     score += points
     const turn = flip && (flip > 0 ? 'Frontflip' : 'Backflip')
-    const trick = grab ? (grab === 1 ? 'Indy' : 'Melon') : !flip && 'Ollie'
+    const trick = grab
+      ? grabLabel(grab, skiing())
+      : !flip && (degrees ? 'Spin' : skiing() ? 'Straight air' : 'Ollie')
     const hint =
       flipDenied && (flipDenied === 'charge' ? 'Hold Jump longer to flip' : 'Flip sooner after takeoff')
     toast(
@@ -2354,9 +2472,17 @@ export async function createGame(a, prefs, ui) {
       advanceClock(dt, Number(prefs.clockRate))
       return
     }
-    const left = clamp(+down('a', 'arrowleft') - down('d', 'arrowright') - stick.x, -1, 1),
-      push = down('w', 'arrowup') || stick.y < -0.35,
-      brake = down('s', 'arrowdown') || stick.y > 0.32
+    const horizontal = stick.x || pad.x
+    const vertical = stick.y || pad.y
+    if (pad.lookX || pad.lookY) {
+      viewOffset = wrap(viewOffset - pad.lookX * 2.72 * dt)
+      lookUp = clamp(lookUp - pad.lookY * 1.38 * dt, -0.86, 0.79)
+      lookDelay = time + 0.36
+    }
+    const steer = clamp(+down('a', 'arrowleft') - down('d', 'arrowright') - horizontal, -1, 1)
+    const left = !steer && mode === 'ride' && !air && time < nudgeUntil ? nudge : steer,
+      push = down('w', 'arrowup') || stick.y < -0.35 || pad.tuck,
+      brake = down('s', 'arrowdown') || stick.y > 0.32 || (mode === 'ride' && time < brakeUntil) || pad.brake
     let rate = 1
     if (push && mode === 'lift') rate = 1 + 13 * smooth(1, 3.6, ride.at + ride.l.ops.trip - clock.now)
     if (push && queue) {
@@ -2376,8 +2502,8 @@ export async function createGame(a, prefs, ui) {
         body,
         dt,
         yaw,
-        +down('a') - down('d') - stick.x,
-        +down('w', 'arrowup') - down('s', 'arrowdown') - stick.y,
+        +down('a') - down('d') - horizontal,
+        +down('w', 'arrowup') - down('s', 'arrowdown') - vertical,
         down('shift') || stick.run,
         { dx: 0, dz: 0 },
         air > 0,
@@ -2397,8 +2523,8 @@ export async function createGame(a, prefs, ui) {
         body,
         dt,
         camYaw + viewOffset,
-        +down('a') - down('d') - stick.x,
-        +down('w', 'arrowup') - down('s', 'arrowdown') - stick.y,
+        +down('a') - down('d') - horizontal,
+        +down('w', 'arrowup') - down('s', 'arrowdown') - vertical,
         down('shift') || stick.run,
         gradient(),
         air > 0,
@@ -2463,7 +2589,9 @@ export async function createGame(a, prefs, ui) {
       advanceLift()
     } else if (change && !speed && !body.stroke) {
       // Both boots must be still before reaching for a buckle.
-      const done = change.step(dt, speed, sound.buckle)
+      // A quick release for a push across the flat. Keep both audible
+      // clicks and the full glove movement before planting the boot.
+      const done = change.step(change.to === 'skate' && push ? dt * 1.65 : dt, speed, sound.buckle)
       body.plant *= Math.exp(-dt * 10)
       releaseEdge(body, dt)
       body.slip *= Math.exp(-dt * 8)
@@ -2499,12 +2627,24 @@ export async function createGame(a, prefs, ui) {
       }
       const slope = slide.slope(p) ?? park.shape.slope(boardFloor, p)
       const oldHeight = floorAtPlayer()
+      const headingBefore = body.yaw
+      body.skis = skiing()
+      body.linked = links.count
       body.setup = holiday.active ? currentTrip.setup : null
       if (!air) {
         const surface = snowAtPlayer()
         // On a flat, stop to release the rear binding for a push. On
         // a slope gravity starts the run with both boots fastened.
-        if (!change && !charge && !body.switch && push && !brake && speed < 0.42 && slope.grade < 0.025)
+        if (
+          !body.skis &&
+          !change &&
+          !charge &&
+          !body.switch &&
+          push &&
+          !brake &&
+          speed < 0.42 &&
+          slope.grade < 0.025
+        )
           changeGear('skate')
         if (slide.sliding) slide.slide(dt, body, p, change ? 0 : left, brake || !!change)
         else
@@ -2522,7 +2662,7 @@ export async function createGame(a, prefs, ui) {
         const kicker = park.shape.lip(p, body, dt)
         if (kicker) {
           // Releasing on the ramp or holding through it springs from the lip.
-          park.ride.launch(body, p, kicker, charge, -stick.y)
+          park.ride.launch(body, p, kicker, charge, -vertical)
           pendingJump = false
           charge = 0
         } else if (
@@ -2531,11 +2671,13 @@ export async function createGame(a, prefs, ui) {
           !park.ride.waits(p, body) &&
           (!body.landing || body.landing.settled)
         ) {
-          boardLaunch(body, slope, charge, surface, -stick.y)
+          boardLaunch(body, slope, charge, surface, -vertical)
           pendingJump = false
           charge = 0
         } else if (!charge && !slide.sliding && body.speed >= 8 && oldHeight === H(...p))
           crest(body, slide.surface(p) ?? H, p, oldHeight, dt)
+      } else if (time < jumpUntil && popFromCrest(body, slope, snowAtPlayer(), -vertical)) {
+        jumpUntil = 0
       }
       contacts(dt)
       if (fall) return
@@ -2547,7 +2689,7 @@ export async function createGame(a, prefs, ui) {
         const hand = pendingGrab || (down('q') ? 1 : down('e') ? -1 : 0)
         // Keyboard flips use the press event only. Releasing one of two
         // held directions in the air must never count as a new press.
-        const flip = pendingFlip || -stick.y
+        const flip = pendingFlip || -vertical
         if (pendingFlip) body.flipLock = 0
         pendingGrab = pendingFlip = 0
         if (fly(body, dt, oldHeight, floorAtPlayer(), gradient(), left, hand, flip)) {
@@ -2574,6 +2716,13 @@ export async function createGame(a, prefs, ui) {
       speed = body.groundSpeed
       air = body.lift
       edge = body.edge
+      const bonus = links.step(dt, body, headingBefore, !air && !slide.sliding && !change)
+      if (bonus) {
+        sound.link(links.count)
+        turnPoints += bonus
+        score += bonus
+        nextHUD = 0
+      }
       flex(body, charge, time, dt)
       if (time > routeClock || (!free && run.len - n.s < 2)) {
         routeClock = time + 0.22
@@ -2589,7 +2738,8 @@ export async function createGame(a, prefs, ui) {
           routeS = routes[0].s
           free = false
         }
-        branch = free ? null : chosen || nextFork(a.runs, run, routeS, Math.max(42, speed * 3.5))
+        branch =
+          free || race.state ? null : chosen || nextFork(a.runs, run, routeS, Math.max(42, speed * 3.5))
         if (!air && !free && n.line === run && run.len - n.s < 3) {
           const continuations = run.links
             .filter(([d]) => Math.abs(run.len - d) < 4)
@@ -2646,7 +2796,7 @@ export async function createGame(a, prefs, ui) {
       viewOffset = wrap(viewOffset) * Math.exp(-dt * 3.4)
       lookUp *= Math.exp(-dt * 3.4)
     }
-    const response = mode === 'drive' ? 4 : mode === 'ride' ? 4.8 : 7
+    const response = mode === 'drive' ? 4 : mode === 'ride' ? (skiing() ? 10.5 : 9) : 7
     // Let the board get around the tow post before the camera swings in.
     const pan = dt * (mode === 'unload' && ride.l.surface && !ride.l.carpet ? 0.88 : 3.4)
     camYaw += clamp(wrap(yaw - camYaw) * ease(response, dt), -pan, pan)
@@ -2829,14 +2979,18 @@ export async function createGame(a, prefs, ui) {
     } else if (mode === 'unload') {
       sub = change
         ? change.to === 'ride'
-          ? 'Strap in after the ramp'
+          ? skiing()
+            ? 'Ski after the ramp'
+            : 'Strap in after the ramp'
           : 'Step off after the ramp'
         : 'Gliding clear'
     } else if (change) {
       sub = !change.started
         ? 'Braking'
         : change.to === 'ride'
-          ? 'Strapping in'
+          ? skiing()
+            ? 'Setting skis'
+            : 'Strapping in'
           : change.to === 'walk'
             ? 'Stepping off'
             : 'Releasing rear boot'
@@ -3067,7 +3221,9 @@ export async function createGame(a, prefs, ui) {
         lastGaugeVal = nextVal
       }
       const nextSmall = skating
-        ? 'One foot'
+        ? skiing()
+          ? 'Skis'
+          : 'One foot'
         : riding
           ? `${pitch()}° · ${surface.kind}${body.switch ? ' · Switch' : ''}`
           : null
@@ -3106,6 +3262,10 @@ export async function createGame(a, prefs, ui) {
       lastGaugeSmall = null
       lastGaugeCharge = -1
     }
+    const streak =
+      riding && links.count >= 2 ? links.count + ' linked · +' + 15 * Math.min(links.count, 5) : ''
+    if (streak !== gaugeEl.dataset.links) gaugeEl.dataset.links = streak
+    if (streak) gaugeEl.style.setProperty('--remaining', Math.ceil(links.fraction * 100) + '%')
     traffic = riding && !fall ? crossingAhead(liveEffects.visitors, p, body) : null
     const warning = traffic
       ? (traffic.kind === 'walk' ? 'Walker' : traffic.kind === 'ski' ? 'Skier' : 'Rider') + ' ahead'
@@ -3360,7 +3520,10 @@ export async function createGame(a, prefs, ui) {
                 : 0)
     const pullback = fall && !calm ? fall.tilt * (0.46 + 0.42 * fall.force) : 0
     feedback.update(dt, time, speed, mode === 'ride' && !fall ? body : null, air, calm, landingSpray?.impact)
-    if (feedback.pulse && prefs.vibration === 'On') navigator.vibrate?.(feedback.pulse)
+    if (feedback.pulse && prefs.vibration === 'On') {
+      if (usePad) pad.pulse(feedback.pulse)
+      else navigator.vibrate?.(feedback.pulse)
+    }
     // Give the arrival square a little more headroom on foot. Ease
     // back to the normal walking distance on the way to the lifts.
     const square = walk ? smooth(17, 8, distance(p, area.p)) : 0
@@ -3543,10 +3706,13 @@ export async function createGame(a, prefs, ui) {
     // Replay and photo lenses do not change the frozen rider state.
     liveFov = view.camera.fov
     if (hut.visible) world.dine(time, sitting ? bites : 0, sitting ? dish : 3)
+    // Billows and their contact planes face the camera for this frame.
+    view.camera.position.copy(cam)
+    view.camera.lookAt(aim)
     const teacherDistance = fx(
       p,
       yaw,
-      riding ? 'ride' : mode,
+      riding ? (skiing() ? 'ski' : 'ride') : mode,
       time,
       speed,
       cut,
@@ -3588,9 +3754,11 @@ export async function createGame(a, prefs, ui) {
           : mode === 'skate'
             ? { loose: 1, stand: body.plant, stroke: body.stroke, push: body.stroke ? 1 : 0 }
             : null
+    if (skiing()) skating = { ...skating, skis: true, push: body.push, stroke: body.stroke }
     if (tow) skating = { ...skating, ...tow.timing }
     if (chair && lift) skating = { ...skating, chair: { t, exitAge, lane: 0 } }
-    if (departure && (gondola || departure.l.tram)) skating = { cabin: { t, type: departure.type } }
+    if (departure && (gondola || departure.l.tram))
+      skating = { ...skating, cabin: { t, type: departure.type } }
     view.draw(
       player,
       kind,
@@ -3628,6 +3796,7 @@ export async function createGame(a, prefs, ui) {
     soundPayload.air = air
     soundPayload.surface = surface
     soundPayload.board = riding || unloading || gliding || (surfaceLift && !carpet)
+    soundPayload.skis = skiing()
     soundPayload.edge = cut
     soundPayload.slip = body.slip + body.skidAngle
     soundPayload.sliding = !!fall
@@ -3662,6 +3831,8 @@ export async function createGame(a, prefs, ui) {
     last = now
     requestAnimationFrame(frame)
     if (document.hidden) return
+    pad.poll(!ui.paused() && !following, document.hasFocus())
+    if (pad.active) controllerHints(true)
     if (replay.active) {
       replay.frame(dt)
       return
@@ -3679,11 +3850,17 @@ export async function createGame(a, prefs, ui) {
     }
     if (paused) return
     const prev = time
+    let crossing
     accumulator += following ? Math.min(0.12, dt * journey.rate) : dt
     while (accumulator >= tick) {
       time += tick
       advance(tick)
+      if (race.state) crossing = race.step(p, time) || crossing
       accumulator -= tick
+    }
+    if (race.state) {
+      if (crossing) sound.gate(crossing)
+      showRace(race.state, crossing)
     }
     if (holiday.active) {
       const trip = currentTrip,
@@ -3718,7 +3895,31 @@ export async function createGame(a, prefs, ui) {
     clear: () => clear(true),
     position: pos,
     snapshot,
-    configure: view.configure,
+    get racing() {
+      return !!race.state
+    },
+    get raceResult() {
+      return race.state?.status === 'finished' || race.state?.status === 'outside'
+    },
+    canRestartRun: () => mode === 'ride' && !!run && pass,
+    configure(changed) {
+      if (changed === 'sport') {
+        if (race.state) {
+          leaveRace()
+          toast('Equipment changed · Sprint ended')
+        }
+        links.reset()
+        body.stroke = body.push = 0
+        if (skiing() && mode === 'skate' && change?.to !== 'walk') {
+          change = null
+          enterPiste()
+        }
+        if (skiing() && change?.to === 'skate') change = null
+      }
+      view.configure()
+      if (mode === 'ride' || mode === 'skate' || mode === 'unload') hudKeys()
+      nextHUD = 0
+    },
     changeRider: view.changeRider,
     get backend() {
       return view.backend

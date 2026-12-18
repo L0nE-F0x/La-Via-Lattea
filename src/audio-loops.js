@@ -70,7 +70,7 @@ export function createLoops(ctx, output, noise, load) {
   const weight = Math.sqrt(ctx.sampleRate / 48000)
   function update(scene) {
     const { speed, edge, slip, air, surface, board, sliding } = scene
-    const ride = board && !air && speed > 0 ? boardMix(speed, edge, slip, surface, sliding) : null
+    const ride = board && !air && speed > 0 ? boardMix(speed, edge, slip, surface, sliding, scene.skis) : null
     play('snow', ride?.snow ?? 0, ride?.rate, ride?.cutoff, 0.022)
     play('grain', (ride?.grain ?? 0) * weight, 1, ride?.frequency, 0.015)
 

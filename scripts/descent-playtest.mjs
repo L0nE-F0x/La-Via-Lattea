@@ -280,7 +280,8 @@ async function run(i, first) {
 try {
   if (process.env.CHECK_EFFECTS) await page.addInitScript(monitor)
   await page.addInitScript((settings) => localStorage.setItem('viaSettings', JSON.stringify(settings)), {
-    quality: webgl ? 'Balanced' : 'High',
+    quality: process.env.QUALITY || (webgl ? 'Balanced' : 'High'),
+    sport: process.env.SPORT || 'Snowboard',
     music: 'Off',
     camera: process.env.CAMERA || 'Chase',
     clockRate: '0',

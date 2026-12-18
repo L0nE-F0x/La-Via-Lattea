@@ -239,15 +239,21 @@ export function snowTracks(small = false) {
       s: Math.sin(yaw + side * 0.07),
     })
   }
-  function carve(p, yaw, slip, edge, surface) {
+  let lastBladeX, lastBladeZ
+  function carve(p, yaw, slip, edge, surface, skis = false) {
     if (!p) {
       lastX = undefined
       return
     }
     const cant = clamp(edge, -1, 1)
-    const x = p[0] + Math.cos(yaw) * cant * 0.09
-    const z = p[1] - Math.sin(yaw) * cant * 0.09
-    if (lastX !== undefined) {
+    const c = Math.cos(yaw),
+      s = Math.sin(yaw)
+    const x = p[0] + c * cant * (skis ? 0.024 : 0.09)
+    const z = p[1] - s * cant * (skis ? 0.024 : 0.09)
+    const stance = skis ? 0.157 + 0.035 * Math.abs(cant) + 0.062 * Math.abs(Math.sin(slip)) : 0
+    const bladeX = c * stance
+    const bladeZ = -s * stance
+    if (lastX !== undefined && skis === (lastBladeX !== undefined)) {
       const dx = x - lastX,
         dz = z - lastZ
       const d = dx * dx + dz * dz
@@ -259,24 +265,35 @@ export function snowTracks(small = false) {
         const loose = clamp(surface.powder * 0.82 + skid * 0.67 + surface.roughness * 0.18)
         const radius = Math.max(1.49 / scale, 0.131 - 0.071 * bite + 0.071 * surface.powder)
         const pressure = 69 + 29 * surface.powder + 21 * bite + 13 * skid
-        stamp({
-          x: lastX,
-          z: lastZ,
-          dx,
-          dz,
-          radius,
-          pressure,
-          side: -cant * (1 - skid),
-          sweep: cross * Math.cos(slip),
-          skid,
-          board: true,
-          bite,
-          loose,
-        })
+        // Trace each binding from its previous position. The outside ski
+        // carries more load and digs deeper even as the two arcs change radii.
+        for (let side = skis ? -1 : 0; side <= (skis ? 1 : 0); side += 2) {
+          const a = side && side * lastBladeX,
+            b = side && side * lastBladeZ
+          const u = dx + side * bladeX - a,
+            v = dz + side * bladeZ - b
+          if (u * u + v * v < 1e-8) continue
+          stamp({
+            x: lastX + a,
+            z: lastZ + b,
+            dx: u,
+            dz: v,
+            radius: skis ? Math.max(1.32 / scale, 0.065 + 0.046 * loose - 0.013 * bite) : radius,
+            pressure: pressure * (skis ? 1.03 - 0.31 * side * cant : 1.16),
+            side: -cant * (1 - skid),
+            sweep: cross * Math.cos(slip),
+            skid,
+            board: true,
+            bite,
+            loose,
+          })
+        }
       }
     }
     lastX = x
     lastZ = z
+    lastBladeX = skis ? bladeX : undefined
+    lastBladeZ = bladeZ
   }
   // Two contacts leave a crash trail. The jacket compresses a soft bed
   // and the displaced board sweeps the snow into a sharper broken lip.

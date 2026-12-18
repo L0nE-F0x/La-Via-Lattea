@@ -106,6 +106,36 @@ test('six boards each ride differently on a firm piste and in deep snow', () => 
   }
 })
 
+test('ski rentals keep their own sidecut, flotation, pop and stopping power', () => {
+  const ski = (model) => Object.assign(rider(14, model), { skis: true })
+  const carve = turn(ski('carving'), groomedSnow)
+  const powder = turn(ski('powder'), groomedSnow)
+  assert(carve.yaw > powder.yaw)
+  assert(carve.slip < powder.slip)
+  assert(carve.yaw > turn(rider(14, 'carving'), groomedSnow).yaw)
+  const glide = (model) => {
+    const m = ski(model)
+    for (let i = 0; i < 6 / tick; i++) boardStep(m, tick, hill, 0, true, false, deepSnow)
+    return m.groundSpeed
+  }
+  assert(glide('powder') > glide('carving'))
+  const jump = (model) => {
+    const m = ski(model)
+    boardLaunch(m, flat, 0.75, groomedSnow)
+    return m.vertical
+  }
+  assert(jump('freestyle') > jump('allmountain'))
+  for (const setup of setups) {
+    const [free, check, full] = [0, 0.48, 1].map((brake) => {
+      const m = Object.assign(ski(setup.board), { setup })
+      for (let i = 0; i < 0.25 / tick; i++) boardStep(m, tick, hill, -0.4, false, brake, groomedSnow)
+      return m
+    })
+    assert(free.speed > check.speed && check.speed > full.speed, label(setup))
+    assert(stop(check, groomedSnow) < 45)
+  }
+})
+
 test('the carving board holds the tightest line on groomed snow and drifts the least', () => {
   const ride = Object.fromEntries(boards.map((b) => [b, turn(rider(14, b), groomedSnow)]))
   for (const b of boards.filter((b) => b !== 'carving')) {

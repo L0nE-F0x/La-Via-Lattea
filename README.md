@@ -1,12 +1,16 @@
 # Via Lattea
 
-A work-in-progress Three.js snowboard game in the Cottian Alps. Start in Sestriere, ride a lift or drive the pass to Montgenèvre. Chrome and other current browsers use WebGPU where available, with WebGL 2 as a fallback.
+A Three.js skiing and snowboarding game in the Cottian Alps. Drop onto Kandahar Agnelli, ride a lift from Sestriere or drive the pass to Montgenèvre. Chrome and other current browsers use WebGPU where available, with WebGL 2 as a fallback.
 
 [See the latest captures](GALLERY.md) · [Codex handoff and roadmap](HANDOFF.md) · [Phase 7 walkthrough](docs/phase7/README.md)
 
 ## Play
 
 [Play Via Lattea on Netlify](https://la-via-lattea.netlify.app/) · [Watch the gameplay teaser](https://la-via-lattea.netlify.app/trailer/) · [Browse the checkpoint gallery](https://la-via-lattea.netlify.app/progress/)
+
+**Checkpoint 41** · Choose **Snowboard** or **Skis** and hit **Quick run** to drop onto Kandahar Agnelli at 16:00. Link turns by alternating **A** and **D**. Tap **S** as you turn to cut a tighter arc, hold it to stop and press **W** to tuck. Try **Settings → Equipment** to switch sports on the same slope. For the full resort start, choose **Resort**.
+
+**Race** starts the Kandahar Sprint. Pass beneath the start arch, thread the nine pairs of flags and cross under the finish arch. Each missed pair adds two seconds. Press **R** to retry or **Enter** when the result is up. Times and splits stay in this browser, separately for skis and snowboard. [See the two runs and compare the snow](https://la-via-lattea.netlify.app/progress/#checkpoint-41) · [Read the riding notes and measurements](docs/RIDING.md).
 
 **Checkpoint 40** brings faster riding and rebuilt streets in Sestriere and Borgata. In **Plan a trip → Streets → Borgata**, search for **Visitazione**, **Cassa Borgata** or **Il Capret** and choose **Walk nearby**. For a fast descent choose the longer **Kandahar Agnelli** from **Piste map → Pistes**. Hold **W** to tuck or push the stick forward. [Compare the rides and towns](https://la-via-lattea.netlify.app/progress/#checkpoint-40) · [Read the measurements and limits](docs/OVERNIGHT_REPORT.md).
 
@@ -18,7 +22,7 @@ For a drive along the shop row, choose **Plan a trip → Streets → Sestriere �
 
 To find the cinema from the title screen, open **Piste map → Places**, search for **Cinema Fraiteve** and choose **Go here**. For the full walk, use **Plan a trip → Streets → Sestriere → Park by Surf Shoppe**. Step out at Piazzale Kandahar. Follow the shop row towards the roundabout and take Via Louset up to the pedestrian square. [See the route and the buildings](https://la-via-lattea.netlify.app/progress/#checkpoint-33).
 
-Choose **Customize rider** before you start. Pick a man or woman, then use the arrows beside the name to try the four riders. Mix jacket style, colour, trousers and board print. Drag the preview or use the turn buttons. **Save rider** keeps the outfit in this browser. To change it later, pause and choose **Title screen**. You keep your pass and points when you return to Sestriere during the same visit.
+Choose **Rider** before you start. Pick a man or woman, then use the arrows beside the name to try the four riders. Mix jacket style, colour, trousers and equipment print. Drag the preview or use the turn buttons. **Save rider** keeps the outfit in this browser. To change it later, pause and choose **Title screen**. You keep your pass and points when you return to Sestriere during the same visit.
 
 Switch off Music in Settings to hear the edge of your board cut through the snow and skiers pass on either side. Spoken dialogue has its own switch. Captions stay on. Voices and music are pre-rendered, and the browser mixes the sounds around you without an API account.
 
@@ -52,20 +56,22 @@ Search **Snowpark** for **Standard · Snowpark**. Aim just left of centre and co
 
 ### Controls
 
-| On foot | On the board | On a lift |
+| On foot | On the snow | On a lift |
 | --- | --- | --- |
-| WASD moves relative to the camera. Hold Shift to run. Tap Space to jump. | A and D turn. Hold W to push with one foot free or tuck at speed. | W fast-forwards. |
-| Move the mouse to look or turn with ← and →. | Hold S to set an edge and stop. Release to slide. | E skips to the far station. You glide off open lifts and leave enclosed cabins on foot. |
+| WASD moves relative to the camera. Hold Shift to run. Tap Space to jump. | A and D turn. Hold W to tuck, pole on skis or push with one boot free. | W fast-forwards. |
+| Move the mouse to look or turn with ← and →. | Tap S into a turn or hold S to stop. Release to slide. | E skips to the far station. You glide off open lifts and leave enclosed cabins on foot. |
 | E talks to a local, opens the station guide or orders lunch. | Hold and release Space to jump. A and D spin in the air. Q and E grab. | At the top, E opens the piste list and the option to ride back down on a chair or enclosed lift. |
-| L lists nearby lifts. C starts the drive. | R returns to the route with a pass. | Move the mouse to look around. V switches to a wide panorama. |
+| L lists nearby lifts. C starts the drive. | R returns to the route or restarts a race. | Move the mouse to look around. V switches to a wide panorama. |
 
 Mouse movement turns the view immediately. Move up to look up. Click the snow for continuous turning beyond the screen edge. Hold Alt to release the pointer and use the HUD. The pointer also unlocks when you open a menu.
 
-After a chair, tow or carpet, you glide clear of the station with your rear foot free. Let go to stop or hold W to keep pushing. A and D let you pivot even at rest. Press Space to strap in or F to step off. You can choose either on the ramp and the rider will brake first. On touch, use **Strap in** or **Walk**. E opens the station guide near the top.
+After a chair, tow or carpet, skiers glide straight off the ramp with both skis on. On a snowboard, you glide clear of the station with your rear foot free. Let go to stop or hold W to keep pushing. A and D let you pivot even at rest. Press Space to strap in or F to step off. You can choose either on the ramp and the rider will brake first. On touch, use **Strap in** or **Walk**. E opens the station guide near the top.
 
-F switches between walking and riding. Strap in on a slope and gravity starts the descent. From a stop on the flat, hold W in your regular stance to free the rear boot and skate. A piste is guidance on the radar. You can traverse, leave the groomed snow and rejoin a run. M opens the map. Choose **Pin** to get directions while staying in place, or choose the orange travel button to jump to a location. The route planner estimates transfers and walking distances. A straight segment may cross an obstacle.
+F switches between walking and riding. Strap in on a slope and gravity starts the descent. From a stop on the flat, hold W to push with both poles on skis or free the rear boot and skate on a board. A piste is guidance on the radar. You can traverse, leave the groomed snow and rejoin a run. M opens the map. Choose **Pin** to get directions while staying in place, or choose the orange travel button to jump to a location. The route planner estimates transfers and walking distances. A straight segment may cross an obstacle.
 
-On touch, tap **Jump** on foot or drag the left stick to move. Push to the rim to run on foot or pull back to brake on the board. Drag on the scene to look around. The buttons on the right change with your activity.
+With a standard gamepad, tap left or right on the D-pad to select a board or skis. **A** starts Quick run and **X** starts Race. Steer and spin with the left stick, look with the right. Use the right trigger to tuck and the left trigger to brake. Hold and release **A** to jump, flick up or down for a flip, and use the bumpers for grabs. **X** resets or retries, **Y** switches to walking, and **Menu** pauses or resumes. From pause, **Y** returns to the title and **X** restarts a run.
+
+On touch, tap **Jump** on foot or drag the left stick to move. Push to the rim to run on foot or pull back to brake as you ride. Drag on the scene to look around. The buttons on the right change with your activity.
 
 ### Walking around town
 
@@ -75,7 +81,7 @@ Guests carry gear across long flats. They can coast through a short flat stretch
 
 ### Queues and time of day
 
-**L** lists nearby stations with estimated waits. The list and map take you to the entrance. You can also walk there. Press **E** to join the queue and **E** again at the reader to scan your day pass. The line advances automatically. Skiers keep both skis on for open lifts. From the moment you join, the front boot stays bound and the loose boot pushes you forward. You board enclosed cabins on foot. In a gondola, passengers sit facing each other across an aisle. If you miss a departure, stay at the reader and scan for the next one. **F** leaves the line before loading starts. **W** speeds up the wait and the ride. After boarding, **E** skips to the far end.
+**L** lists nearby stations with estimated waits. The list and map take you to the entrance. You can also walk there. Press **E** to join the queue and **E** again at the reader to scan your day pass. The line advances automatically. Skiers keep both skis on for open lifts. On a snowboard, the front boot stays bound and the loose boot pushes you forward. You board enclosed cabins on foot. In a gondola, passengers sit facing each other across an aisle. If you miss a departure, stay at the reader and scan for the next one. **F** leaves the line before loading starts. **W** speeds up the wait and the ride. After boarding, **E** skips to the far end.
 
 Click the clock or press **T** to choose a time. The simulated lift day runs from 08:00 to 16:30. Compare the first riders at 08:00 with the morning rush at 10:00 and the afternoon rush at 14:30. Scanned riders can finish boarding after closing. Choose an earlier hour to advance to the following day, refresh the €150 wallet and expire the previous pass. Pausing freezes the simulation. Settings let you change the default 12× clock rate or freeze the light and time of day while the lifts keep moving.
 
@@ -83,7 +89,7 @@ Click the clock or press **T** to choose a time. The simulated lift day runs fro
 
 On a groomed slope, let go of tuck and brake. Hold Space for ¾ of a second, release and immediately tap **S** for a backflip or **W** for a frontflip. The down and up arrows also work. On touch, centre the stick, hold **Jump** and flick the stick back or forward as you release Jump. A fresh press commits to one flip. A short jump or late tap gives a hint. If the snow rises under you before you finish the rotation, you can wipe out.
 
-A clean flip adds 400 points. For 780 points, start a half turn with A or D, tap S at takeoff and hold Q for an Indy. The landing counts once you ride away. **Controls → Tricks** shows the bindings on keyboard and touch.
+A clean flip adds 400 points. For 780 points, start a half turn with A or D, tap S at takeoff and hold Q for an Indy on the board or a left grab on skis. The landing counts once you ride away. **Controls → Tricks** shows the bindings on keyboard and touch.
 
 Land a 180 in either direction to ride **Switch**. On the original Glacier board the yellow tip now trails behind you. A second half turn brings it back to the front. A 360 keeps your current stance. Watch the speed display to see when you’re riding switch.
 
@@ -91,12 +97,12 @@ A glancing hit can redirect you. Hard hits with other guests, tree trunks, rocks
 
 ### Reading the slope
 
-- In your starting stance, D puts you on your heels and A on your toes. The edges swap when you ride switch. Hold S or pull back on the stick to turn the board across the slope and stop. Release to slide again.
+- On a snowboard in your starting stance, D puts you on your heels and A on your toes. The edges swap when you ride switch. Hold S or pull back on the stick to turn the board across the slope and stop. Release to slide again.
 - Look for paired signs on the edge of the piste at 131 forks. Each panel uses the run's difficulty colour. At the top of the longer Kandahar Agnelli, follow the left bend to stay on that run or take the right branch onto Standard. The arrow in the prompt selects the branch even if both runs curve in the same direction.
 - Select a piste on the map. Move the pointer across its elevation profile or focus the graph and use the arrow keys. The yellow point follows the selected position. The summary shows the net descent and steepest section over roughly 50 m. The live graph readout shows altitude, local angle along the line and distance from the start.
-- The board gauge shows speed along the surface, local fall-line angle and snow condition. Traversing across a steep hillside can feel much slower than pointing straight down it. Tucking reduces aerodynamic drag. A carve trades speed for grip. Release the edge on a steep enough slope and the board slides on its own.
+- The speed gauge shows speed along the surface, local fall-line angle and snow condition. Traversing across a steep hillside can feel much slower than pointing straight down it. Tucking reduces aerodynamic drag. A carve trades speed for grip. Release the edge on a steep enough slope and the board slides on its own.
 - Try a long tuck through the steep middle of Kandahar Agnelli. Let the board carry you over the flat. The amber warning above the speed and the dot on the radar mean a guest may cross your line soon. Give them room and brake early. They can change direction.
-- In Settings, choose **Ride motion → Reduced** to keep the lens steady, reduce spray and disable pulses. System follows your device's reduced motion setting. Compatible devices can also switch **Board vibration** off separately.
+- In Settings, choose **Ride motion → Reduced** to keep the lens steady, reduce spray and disable pulses. System follows your device's reduced motion setting. Compatible devices can also switch **Vibration** off separately.
 - Compare Kandahar Agnelli at 08:00 and 14:30. The groomer's ridges give way to tracks, uneven wet snow and more drag. The model integrates the day's lift demand and adds nearby board, ski and boot marks. Steps and tracks have a bounded local history that resets overnight.
 - Leave a groomed run for powder. The deeper the snow, the more it slows the board. The 13 freeride itineraries provide directions without adding a groomed strip. Where they cross a prepared piste the packed surface takes priority.
 
@@ -105,7 +111,7 @@ A glancing hit can redirect you. Hard hits with other guests, tree trunks, rocks
 * **Cit Roc** — Talk to the ticket seller at Sestriere, buy a pass and choose Cit Roc. Join the queue, scan your pass and watch for the chair behind you. At the top press Space to strap in where you stop, or press E and choose Piste 1. The towers of Sestriere are visible below.
 * **Gimont** — Choose Gimont under Lifts on the map. Glide out from the upper station and press F to step off. Walk around the end of the return queue toward La Baita. Step onto the terrace, press E, order a dish and use E to eat. Press F to get up. Walk back to the station and take the chair down.
 
-Live lighting follows a winter sun, from dawn through dusk to moonlight. Clear and Golden hour hold the lighting fixed while the resort clock continues. Settings retain your weather and camera choices, including Golden hour, Snowfall and First person. High graphics with WebGPU use ambient occlusion and bloom. The game starts with Performance graphics on touch devices.
+Live lighting follows a winter sun, from dawn through dusk to moonlight. Clear and Golden hour hold the lighting fixed while the resort clock continues. Settings retain your weather and camera choices, including Golden hour, Snowfall and First person. High graphics with WebGPU add light shafts through trees, ambient occlusion and bloom. The volumetric snow spray also works on WebGL 2. The game starts with Performance graphics on touch devices.
 
 ## Inside the resort
 
@@ -207,6 +213,8 @@ The character script cleans and reduces the source, preserves the face, refines 
 The four clothing meshes use a shared rest pose. `src/garment-rig.js` drives 22 clothing bones from the pose, keeping the boots, gloves and neck on the same animated anchors as the pass and board. Three coat cuts combine with seven guest palettes. The crowd pack samples the same poses and colours for instancing at a distance. `src/facades.js` selects the building model by aspect ratio and floor count. The exported base spans a unit footprint, with roof overhangs and balconies outside the walls.
 
 ## Testing and checkpoints
+
+Use `node scripts/turn-survey.mjs` for the steering measurements. After building, `node scripts/quick-run-playtest.mjs` checks both sports, linked turns, jumping, braking, gear changes and replay. Run `node scripts/race-playtest.mjs` and `TOUCH=portrait SPORT=Snowboard node scripts/race-playtest.mjs` for the timed gates, retry and personal best. Use `node scripts/gamepad-playtest.mjs` for a controller-only loop with a simulated standard gamepad.
 
 After building, `node scripts/park-playtest.mjs` verifies a cold start from the map, pass purchase, replay and trick history on desktop and emulated touch. Run `node scripts/freestyle-playtest.mjs` to exercise both slides, the bypass, a linked line, saved photos, a crash at two speeds and a reload. Run `node scripts/village-drive-playtest.mjs` to test the additional eight village drives. Set `GAME_URL` to test a deployed build.
 

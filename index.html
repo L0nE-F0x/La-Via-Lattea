@@ -3,8 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
-    <title>Via Lattea · Alpine Snowboarding</title>
-    <meta name="description" content="Ride from Italy to France on a snowboard. Catch a chair in Sestriere, carve through the trees and land tricks in this browser game." />
+    <title>Via Lattea · Skiing &amp; Snowboarding</title>
+    <meta name="description" content="Ski or snowboard from Italy to France. Catch a chair in Sestriere, carve through the trees and land tricks in this browser game." />
     <meta name="theme-color" content="#091525" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
@@ -15,8 +15,8 @@
     <link rel="canonical" href="https://la-via-lattea.netlify.app/" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Via Lattea" />
-    <meta property="og:title" content="Via Lattea · Alpine Snowboarding" />
-    <meta property="og:description" content="Ride from Italy to France on a snowboard. Catch a chair in Sestriere, carve through the trees and land tricks in this browser game." />
+    <meta property="og:title" content="Via Lattea · Skiing &amp; Snowboarding" />
+    <meta property="og:description" content="Ski or snowboard from Italy to France. Catch a chair in Sestriere, carve through the trees and land tricks in this browser game." />
     <meta property="og:url" content="https://la-via-lattea.netlify.app/" />
     <meta property="og:image" content="https://la-via-lattea.netlify.app/art/via-lattea-11.jpg" />
     <meta property="og:image:secure_url" content="https://la-via-lattea.netlify.app/art/via-lattea-11.jpg" />
@@ -25,8 +25,8 @@
     <meta property="og:image:height" content="630" />
     <meta property="og:image:alt" content="An orange-jacketed snowboarder carves across a snowy Alpine piste beside the Via Lattea title." />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Via Lattea · Alpine Snowboarding" />
-    <meta name="twitter:description" content="Ride from Italy to France on a snowboard. Catch a chair in Sestriere, carve through the trees and land tricks in this browser game." />
+    <meta name="twitter:title" content="Via Lattea · Skiing &amp; Snowboarding" />
+    <meta name="twitter:description" content="Ski or snowboard from Italy to France. Catch a chair in Sestriere, carve through the trees and land tricks in this browser game." />
     <meta name="twitter:image" content="https://la-via-lattea.netlify.app/art/via-lattea-11.jpg" />
     <meta name="twitter:image:alt" content="An orange-jacketed snowboarder carves across a snowy Alpine piste beside the Via Lattea title." />
     <link rel="icon" href="/summit.svg" />
@@ -40,12 +40,24 @@
       <canvas id="flakes"></canvas>
       <div class="brand"><img src="/summit.svg" alt="Mountain emblem" /></div>
       <section class="splash">
-        <div class="eyebrow"><i class="slashes"></i> Alpine snowboarding</div>
+        <div class="eyebrow sport-picker" role="group" aria-label="Equipment">
+          <i class="slashes"></i>
+          <button data-act="sport:Snowboard" data-pad="←" aria-pressed="true">Snowboard</button>
+          <button data-act="sport:Skis" data-pad="→" aria-pressed="false">Skis</button>
+        </div>
         <h1>Via<br />Lattea</h1>
-        <button class="primary start" data-act="start">
-          <span>Start riding <i data-lucide="arrow-right"></i></span>
-        </button>
-        <button class="customize" data-act="rider"><i data-lucide="shirt"></i> Customize rider</button>
+        <div class="start">
+          <button class="primary" data-act="quick" title="Free ride on Kandahar Agnelli">
+            <span data-pad="A">Quick run <i data-lucide="arrow-right"></i></span>
+          </button>
+          <button class="primary sprint" data-act="race" title="Kandahar Sprint · Nine timed gates">
+            <span data-pad="X"><i data-lucide="flag"></i>Race</span>
+          </button>
+        </div>
+        <div class="customize">
+          <button data-act="start"><i data-lucide="cable-car"></i>Resort</button>
+          <button data-act="rider" aria-label="Customize rider"><i data-lucide="shirt"></i>Rider</button>
+        </div>
         <div class="secondary">
           <button data-act="map"><i data-lucide="map"></i>Piste map</button>
           <button data-act="stats"><i data-lucide="trophy"></i>Stats</button>
@@ -82,7 +94,7 @@
       </footer>
     </main>
     <div id="play" hidden>
-      <div class="place"><div id="place"></div><button id="tripTracker" data-act="trip:home" title="My trip (H)" hidden></button></div>
+      <div class="place"><div id="place"></div><div id="race" hidden></div><button id="tripTracker" data-act="trip:home" title="My trip (H)" hidden></button></div>
       <div id="trick-feed" aria-live="polite"></div>
       <div id="line" hidden></div>
       <div id="objective"></div>

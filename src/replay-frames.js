@@ -21,6 +21,7 @@ const groups = {
     time: 'lin',
     cut: 'flag',
     first: 'flag',
+    race: 'flag',
     route: 'name',
     area: 'name',
     fov: 'lin',
@@ -71,6 +72,7 @@ const groups = {
     tilt: 'lin',
   },
   skating: {
+    skis: 'flag',
     loose: 'lin',
     bend: 'lin',
     stand: 'lin',
@@ -90,6 +92,7 @@ const groups = {
     lean: 'lin',
     pressure: 'lin',
     brake: 'lin',
+    tuck: 'lin',
     transfer: 'lin',
     wind: 'lin',
     float: 'lin',

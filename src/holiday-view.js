@@ -75,7 +75,7 @@ const demo =
   '<small class="trip-demo">Independent game demo · All prices and purchases here are simulated. Only the external sites offer real bookings.</small>'
 const priceLabel = {
   pass: 'Lift pass',
-  rental: 'Board, boots & bindings',
+  rental: 'Equipment rental',
   lesson: 'One lesson',
   lunch: 'Lunch',
   hotel: 'Hotel',
@@ -148,21 +148,26 @@ function planner(h) {
     ${btn('free', 'Free ride · unlimited lifts', 'trip-alt')}
     </div></div>`
 }
-function wallet(t) {
+function wallet(t, skis) {
   const day = addDays(t.plan.date, t.day - 1)
   return `<div class="trip-kicker">Day ${t.day} of ${t.plan.days} · ${dateText(day)} · ${clockText(t.hour)}</div>
     <div class="trip-wallet">€${t.money} <small>game wallet</small></div>
     <div class="trip-meter"><i style="width:${t.energy}%"></i></div>
     <div class="trip-note">Energy ${Math.ceil(t.energy)}% · Hunger ${Math.floor(t.hunger)}%<br>${t.hunger >= 70 ? 'Low on food · Energy drains faster' : t.energy < 25 ? 'Tired · Stop for lunch or sleep' : 'Food and sleep restore energy'}</div>
-    <div class="trip-stop">${t.setup ? `<strong>${boardProfiles[t.setup.board].name}</strong>${t.setup.boots} boots · ${t.setup.bindings} bindings` : 'Own board · All-mountain'}</div>`
+    <div class="trip-stop">${t.setup ? `<strong>${boardProfiles[t.setup.board].name} ${skis ? 'skis' : 'board'}</strong>${t.setup.boots} boots · ${t.setup.bindings} bindings` : skis ? 'Own skis · All-mountain' : 'Own board · All-mountain'}</div>`
 }
-function today(t, icon) {
+function today(t, icon, skis) {
   const days = t.plan.days - t.day + 1
   const daysLeft = t.until - t.day + 1
   const stay = stayOf(t.plan)
   const stops = [
     ['market', 'utensils', 'Alimentari', 'Buy groceries · prepare a picnic'],
-    ['surf', 'shirt', 'Surf Shoppe', t.setup ? 'Exchange your rental' : 'Choose a board · €32'],
+    [
+      'surf',
+      'shirt',
+      'Surf Shoppe',
+      t.setup ? 'Exchange your rental' : skis ? 'Choose skis · €32' : 'Choose a board · €32',
+    ],
     [
       'school',
       'mountain-snow',
@@ -195,14 +200,14 @@ function today(t, icon) {
   ]
   return `<div class="day-tools">${btn('drives', icon('car') + ' Drive', 'trip-alt')}${btn('bag', icon('utensils') + ' Backpack · ' + quantity(t.food.pack), 'trip-alt')}${btn('go-sleep', icon('home') + stays[stay], 'trip-alt')}</div><div class="trip-grid"><div><div class="trip-kicker">Visit a stop · Walk up to the desk inside</div>
   ${stops.map(([id, i, name, sub]) => btn('go-' + id, `${icon(t.stamps.includes(id) ? 'check' : i)}<span>${name}<small>${sub}</small></span>${icon('chevron-right')}`, 'trip-route')).join('')}
-  </div><div class="trip-ticket">${wallet(t)}
+  </div><div class="trip-ticket">${wallet(t, skis)}
   ${daysLeft > 0 ? `<strong>Lift pass · ${daysLeft} day${daysLeft === 1 ? '' : 's'} left</strong>` : cta('buy-day', 'Day pass · €65') + (days > 1 ? btn('buy-multi', `${days} days · €${days * prices.multi}`, 'trip-alt') : '')}
   <div class="trip-links">${link('pass', 'Real ski passes')}</div>
   ${btn('night', days === 1 ? 'Finish trip' : 'Stay with friends · free', 'trip-alt')}
   ${btn('free', 'Save & free ride', 'trip-alt')}
   </div></div>`
 }
-function journal(t, icon) {
+function journal(t, icon, skis) {
   if (!t)
     return (
       '<h3>Your first day awaits</h3><p>Collect memories on the mountain. Your progress and last six photos stay in this browser.</p>' +
@@ -217,29 +222,29 @@ function journal(t, icon) {
     .join('')}
   <div class="trip-photos">${t.photos.map((p) => `<img src="${p.src}" alt="Trip photo from day ${p.day}">`).join('')}</div>
   <small>Save a photo from your picnic or instant replay. The latest six thumbnails stay in this browser.</small></div>
-  <div class="trip-ticket">${wallet(t)}
+  <div class="trip-ticket">${wallet(t, skis)}
   <div class="trip-kicker">Spent €${t.plan.days * 250 + 100 - t.money} · Planned €${estimate(t.plan).total}</div>
   <div class="trip-log" tabindex="0">${t.log.map((e) => `<div><small>Day ${e.day}</small> ${esc(e.label)} <b>${e.cost ? '€' + e.cost : ''}</b></div>`).join('')}</div>
   </div></div>`
 }
 
-function counter(key, t) {
+function counter(key, t, skis) {
   if (key === 'hotel') {
     const last = t.day === t.plan.days
     return `<div class="trip-grid"><div><div class="trip-kicker">${t.plan.base ?? 'Sestriere'} · Hotel · In game</div><h3>${last ? 'One last look' : 'Settle in for the night'}</h3>
     <p>${last ? 'Finish your trip and keep the journal. You can keep riding with unlimited lifts.' : 'Wake up at 08:00 with full energy. Day rentals return overnight. Your points and unexpired passes carry over.'}</p>
     ${cta('stay', last ? 'Finish holiday' : 'Check in · €95')}
-    <div class="trip-links">${link('market', 'Find real accommodation')}</div></div><div class="trip-ticket">${wallet(t)}</div></div>`
+    <div class="trip-links">${link('market', 'Find real accommodation')}</div></div><div class="trip-ticket">${wallet(t, skis)}</div></div>`
   }
   if (key === 'lesson')
     return `<div class="trip-grid"><div>${school}<p>Meet by the Cit Roc chairlift. Then make three alternating turns on the snow. The game tracks your turns on any run.</p>
-  ${t.stamps.includes('school') ? cta('go-meeting', 'Go to Cit Roc') : cta('buy-lesson', 'Join in game · €55')}</div><div class="trip-ticket">${wallet(t)}</div></div>`
+  ${t.stamps.includes('school') ? cta('go-meeting', 'Go to Cit Roc') : cta('buy-lesson', 'Join in game · €55')}</div><div class="trip-ticket">${wallet(t, skis)}</div></div>`
   const kit = t.setup ?? { board: 'allmountain', boots: 'medium', bindings: 'medium' }
-  return `<div class="trip-grid"><div><div class="trip-kicker">Rental desk · €${t.money} in game</div>
+  return `<div class="trip-grid"><div><div class="trip-kicker">${skis ? 'Ski' : 'Snowboard'} rental · €${t.money} in game</div>
     ${boards.map((id) => `<label class="trip-board"><input type="radio" name="board" value="${id}" ${id === kit.board ? 'checked' : ''}><span>${boardProfiles[id].name}<small>${boardProfiles[id].summary}</small></span></label>`).join('')}
     </div><div class="trip-ticket">${surf}
     ${['boots', 'bindings'].map((k) => `<label class="trip-date">${k}<select name="${k}">${choices(flexes, kit[k])}</select></label>`).join('')}
-    <small>Soft flex eases you into turns. Stiffer gear responds faster. Your rider’s style stays the same.</small>
+    <small>Soft flex eases you into turns. Stiffer gear responds faster. Switch sports in Settings to use this setup on skis or a board.</small>
     ${cta('buy-rental', t.setup ? 'Exchange · free today' : 'Rent for today · €32')}</div></div>`
 }
 function conditions() {
@@ -264,7 +269,7 @@ async function populate(node) {
   node.innerHTML = `<div class="trip-weather">${data.days.map((d) => `<div>${dateText(d.at)}<small>${clockText(d.hour)}</small><strong>${d.t}°C</strong>${d.sky}<small>Wind ${d.wind} km/h</small></div>`).join('')}</div><small>Updated ${stamp} · Time shown for each forecast</small>`
 }
 
-export function createTripPanel({ holiday: h, panel, show, icon, data, start, game }) {
+export function createTripPanel({ holiday: h, panel, show, icon, data, start, prefs, game }) {
   const dest = {
     surf: 'pilotsurf',
     school: 'pilotschool',
@@ -321,6 +326,7 @@ export function createTripPanel({ holiday: h, panel, show, icon, data, start, ga
     if (panel.classList.contains('holiday') && find('arrival')) updatePlan()
   })
   function render(key, notice = '') {
+    const skis = prefs?.sport === 'Skis'
     let t = h.trip
     if (key === 'calendar') return downloadPlan(h.plan)
     if (key === 'home') key = h.active ? 'today' : 'plan'
@@ -396,7 +402,7 @@ export function createTripPanel({ holiday: h, panel, show, icon, data, start, ga
         btn('plan', 'Keep my holiday', 'trip-alt')
     else if (key === 'night')
       content = `<h3>${t.day === t.plan.days ? 'Finish this holiday?' : 'Start tomorrow?'}</h3><p>${t.day === t.plan.days ? 'Your journal will stay available. Keep riding in free ride.' : 'Day rentals return overnight. Your groceries and packed lunch keep until tomorrow.'}</p>${cta('next', t.day === t.plan.days ? 'Finish holiday' : 'Next day')}${btn('today', 'Stay here', 'trip-alt')}`
-    else if (key === 'journal') content = journal(t, icon)
+    else if (key === 'journal') content = journal(t, icon, skis)
     else if (key === 'forecast') content = conditions()
     else if (key === 'towns') content = '<div data-streets>Loading street maps…</div>'
     else if (desk && !h.active)
@@ -404,8 +410,8 @@ export function createTripPanel({ holiday: h, panel, show, icon, data, start, ga
         (key === 'rent' ? surf : school) +
         '<p>Start or resume a holiday to try the rental or lesson in the game.</p>' +
         cta('plan', 'My holiday')
-    else if (desk) content = counter(key, t)
-    else if (h.active) content = today(t, icon)
+    else if (desk) content = counter(key, t, skis)
+    else if (h.active) content = today(t, icon, skis)
     else return render('plan')
     const title =
       food?.[0] ||

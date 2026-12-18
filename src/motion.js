@@ -29,6 +29,9 @@ export function motion(yaw, speed = 0) {
     transfer: 0,
     twist: 0,
     braking: 0,
+    brakeTime: 0,
+    linked: 0,
+    skis: false,
     stroke: 0,
     push: 0,
     plant: 0,
@@ -193,7 +196,11 @@ export function rideStep(m, dt, slope, steer, tuck, brake, surface, charge = 0) 
     m.wind = mix(m.wind, input * clamp(charge / 0.32), ease(14, dt))
     if (!charge && Math.abs(m.wind) < 0.001) m.wind = 0
   }
-  m.edge = mix(m.edge, input, ease(input ? 9.1 - powder * 2.2 : 12, dt))
+  // Release the old edge first. Knees and torso still follow the actual
+  // force on the snow, so a quick change of line doesn't snap the pose.
+  const skis = m.skis
+  const response = !input ? 23 : m.edge * input < 0 ? 26 : skis ? 19 : 14.8
+  m.edge = mix(m.edge, input, ease(response - powder * 2.6, dt))
   const pressure = Math.abs(m.edge)
   if (!brake && pressure > 0.12) m.skid = Math.sign(m.edge)
   // A diagonal stick pull can choose a side from straight running.
@@ -203,10 +210,14 @@ export function rideStep(m, dt, slope, steer, tuck, brake, surface, charge = 0) 
     else if (Math.abs(input) > 0.12) m.skid = Math.sign(input)
     else if (Math.abs(m.cant) > 0.12) m.skid = Math.sign(m.cant)
   }
-  m.braking = mix(m.braking, brake ? 1 : 0, ease(brake ? 12 : 15, dt))
+  m.braking = mix(m.braking, Number(brake) || 0, ease(brake ? 12 : 15, dt))
+  m.brakeTime = brake ? m.brakeTime + dt : Math.max(0, m.brakeTime - 2 * dt)
   const stop = m.braking * (brake ? 1 : clamp(speed / 1.5))
-  const nose = m.edge * tracking * (0.11 + 0.19 * (1 - grip) + 0.04 * pressure)
-  let target = mix(nose, m.skid * 1.31, m.braking)
+  // A quick check on the steering side pivots through the corner.
+  // A longer pull, or braking in a straight line, sets a full stop.
+  const check = clamp((0.38 - m.brakeTime) / 0.18) * clamp(input * m.skid * 2) * tracking
+  const nose = m.edge * tracking * (0.11 + 0.19 * (1 - grip) + 0.04 * pressure) * (skis ? 0.52 : 1)
+  let target = mix(nose, m.skid * (1.31 - 0.72 * check), m.braking)
   if (brake && speed < 3.8 && normalLength > 1.001) {
     // Settle onto the nearest contour regardless of which way the rider
     // approached it. Both directions along the contour are valid.
@@ -215,7 +226,7 @@ export function rideStep(m, dt, slope, steer, tuck, brake, surface, charge = 0) 
     const align = 0.5 * Math.atan2(Math.sin(delta), Math.cos(delta))
     target = mix(target, m.slip + align, stop ** 3 * (1 - tracking))
   }
-  m.slip += clamp(wrap(target - m.slip) * ease(13, dt), -6.2 * dt, 6.2 * dt)
+  m.slip += clamp(wrap(target - m.slip) * ease(brake ? 13 : 19, dt), -6.2 * dt, 6.2 * dt)
   // Limit the shoulder turn when velocity reverses underneath the rider.
   const twist = clamp(m.slip, -Math.PI / 2, Math.PI / 2)
   m.twist += clamp(twist - m.twist, -6.2 * dt, 6.2 * dt)
@@ -230,6 +241,7 @@ export function rideStep(m, dt, slope, steer, tuck, brake, surface, charge = 0) 
   const uphill = dz * Math.sin(m.yaw + skid) - dx * Math.cos(m.yaw + skid)
   const hold = stop * uphill
   if (brake && speed < 0.12) {
+    if (skis) m.stroke = m.push = 0
     loadEdge(m, dt, hold, grip, 0, stop)
     groundVelocity(m, m.yaw, 0, dx, dz)
     return
@@ -243,9 +255,10 @@ export function rideStep(m, dt, slope, steer, tuck, brake, surface, charge = 0) 
   // the line without the abrupt scrub of a full carve.
   const tilled = slope.tilled || 0
   const fast = clamp((speed - 12) / 24) * (1 - tilled)
-  const radius = 2.1 + (speed * speed) / ((12.8 + 8.6 * fast) * grip)
+  const purchase = (12.8 + 8.6 * fast) * grip * (skis ? 1.22 - 0.16 * powder : 1 + 0.09 * powder)
+  const radius = (skis ? 1.86 : 2.1) + (speed * speed) / purchase
   const angular = speed / radius + 0.92 * (1 - tracking)
-  const rate = m.edge * angular * (1 - 0.58 * stop)
+  const rate = m.edge * angular * (1 + (1.3 * check - 0.58) * stop)
   const turn = (rate * dt * metric ** 2) / normalLength
   const middle = m.yaw + turn * 0.5
   const sx = Math.sin(middle),
@@ -262,7 +275,16 @@ export function rideStep(m, dt, slope, steer, tuck, brake, surface, charge = 0) 
   const bite = mix(tracking * clamp((0.79 + 0.24 * pressure) * grip), 1, stop * (1 - tracking))
   const pitch = grade / stretch
   const glide = clamp((speed - 5) / 4) * (1 - 0.8 * powder) * (1 - stop) * (1 - tilled)
-  const along = speed + dt * pitchAcceleration(pitch, glide)
+  // Short double-pole strokes can carry skis across a runout without
+  // opening a binding. Fade the drive away entirely by gliding speed.
+  let thrust = 0
+  if (skis) {
+    const plant = pushing && !charge && speed < 4.65 && pitch > -0.13 && pitch < 0.1
+    m.stroke = plant ? (m.stroke + dt * 1.3) % 1 : 0
+    m.push = plant ? Math.sin(Math.PI * clamp(m.stroke * 1.8)) ** 2 : 0
+    thrust = m.push * 9.4 * clamp(1 - (speed / 4.65) ** 2)
+  }
+  const along = speed + dt * (pitchAcceleration(pitch, glide) + thrust)
   const lateral = (dt * normalLoad * cross * (1 - bite)) / stretch
   const vx = sx * along + ((sz + dz * grade) * lateral) / normalLength
   const vz = sz * along - ((sx + dx * grade) * lateral) / normalLength
@@ -276,14 +298,28 @@ export function rideStep(m, dt, slope, steer, tuck, brake, surface, charge = 0) 
   // Raked jump approaches retain their shaper's original speed curve.
   // Never take speed off in one tick or clamp the entry to a kicker.
   const resistance = boardDrag(speed, m.tuck, stop)
-  const air = tilled ? mix(resistance, (0.0066 - 0.0028 * m.tuck + 0.002 * stop) * speed ** 2, tilled) : resistance
-  const carve = pressure ** 2 * tracking * (0.71 + 0.96 * (1 - grip) + 3.25 * fast)
+  const air = tilled
+    ? mix(resistance, (0.0066 - 0.0028 * m.tuck + 0.002 * stop) * speed ** 2, tilled)
+    : resistance
+  // Rolling into a moderate arc carries more speed than forcing a hard
+  // turn at full pressure. Preserve the drag of sustained racing turns.
+  // Link clean edges to carry momentum into the next turn. Only
+  // reduce the carving loss. A slide, brake or tuck gains no thrust.
+  const clean = clamp((m.linked - 1) / 4) * clamp(1.5 - Math.abs(skid) * 3) * (1 - stop)
+  const carve =
+    pressure ** 2 *
+    tracking *
+    (0.52 + 0.96 * (1 - grip) + 3.25 * fast) *
+    (0.65 + 0.35 * pressure) *
+    (skis ? 0.85 + 0.25 * powder : 1) *
+    (1 - 0.28 * clean)
   // With a broadside stop the rider loads the uphill edge harder as the
   // pitch increases. Powder gives way under that edge but piles up in front.
   const dig = 0.45 * clamp(grade / stretch)
   const across = Math.sin(skid)
   const dragEdge = stop * (0.56 + 0.44 * Math.abs(across))
-  const scrape = dragEdge * (normalLoad * (0.93 - 0.12 * powder - 0.055 * roughness) + g * dig)
+  const scrape =
+    dragEdge * (normalLoad * (0.93 - 0.12 * powder - 0.055 * roughness) + g * dig) * (1 - 0.54 * check)
   // Resolve the turn and braking reactions onto the same edge. Gravity
   // supplies some of the turn downhill, and opposes it on a traverse.
   const side = (speed * rate) / normalLoad - (cross * bite) / stretch

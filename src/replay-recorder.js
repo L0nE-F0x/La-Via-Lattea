@@ -1,3 +1,4 @@
+import { grabLabel } from './rider-stats.js'
 import { guestRecorder } from './replay-guests.js'
 import { createClip } from './replay-clip.js'
 import { column, stride, stringTable, writeFrame } from './replay-frames.js'
@@ -34,7 +35,7 @@ function airWatch(emit) {
         speed: from.speed,
         spin: Math.round(jump.spin / Math.PI) * 180,
         flip,
-        grab: Math.abs(jump.grab) >= 0.15 ? (jump.grab > 0 ? 'Indy' : 'Melon') : null,
+        grab: Math.abs(jump.grab) >= 0.15 ? grabLabel(Math.sign(jump.grab), jump.skis) : null,
         landed: clean,
         trick: null,
         // Filled in by a jump from a kicker.
@@ -79,6 +80,7 @@ function airWatch(emit) {
           spin: 0,
           flip: 0,
           grab: 0,
+          skis: effects?.mode === 'ski',
           height: 0,
         }
       }

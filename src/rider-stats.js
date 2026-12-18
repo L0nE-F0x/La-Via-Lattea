@@ -133,6 +133,8 @@ export function createEmptySestriereStats() {
 export function createEmptyBucket() {
   return {
     points: 0,
+    bestLinkedTurns: 0,
+    turnPoints: 0,
     verticalDropM: 0,
     distanceM: 0,
     switchDistanceM: 0,
@@ -189,6 +191,8 @@ export function normalizeBucket(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return base
   return {
     points: nonNegInt(raw.points),
+    bestLinkedTurns: nonNegInt(raw.bestLinkedTurns),
+    turnPoints: nonNegInt(raw.turnPoints),
     verticalDropM: round1(raw.verticalDropM),
     distanceM: round1(raw.distanceM),
     switchDistanceM: round1(raw.switchDistanceM),
@@ -223,14 +227,15 @@ export function normalizeBucket(raw) {
   }
 }
 
-export function grabLabel(grab) {
+export function grabLabel(grab, skis = false) {
   if (typeof grab === 'string') return cleanText(grab, 32)
-  if (grab === 1) return 'Indy'
-  if (grab === -1) return 'Melon'
+  if (grab === 1) return skis ? 'Left grab' : 'Indy'
+  if (grab === -1) return skis ? 'Right grab' : 'Melon'
   return ''
 }
 
 export function formatTrickLabel({
+  skis = false,
   flip = 0,
   grab = 0,
   degrees = 0,
@@ -243,10 +248,10 @@ export function formatTrickLabel({
   const custom = cleanText(label, 96)
   if (custom) return custom
   const turn = flip > 0 ? 'Frontflip' : flip < 0 ? 'Backflip' : ''
-  const hold = grabLabel(grab)
+  const hold = grabLabel(grab, skis)
   const feat = cleanText(feature, 40)
   const named = cleanText(trick, 40)
-  const base = !turn && !hold && !feat && !named ? (degrees ? 'Spin' : 'Ollie') : ''
+  const base = !turn && !hold && !feat && !named ? (degrees ? 'Spin' : skis ? 'Straight air' : 'Ollie') : ''
   const parts = [
     save && 'Saved',
     feat,
@@ -543,6 +548,7 @@ export function createRiderStats(env = globalThis) {
   }
 
   function recordTrick({
+    skis = false,
     points = 0,
     degrees = 0,
     grab = 0,
@@ -570,7 +576,7 @@ export function createRiderStats(env = globalThis) {
     const pts = nonNegInt(points)
     const deg = nonNegInt(degrees)
     const flipDir = flip > 0 ? 1 : flip < 0 ? -1 : 0
-    const grabText = grabLabel(grab)
+    const grabText = grabLabel(grab, skis)
     const parkJump = jump && typeof jump === 'object' ? jump : null
     const featText = cleanText(feature || parkJump?.name || parkJump?.feature, 40)
     const sizeRaw = String(parkJump?.size || jumpSize || '').toUpperCase()
@@ -591,6 +597,7 @@ export function createRiderStats(env = globalThis) {
     const cleanRoute = cleanText(route, 64) || 'On piste'
     const pisteName = cleanText(piste || (/snowpark/i.test(cleanRoute) ? '' : cleanRoute), 64)
     const fullLabel = formatTrickLabel({
+      skis,
       flip: flipDir,
       grab: grabText,
       degrees: deg,
@@ -751,6 +758,17 @@ export function createRiderStats(env = globalThis) {
     return entry
   }
 
+  function recordTurns(count, points) {
+    const pts = nonNegInt(points)
+    applyBoth((b) => {
+      b.points += pts
+      b.turnPoints += pts
+      b.bestLinkedTurns = Math.max(b.bestLinkedTurns, nonNegInt(count))
+    })
+    if (activeRun) activeRun.points += pts
+    flush()
+  }
+
   function recordRunComplete({ route = '', area = 'Sestriere', bonusPoints = 250 } = {}) {
     const pts = nonNegInt(bonusPoints)
     const cleanRoute = cleanText(route, 64)
@@ -850,6 +868,7 @@ export function createRiderStats(env = globalThis) {
     recordTrick,
     recordWipeout,
     recordRunComplete,
+    recordTurns,
     recordLine,
     recordLiftRide,
     getSessionStats: () => cloneBucket(session),

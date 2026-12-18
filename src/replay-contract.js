@@ -29,7 +29,7 @@
 export const REPLAY_SPEEDS = [0.25, 0.5, 1, 2]
 
 export const DEFAULT_REPLAY_CAMERAS = [
-  { id: 'chase', label: 'Chase', hint: 'Dynamic follow behind the board' },
+  { id: 'chase', label: 'Chase', hint: 'Dynamic follow behind the rider' },
   { id: 'orbit', label: 'Orbit', hint: 'Sweeping 360° cinematic arc' },
   { id: 'trackside', label: 'Trackside', hint: 'Broadcast camera panning from the piste edge' },
   { id: 'drone', label: 'Drone', hint: 'High alpine aerial tracking shot' },

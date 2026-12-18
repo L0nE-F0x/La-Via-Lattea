@@ -52,7 +52,7 @@ export function boardStep(m, dt, slope, steer, tuck, brake, surface, charge = 0)
   // Two exponential responses in a row add their rates. Lead or delay the
   // edge here, then let rideStep supply the rest of the same movement. A
   // board that floats also loses less of its steering to deep snow.
-  const quicker = 9.1 * (ride.turn - 1) + 2.2 * snow.powder * (1 - ride.sink)
+  const quicker = (m.skis ? 19 : 14.8) * (ride.turn - 1) + 2.6 * snow.powder * (1 - ride.sink)
   m.edge = mix(m.edge, clamp(steer, -1, 1), ease(quicker, dt))
   m.skidAngle *= Math.exp(-dt * 8 * (ride.settle - 1))
   rideStep(m, dt, slope, steer, tuck, brake, snow, charge)
@@ -89,6 +89,20 @@ export function boardLaunch(m, slope, charge, surface, held = 0) {
   m.groundSpeed = Math.hypot(m.speed, m.vertical)
 }
 
+// Allow a late extension off a natural roll while the tail is still
+// brushing the lip. Preserve the flight already in progress and add only
+// the takeoff impulse. A deliberate jump can never be boosted twice.
+export function popFromCrest(m, slope, surface, held = 0) {
+  if (!m.coastingAir || m.flightTime > 0.1 || m.lift > 0.22 || m.lift <= 0) return false
+  const clearance = m.lift
+  const extra = m.vertical + slope.dx * m.vx + slope.dz * m.vz
+  boardLaunch(m, slope, 0, surface, held)
+  m.lift = clearance
+  m.vertical += extra
+  m.groundSpeed = Math.hypot(m.speed, m.vertical)
+  return true
+}
+
 // A switch landing exchanges heel and toe. The path, spray and boot
 // weighting stay relative to travel until the final pose.
 export function carvePose(m) {
@@ -107,6 +121,7 @@ export function carvePose(m) {
     lean: m.lean * lead,
     pressure: clamp(Math.abs(m.cant) / 0.83),
     brake: m.braking,
+    tuck: m.tuck,
     transfer: m.transfer,
     wind: m.wind,
     float,

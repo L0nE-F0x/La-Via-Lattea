@@ -384,7 +384,7 @@ export function createReplayUI({
       const airVal = Number(tel.air || 0)
       setT('air', `${airVal.toFixed(1)} m`)
       root.querySelector('[data-t-wrap="air"]')?.classList.toggle('is-air', airVal >= 0.25)
-      setT('stance', tel.switch ? 'Switch' : 'Regular')
+      setT('stance', tel.switch ? 'Switch' : tel.mode === 'ski' ? 'Parallel' : 'Regular')
       const surf = String(tel.surface || 'groomed')
       setT('surface', surf[0].toUpperCase() + surf.slice(1))
     }

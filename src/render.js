@@ -1,16 +1,19 @@
 import * as T from 'three/webgpu'
-import { pass, screenUV, mix, float, vec3, vec4, luminance } from 'three/tsl'
+import { pass, screenUV, mix, float, vec3, vec4, luminance, getViewPosition, uniform } from 'three/tsl'
 import { ao } from 'three/addons/tsl/display/GTAONode.js'
+import { godrays } from 'three/addons/tsl/display/GodraysNode.js'
+import { gaussianBlur } from 'three/addons/tsl/display/GaussianBlurNode.js'
 import { bloom } from 'three/addons/tsl/display/BloomNode.js'
 import { mountains } from './terrain.js'
 import { prepareLarches } from './conifers.js'
 import { woodland } from './woods.js'
-import { preparePlayer, playerActors, removePlayer } from './player.js'
+import { preparePlayer, playerActors, skiActors, removePlayer } from './player.js'
 import { normalizeKit } from './rider-kit.js'
 import { groundFall } from './board-fall.js'
+import { skiFall } from './guest-fall.js'
 import { cabinPivot, smooth } from './lift-system.js'
 import { pitchFlip } from './riding.js'
-import { darkness } from './daylight.js'
+import { darkness, sunset, overcast } from './daylight.js'
 import { prepareSurfaces, surfaceFiltering, focusGlass } from './alpine-surface.js'
 import { grain } from './craft.js'
 import { prepareVillageFacades } from './village-material.js'
@@ -112,11 +115,32 @@ function installOpaqueShadowBypass(renderer) {
   }
 }
 
-function film(renderer, scene, camera) {
+// Short shafts of light between trees, cast from the same shadow map as
+// the piste. Reconstruct distance at full resolution so upsampling cannot
+// paint a luminous halo on the rider or the nearest snow.
+function iceLight(depth, camera, terrain, outdoors) {
+  const shafts = godrays(depth, camera, terrain.sun)
+  shafts.resolutionScale = 0.32
+  shafts.raymarchSteps.value = 27
+  shafts.density.value = 0.58
+  shafts.maxDensity.value = 0.28
+  shafts.distanceAttenuation.value = 0
+  const column = gaussianBlur(shafts.getTextureNode(), 1, 2).r
+  const eye = getViewPosition(screenUV, depth.r, uniform(camera.projectionMatrixInverse))
+  const ray = uniform(camera.matrixWorld).mul(vec4(eye.normalize(), 0)).xyz
+  const sunward = ray.dot(terrain.shade.direction).clamp().pow(6)
+  const phase = sunward.mul(1.36).add(sunset.mul(0.21)).add(0.13)
+  const tint = mix(vec3(1.07, 0.97, 0.86), vec3(1.36, 0.76, 0.36), sunset)
+  const sun = outdoors.mul(darkness.oneMinus()).mul(overcast.oneMinus())
+  return tint.mul(column).mul(phase).mul(sun).mul(eye.length().smoothstep(4, 12))
+}
+
+function film(renderer, scene, camera, terrain) {
   const pipeline = new T.RenderPipeline(renderer)
   const beauty = pass(scene, camera)
   const color = beauty.getTextureNode('output')
-  const occlusion = ao(beauty.getTextureNode('depth'), null, camera)
+  const depth = beauty.getTextureNode('depth')
+  const occlusion = ao(depth, null, camera)
   occlusion.resolutionScale = 0.5
   occlusion.radius.value = 0.88
   occlusion.thickness.value = 0.62
@@ -124,7 +148,12 @@ function film(renderer, scene, camera) {
   const shade = mix(vec3(0.27, 0.32, 0.44), vec3(1), occlusion.getTextureNode().r)
   const glare = bloom(color, 0.095, 0.38, 0.855)
   glare.smoothWidth.value = 0.23
-  const light = color.rgb.mul(shade).add(glare.rgb.mul(vec3(1, 0.87, 0.75)))
+  const outdoors = uniform(1)
+  const rays = iceLight(depth, camera, terrain, outdoors)
+  const light = color.rgb
+    .mul(shade)
+    .add(glare.rgb.mul(vec3(1, 0.87, 0.75)))
+    .add(rays)
   const luma = luminance(light)
   // Cool the shadows and compress the top end so texture survives in sunlit snow.
   const split = mix(vec3(0.96, 1, 1.045), vec3(1.042, 1.021, 0.976), luma.smoothstep(0.12, 0.82))
@@ -133,6 +162,7 @@ function film(renderer, scene, camera) {
   pipeline.outputNode = vec4(light.mul(split).mul(rolloff).mul(vignette), 1)
   let currentCamera = camera
   return (source = scene, viewCamera = camera) => {
+    outdoors.value = source === scene ? 1 : 0
     beauty.scene = source
     beauty.camera = viewCamera
     if (currentCamera !== viewCamera) {
@@ -307,12 +337,14 @@ export async function createView(prefs, { houses, road }, onStage, kit = normali
     trees = woodland(scene, terrain, houses, trunks, larches)
   await models
   let { actors, board } = playerActors(scene, kit)
+  let ski = skiActors(scene, kit)
   onStage?.('actors')
   let revision = 0
   const configure = () => {
     revision++
     const quality = prefs.quality
-    if (quality === 'High' && renderer.backend.isWebGPUBackend) pipeline ??= film(renderer, scene, camera)
+    if (quality === 'High' && renderer.backend.isWebGPUBackend)
+      pipeline ??= film(renderer, scene, camera, terrain)
     const samples = Math.min(
       renderer.getMaxAnisotropy() || 1,
       quality === 'High' ? 16 : quality === 'Balanced' ? 8 : 4,
@@ -372,7 +404,9 @@ export async function createView(prefs, { houses, road }, onStage, kit = normali
     skating = null,
     carve = null,
   ) {
-    board.visible = showBoard
+    const skis = !!skating?.skis
+    board.visible = showBoard && !skis
+    for (const blade of ski.blades) blade.visible = showBoard && skis
     if (!ready) return
     if (activeInteriorWindows) {
       releaseWindowTargets(activeInteriorWindows)
@@ -382,7 +416,9 @@ export async function createView(prefs, { houses, road }, onStage, kit = normali
     let support
     camera.position.copy(cam)
     camera.lookAt(aim)
-    for (const [k, a] of Object.entries(actors)) {
+    const active = skis ? ski.actors : actors
+    for (const actor of Object.values(skis ? actors : ski.actors)) actor.root.visible = false
+    for (const [k, a] of Object.entries(active)) {
       a.root.visible = k === kind && (prefs.camera !== 'First person' || (kind === 'seat' && !lift))
       if (a.root.visible) {
         a.root.position.copy(p)
@@ -414,12 +450,13 @@ export async function createView(prefs, { houses, road }, onStage, kit = normali
           skating,
           carve,
         )
-        if (fall) support = groundFall(a, fall, terrain.snowHeight)
+        if (fall && skis) skiFall(a, fall)
+        else if (fall) support = groundFall(a, fall, terrain.snowHeight)
       }
     }
     focusGlass(p)
-    terrain.focus(p, kind, rot + spin, carve?.cant, support)
-    trees.sight.fit(camera, p, actors[kind])
+    terrain.focus(p, skis && kind === 'board' ? 'ski' : kind, rot + spin, carve?.cant, support)
+    trees.sight.fit(camera, p, active[kind])
     ensureStars()
     if (pipeline && prefs.quality === 'High') pipeline()
     else renderer.render(scene, camera)
@@ -434,8 +471,11 @@ export async function createView(prefs, { houses, road }, onStage, kit = normali
       await preparePlayer(next)
       if (!current()) return
       const replacement = playerActors(scene, next)
+      const skis = skiActors(scene, next)
       const released = new Set()
       for (const actor of Object.values(actors)) removePlayer(actor.root, released)
+      for (const actor of Object.values(ski.actors)) removePlayer(actor.root, released)
+      ski = skis
       actors = replacement.actors
       board = replacement.board
     },
@@ -484,6 +524,7 @@ export async function createView(prefs, { houses, road }, onStage, kit = normali
         room.camera.updateProjectionMatrix()
       }
       for (const actor of Object.values(actors)) actor.root.visible = false
+      for (const actor of Object.values(ski.actors)) actor.root.visible = false
       trees.sight.clear()
       const [x, z] = room.door.p
       terrain.move(x, z)

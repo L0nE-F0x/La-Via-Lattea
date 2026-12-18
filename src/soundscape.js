@@ -4,19 +4,20 @@ import { snowContact, snowRush } from './snow-contact.js'
 // traverse in switch. A broadside skid moves more snow than a clean arc.
 const unit = (x) => Math.min(1, Math.max(0, x))
 
-export function boardMix(speed, edge, slip, surface, sliding) {
+export function boardMix(speed, edge, slip, surface, sliding, skis = false) {
   const travel = unit(speed / 22)
   const fast = sliding ? 0 : snowRush(speed)
   const motion = unit(speed / 3) * (0.36 + 0.64 * Math.sqrt(travel))
   const { loose, load: pressure } = snowContact(edge, slip, surface)
   const load = sliding ? 0.85 : pressure
+  const steel = skis && !sliding ? (1 - loose) * load : 0
   const soft = sliding ? 1 : unit(loose + 0.16 * surface.wetness)
   return {
     snow: motion * (0.32 + 0.47 * load + 0.14 * loose + 0.14 * fast * (1 - load)),
-    rate: 0.77 + 0.42 * travel + 0.09 * load - 0.19 * soft + 0.23 * fast,
-    cutoff: 1250 + (1 - soft) * (2050 + 1600 * load + 1100 * fast),
+    rate: 0.77 + 0.16 * steel + 0.42 * travel + 0.09 * load - 0.19 * soft + 0.23 * fast,
+    cutoff: 1250 + 1120 * steel + (1 - soft) * (2050 + 1600 * load + 1100 * fast),
     grain: motion * (0.045 + 0.19 * load + 0.045 * loose + 0.044 * fast),
-    frequency: 320 + (1 - soft) * (440 + 570 * load) + 270 * travel + 280 * fast,
+    frequency: 320 + 490 * steel + (1 - soft) * (440 + 570 * load) + 270 * travel + 280 * fast,
   }
 }
 

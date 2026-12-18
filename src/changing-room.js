@@ -25,7 +25,7 @@ const colors = (
 ) => `<div class="kit-row"><div class="kit-label">${label}<span data-value="${key}"></span></div>
   <div class="kit-colors" role="group" aria-label="${label}">${buttons.join('')}</div></div>`
 
-export function kitMarkup(icon, primary) {
+export function kitMarkup(icon, primary, sport = 'Snowboard') {
   return `<div class="kit-layout">
    <div class="kit-view">
      <div class="kit-stage"></div>
@@ -49,7 +49,7 @@ export function kitMarkup(icon, primary) {
        pants.map(([label, hex], i) => swatch(label, '#' + hex.toString(16).padStart(6, '0'), 'pants', i)),
      )}
      ${colors(
-       'Snowboard',
+       sport,
        'deck',
        decks.map((label, i) => swatch(label, boardColors[i], 'deck', i)),
      )}
@@ -58,7 +58,7 @@ export function kitMarkup(icon, primary) {
   </div>`
 }
 
-export function changeRoom(panel, original, click) {
+export function changeRoom(panel, original, click, sport = 'Snowboard') {
   const draft = normalizeKit(original)
   const status = panel.querySelector('.kit-wait')
   const stage = panel.querySelector('.kit-stage')
@@ -74,7 +74,10 @@ export function changeRoom(panel, original, click) {
       rider: riders[draft.rider].name,
       dye: dyes[draft.dye],
       pants: pants[draft.pants][0],
-      deck: decks[draft.deck] + ' · ' + (draft.deck % 2 ? 'Freestyle' : 'All mountain'),
+      deck:
+        decks[draft.deck] +
+        ' · ' +
+        (sport === 'Skis' ? 'Twin tip' : draft.deck % 2 ? 'Freestyle' : 'All mountain'),
     }
     for (const el of panel.querySelectorAll('[data-value]')) el.textContent = values[el.dataset.value]
     if (room) {
@@ -109,7 +112,7 @@ export function changeRoom(panel, original, click) {
     .then(async (module) => {
       if (closed) return
       module.paintDecks(panel)
-      room = await module.fittingRoom(stage)
+      room = await module.fittingRoom(stage, sport === 'Skis')
       if (closed) room.dispose()
       else update()
     })

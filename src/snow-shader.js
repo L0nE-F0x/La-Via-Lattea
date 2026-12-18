@@ -15,6 +15,7 @@ import {
   If,
 } from 'three/tsl'
 import { clamp, random } from './geometry.js'
+import { windCrust } from './wind-crust.js'
 import { snowConditions } from './snow-surface.js'
 import { grainTile, scan } from './surface-detail.js'
 import { releaseAfterUpload } from './texture-memory.js'
@@ -114,7 +115,7 @@ function impressions(tracks, range) {
       const relief = center.sub(128 / 255).mul(mask)
       const tilt = vec2(depth(-1, 0).sub(depth(1, 0)), depth(0, -1).sub(depth(0, 1)))
         .mul(mask)
-        .mul(0.62)
+        .mul(0.83)
       out.assign(vec3(relief, tilt.x, tilt.y))
     })
     return out
@@ -123,10 +124,12 @@ function impressions(tracks, range) {
   const tilt = packed.yz
   // Compressed snow takes on the colour of skylight. Keep raised lips
   // diffuse so they stay legible in both low sun and full mountain shade.
+  const walls = tilt.dot(vec2(0.52, -0.32))
   const tone = relief
     .min(0)
-    .mul(vec3(1.35, 1.13, 0.73))
-    .add(relief.max(0).mul(0.48))
+    .mul(vec3(1.51, 1.27, 0.81))
+    .add(relief.max(0).mul(0.76))
+    .add(walls.mul(0.42))
     .add(1)
   return { tone, tilt, untouched: relief.abs().smoothstep(0.013, 0.17).oneMinus() }
 }
@@ -197,30 +200,51 @@ export function snowShader({
   const blown = crust.mul(coverage)
   const relief = crust.mul(0.122).add(bankHeight.mul(0.011))
   const driftSlope = slope(relief).clamp(-0.32, 0.32).mul(coverage)
-  // Small clusters of ice crystals glint only where the viewer and the
-  // light align with the facet. Filter them before they turn into flicker.
-  const halfVector = direction.add(cameraPosition.sub(w).normalize()).normalize()
-  const facet = normalWorldGeometry
-    .add(vec3(powder.r.sub(0.5).mul(2.3), 0, detail.b.sub(0.5).mul(2.3)))
-    .normalize()
-  const sparkle = facet
-    .dot(halfVector)
-    .smoothstep(0.95, 0.999)
-    .mul(powder.g.smoothstep(0.576, 0.747))
-    .mul(range.smoothstep(2.3, 9.3).oneMinus())
+  // Wind-packed crescents sit above the much finer scanned crystals.
+  // Turn their slopes back into the frame of the terrain before lighting.
+  const patch = texture(windCrust(), wind.div(5.21).add(detail.rb.mul(0.17)))
+  const form = patch.rgb.sub(128 / 255).mul(2)
+  const crosswind = vec2(form.x.mul(0.79).add(form.y.mul(0.61)), form.y.mul(0.79).sub(form.x.mul(0.61)))
+  const crustBump = crosswind.mul(coverage)
+  const windShade = form.z.sub(0.2).mul(coverage)
+  const clumps = windShade.mul(0.129).add(crustBump.dot(direction.xz).mul(0.147))
+  const view = cameraPosition.sub(w).normalize()
+  const halfVector = direction.add(view).normalize()
+  const grazing = normalWorldGeometry.dot(view).clamp().oneMinus().pow(3).mul(near)
+  // Broken facets catch both the sun and a wider area of bright sky.
+  // Filter the subpixel glints with the same footprint as the snow.
+  const facet = normalWorldGeometry.add(vec3(crosswind.x, 0, crosswind.y).mul(1.8)).normalize()
+  const sunFlash = facet.dot(halfVector).smoothstep(0.928, 0.997).mul(sunlit.mul(6.3).add(1.08))
+  const skyFlash = facet.dot(view).smoothstep(0.51, 0.96).mul(1.36)
+  const sparkle = patch.a
+    .mul(sunFlash.add(skyFlash))
+    .mul(range.smoothstep(6, 21).oneMinus())
     .mul(trace.untouched)
-    .mul(sunlit)
-    .mul(frost.mul(1.52).add(0.55))
-  const base = snow.mul(trace.tone).mul(facets.mul(0.47).add(1))
+    .mul(frost.mul(1.43).add(1.28))
+  // Soft skylight reflected off the snow at a low angle. A low sun
+  // sends a warm lobe across the surface towards the camera.
+  const scatter = grazing.mul(vec3(0.28, 0.35, 0.46)).add(
+    view
+      .dot(direction)
+      .negate()
+      .clamp()
+      .pow(4)
+      .mul(sunlit)
+      .mul(near)
+      .mul(vec3(0.78, 0.48, 0.28)),
+  )
+  const base = snow.mul(trace.tone).mul(facets.mul(0.47).add(1)).mul(scatter.add(1))
   const scoured = basin.sub(0.54).mul(0.21).add(blown.mul(0.81)).add(bankHeight.mul(0.184).mul(coverage))
   const loose = base.mul(
     scoured
       .mul(vec3(0.91, 0.74, 0.57))
       .add(0.987)
+      .add(near.mul(vec3(0.081, 0.086, 0.099)))
+      .add(clumps)
       .add(facets.mul(0.43))
       .add(sparkle),
   )
-  const softBump = drift.sub(driftSlope).add(trace.tilt).add(granular)
+  const softBump = drift.sub(driftSlope).add(trace.tilt).add(granular).add(crustBump.mul(0.29))
 
   const surface = new T.MeshLambertNodeMaterial({
     polygonOffset: true,
@@ -266,7 +290,10 @@ export function snowShader({
   const pitch = stripe.fwidth().mul(88)
   const shoulder = pitch.smoothstep(0.59, 1.67).oneMinus()
   const ridges = phase.sin().mul(0.154).add(phase.mul(2).cos().mul(0.034).mul(shoulder))
-  const pressure = sweep.b.mul(0.34).add(detail.b.mul(0.54)).add(lane.cos().mul(0.147)).add(0.456)
+  // Wind fills the shallowest grooves first. Preserve a few continuous
+  // passes alongside those broken up by loose clusters and traffic.
+  const infill = sweep.b.mul(0.57).add(detail.b.mul(0.43)).add(windShade.mul(0.11))
+  const pressure = infill.smoothstep(0.38, 0.77).mul(-0.61).add(lane.cos().mul(0.123)).add(0.92)
   const intact = pitch
     .smoothstep(1.17, 3.38)
     .oneMinus()
@@ -287,8 +314,9 @@ export function snowShader({
     .mul(access)
   const churn = crust.mul(roughness).mul(access)
   const slush = roughness.mul(wetness).mul(sweep.r).mul(access)
-  const compression = comb.sub(seam).add(worn.min(0).mul(1.24))
-  const deposits = worn.max(0).mul(0.57).add(churn.mul(0.59))
+  const compression = comb.mul(0.76).sub(seam).add(worn.min(0).mul(1.24))
+  const debris = pressure.mul(-0.45).add(0.89).add(roughness.mul(0.55))
+  const deposits = worn.max(0).mul(0.57).add(churn.mul(0.59)).add(clumps.mul(debris))
   const packed = base
     .mul(
       compression
@@ -296,8 +324,8 @@ export function snowShader({
         .add(1)
         .max(0.18),
     )
-    .mul(deposits.add(sparkle.mul(0.58)).add(1))
-    .mul(blend(vec3(0.959, 0.981, 1.008), vec3(1.018, 1.027, 1.04), range.smoothstep(9, 83)))
+    .mul(deposits.add(sparkle.mul(0.83)).add(1))
+    .mul(blend(vec3(1.036, 1.049, 1.061), vec3(1.018, 1.027, 1.04), range.smoothstep(9, 83)))
     .mul(slush.mul(vec3(-0.24, -0.17, -0.084)).add(1))
   const side = gradient(stripe).add(0.00000004).normalize()
   const cut = slope(tracksToday).mul(0.024).clamp(-0.32, 0.32).mul(access)
@@ -309,7 +337,8 @@ export function snowShader({
     .mul(frost.mul(0.25).add(0.75))
   const hardBump = drift
     .mul(roughness.add(0.48))
-    .add(granular.mul(0.57))
+    .add(granular.mul(0.71))
+    .add(crustBump.mul(debris).mul(0.22))
     .sub(side.mul(groove))
     .sub(cut)
     .add(vec2(churn, chips.mul(access)).mul(0.5))

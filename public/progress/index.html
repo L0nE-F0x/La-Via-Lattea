@@ -3,13 +3,13 @@
   <head>
     <meta charset="utf-8" />
     <title>Via Lattea · Playtest Gallery</title>
-    <meta name="description" content="Take a look at the latest runs, chairlifts and villages in Via Lattea, a snowboarding game set in the Italian and French Alps." />
+    <meta name="description" content="Take a look at the latest runs, chairlifts and villages in Via Lattea, a skiing and snowboarding game set in the Italian and French Alps." />
     <meta name="theme-color" content="#091525" />
     <link rel="canonical" href="https://la-via-lattea.netlify.app/progress/" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Via Lattea" />
     <meta property="og:title" content="Via Lattea · Playtest Gallery" />
-    <meta property="og:description" content="Take a look at the latest runs, chairlifts and villages in Via Lattea, a snowboarding game set in the Italian and French Alps." />
+    <meta property="og:description" content="Take a look at the latest runs, chairlifts and villages in Via Lattea, a skiing and snowboarding game set in the Italian and French Alps." />
     <meta property="og:url" content="https://la-via-lattea.netlify.app/progress/" />
     <meta property="og:image" content="https://la-via-lattea.netlify.app/art/via-lattea-11.jpg" />
     <meta property="og:image:secure_url" content="https://la-via-lattea.netlify.app/art/via-lattea-11.jpg" />
@@ -19,7 +19,7 @@
     <meta property="og:image:alt" content="An orange-jacketed snowboarder carves across a snowy Alpine piste beside the Via Lattea title." />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="Via Lattea · Playtest Gallery" />
-    <meta name="twitter:description" content="Take a look at the latest runs, chairlifts and villages in Via Lattea, a snowboarding game set in the Italian and French Alps." />
+    <meta name="twitter:description" content="Take a look at the latest runs, chairlifts and villages in Via Lattea, a skiing and snowboarding game set in the Italian and French Alps." />
     <meta name="twitter:image" content="https://la-via-lattea.netlify.app/art/via-lattea-11.jpg" />
     <meta name="twitter:image:alt" content="An orange-jacketed snowboarder carves across a snowy Alpine piste beside the Via Lattea title." />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -110,10 +110,16 @@
         outline: 3px solid #fc8653;
         outline-offset: 4px;
       }
-      figure img {
+      figure img,
+      figure video {
         width: 100%;
         height: auto;
         border-radius: 9px;
+      }
+      figure video {
+        display: block;
+        margin-bottom: 10px;
+        background: #152c40;
       }
       figcaption {
         color: #a9c0dd;
@@ -198,6 +204,93 @@
       <a href="/trailer/">Watch the 33-second gameplay teaser</a> or explore the latest browser captures. On a phone, turn sideways
       for the widest view.
     </p>
+    <section id="checkpoint-41">
+      <small>41 · Kandahar Agnelli · Sestriere</small>
+      <h2>Two ways down</h2>
+      <p>
+        Choose <b>Skis</b> or <b>Snowboard</b> and hit <b>Quick run</b>.
+        Alternate left and right to link turns. Tap the brake into a bend to
+        tighten your line, or hold it to throw a fan of snow across the piste.
+      </p>
+      <figure>
+        <video controls muted playsinline loop preload="none" width="1280" height="720" poster="41/parallel.webp" aria-label="A skier links four turns and lands a grab. A snowboarder follows the same pitch with a backflip at sunset.">
+          <source src="41/turns.mp4" type="video/mp4" />
+          <a href="41/turns.mp4">Watch the ski and snowboard runs</a>
+        </video>
+        <figcaption>Two runs in 20 seconds · Silent gameplay replay with slow motion on the jumps</figcaption>
+      </figure>
+      <p>
+        Drag the divider to compare the morning descent around 300 metres from the top.
+        Look for the ridges in the snow, the trail behind the board and the haze over Sestriere.
+      </p>
+      <figure>
+        <div class="comparison">
+          <img width="1280" height="720" src="41/kandahar.webp" alt="A rider at speed on the new snow surface above Sestriere" />
+          <img width="1280" height="720" src="41/kandahar-before.webp" alt="The same stretch of Kandahar in checkpoint 40" />
+          <input type="range" value="44" min="0" max="100" aria-label="Percentage showing the earlier snow on Kandahar" oninput="this.parentElement.style.setProperty('--split', this.value + '%')" />
+        </div>
+        <figcaption>
+          Kandahar Agnelli · 09:00 · <a href="41/kandahar-before.webp">Before</a> / <a href="41/kandahar.webp">After</a>
+        </figcaption>
+      </figure>
+      <figure>
+        <div class="comparison" style="--split: 32%">
+          <img width="1440" height="810" loading="lazy" src="41/stop.webp" alt="Powder spreads from both ends of the board in late sunlight" />
+          <img width="1440" height="810" loading="lazy" src="41/stop-before.webp" alt="The same brake input before the new spray and lighting" />
+          <input type="range" value="32" min="0" max="100" aria-label="Percentage showing the earlier braking spray" oninput="this.parentElement.style.setProperty('--split', this.value + '%')" />
+        </div>
+        <figcaption>
+          Golden hour · Braking from 99 km/h · <a href="41/stop-before.webp">Before</a> / <a href="41/stop.webp">After</a>
+        </figcaption>
+      </figure>
+      <div>
+        <figure>
+          <a href="41/linked.webp"><img width="1600" height="900" loading="lazy" src="41/linked.webp" alt="The gauge shows three linked turns at 74 km/h" /></a>
+          <figcaption>Keep the chain going before the gold bar runs out</figcaption>
+        </figure>
+        <figure>
+          <a href="41/skis.webp"><img width="1600" height="900" loading="lazy" src="41/skis.webp" alt="Two fresh ski tracks in a plume of powder above the village" /></a>
+          <figcaption>Skis · Two cuts through soft snow</figcaption>
+        </figure>
+        <figure>
+          <a href="41/parallel.webp"><img width="1600" height="900" loading="lazy" src="41/parallel.webp" alt="Sunlight between the trees catches snow lifting off the skier’s tails" /></a>
+          <figcaption>Late afternoon · Looking across the slope</figcaption>
+        </figure>
+      </div>
+      <div>
+        <figure>
+          <a href="41/carve.webp"><img width="1600" height="900" loading="lazy" src="41/carve.webp" alt="A snowboarder leans onto one edge and sends powder uphill" /></a>
+          <figcaption>Snowboard · A single edge holds the turn</figcaption>
+        </figure>
+        <figure>
+          <a href="41/flip.webp"><img width="1600" height="900" loading="lazy" src="41/flip.webp" alt="A snowboarder upside down over the slope with a hand on the board" /></a>
+          <figcaption>Golden hour · Backflip with a grab</figcaption>
+        </figure>
+        <figure>
+          <a href="41/storm.webp"><img width="1600" height="900" loading="lazy" src="41/storm.webp" alt="Dark tracks cross a blue-grey piste in falling snow" /></a>
+          <figcaption>Snowfall · A turn in the flat light</figcaption>
+        </figure>
+      </div>
+      <p>
+        Pick <b>Race</b> for the Kandahar Sprint. Thread nine pairs of flags, then tuck for
+        the finish. A miss costs two seconds. On your next run, the clock compares each split
+        with your best time on the same equipment. Press <b>R</b> or tap <b>Retry</b> to go again.
+      </p>
+      <div>
+        <figure>
+          <a href="41/sprint.webp"><img width="1440" height="810" loading="lazy" src="41/sprint.webp" alt="The skier approaches a chequered start arch above Sestriere" /></a>
+          <figcaption>The timer starts under the arch</figcaption>
+        </figure>
+        <figure>
+          <a href="41/gates.webp"><img width="1440" height="810" loading="lazy" src="41/gates.webp" alt="Two blue flags ahead of the skier mark the next gap" /></a>
+          <figcaption>Follow the white arrows through the gap</figcaption>
+        </figure>
+        <figure>
+          <a href="41/finish.webp"><img width="1440" height="810" loading="lazy" src="41/finish.webp" alt="A skier in a tuck approaches the finish after passing all nine gates" /></a>
+          <figcaption>Nine clean gates · One last tuck</figcaption>
+        </figure>
+      </div>
+    </section>
     <section id="checkpoint-40">
       <small>40 · Sestriere and Borgata · Phase 7</small>
       <h2>Down to Borgata</h2>
@@ -208,8 +301,8 @@
       </p>
       <figure>
         <div class="comparison">
-          <img width="1280" height="720" src="40/borgata-aerial.webp" alt="Borgata from above, with the curved Valleverde courtyard and timber cabins" />
-          <img width="1280" height="720" src="40/borgata-aerial-before.webp" alt="The earlier row of buildings beside Via del Colle" />
+          <img width="1280" height="720" loading="lazy" src="40/borgata-aerial.webp" alt="Borgata from above, with the curved Valleverde courtyard and timber cabins" />
+          <img width="1280" height="720" loading="lazy" src="40/borgata-aerial-before.webp" alt="The earlier row of buildings beside Via del Colle" />
           <input type="range" value="44" min="0" max="100" aria-label="Percentage showing the original aerial view of Borgata" oninput="this.parentElement.style.setProperty('--split', this.value + '%')" />
         </div>
         <figcaption>

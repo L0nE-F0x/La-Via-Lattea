@@ -498,11 +498,30 @@
     display: none;
   }
 }
-@media (max-height: 540px) {
+@media (max-height: 650px) and (orientation: portrait) {
   .trip-entry {
-    top: 35%;
-    bottom: auto;
+    top: 13%;
+    padding: 8px 10px;
   }
+}
+@media (max-height: 540px) and (orientation: landscape) {
+  .trip-entry {
+    top: auto;
+    bottom: max(59px, 16vh);
+    right: var(--pad);
+    font-size: 18px;
+    padding: 9px 14px;
+    gap: 9px;
+  }
+  .trip-entry svg:first-child {
+    width: 23px;
+    height: 23px;
+  }
+  .trip-entry small {
+    font-size: 10px;
+  }
+}
+@media (max-height: 540px) {
   #tripTracker {
     font-size: 10px;
   }

@@ -2,6 +2,7 @@ import * as T from 'three/webgpu'
 import { drawPrint, kitPrint } from './equipment.js'
 import { restorePreviewTextures } from './alpine-surface.js'
 import { person } from './people.js'
+import { skiPair } from './travelling-gear.js'
 import { preparePlayer, removePlayer } from './player.js'
 import { pauseTextureRelease, resumeTextureRelease } from './texture-memory.js'
 
@@ -23,7 +24,7 @@ export function paintDecks(panel) {
 
 // Use the same cached heads, skinned clothes, boots and board as the three
 // game poses. Only render a frame when the selection, light or view changes.
-export async function fittingRoom(host) {
+export async function fittingRoom(host, skis = false) {
   pauseTextureRelease()
   const renderer = new T.WebGPURenderer({ alpha: true, antialias: true, forceWebGL: true })
   try {
@@ -98,12 +99,16 @@ export async function fittingRoom(host) {
     },
     async fit(kit) {
       const ticket = ++generation
-      await preparePlayer(kit, true)
+      await preparePlayer(kit, true, skis)
       if (ticket !== generation || closed) return false
       discard()
-      model = person('walk', 0, '', 0, kit)
+      model = person('walk', 0, skis ? 'carry-ski' : '', 0, kit)
       model.root.position.x = -0.18
-      deck = model.root.getObjectByName('Snowboard')
+      deck = skis ? new T.Group() : model.root.getObjectByName('Snowboard')
+      if (skis) {
+        for (const [i, pivot] of skiPair(deck, kit.deck).entries())
+          pivot.position.set(i ? 0.071 : -0.071, 0, 0)
+      }
       scene.add(model.root, deck)
       deck.position.set(0.41, 0.825, 0.04)
       deck.rotation.set(-Math.PI / 2, 0, Math.PI, 'YXZ')

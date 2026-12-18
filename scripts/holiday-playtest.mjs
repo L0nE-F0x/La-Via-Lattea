@@ -3,6 +3,7 @@ import { mkdir } from 'node:fs/promises'
 import { chromium } from 'playwright'
 
 const url = process.env.GAME_URL || 'http://127.0.0.1:4268/'
+const sport = process.env.SPORT || 'Snowboard'
 const webgl = new URL(url).searchParams.has('webgl')
 const folder = process.env.CAPTURES
 if (folder) await mkdir(folder, { recursive: true })
@@ -77,8 +78,9 @@ async function visit(mobile) {
   }
   try {
     await page.addInitScript(
-      (quality) => localStorage.setItem('viaSettings', JSON.stringify({ quality, clockRate: '1' })),
-      webgl ? 'Balanced' : 'High',
+      ([quality, sport]) =>
+        localStorage.setItem('viaSettings', JSON.stringify({ quality, sport, clockRate: '1' })),
+      [webgl ? 'Balanced' : 'High', sport],
     )
     await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 45000 })
     await page.evaluate(() => document.fonts.ready)
@@ -118,6 +120,10 @@ async function visit(mobile) {
     await trip('plan')
     await trip('begin')
     await counter('rent')
+    assert.match(
+      await page.locator('#panel').innerText(),
+      sport === 'Skis' ? /ski rental/i : /snowboard rental/i,
+    )
     await page.locator('[name=board][value=powder]').check()
     await page.locator('[name=boots]').selectOption('soft')
     await page.locator('[name=bindings]').selectOption('stiff')

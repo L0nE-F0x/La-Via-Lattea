@@ -2,6 +2,12 @@
 
 [Play on Netlify](https://la-via-lattea.netlify.app/) · These browser captures show builds on this branch, which can be ahead of the live game. Open any picture for the full view.
 
+## 41 · Two ways down
+
+<a href="public/progress/41/parallel.webp"><img width="49%" src="public/progress/41/parallel.webp" alt="Skier tucked in the shafts of light between the trees" /></a> <a href="public/progress/41/carve.webp"><img width="49%" src="public/progress/41/carve.webp" alt="Board cutting a line across the pitch" /></a>
+
+[Watch both runs and compare the snow](https://la-via-lattea.netlify.app/progress/#checkpoint-41) · [Play the nine-gate sprint](https://la-via-lattea.netlify.app/) · [Riding notes](docs/RIDING.md)
+
 ## 40 · Down to Borgata
 
 <a href="public/progress/40/borgata-aerial-before.webp"><img width="49%" src="public/progress/40/borgata-aerial-before.webp" alt="Borgata before the new survey" /></a> <a href="public/progress/40/borgata-aerial.webp"><img width="49%" src="public/progress/40/borgata-aerial.webp" alt="Borgata from the same camera with the village, campsite and Valleverde" /></a>

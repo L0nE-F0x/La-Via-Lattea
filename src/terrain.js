@@ -90,6 +90,7 @@ export async function mountains(scene, points) {
     edgeCenter = uniform(new T.Vector2()),
     edgeVector = uniform(new T.Vector2()),
     edgePressure = uniform(0),
+    separation = uniform(0),
     footprint = uniform(1),
     opacity = uniform(0)
   const local = uv.sub(body).mul(footprint)
@@ -104,7 +105,9 @@ export async function mountains(scene, points) {
     .mul(opacity)
   const fromCenter = uv.sub(edgeCenter)
   const axis = edgeVector.mul(fromCenter.dot(edgeVector).clamp(-0.59, 0.59))
-  const distanceToBoard = fromCenter.sub(axis).length()
+  const fromAxis = fromCenter.sub(axis)
+  const lateral = vec2(edgeVector.y, edgeVector.x.negate()).mul(separation)
+  const distanceToBoard = fromAxis.add(lateral).length().min(fromAxis.sub(lateral).length())
   const core = float(1).sub(distanceToBoard.smoothstep(0.044, 0.261)).mul(edgePressure)
   const localShade = blend(vec3(1), vec3(0.154, 0.244, 0.412), cast.add(core).clamp())
   // Sample the same terrain material on bare ground and the groomed ribbons
@@ -613,7 +616,10 @@ export async function mountains(scene, points) {
   }
   function focus(p, kind, heading, cant = 0, support) {
     // The darkest part of the contact shadow sits under the engaged edge.
-    const offset = 0.125 * clamp(cant * 3, -1, 1)
+    const ski = kind === 'ski'
+    const riding = ski || kind === 'board'
+    separation.value = ski ? 0.157 + (0.035 * Math.abs(cant)) / 0.83 : 0
+    const offset = ski ? 0.024 * cant : 0.125 * clamp(cant * 3, -1, 1)
     body.value.set(p.x + Math.cos(heading) * offset, p.z - Math.sin(heading) * offset)
     edgeCenter.value.copy(body.value)
     const down = support?.tilt ?? 0
@@ -624,8 +630,8 @@ export async function mountains(scene, points) {
     }
     const altitude = p.y - height(p.x, p.z)
     edgeVector.value.set(Math.sin(heading), Math.cos(heading))
-    edgePressure.value = kind === 'board' ? clamp(1 - (altitude - 0.08 + (support?.gap ?? 0)) * 5) * 0.73 : 0
-    footprint.value = kind === 'none' ? 0.51 : kind === 'board' ? 1.33 - 0.36 * down : 1.76
+    edgePressure.value = riding ? clamp(1 - (altitude - 0.08 + (support?.gap ?? 0)) * 5) * 0.73 : 0
+    footprint.value = kind === 'none' ? 0.51 : riding ? 1.33 - 0.36 * down : 1.76
     opacity.value = kind === 'seat' ? 0 : clamp(1.08 - altitude * 0.49)
     lighting.focus(p)
   }

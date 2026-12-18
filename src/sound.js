@@ -162,6 +162,22 @@ export const sound = {
     passing.reset()
     ctx.suspend().catch(() => {})
   },
+  gate(result) {
+    if (result === 'miss' || result === 'outside') {
+      tone(275, 146, 0.046, 0.21, 0, 'triangle')
+    } else if (result === 'finished') {
+      for (const [i, hz] of [660, 830, 988, 1320].entries()) tone(hz, hz, 0.041, 0.48, i * 0.09)
+    } else {
+      tone(1174, 1174, 0.041, 0.154)
+      tone(1760, 1760, 0.022, 0.281, 0.06)
+    }
+  },
+  link(count) {
+    if (count > 5 && count % 5) return
+    const pitch = [523, 659, 784, 1046][Math.min(count, 5) - 2]
+    tone(pitch, pitch, 0.025, 0.24)
+    if (count % 5 === 0) tone(pitch * 1.5, pitch * 1.5, 0.016, 0.28, 0.054)
+  },
   click(freq = 610) {
     tone(freq, freq, 0.043, 0.15)
   },

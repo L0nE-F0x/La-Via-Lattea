@@ -158,6 +158,7 @@ export function createStatsObserver({
 
     const entry = stats.recordTrick({
       points: landing.points,
+      skis: snap.sport === 'Skis',
       degrees: landing.degrees || 0,
       grab: landing.grab || 0,
       flip: landing.flip || 0,
@@ -396,7 +397,10 @@ export function createStatsObserver({
     // 5. Detect landed & settled tricks. The box pays for itself, so take
     // its points out before matching the score against anything else.
     const slidePoints = settleSlide(snap.boxResult, snap)
-    const scoreDelta = (snap.score || 0) - (prev.score || 0) - slidePoints
+    // An edge change can pay on the same frame as a landing or finish.
+    const turnPoints = Math.max(0, (snap.turnPoints || 0) - (prev.turnPoints || 0))
+    if (turnPoints) stats.recordTurns(snap.linkedTurns, turnPoints)
+    const scoreDelta = (snap.score || 0) - (prev.score || 0) - slidePoints - turnPoints
     const landing = snap.landing
     let result = null
     if (!landing) {

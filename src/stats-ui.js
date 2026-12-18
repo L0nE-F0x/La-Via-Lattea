@@ -137,7 +137,7 @@ export function openStatsDialog(
           <span class="kpi-sub">${formatDuration(b.rideTimeS)} on snow</span>
         </div>
         <div class="kpi-card is-gold">
-          <span class="kpi-label">${icon('trophy')}Trick points</span>
+          <span class="kpi-label">${icon('trophy')}Ride points</span>
           <span class="kpi-value">${b.points.toLocaleString('en-US')}</span>
           <span class="kpi-sub">${b.tricksLanded} landed · ${rate === null ? '—' : rate + '% landed'}</span>
         </div>
@@ -196,7 +196,7 @@ export function openStatsDialog(
               ? `<div class="stats-mini-grid">
                   <div class="mini-stat"><span>Current piste</span><strong title="${esc(active.route)}">${esc(active.route)}</strong></div>
                   <div class="mini-stat"><span>Run drop</span><strong>${formatVertical(active.verticalDropM)}</strong></div>
-                  <div class="mini-stat"><span>Run tricks</span><strong>${active.tricks} · +${active.points}</strong></div>
+                  <div class="mini-stat"><span>Tricks · Points</span><strong>${active.tricks} · +${active.points}</strong></div>
                 </div>`
               : `<div class="stats-mini-grid">
                   <div class="mini-stat"><span>Longest air</span><strong>${b.longestAirS.toFixed(1)}s</strong></div>
@@ -208,6 +208,8 @@ export function openStatsDialog(
       </div>
 
       <div class="stats-metrics">
+        <div class="metric-cell"><span>Most linked turns</span><strong>${b.bestLinkedTurns}</strong></div>
+        <div class="metric-cell"><span>Turn points</span><strong>${b.turnPoints}</strong></div>
         <div class="metric-cell"><span>Clean landings</span><strong>${b.cleanLandings}</strong></div>
         <div class="metric-cell"><span>Saved landings</span><strong>${b.savedLandings}</strong></div>
         <div class="metric-cell"><span>Flips landed</span><strong>${b.flipsLanded}</strong></div>

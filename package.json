@@ -1,7 +1,7 @@
 {
   "name": "via-lattea",
   "version": "0.3.0",
-  "description": "Via Lattea alpine snowboarding",
+  "description": "Via Lattea alpine skiing and snowboarding",
   "scripts": {
     "test": "node --test scripts/*.test.mjs",
     "dev": "vite",

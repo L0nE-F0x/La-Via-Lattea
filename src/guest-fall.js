@@ -108,8 +108,10 @@ export function braceFall(actor, kind, age, side = 1, rise = 1.7, duration = 1.1
       shoe.position.z += s * side * weight * (motion?.split ?? 0.24)
       shoe.position.y += weight * (planted ? 0.015 : 0.14 + kick * (motion?.kick ?? 0))
       if (motion) shoe.position.x += s * weight * (planted ? -0.018 : 0.051 + kick * 0.149)
-      shoe.rotateX(weight * (planted ? -0.2 : 0.38 + 0.61 * kick))
-      shoe.rotateY(weight * s * 0.32)
+      if (motion !== attached) {
+        shoe.rotateX(weight * (planted ? -0.2 : 0.38 + 0.61 * kick))
+        shoe.rotateY(weight * s * 0.32)
+      }
     }
     const ankle = V(0, 0.117, 0).applyQuaternion(shoe.quaternion).add(shoe.position)
     const hip = thigh.position.clone().add(shift)
@@ -196,6 +198,14 @@ function tumble(actor, fall, motion) {
   root.translateY(root.scale.y * (height - 0.042))
   root.rotateZ(angle)
   root.rotateY(roll)
+}
+
+// The player keeps both bindings through the slide. Keep the blades close
+// to parallel and level instead of reusing the released-ski guest pose.
+const attached = { roll: 0, sweep: 0, strength: 1, delay: 0, curl: 0.02, split: 0.04, kick: 0.08 }
+export function skiFall(actor, fall) {
+  braceFall(actor, 'ski', fall.age, fall.side, fall.rise, fall.duration, attached)
+  tumble(actor, fall, attached)
 }
 
 export function recoverGuest(actor, kind, fall, pitch, roll) {

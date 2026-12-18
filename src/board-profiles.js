@@ -1,5 +1,5 @@
-// What a rental board changes underfoot. Every number is a multiplier on
-// the resort's all-mountain board, so a trait of 1 leaves the ride alone.
+// The save key stays 'board' for existing trips. Each profile acts on the
+// chosen sport's own all-mountain baseline, with 1 leaving the ride alone.
 //
 //   edge     grip on a groomed piste
 //   loose    grip once the snow is soft
@@ -8,7 +8,7 @@
 //   settle   how quickly a crooked landing comes back into line
 //   brake    bite of a broadside stop
 //   glide    sliding friction of the base
-//   sink     how deep the board rides in soft snow
+//   sink     how deep the gear rides in soft snow
 //   chatter  vibration from rough snow
 //   pop      spring from a jump away from the park kickers
 const even = {
@@ -37,7 +37,7 @@ export const boardProfiles = Object.freeze({
     glide: 1.18,
     pop: 0.9,
   }),
-  allmountain: board('All-mountain', 'The balanced board you already know, on any snow.'),
+  allmountain: board('All-mountain', 'Balanced turns and predictable grip on any snow.'),
   freestyle: board('Freestyle', 'Quick to turn and lively off the snow. Looser at speed.', {
     edge: 0.98,
     loose: 0.98,
@@ -102,7 +102,7 @@ const ready = new Map()
 export const standard = Object.freeze({ ...even })
 
 // Called on every physics tick, so each combination is built once. Anything
-// missing or unknown rides as the all-mountain board with medium flex.
+// missing or unknown rides as the all-mountain setup with medium flex.
 export function boardResponse(setup) {
   if (!setup) return standard
   const key = `${setup.board}/${setup.boots}/${setup.bindings}`

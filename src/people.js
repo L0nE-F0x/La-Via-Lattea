@@ -330,7 +330,7 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0, kit
     detail = index === 0
   const id = kit?.dye ?? index % outfits.length
   const rider = kit && riders[kit.rider]
-  const print = kitPrint(id, variant)
+  const print = kitPrint(kit?.deck ?? id, variant)
   const load = typeof document !== 'undefined' && setting !== 'sample'
   const root = group(),
     frame = group(root),
@@ -403,7 +403,7 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0, kit
   }
   const bareHead = detail && sit ? head(true, true) : null
   if (bareHead && load) fittedHead(bareHead, 0, false, 0, rider?.lodge)
-  const carrying = walking && detail
+  const carrying = walking && detail && !packed
   const limbNode = (part, make) => {
     if (!suitReady) return piece(part, make)
     const node = group(stance)
@@ -442,8 +442,9 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0, kit
   }
   if (load && !sit && !ski && (detail || setting === 'counter' || riding)) {
     fitMittens(limbs, carrying)
-    if ((detail && (riding || walking)) || (riding && id === 4)) fitPack(torso)
+    if ((detail && (riding || carrying)) || (riding && id === 4)) fitPack(torso)
   }
+  if (load && ski && detail) fitPack(torso)
   if (load)
     dress(stance, torso, hips, limbs, outerwear, id, variant, kit).catch((error) =>
       console.warn('Using fallback clothing', error),
@@ -458,7 +459,7 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0, kit
     f.ball(0xdf983e, 0, 0.01, 0.215, 0.023, 0.019, 0.021)
     utensil = bake(f, stance, shell)
   }
-  if (setting !== 'sample' && (riding || (walking && detail))) {
+  if (setting !== 'sample' && (riding || carrying)) {
     const snowboard = fittedBoard(walking ? stance : frame, riding ? 2 : 0, detail, kit?.deck ?? id, variant)
     if (walking) carry = snowboard
     else if (detail) straps = snowboard.getObjectByName('Bindings').morphTargetInfluences
@@ -537,6 +538,9 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0, kit
       pass.scale.setScalar(clamp(tap * 4))
     }
     lastTime = clock
+    // Skis share the force measured at the snow but flex independently.
+    // Keep their stance facing downhill, outside the sideways deck rig.
+    const parallel = ski && detail ? carve : null
     if (!riding || !detail) carve = null
     // A late grab still has to travel around the knee. Cap the rate
     // through the arm sweep even if the button is pressed at the apex.
@@ -561,15 +565,25 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0, kit
     const flight = Math.max(coil, tuckBoard, Math.abs(spin), absorb, Math.abs(save), grip)
     const follow = Math.max(balance, flight)
     const angulation = carve ? carve.lean - cant : 0
-    const edge = carve ? 0 : clamp(turn / 0.7, -1, 1),
+    const edge = parallel ? -parallel.cant / 0.83 : carve ? 0 : clamp(turn / 0.7, -1, 1),
       push = Math.abs(edge),
       speed = clamp(pace)
     // The skier's phase follows distance travelled. The inside boot
     // leads and the shoulders counter the hips as the edges change.
     const glideSpeed = ski ? easePose(speed, 0.025, 0.93) : 0
     const phase = t + 1.81 * id + variant * 0.94
-    const swing = ski ? Math.sin(phase) * glideSpeed : 0
-    const flex = ski ? Math.sin(phase * 2 - 0.74) * glideSpeed : 0
+    const poleDrive = parallel ? (skating?.push ?? 0) : 0
+    // The hands close in front of the chin in the downhill tuck. Open
+    // the arms and unload the hips as the outside ski takes the weight.
+    const downhill = parallel
+      ? (parallel.tuck ?? 0) *
+        (1 - 0.45 * parallel.pressure) *
+        (1 - parallel.brake) *
+        (1 - parallel.float) *
+        (1 - easePose(compression, 0.47, 0.95))
+      : 0
+    const swing = ski && !parallel ? Math.sin(phase) * glideSpeed : 0
+    const flex = parallel ? parallel.transfer : ski ? Math.sin(phase * 2 - 0.74) * glideSpeed : 0
     const tuck = walking ? easePose(jump, 0, 0.48) : 0
     const moving =
       (walking ? 1 : rise && !deck && !glide ? easePose(rise, 0.67, 1) : 0) * clamp((pace - 0.11) / 0.26)
@@ -687,6 +701,15 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0, kit
       lean = 0.146 + 0.368 * glideSpeed + 0.127 * push - 0.065 * flex
       yaw = -edge * 0.218 + 0.127 * swing + 0.028 * shift
       bank = 0.216 * edge - 0.05 * swing
+      if (parallel) {
+        const sink = clamp(compression + 0.24 * push + 0.13 * poleDrive)
+        h = 0.912 - 0.093 * glideSpeed - 0.244 * sink - 0.038 * push + 0.028 * flex - 0.109 * downhill
+        x = -edge * (0.29 - 0.13 * parallel.brake)
+        z = -0.041 - 0.093 * glideSpeed - 0.106 * sink + 0.063 * flex - 0.057 * downhill
+        lean = 0.15 + 0.27 * glideSpeed + 0.59 * sink + 0.11 * poleDrive + 0.402 * downhill
+        yaw = -0.36 * slip - 0.14 * edge + 0.17 * parallel.rotation - 0.51 * Math.max(0, -lead)
+        bank = 0.27 * edge - 0.065 * grab
+      }
     }
     if (walking) {
       h -= 0.09 * tuck + 0.148 * landing
@@ -777,6 +800,11 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0, kit
       neck.rotation.y = mix(neck.rotation.y, 0.87 + 0.56 * tow.incoming - yaw, tow.watch)
     }
     if (ski) neck.rotation.y -= 0.21 * edge + 0.09 * swing
+    if (parallel) {
+      neck.rotation.x -= 0.146 * downhill
+      neck.rotation.y -= 0.42 * slip + 0.91 * Math.max(0, -lead)
+      neck.rotation.z -= 0.55 * bank
+    }
     if (chair) {
       neck.rotation.x += chair.nod
       neck.rotation.y += 0.71 * chair.glance
@@ -858,6 +886,15 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0, kit
         foot.x = s * (0.141 + 0.022 * push)
         foot.y = 0.012 * push
         foot.z = s * (0.018 - 0.121 * edge + 0.021 * swing)
+        if (parallel) {
+          const reach = Math.max(0, s * grab)
+          const tip = parallel.float
+          foot.x = s * (0.157 + 0.035 * push + 0.062 * parallel.brake - 0.037 * tip)
+          foot.z = s * (-0.113 * edge + 0.06 * tip) - 0.135 * reach
+          foot.y = 0.04 + 0.032 * push + 0.084 * tip + 0.18 * reach
+          toePitch = -0.18 * reach + 0.053 * tip * s
+          toe = s * (0.018 - 0.017 * glideSpeed + 0.054 * tip)
+        }
       } else if (walking) {
         const phase = ((((t * 6) / Math.PI + (s > 0 ? 0 : 6)) % 12) + 12) % 12
         const key = (i) => moving * mix(footKey(walkCycle, phase, i), footKey(jogCycle, phase, i), jog)
@@ -887,7 +924,12 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0, kit
         }
       }
       shoe.position.copy(foot)
-      shoe.rotation.set(toePitch, toe, ski ? 0.198 * edge : roll, skatingPose && s > 0 ? 'YXZ' : 'ZXY')
+      shoe.rotation.set(
+        toePitch,
+        toe,
+        ski ? (parallel ? 0.58 : 0.198) * edge : roll,
+        skatingPose && s > 0 ? 'YXZ' : 'ZXY',
+      )
       if (deck && s < 0) {
         shoe.rotation.copy(deck.rotation)
         shoe.rotateY(Math.PI / 2 + front.yaw)
@@ -904,6 +946,7 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0, kit
         .applyQuaternion(hips.quaternion)
         .add(_hipOrigin.set(x, h, z))
       const toes = _toes.set(Math.sin(toe), 0, 1)
+      if (parallel) toes.x -= 0.49 * edge
       if (chair) toes.x = mix(toes.x, s * 0.14, chair.seated)
       if (carve) toes.x += s * (0.22 * Math.max(0, sideLoad) + mix(0.19 * tuckBoard, 0.51, grip))
       if (skatingPose) {
@@ -1035,7 +1078,21 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0, kit
         wrist.x += s * (0.118 + 0.076 * push + 0.053 * drive)
         wrist.y += -0.331 + 0.107 * glideSpeed - 0.049 * drive
         wrist.z += 0.189 + 0.19 * drive - 0.096 * glideSpeed
-        pole.set(0.61 * s, -0.39, -1)
+        if (parallel) {
+          const gather = Math.max(0, s * grab)
+          wrist.x += s * (0.082 * parallel.float - 0.145 * compression)
+          wrist.z += 0.122 * compression - 0.37 * poleDrive
+          wrist.y += 0.15 * compression - 0.17 * poleDrive
+          wrist.lerp(_tmpA.set(-s * 0.063, -0.024, 0.493).add(anchor), downhill)
+          // Reach just ahead of the binding. On short hops the hand
+          // approaches the ski only as far as the actual arm can extend.
+          const target = _tmpA
+            .set(s * 0.071, -0.014, 0.227)
+            .applyQuaternion(shoe.quaternion)
+            .add(shoe.position)
+          wrist.lerp(target, gather).sub(anchor).clampLength(0, 0.594).add(anchor)
+        }
+        pole.set(0.61 * s, -0.39 - 0.64 * downhill, -1)
       } else {
         wrist.x += s * 0.091
         wrist.y += -0.589 + 0.051 * stride * stride + 0.176 * jog
@@ -1154,9 +1211,10 @@ export function person(kind = 'board', index = 0, setting = '', variant = 0, kit
         // Solve for the trailing tip in the same inclined frame as the
         // skis. The planted tip touches the snow and clears it on release.
         const lift = (1 - easePose(plant, 0.04, 0.64)) * glideSpeed * (0.11 + 0.046 * flex)
-        const dy = clamp(wrist.y + 0.036 - lift, 0.27, poleLength - 0.021)
-        const dx = s * (0.096 + 0.081 * plant)
-        const dz = -Math.sqrt(poleLength * poleLength - dx * dx - dy * dy)
+        const poleLift = parallel ? 0.13 * compression + 0.13 * parallel.float + 0.438 * downhill : 0
+        const dy = clamp(wrist.y + 0.036 - lift - poleLift, 0.06, poleLength - 0.021)
+        const dx = s * (0.096 + 0.081 * plant + 0.133 * downhill)
+        const dz = -Math.sqrt(Math.max(0, poleLength * poleLength - dx * dx - dy * dy))
         hand.quaternion.setFromUnitVectors(down, _tmpB.set(dx, -dy, dz).multiplyScalar(1 / poleLength))
       } else if (riding) {
         const grasp = grip && Math.max(0, s * hold)

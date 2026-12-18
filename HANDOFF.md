@@ -1,6 +1,12 @@
 # Via Lattea handoff · 18 December 2026
 
-## Start here · Checkpoint 40
+## Start here · Checkpoint 41
+
+[Play Via Lattea](https://la-via-lattea.netlify.app/) · [Watch both runs and compare the snow](https://la-via-lattea.netlify.app/progress/#checkpoint-41) · [Handling, graphics and verification](docs/RIDING.md)
+
+Choose **Skis → Quick run** and alternate left and right through the late light on Kandahar Agnelli. Open **Settings → Equipment** and try the same slope on a snowboard. In **Race**, go between the flags and beat your own splits. **Resort** opens the original Sestriere start. **Plan a trip** keeps the previous holiday and its journal. The six rental profiles apply to the current sport. Existing saves still use the key `setup.board`.
+
+## Earlier stops · Checkpoint 40
 
 [Play Via Lattea](https://la-via-lattea.netlify.app/) · [Before and after](https://la-via-lattea.netlify.app/progress/#checkpoint-40) · [Playtest report](docs/OVERNIGHT_REPORT.md) · [Survey coverage](docs/TOWN_COVERAGE.md) · [Data and rebuild notes](docs/TOWN_SURVEY.md)
 

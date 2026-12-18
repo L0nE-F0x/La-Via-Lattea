@@ -1,7 +1,7 @@
 import * as T from 'three/webgpu'
 import { normalWorldGeometry, transformNormalToView, vec3 } from 'three/tsl'
 import { clamp, mix, random } from './geometry.js'
-import { darkness } from './daylight.js'
+import { powderVolume } from './powder-volume.js'
 import { snowContact, snowRush } from './snow-contact.js'
 import { pisteThickness } from './snow-surface.js'
 import { releaseAfterUpload } from './texture-memory.js'
@@ -65,15 +65,25 @@ export function cloudMap() {
   return map
 }
 
-export function particles(scene, geometry, capacity, map = null) {
+export function particles(scene, geometry, capacity, map = null, volume = null) {
   const color = new T.InstancedBufferAttribute(new Float32Array(capacity * 4), 4)
   color.setUsage(T.DynamicDrawUsage)
   geometry.setAttribute('color', color)
   const options = { vertexColors: true, transparent: true, depthWrite: false, map }
   // Individual chips are solid. Bias their normals towards the sky for
   // scattered skylight, but let the facets turn with the tumbling ice.
-  const material = map ? new T.MeshBasicMaterial(options) : new T.MeshLambertNodeMaterial(options)
-  if (!map)
+  const material = volume ?? (map ? new T.MeshBasicMaterial(options) : new T.MeshLambertNodeMaterial(options))
+  function stream(name, stride) {
+    const data = new T.InstancedBufferAttribute(new Float32Array(capacity * stride), stride)
+    geometry.setAttribute(name, data.setUsage(T.DynamicDrawUsage))
+    return data
+  }
+  const eddy = volume && stream('eddy', 4)
+  const right = volume && stream('billowX', 3)
+  const up = volume && stream('billowY', 3)
+  const plane = volume && stream('snowPlane', 4)
+  const attributes = volume ? [color, eddy, right, up, plane] : [color]
+  if (!map && !volume)
     material.normalNode = transformNormalToView(
       normalWorldGeometry
         .mul(0.54)
@@ -91,7 +101,22 @@ export function particles(scene, geometry, capacity, map = null) {
   mesh.matrixAutoUpdate = false
   const matArr = mesh.instanceMatrix.array
   const colArr = color.array
-  function draw(x, y, z, width, height, alpha, shade, orientation, spin) {
+  function draw(
+    x,
+    y,
+    z,
+    width,
+    height,
+    alpha,
+    shade,
+    orientation,
+    spin,
+    phase = 0,
+    age = 0,
+    above = 1,
+    dx = 0,
+    dz = 0,
+  ) {
     const idx = mesh.count
     if (idx === capacity || alpha <= 0) return
     const o = idx * 16
@@ -120,6 +145,20 @@ export function particles(scene, geometry, capacity, map = null) {
         r22 = 1 - 2 * (xx + yy)
       const cs = Math.cos(spin),
         sn = Math.sin(spin)
+      if (volume) {
+        right.setXYZ(idx, r00 * cs + r01 * sn, r10 * cs + r11 * sn, r20 * cs + r21 * sn)
+        up.setXYZ(idx, r01 * cs - r00 * sn, r11 * cs - r10 * sn, r21 * cs - r20 * sn)
+        const slopeX = r10 - r00 * dx - r20 * dz
+        const slopeY = r11 - r01 * dx - r21 * dz
+        plane.setXYZW(
+          idx,
+          (slopeX * cs + slopeY * sn) * width * 0.5,
+          (slopeY * cs - slopeX * sn) * height * 0.5,
+          above,
+          height,
+        )
+        eddy.setXYZW(idx, phase * 0.963, phase * 1.937, phase * 3.19, age)
+      }
       matArr[o] = (r00 * cs + r01 * sn) * width
       matArr[o + 1] = (r10 * cs + r11 * sn) * width
       matArr[o + 2] = (r20 * cs + r21 * sn) * width
@@ -174,9 +213,11 @@ export function particles(scene, geometry, capacity, map = null) {
     const n = mesh.count
     mesh.visible = n > 0
     if (!n) return
-    color.clearUpdateRanges()
-    color.addUpdateRange(0, n * 4)
-    color.needsUpdate = true
+    for (const buffer of attributes) {
+      buffer.clearUpdateRanges()
+      buffer.addUpdateRange(0, n * buffer.itemSize)
+      buffer.needsUpdate = true
+    }
     mesh.instanceMatrix.clearUpdateRanges()
     mesh.instanceMatrix.addUpdateRange(0, n * 16)
     mesh.instanceMatrix.needsUpdate = true
@@ -191,10 +232,16 @@ export function powderSpray(scene, camera, terrain, prefs, pisteHeight) {
   const H = terrain.height
   const small = globalThis.matchMedia?.('(pointer:coarse)').matches
   const reduced = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')
-  const rng = random(92103)
-  const clouds = particles(scene, new T.PlaneGeometry(1, 1), small ? 125 : 234, cloudMap())
+  let rng = random(92103)
+  // Quality can change while paused. Keep one material per sample count
+  // so switching back doesn't have to compile the volume a second time.
+  const volumes = []
+  function volume() {
+    const compact = small || prefs.quality === 'Performance'
+    return (volumes[+compact] ??= powderVolume(terrain.shade?.direction, compact))
+  }
+  const clouds = particles(scene, new T.PlaneGeometry(1, 1), small ? 125 : 234, null, volume())
   const chips = particles(scene, new T.IcosahedronGeometry(1, 0), small ? 1080 : 2240)
-  const blue = new T.Color(0x526996)
   // Use the same coarse canopy stamp as the ground. A plume leaving
   // the trees should not turn white until it crosses into open light.
   function shade(x, z) {
@@ -240,48 +287,77 @@ export function powderSpray(scene, camera, terrain, prefs, pisteHeight) {
       }
     // Snow streaming low across exposed ground. Keep the origin in world
     // space so a stationary plume doesn't follow the chase camera.
-    const wind = storm ? 1 : clamp((h - 2100) / 330)
+    const wind = storm ? 1 : clamp((h - 1950) / 320)
     if (!wind) return
-    for (let i = 0; i < 10; i++) {
-      const X = x + mod(i * 38.1 - x + t * 4.3, 59) - 29.5
-      const Z = z + mod(i * 7.98 - z + t * 1.1, 59) - 29.5
-      const fade = clamp((29 - Math.hypot(X - x, Z - z)) * 0.18)
+    const bands = small || prefs.quality === 'Performance' ? 15 : 32
+    const calm = reduced?.matches || prefs.motion === 'Reduced'
+    for (let i = 0; i < bands; i++) {
+      const phase = i * 2.38
+      const time = t * (calm ? 0.36 : 1)
+      const X = x + mod(i * 54.12 - x + time * (4.3 + 0.93 * Math.sin(phase)), 107) - 53.5
+      const Z = z + mod(i * 37.18 - z + time * 1.1, 107) - 53.5
+      const range = Math.hypot(X - x, Z - z)
+      const fade = clamp((52 - range) * 0.1) * clamp((range - 5) * 0.12)
       if (!fade) continue
-      const puff = wind * fade * (0.46 + 0.42 * Math.sin(0.83 * t + 2.38 * i))
+      const gust = 0.58 + 0.42 * Math.sin(0.69 * time + phase)
+      const puff = wind * fade * gust * (calm ? 0.5 : 1)
+      const ground = H(X, Z)
+      const depth = (storm ? 1.9 : 0.93) + 1.62 * gust
+      const altitude = 0.36 * depth
       clouds.draw(
         X,
-        H(X, Z) + 0.18,
+        ground + altitude,
         Z,
-        5 + i * 0.17,
-        0.76 + i * 0.047,
-        0.26 * puff,
-        1,
+        10 + 7 * gust,
+        depth,
+        (storm ? 0.46 : 0.27) * puff,
+        shade(X, Z),
         camera.quaternion,
-        0.11 * Math.sin(t + i),
+        0.08 * Math.sin(time + i),
+        phase,
+        time * 0.16,
+        altitude,
+        H(X + 1, Z) - ground,
+        H(X, Z + 1) - ground,
       )
     }
   }
-  return function spray(p, t, yaw, edge, slip, speed, riding, air, surface, landing = null) {
+  function reset(time, x, z) {
+    for (const item of pool) item.life = 0
+    activeCount = haze = cost = cursor = 0
+    lastTime = time
+    x0 = x
+    z0 = z
+  }
+  function spray(
+    p,
+    t,
+    yaw,
+    edge,
+    slip,
+    speed,
+    riding,
+    air,
+    surface,
+    landing = null,
+    skis = false,
+    simulate = false,
+  ) {
     const [x, z] = landing?.p ?? p
     const elapsed = t - lastTime
     const moved = (x - x0) ** 2 + (z - z0) ** 2
-    if (elapsed < 0 || elapsed > 0.6 || moved > 100) {
-      if (activeCount) {
-        for (const item of pool) item.life = 0
-        activeCount = 0
-      }
-      haze = cost = 0
-      x0 = x
-      z0 = z
-    }
-    const dt = clamp(elapsed, 0, 0.125)
+    if (elapsed < 0 || elapsed > 0.6 || moved > 100) reset(t, x, z)
+    const dt = clamp(t - lastTime, 0, 0.125)
     lastTime = t
-    clouds.mesh.material.color.setHex(0xffffff).lerp(blue, darkness.value)
-    chips.mesh.count = clouds.mesh.count = 0
-    flurries(x, z, t)
+    if (!simulate) {
+      clouds.mesh.material = volume()
+      chips.mesh.count = clouds.mesh.count = 0
+      flurries(x, z, t)
+    }
     if (riding && !air && (speed > 1 || landing)) {
       const { loose, skid, load } = snowContact(edge, slip, surface)
-      const fast = landing || reduced?.matches || prefs.motion === 'Reduced' ? 0 : snowRush(speed)
+      const calm = reduced?.matches || prefs.motion === 'Reduced'
+      const fast = landing || calm ? 0 : snowRush(speed)
       const quality = small || prefs.quality === 'Performance' ? 0.43 : 1
       let broadside, bias, kick
       if (landing) {
@@ -309,6 +385,10 @@ export function powderSpray(scene, camera, terrain, prefs, pisteHeight) {
         bias = clamp(edge * 3.5, -1, 1)
         kick = 0.39 + 0.84 * mix(energy, Math.sqrt(energy), broadside)
       }
+      // At speed a crosswise blade shears a curtain off its full length.
+      // Separate the two rolling tips so the gap behind the rider stays clear.
+      const shear = landing || calm ? 0 : broadside * clamp((speed - 9) / 11)
+      haze += shear * quality * (33 + 13 * loose) * dt
       kick *= 0.95 + 0.28 * loose
       const u = Math.sin(yaw),
         v = Math.cos(yaw)
@@ -328,7 +408,7 @@ export function powderSpray(scene, camera, terrain, prefs, pisteHeight) {
       // fine spray but keep a clear view when the whole board digs in.
       const mistAlpha =
         (0.22 + 0.055 * loose + 0.22 * wake * (1 - loose)) * (1 - 0.35 * moisture) * (1 - 0.38 * broadside)
-      const crystal = (1 + 0.25 * loose) * (1 + 0.52 * broadside + 0.29 * fast)
+      const crystal = (1 + 0.25 * loose) * (1 + 0.52 * broadside + 0.29 * fast - 0.48 * shear)
       while (cost >= 1 || haze >= 1) {
         const dust = haze >= 1
         if (dust) haze--
@@ -339,15 +419,19 @@ export function powderSpray(scene, camera, terrain, prefs, pisteHeight) {
         const side = rng() * 2 - 1 < bias ? 1 : -1
         const fraction = landing ? 1 : rng()
         const along = tail + rng() * length
-        const contact = 0.135 + 0.038 * along * along
-        item.x = mix(x0, x, fraction) + a * along + side * b * contact
-        item.z = mix(z0, z, fraction) + b * along - side * a * contact
+        const contact = skis ? 0.186 + 0.035 * load : 0.135 + 0.038 * along * along
+        // Most snow lifts from the weighted outside ski. The lighter
+        // inside blade still leaves its own narrow line of crystals.
+        const blade = skis ? (rng() < 0.81 ? -side : side) : side
+        item.x = mix(x0, x, fraction) + a * along + blade * b * contact
+        item.z = mix(z0, z, fraction) + b * along - blade * a * contact
         // Compression pushes snow out from both edges. A skid throws
         // more of it in the direction of motion across the deck.
         const high = rng() ** 2
-        const outward = (landing ? side : -side) * kick * (dust ? 2.37 + 4.94 * rng() : 1.8 + 5.85 * rng())
+        const outward = (landing ? side : -side) * kick * (dust ? 3.2 + 5.86 * rng() : 1.8 + 5.85 * rng())
         const forward = speed * (landing ? 0.15 + 0.23 * rng() : 0.24 + 0.36 * rng() + 0.24 * broadside)
-        const fan = along * broadside * kick * (dust ? 4.6 : 8.5)
+        const wing = shear * clamp(Math.abs(along) * 2)
+        const fan = along * broadside * kick * (dust ? 4.6 + 9.8 * shear : 8.5 + 3.8 * shear)
         item.vx = u * forward + b * outward + a * fan
         item.vz = v * forward - a * outward + b * fan
         const ground = H(item.x, item.z)
@@ -355,16 +439,21 @@ export function powderSpray(scene, camera, terrain, prefs, pisteHeight) {
         item.rise = rise
         item.y = ground + rise + height
         // Keep the veil below the arcing fragments as the edge digs in.
-        const loft = dust ? (0.74 + 2.56 * high) * (1 - 0.38 * broadside) : 1.04 + 3.59 * high
-        item.vy = slope + kick * loft
+        const loft = dust
+          ? (0.74 + 2.56 * high) * (1 - 0.38 * broadside + 0.89 * wing) + 0.52 * shear
+          : 1.04 + 3.59 * high
+        item.vy = slope + kick * loft * (dust && !landing ? 1 + (0.42 + 0.32 * loose) * (1 - broadside) : 1)
         item.dust = dust
         item.wake = wake
+        item.shear = shear
         item.age = 0
         item.life = (dust ? 0.43 + rng() * 0.48 : 0.36 + rng() * 0.47) * lifetime
         item.size = dust
-          ? (0.46 + rng() * 0.67) * (0.84 + 0.24 * loose)
+          ? (0.54 + rng() * 0.86) * (0.89 + 0.31 * loose) * (1 - 0.22 * broadside + 0.54 * shear)
           : (0.004 + rng() ** 3 * 0.013) * crystal
-        item.alpha = dust ? mistAlpha : 0.65 + 0.32 * rng()
+        item.alpha = dust
+          ? mistAlpha * (1 + (landing ? 0.36 : 0.61) * (1 - broadside) + shear * 0.64 + 0.98 * wing)
+          : 0.65 + 0.32 * rng()
         item.phase = 6.28 * rng()
         item.born = dt * (1 - fraction)
       }
@@ -372,6 +461,11 @@ export function powderSpray(scene, camera, terrain, prefs, pisteHeight) {
     x0 = x
     z0 = z
     if (activeCount) {
+      const eye = camera.position
+      const lx = x - eye.x,
+        ly = H(x, z) + 1.08 - eye.y,
+        lz = z - eye.z
+      const toRider = 1 / Math.max(0.01, lx * lx + ly * ly + lz * lz)
       for (const item of pool) {
         if (!item.life) continue
         const step = item.born ?? dt
@@ -410,8 +504,8 @@ export function powderSpray(scene, camera, terrain, prefs, pisteHeight) {
           }
           item.y = ground + 0.013
         }
+        if (simulate) continue
         const alpha = item.alpha * (1 - f * f)
-        const eye = camera.position
         const d2 = (item.x - eye.x) ** 2 + (item.y - eye.y) ** 2 + (item.z - eye.z) ** 2
         if (dust) {
           // A short, dense sheet of snow fans out from the cut. It loses
@@ -420,14 +514,29 @@ export function powderSpray(scene, camera, terrain, prefs, pisteHeight) {
           const r = item.size * (0.17 + 0.37 * sheet + 1.41 * Math.sqrt(f))
           // Fade soft billows before they clip the chase camera. Dense
           // crystals still show through the more translucent wake.
-          const clear = clamp((d2 - r * r * 0.59) / 5.21)
+          let clear = clamp((d2 - r * r * 0.59) / 5.21)
+          const above = Math.max(item.y - ground, (0.21 + 0.06 * sheet) * r)
+          // Soften only the part of a hard stop between lens and torso.
+          // Distances are to the camera ray, so a side or front replay
+          // can still see the full plume beyond the rider.
+          if (item.shear && clear) {
+            const dx = item.x - eye.x,
+              dy = ground + above - eye.y,
+              dz = item.z - eye.z
+            const t = (dx * lx + dy * ly + dz * lz) * toRider
+            const distance2 = (dx - t * lx) ** 2 + (dy - t * ly) ** 2 + (dz - t * lz) ** 2
+            const cover = clamp(1 - distance2 / (0.52 + 0.37 * r * r))
+            clear *= 1 - 0.78 * item.shear * cover * clamp((1 - t) * 6)
+          }
           const light =
-            (0.71 + 0.25 * clamp((item.y - ground) * 2) + 0.068 * Math.cos(item.phase)) * shade(item.x, item.z)
+            (0.71 + 0.25 * clamp((item.y - ground) * 2) + 0.068 * Math.cos(item.phase)) *
+            shade(item.x, item.z)
+          const base = ground - item.rise
           clouds.draw(
             item.x,
             // Let the thin skirt meet the ground. Cutting the bright
             // centre of a billow at the snow plane leaves a straight seam.
-            Math.max(item.y, ground + (0.29 + 0.06 * sheet) * r),
+            ground + above,
             item.z,
             r * (1.18 + 0.67 * sheet),
             r * (1 - 0.25 * sheet),
@@ -435,6 +544,11 @@ export function powderSpray(scene, camera, terrain, prefs, pisteHeight) {
             light,
             camera.quaternion,
             item.phase * (1 - 0.9 * item.wake) + f * 0.68,
+            item.phase,
+            f,
+            above,
+            (H(item.x + 0.5, item.z) - base) * 2,
+            (H(item.x, item.z + 0.5) - base) * 2,
           )
         } else {
           const clear = clamp((d2 - 0.24) / 1.91)
@@ -443,7 +557,14 @@ export function powderSpray(scene, camera, terrain, prefs, pisteHeight) {
         }
       }
     }
-    chips.finish()
-    clouds.finish()
+    if (!simulate) {
+      chips.finish()
+      clouds.finish()
+    }
   }
+  spray.rewind = (time, x, z) => {
+    reset(time, x, z)
+    rng = random(Math.round(time * 1000) ^ 92103)
+  }
+  return spray
 }
