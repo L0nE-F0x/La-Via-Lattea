@@ -2,7 +2,11 @@
 
 ## Open this version
 
-Run `npm run dev -- --host 127.0.0.1` in the project folder and open the local address Vite prints. The installed game and public site still point to the previous build. All overnight work stays local.
+[Play Via Lattea](https://la-via-lattea.netlify.app/) · [Compare checkpoint 40 with the original](https://la-via-lattea.netlify.app/progress/#checkpoint-40) · [See the survey counts](TOWN_COVERAGE.md)
+
+**Try Borgata first.** Open **Plan a trip → Streets → Borgata**. Search for **Visitazione** and choose **Walk nearby**. The chapel is ahead and L’Teit is on the right. Search **Cassa Borgata** to buy a simulated day pass, **Trebials** for a lift or **Il Capret** for lunch. If the game is already open, reload it for the new menus.
+
+The faster board and first passes through Sestriere and Borgata are ready to try. The nine-town audit is complete. Work paused after Borgata at the owner’s request. The other seven towns retain their earlier buildings. Across the two rebuilt areas, the game has **582 building shapes, 11 working lift sites, one separate terrace and 171 business listings**. Five small footprints are omitted for access. Much of the architecture is estimated. The directory includes old or conflicting names.
 
 Start with **Piste map → Pistes → Kandahar Agnelli** in Sestriere. Choose the longer route, ride it and buy the simulated pass. Hold **W** to tuck, use **A** and **D** to turn, **S** to brake and **P** for the replay. On touch, steer with the stick, push up to tuck or pull back to brake.
 
@@ -12,11 +16,11 @@ For a shorter look, open [Streets](overnight/guide.webp), search for **Torre Ros
 
 ## Starting point
 
-The checkout was clean at `cd8d5ef`, checkpoint 39. The written roadmap ends at 37. The mobile performance and home screen work in 38 and 39 are part of the baseline. All existing branches and worktrees are being kept. Nothing has been pushed, deployed or published.
+The checkout was clean at `cd8d5ef`, checkpoint 39. The written roadmap ended at 37. The mobile performance and home screen work in 38 and 39 are part of the baseline. All existing branches and worktrees were kept. The owner asked for a GitHub push and a break after Borgata. Checkpoint 40 is the playtest build.
 
-The original production build and all 707 tests passed. There is no project type-check command. An external TypeScript check of the JavaScript found 383 existing diagnostics. I am comparing against that baseline and checking the new code separately.
+The original production build and all 707 tests passed. There is no project type-check command. An external TypeScript check of the JavaScript found 383 existing diagnostics. The comparison below uses that same check on the finished build.
 
-## Riding · local commit `1aae27f`
+## Riding · commit `1aae27f`
 
 **Try the 829 m Kandahar Agnelli.** Look down through the trees towards Sestriere. Build speed on the steep middle section and let the board run across the apron. Begin braking early near other riders. On Borgata’s piste 10, pass to the left of the chair tower about 308 m down.
 
@@ -87,7 +91,7 @@ Sestriere comes first because it opens the game and hosts the holiday. The ranki
 | 2 | Montgenèvre | Not started | 928 | 402 | 293 | 801 / 320 | 40 | [Before](overnight/montgenevre-before.webp) |
 | 3 | Cesana Torinese | Not started | 530 | 255 | 132 | 494 / 0 | 20 | [Before](overnight/cesana-before.webp) |
 | 4 | Sauze d’Oulx | Not started | 580 | 339 | 206 | 518 / 7 | 78 | [Before](overnight/sauze-before.webp) |
-| 5 | Borgata | Partly done | 255 | 30 | 21 | 164 / 0 | 9 | [Before](overnight/borgata-before.webp) |
+| 5 | Borgata | Partly done | 255 | 30 | 21 | 164 / 0 | 9 | [Before](overnight/borgata-before.webp) · [After](overnight/borgata-after.webp) |
 | 6 | Jouvenceaux | Not started | 303 | 179 | 103 | 282 / 0 | 3 | [Before](overnight/jouvenceaux-before.webp) |
 | 7 | Claviere | Not started | 218 | 119 | 46 | 180 / 9 | 21 | [Before](overnight/claviere-before.webp) |
 | 8 | Sestriere | Partly done | 344 | 213 | 166 | 302 / 1 | 93 | [Before](overnight/sestriere-before.webp) · [After](overnight/sestriere-after.webp) |
@@ -131,7 +135,7 @@ Sestriere’s map includes 29.88 km of OpenStreetMap roads and paths, counting e
 
 [Regina Pacis before and after](overnight/sestriere-pacis.webp) shows the new chapel with its arched windows, exposed stone, rafter ends and open belfry. Search **Regina Pacis** in Streets. The ordinary house windows are gone. The map footprint disagrees with the survey by several metres. I kept the regional walls, which line up better with the path and the aerial view. I estimated the roof, side porch and painted panel from [the town’s description and photo](https://www.comune.sestriere.to.it/it-it/vivere-il-comune/cosa-vedere/cappella-della-madonna-regina-pacis-6473-1-63118d095448cd112c232e2c8f679a47) and [centenary pictures](https://www.vitadiocesanapinerolese.it/chiesa/cronaca/a-sestriere-due-vescovi-per-i-100-anni-della-cappella-regina-pacis/). The optional café arrow no longer covers the tower when you arrive. Walk four metres to restore it. The bell and cross are visible on desktop and phone. This pass includes both churches but the memorial at the chapel is still a map pin.
 
-### Borgata · in progress
+### Borgata · first pass complete, partly verified
 
 The survey now has 248 building models including the restaurant, plus five working lift sites. Two small structures would close part of a lift approach. 245 shapes meet the 90% overlap check. 141 heights and all 248 roof, floor and facade choices are estimates. The campground alone accounts for 125 of the small buildings. Its [winter photo](https://www.jetcamp.com/nl/italie/camping-chisonetto/) shows dark, low timber cabins. The campsite and curved apartments behind [Hotel Hermitage](https://www.eurospin-viaggi.it/hotel_hermitage_6) use group estimates, separate from eleven individual photo checks.
 
@@ -139,7 +143,7 @@ Search **Il Capret** in the street guide to arrive beside the terrace. The map p
 
 [Camping Chisonetto by day and at dusk](overnight/borgata-camp.webp) now has 125 low timber structures. I added a small glazed door with a porch light and notched log ends in Blender. There is room for that door on 115 of them. The exact doors and chimneys are estimates. Testing at night revealed a lit window behind the door. Distant walls now reserve the same opening as the close model in both towns. The kit is 596 KiB. I checked 14 daytime views per renderer, plus three evening views.
 
-[The chapel before and after](overnight/borgata-visitazione.webp) shows the change from the first survey model. Search **Visitazione** to see the square. I rebuilt the [chapel](https://chieseitaliane.chiesacattolica.it/chieseitaliane/AccessoEsterno.do?codice=83064&mode=daPortaleOA&tipo=auto) in Blender with a stone pier, bell, cross and glazed timber door. The southeast entrance and 4.45 m eaves are estimates. The regional 3 m height would cut off the upper facade. Both detail levels fit in 110 KiB together. I checked ten views and the approach on desktop and emulated phone. Nine surveyed paved courts and four minor tracks give the village more walkable spaces. The guide now has 18 arrival points, including the [sports centre](https://sestriere.it/estate-a-sestriere/centro_sportivo_borgata/).
+[The chapel before and after](overnight/borgata-visitazione.webp) shows the change from the first survey model. Search **Visitazione** to see the square. I rebuilt the [chapel](https://chieseitaliane.chiesacattolica.it/chieseitaliane/AccessoEsterno.do?codice=83064&mode=daPortaleOA&tipo=auto) in Blender with a stone pier, bell, cross and glazed timber door. The southeast entrance and 4.45 m eaves are estimates. The regional 3 m height would cut off the upper facade. Both detail levels fit in 110 KiB together. I checked ten views and the approach on desktop and emulated phone. Nine surveyed paved courts and four minor tracks give the village more walkable spaces. At this stage the guide had 18 arrival points, including the [sports centre](https://sestriere.it/estate-a-sestriere/centro_sportivo_borgata/).
 
 [L’Teit from the court, on foot and at dusk](overnight/borgata-teit.webp) is another comparison with the initial survey model. Search **Teit pizzeria**. I used the [restaurant photographs](https://www.pizzeriaristoranteteit.com/) for its open timber doors, staircase, arched sign and upper galleries. [The accommodation page](https://teit.it/) also shows a low building by the road. Its association with that particular footprint is an estimate. The pizzeria and lodging have separate addresses on one host building. Its downhill side exposes three levels, including the restaurant. The names come from listings. The sign location, lettering, colours, rear elevations and fit to the bank are inferred. There is no playable restaurant interior. I checked the models in daylight and at dusk, then walked in from the guide. Both buildings together add 276 KiB on approach. The build passed with 749 tests and no new type errors.
 
@@ -167,7 +171,9 @@ Search **Valleverde** for the view from the back of the hotel. I checked this ar
 
 [The sports centre before and after](overnight/borgata-courts.webp) shows the winter enclosures. Search **Padel** or **Beach volley** in Streets and [walk through the gates](overnight/borgata-padel.webp). The regional tennis label is out of date. The [municipality](https://www.comune.sestriere.to.it/it-it/novita/avvisi/2024/news-comunicati-stampa/borgata-sestriere-inaugurato-il-nuovo-campo-da-padel-la-frazione-sempre-piu-accogliente-grazie-ai-lavori-del-psr-324061-1-aaad7ed8fecb9272246ff036d00d3605) announced the new padel court in July 2024. I measured the blue area in the national aerial survey at about 10 × 20.5 m. The fence heights, openings, lamps and winter snow are estimates. The shared Blender pieces add 139 KiB. I checked both approaches in the game, including the walk on desktop and emulated touch. The build and all 760 tests passed with no new type errors.
 
-[All 24 named places in Borgata now have a walking view](overnight/borgata-walks.webp). This includes the 17 business records. Search **Camping Chisonetto** for a view into the front row. The map highlights all 125 cabins inside its [mapped boundary](https://www.openstreetmap.org/way/236623916). I checked this walk on both screen sizes. **Sci Club Borgata Sestriere** looks towards its registered building from the road. The exact door is unknown. **Combetta** and **Trebials** now offer walks from outside the lift queues. I checked those arrivals with touch and keyboard. The final placement check kept 62 canopy estimates and eight photo-guided trees here.
+[All 24 named places in Borgata now have a walking view](overnight/borgata-walks.webp). This includes the 17 business records. Search **Camping Chisonetto** for a view into the front row. The map highlights all 125 cabins inside its [mapped boundary](https://www.openstreetmap.org/way/236623916). I checked this walk on both screen sizes. **Sci Club Borgata Sestriere** looks towards its registered building from the road. The exact door is unknown. **Combetta** and **Trebials** now offer walks from outside the lift queues. I checked those arrivals with touch and keyboard. This pass kept 62 canopy estimates and eight photo-guided trees here.
+
+[The chapel square and village lanes before and after paving](overnight/borgata-paving.webp) show the last change in Borgata. The [municipality](https://www.comune.sestriere.to.it/it-it/novita/avvisi/2024/news-comunicati-stampa/borgata-sestriere-inaugurato-il-nuovo-campo-da-padel-la-frazione-sempre-piu-accogliente-grazie-ai-lavori-del-psr-324061-1-aaad7ed8fecb9272246ff036d00d3605) confirms porphyry in the interior streets. I used three courtyard boundaries and 18 street segments clear of buildings. Exact edges, stone colour and pattern are estimates. I removed one inferred tree that would stand on the stonework, leaving 69 close trees. Both renderers held 60 fps in the eight test views. The walk to Visitazione passed on desktop and emulated touch.
 
 ### Performance
 
@@ -177,8 +183,8 @@ Fixed cameras on this PC use Chromium WebGPU High at 1280 × 720 and WebGL 2 Bal
 
 | Street | Baseline fps GPU / GL | Renderer MiB GPU / GL | CPU draw p95 ms GPU / GL | After |
 | --- | ---: | ---: | ---: | --- |
-| Sestriere | 60 / 60 | 233.9 / 201.2 | 3.7 / 3.2 | 60 / 60 fps, 217.5 / 183.7 MiB, 2.8 / 2.7 ms |
-| Borgata | 60 / 60 | 270.5 / 237.8 | 2.7 / 2.9 | Pending |
+| Sestriere | 60 / 60 | 233.9 / 201.2 | 3.7 / 3.2 | 60 / 60 fps, 219.9 / 185.8 MiB, 4.0 / 3.4 ms |
+| Borgata | 60 / 60 | 270.5 / 237.8 | 2.7 / 2.9 | 60 / 60 fps, 251.6 / 215.0 MiB, 3.6 / 3.9 ms |
 | Pragelato | 60 / 60 | 286.9 / 254.3 | 2.4 / 2.8 | Pending |
 | Sauze d’Oulx | 60 / 60 | 344.2 / 311.6 | 3.3 / 6.3 | Pending |
 | Jouvenceaux | 60 / 60 | 321.1 / 288.4 | 3.5 / 3.4 | Pending |
@@ -189,6 +195,10 @@ Fixed cameras on this PC use Chromium WebGPU High at 1280 × 720 and WebGL 2 Bal
 
 After Sestriere, Start to walking took 3.18 s on desktop and 2.90 s on emulated touch. The same two views produced a cumulative 44.56 MiB of network transfers compared with 38.18 MiB before. Desktop draw calls rose from 223 to 278. Touch went from 201 to 248. The two 85-frame checks held 60 fps at the chapel entrance. An earlier short close-up during the test suite dipped to 50 fps. I ran the matched benchmarks separately. The new art increases transfer cost even where renderer memory is down. These checks do not measure a physical phone or a slow network.
 
+On the final build, Start to walking took 3.25 s on desktop and 2.91 s on emulated touch. Reaching the Borgata street after the Sestriere views transferred **49.52 / 49.01 MiB**, up from **39.34 / 39.34 MiB**. The 95th percentile for a frame there was 16.7 ms on both renderers. Desktop draw calls rose from 181 to 218, touch from 152 to 180. The renderer uses less memory in these views. Browser memory varies with collection of unused objects.
+
+I also compared the Borgata work alone, visiting it immediately after Start. From the Sestriere checkpoint to the finished Borgata build, both renderers held 60 fps. The desktop download rose from 46.02 to 48.27 MiB and touch from 45.41 to 47.66 MiB. The desktop renderer went from 220.1 to 216.6 MiB, touch from 185.8 to 179.1 MiB.
+
 ## Assets and checks
 
 [Playable entrances before and after](overnight/game-doors.webp) shows the new Blender frames. The game uses 146 entrances in all. At generic shops, hotels and cafés a brass symbol now takes the place of a fictional trade sign. Names still appear in the game map and on the interaction prompt. The first version also removed the written names from the holiday homes and apartments. The test for those signs caught this. I restored the five previously authored service nameplates and kept both partner shop displays. The kit is 131 KiB. I visited the 17 moved Borgata rooms and all 18 Sestriere rooms, then repeated six Sestriere visits on touch. I checked all variants including the simpler model from across the piste. The build and 754 tests passed with no new type errors.
@@ -196,3 +206,9 @@ After Sestriere, Start to walking took 3.18 s on desktop and 2.90 s on emulated 
 The Sestriere pass has 745 passing tests and no new type errors. The riding checkpoint has 717 passing tests. The external TypeScript comparison has 382 existing diagnostics and no new ones. The main WebGPU and WebGL 2 checks passed on desktop and emulated touch, including chair, gondola and tram rides, skating clear, switch landings, steering, braking and walking. The two-day holiday check also passed with keyboard and touch.
 
 Twelve Meshy jobs used **420 credits**, checked against receipts and the balance. These cover a bench, litter bin, planter, ski rack, café table, city car, estate, van, ski shuttle and three visitors. Blender produced close and distant versions with shared materials. I inspected all twelve in the game and reworked the planter, the distant bench feet and two sets of wheels. No credits purchased. Test records and the original production build are in `~/.local/share/via-lattea/handoffs/overnight-cd8d5ef/`.
+
+## Stopping point
+
+The production build and **762 tests** passed. The same external type check reports **365 existing diagnostics**, down from 383. No new ones were found. The survey checks covered all 4,304 source outlines, the 582 fitted buildings and both terrain settings. Gameplay testing used a real browser on this PC. Cold starts on mobile hardware and the ride feel with a physical controller still need playtesting.
+
+The two town passes leave open questions about trading names, precise doors, upper floors and roof profiles. The street guide distinguishes game rooms from actual listings. Next I would check those details with local knowledge, then address Pragelato’s main village and the terrain limit at its eastern end. No new town was started after Borgata.

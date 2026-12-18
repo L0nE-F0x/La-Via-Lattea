@@ -9,7 +9,50 @@ the guide's centre lines to those layers and label any local diversions.
 import shapely as g
 
 from clearance import spaces
-from streets import PATHS, lines, line
+from streets import PATHS, lines, line, parts, rings
+
+
+def stone_lanes(data, shapes, notice, day):
+    """Estimated limits of the internal paving described by Sestriere.
+
+    Keep the actual three paved yards around the chapel. Only extend the
+    treatment along surveyed paved lanes that clear the walls end to end.
+    Do not continue up the long road beyond the last houses.
+    """
+    walls = g.union_all(shapes, grid_size=0.01)
+    chapel = next(shapes[q['host']] for q in data['places'] if q['kind'] == 'church')
+    areas, sources = [], {}
+    for r in data['ways']:
+        if r.get('grade'):
+            continue
+        if r['kind'] == 'courtyard':
+            shape = g.Polygon(r['rings'][0], r['rings'][1:])
+            if shape.distance(chapel) > 4:
+                continue
+        elif (
+            r['kind'] == 'road'
+            and r.get('surface') == 'pavimentato'
+            and r.get('name') in ('VIA VISITAZIONE', 'VIA SAN FILIPPO')
+        ):
+            axis = g.LineString(r['p'])
+            if axis.length > 55 or not (0.78 <= walls.distance(axis) <= 4):
+                continue
+            shape = axis.buffer(2.25 if r['name'] == 'VIA SAN FILIPPO' else 1.78, quad_segs=4)
+        else:
+            continue
+        areas.append(shape)
+        sources[r['ref']] = r['day']
+    visible = g.union_all(areas, grid_size=0.01).difference(walls.buffer(0.07), grid_size=0.01)
+    patches = [rings(p) for p in parts(visible.simplify(0.038), 4)]
+    assert patches and len(sources) > 3
+    data['paving'] = dict(
+        material='porfido',
+        source=sources,
+        notice=notice,
+        checked=day,
+        estimated=['extent', 'width', 'pattern', 'colour'],
+        polygons=patches,
+    )
 
 
 def surfaces(data):
@@ -42,6 +85,8 @@ def surfaces(data):
                 extra.append((s, r['width'], 185 if kind == 'service' else 223))
     for court in data.get('forecourts', []):
         paths.append((g.Polygon(court['rings'][0], court['rings'][1:]), 111))
+    for ringset in data.get('paving', {}).get('polygons', []):
+        paths.append((g.Polygon(ringset[0], ringset[1:]), 255))
     road = g.union_all([s for s, _ in official], grid_size=0.01)
     g.prepare(road)
     collar = road.buffer(1.65, quad_segs=3)

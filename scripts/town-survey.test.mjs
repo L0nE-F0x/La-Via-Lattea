@@ -439,3 +439,23 @@ test('both Blender meshes leave the walk-in room frames clear of trim, glazing a
   }
   assert(checked >= 5)
 })
+
+test('porphyry surfaces follow the documented internal lanes and stop at the chapel wall', () => {
+  const { paving, ways } = read('towns/borgata.json')
+  assert.equal(paving.material, 'porfido')
+  assert(paving.estimated.includes('extent') && paving.estimated.includes('pattern'))
+  assert(paving.notice.startsWith('https://www.comune.sestriere.to.it/') && paving.checked)
+  for (const [ref, day] of Object.entries(paving.source)) {
+    const r = ways.find((w) => w.ref === ref)
+    assert.equal(day, r.day)
+    assert(r.kind === 'courtyard' || ['VIA VISITAZIONE', 'VIA SAN FILIPPO'].includes(r.name))
+  }
+  for (const p of [
+    [1205, -1348],
+    [1155, -1334],
+    [1172, -1379],
+  ])
+    assert.equal(sample.sample(...p), 255)
+  assert.equal(sample.sample(1199, -1355), 10)
+  assert.equal(sample.sample(1145, -1258), 136)
+})

@@ -23,9 +23,9 @@ from inventory import inventory, polygonal, BUSINESS, iou
 from observations import compare_positions, towers
 from places import places
 from rooms import rehouse
-from sport import sites
+from sport import sites, NOTICE
 from shops import frontages
-from street_layout import layout
+from street_layout import layout, stone_lanes
 from streets import streets, furniture, rings, parts, parking_sites
 from terminals import station_contact
 from typology import heights, dimensions
@@ -250,9 +250,11 @@ def compile_town(root, town):
     fit_court(data, shapes)
     compare_positions(data)
     data['coverage'] = summary(rows, poi, rejected, road)
+    sites(root, data, shapes)
+    if town == 'borgata':
+        stone_lanes(data, shapes, NOTICE, data['sports'][0]['checked'])
     layout(data, shapes)
     data['coverage']['parkingGroups'] = parking_sites(data['ways'])
-    sites(root, data, shapes)
     frontages(data, shapes)
     rehouse(data, shapes)
     plan(data, shapes)

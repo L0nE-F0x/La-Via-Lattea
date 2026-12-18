@@ -83,7 +83,9 @@ def enclose(row, shape, solid):
 def borgata(root, row, shape, solid):
     doc, day = html(root, 'bg-padel', NOTICE)
     text = ' '.join(doc.get_text(' ', strip=True).lower().split())
-    assert 'padel' in text and 'beach volley' in text and 'borgata' in text
+    assert all(
+        term in text for term in ('padel', 'beach volley', 'borgata', 'pavimentazione stradale in porfido')
+    )
     row['links'] = [NOTICE]
     row['checked'] = day
     row['announced'] = '2024-07-28'

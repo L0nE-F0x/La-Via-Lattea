@@ -57,8 +57,8 @@ A mapped point comes from OpenStreetMap. Canopy peaks come from [WRI and Meta CH
 | Base | OSM points | Points used | Canopy estimates | Photo estimates | Total in game |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | [Sestriere](../public/towns/sestriere.json) | 15 | 10 | 393 | 0 | 403 |
-| [Borgata](../public/towns/borgata.json) | 0 | 0 | 62 | 8 | 70 |
-| **Total** | 15 | 10 | 455 | 8 | 473 |
+| [Borgata](../public/towns/borgata.json) | 0 | 0 | 61 | 8 | 69 |
+| **Total** | 15 | 10 | 454 | 8 | 472 |
 
 ## Gaps to check
 
