@@ -216,3 +216,20 @@ def shared_roofs(root, data, shapes):
         places = [q for q in data['places'] if q.get('host') == anchor and ref in q['source']]
         assert len(places) == 1 and tags['name'] in [places[0]['name'], *places[0].get('aliases', [])]
         places[0]['siteBuildings'] = ids
+
+
+def campsites(root, data, shapes):
+    """Link the directory to the whole mapped camp, preserving its pin."""
+    camps = [i for i, b in enumerate(data['buildings']) if b['use'] == 'campeggio' and 'model' in b]
+    if not camps:
+        return
+    for ref, _, site, tags in mapped(root, data['id']):
+        if tags.get('tourism') != 'camp_site' or not site.area:
+            continue
+        for place in data['places']:
+            if ref not in place['source']:
+                continue
+            group = [i for i in camps if site.intersection(shapes[i]).area > shapes[i].area / 2]
+            if place.get('host') in group:
+                place['siteBuildings'] = group
+                place['estimated'].append('extent')

@@ -128,6 +128,9 @@ def visits(data, shapes):
         front = place.get('front')
         sign = place.get('sign')
         garden_view = ref == 'valledue' and place.get('siteBuildings')
+        camp = row and row.get('use') == 'campeggio' and place.get('siteBuildings')
+        club = ref == 'valledue' and not garden_view
+        station = not building and place['kind'] == 'lift' and data['id'] == 'borgata'
         if garden_view:
             # Retain the registered civic pin on the west block. The
             # opposite pavement looks up at the shared courtyard instead.
@@ -147,7 +150,7 @@ def visits(data, shapes):
             pin = g.LineString([a, b]).interpolate(sign.get('frame', 0.5), normalized=True)
             norm = math.dist(a, b)
             face = (a[1] - b[1]) / norm, (b[0] - a[0]) / norm
-        wide = place['kind'] in ('stay', 'church', 'landmark', 'building') and building
+        wide = (place['kind'] in ('stay', 'church', 'landmark', 'building') or club) and building
         towers = [t for t in data['parts'] if wide and t['host'] == host and 'radius' in t]
         shop = front and not towers and not wide
         if shop:
@@ -167,10 +170,16 @@ def visits(data, shapes):
             show = 10.6
         if ref == 'municipio':
             show = 21
+        if club or station:
+            show = 24
         best = None
         # Prefer the actual street side for a point, a visible broad side
         # for a mapped complex. Do not offer an arrival through another roof.
         sample = mass if towers else shapes[host] if wide else pin
+        if camp:
+            # A street view of the outer cabins. Never place the guest
+            # inside the private rows just to get close to the map pin.
+            sample = g.union_all([shapes[i] for i in camp])
         candidates = stops.query(sample, predicate='dwithin', distance=show + 13)
         for n in candidates:
             q = stops.geometries[n]
@@ -205,6 +214,8 @@ def visits(data, shapes):
                 cosine = ((q.x - pin.x) * face[0] + (q.y - pin.y) * face[1]) / max(0.01, q.distance(pin))
                 if cosine < 0.46:
                     continue
+            elif camp:
+                target = g.Point(g.shortest_line(q, sample).coords[-1])
             elif building:
                 target = g.Point(g.shortest_line(q, shapes[host]).coords[-1])
                 if target.distance(pin) > 18 and not wide and place['accuracy'] != 'site':
@@ -218,6 +229,14 @@ def visits(data, shapes):
                 continue
             view = g.LineString([q, target])
             hits = [j for j in sites.query(view, predicate='intersects') if j != host]
+            if camp:
+                hits = [j for j in hits if j not in camp or shapes[j].distance(target) > 0.01]
+            if camp or club or station:
+                if not street[n]:
+                    continue
+                camera = offset((q.x, q.y), math.atan2(target.x - q.x, target.y - q.y), -4.36)
+                if len(sites.query(g.LineString([q, camera]).buffer(0.58), predicate='intersects')):
+                    continue
             if garden_view:
                 if any(data['buildings'][j]['model'].get('landmark') != 'prato' for j in hits):
                     continue

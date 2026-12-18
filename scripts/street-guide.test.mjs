@@ -145,3 +145,15 @@ test('lettering on individual models comes from one dated listing and a reviewed
   }
   assert(panels.has('001263/edifc/177/restaurant'))
 })
+
+test('all Borgata directory places offer a walk and Camping Chisonetto shows the whole site', () => {
+  const town = survey('borgata')
+  const { entries } = streetsIndex(town)
+  for (const place of town.places) assert(place.walk && place.estimated.includes('viewpoint'), place.name)
+  const [camp] = matches(entries, 'Chisonetto')
+  const huts = town.buildings.flatMap((b, i) => (b.use === 'campeggio' && b.model ? [i] : []))
+  assert.equal(huts.length, 125)
+  assert.deepEqual(camp.siteBuildings, huts)
+  assert.equal(camp.polys.length, huts.length)
+  assert(camp.estimated.includes('extent'))
+})

@@ -18,7 +18,7 @@ const business = new Set(['restaurant', 'bar', 'shop', 'stay', 'service'])
 const lines = [
   '# What the game contains',
   '',
-  'This is a count of the [survey windows and sources](TOWN_SURVEY.md) used by the current local build. Click a town for its downloadable data. Each row corresponds to one street map in the game. [Open the play notes and pictures](OVERNIGHT_REPORT.md).',
+  'This is a count of the [survey windows and sources](TOWN_SURVEY.md) used by the game. Click a town for its downloadable data. Each row corresponds to one street map in the game. [Open the play notes and pictures](OVERNIGHT_REPORT.md).',
   '',
   '## Buildings',
   '',

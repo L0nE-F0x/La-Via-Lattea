@@ -1,6 +1,6 @@
 # What the game contains
 
-This is a count of the [survey windows and sources](TOWN_SURVEY.md) used by the current local build. Click a town for its downloadable data. Each row corresponds to one street map in the game. [Open the play notes and pictures](OVERNIGHT_REPORT.md).
+This is a count of the [survey windows and sources](TOWN_SURVEY.md) used by the game. Click a town for its downloadable data. Each row corresponds to one street map in the game. [Open the play notes and pictures](OVERNIGHT_REPORT.md).
 
 ## Buildings
 
@@ -47,8 +47,8 @@ The directory also lists named landmarks, parking groups and mapped streets. Wal
 | Base | Results | Walks | Parking groups | Named roads and paths | Surface lines, m | Under buildings, m | Under pistes, m |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | [Sestriere](../public/towns/sestriere.json) | 262 | 151 | 54 | 33 | 29881 | 51 | 2073 |
-| [Borgata](../public/towns/borgata.json) | 33 | 20 | 3 | 5 | 7480 | 4 | 1717 |
-| **Total** | 295 | 171 | 57 | 38 | 37361 | 55 | 3790 |
+| [Borgata](../public/towns/borgata.json) | 33 | 24 | 3 | 5 | 7480 | 4 | 1717 |
+| **Total** | 295 | 175 | 57 | 38 | 37361 | 55 | 3790 |
 
 ## Trees near buildings
 
