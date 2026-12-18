@@ -29,6 +29,11 @@ export function districtPlan(towns, quarter, lines) {
       if (block.original !== undefined) original.add(block.original)
       else blocks.push(block)
     }
+    for (const basin of district.baths ?? []) {
+      rings.push({ p: basin.deck ?? basin.rim })
+      const host = district.blocks.find((b) => b.i === basin.host)
+      if (host) host.baths = district.baths
+    }
     parts.push(...district.parts)
   }
   const sestriere = towns?.districts.some((d) => d.area === 0)
@@ -40,6 +45,10 @@ export function districtPlan(towns, quarter, lines) {
     for (const ring of block.rings) {
       for (const wall of elevations(ring)) if (wall[2] > 0.025) walls.push(wall)
     }
+  }
+  for (const district of towns?.districts ?? []) {
+    walls.push(...(district.piers ?? []))
+    for (const basin of district.baths ?? []) walls.push(...elevations(basin.deck ?? basin.rim))
   }
   walls.push(...kiosks)
   return {

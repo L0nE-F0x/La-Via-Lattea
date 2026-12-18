@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 import { PerspectiveCamera } from 'three/webgpu'
 import { avoid, playerRadius } from '../src/contacts.js'
+import { decodeWoodland } from '../src/woodland.js'
 import { forest } from '../src/forest.js'
 import { V, clamp } from '../src/geometry.js'
 import { fallLine, fly, launch, motion, rideStep, tick } from '../src/motion.js'
@@ -29,6 +30,7 @@ const snow = createSnowSurface(atlas.runs)
 // same raked approach as the playable jump lane under those tricks.
 const park = parkShape(atlas.runs[parkSite.run], height)
 const mask = gunzipSync(read('cover.vl'))
+const woodland = decodeWoodland(gunzipSync(read('woodland.vl')))
 function land(x, z) {
   const i = Math.floor((x + 20000) / 5),
     j = Math.floor((z + 9000) / 5)
@@ -61,7 +63,7 @@ export function beside(line, metres) {
 export function standIn({ trees = true } = {}) {
   const calls = []
   const trunks = []
-  const visit = forest({ height, land, forestClear: (x, z) => snow.contains(x, z) }, true)
+  const visit = forest({ height, land, woodland, forestClear: (x, z) => snow.contains(x, z) }, true)
   let last = null
   const view = {
     camera: new PerspectiveCamera(56, 16 / 9),

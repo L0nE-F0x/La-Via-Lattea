@@ -166,6 +166,11 @@ def street_key(s):
     name = normal(s)
     for before, after in [
         ('piazzale', 'piazza'),
+        ('viacarloalliaud', 'viaalliaudcarlo'),
+        ('viagiovannibattistaarmand', 'viagbarmand'),
+        ('viacarloferragut', 'viaferragutcarlo'),
+        ('viamarioferragut', 'viaferragutmario'),
+        ('viabompardeugenio', 'viabompard'),
         ('viavincenzopossetto', 'viapossetto'),
         ('viapossettovincenzo', 'viapossetto'),
         ('viacollebasset', 'stradacollebasset'),
@@ -297,6 +302,36 @@ def refine(root, town, points, addresses, tree, rejected, buildings):
             links=[url],
         )
 
+    if town == 'montgenevre':
+        from montgenevre import verified_pins, LABELS, PAGES
+        for slug, title, address, kind, site, limit, note, pin, day in verified_pins(root, html):
+            name = LABELS.get(slug, title)
+            url = PAGES[slug]
+            refs = {'montgenevre.com/' + slug: day}
+            if site and not site.startswith('BATIMENT'):
+                q = feature(site)
+                if not q or pin.distance(g.Point(q.p)) > limit:
+                    raise ValueError('Recheck resort site ' + url)
+                attach(q, name, q.address or address, url, refs, {})
+                q.kind = kind
+            else:
+                if site:
+                    host = next(i for i, b in enumerate(buildings) if b.ref == site)
+                else:
+                    host = nearest_host(tree, pin, limit)
+                if host is None or pin.distance(buildings[host].geometry) > limit:
+                    raise ValueError('Recheck building ' + url)
+                b = buildings[host]
+                refs[b.ref] = b.day
+                # A tourism pin on a square does not identify the kiosk.
+                q = Place(name, kind, list(pin.coords[0]), refs, 'point', address,
+                          host if slug != '271308' else None, links=[url])
+                points.append(q)
+            if title != name:
+                q.aliases.append(title)
+            q.checks.append('tourism')
+            if note:
+                q.precision.append(note)
     for slug, url, day, label, addr, kind, site in checked_sites(root, town, html):
         ref = 'operator/' + slug
         fresh = candidate(label, addr, kind, ref, day, url)
@@ -329,6 +364,7 @@ def refine(root, town, points, addresses, tree, rejected, buildings):
         if q:
             if entry.preferred:
                 attach(q, name, addr, url, {key: day}, {})
+                q.kind = entry.kind
                 q.links.remove(url)
                 q.links.insert(0, url)
             else:
@@ -365,16 +401,27 @@ def refine(root, town, points, addresses, tree, rejected, buildings):
                 host,
                 links=[url],
             )
+            if host is not None and source in buildings[host].observations:
+                previous = buildings[host].name
+                if previous and previous != name:
+                    q.aliases.append(previous)
             points.append(q)
         else:
             q = candidate(name, addr, entry.kind, key, day, url)
             if q is None:
                 continue
+            if q.host is not None and buildings[q.host].use.startswith(('chiesa','cappella','église','chapelle')) and q.kind in BUSINESS:
+                q.host = None
+                q.precision.append('civic point near a church, storefront unconfirmed')
+            if q.host is not None and buildings[q.host].use.startswith(('garage', 'parcheggio')):
+                q.host = None
+                q.precision.append('access near a garage, no street facade identified')
             points.append(q)
         if entry.note:
             q.precision.append(entry.note)
-        if 'directory' not in q.checks:
-            q.checks.append('directory')
+        check = 'operator' if entry.operator else 'directory'
+        if check not in q.checks:
+            q.checks.append(check)
 
     for slug, url, day, name, addr, kind in tourism(root, town, html):
         ref = 'sestriere.it/' + slug + '/' + normal(name)
@@ -439,6 +486,10 @@ def refine(root, town, points, addresses, tree, rejected, buildings):
                     )
                 )
                 points.remove(site)
+
+    if town=='jouvenceaux':
+        from sauze import chez_nous
+        chez_nous(root,html,points,buildings)
 
     methods = {key: method for key, _, _, _, method, _ in records(root, town)}
     for q in points:

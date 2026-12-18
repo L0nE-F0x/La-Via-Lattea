@@ -18,11 +18,11 @@ const business = new Set(['restaurant', 'bar', 'shop', 'stay', 'service'])
 const lines = [
   '# What the game contains',
   '',
-  'This is a count of the [survey windows and sources](TOWN_SURVEY.md) used by the game. Click a town for its downloadable data. Each row corresponds to one street map in the game. [Open the play notes and pictures](OVERNIGHT_REPORT.md).',
+  'This is a count of the [survey windows and sources](TOWN_SURVEY.md) used by the game. Click a town for its downloadable data. Each row corresponds to one street map in the game. [Open the current play notes and pictures](VALLEYS.md).',
   '',
   '## Buildings',
   '',
-  'Source counts include outbuildings. A shape is one source building represented by one or more modelled polygons. The high overlap column requires a 90% intersection over union with the source outline. Separate playable stations and restaurant terraces substitute for the corresponding closed buildings. A skip protects space for gameplay.',
+  'Source counts include outbuildings. A shape is one source building represented by one or more modelled polygons. The high overlap column requires a 90% intersection over union with the source outline. Separate playable stations and restaurant terraces substitute for the corresponding closed buildings. Skipped footprints protect playable space or a documented opening in a square.',
   '',
 ]
 const link = (d) => '[' + d.name + '](../public/towns/' + d.id + '.json)'

@@ -25,11 +25,16 @@ from places import places
 from rooms import rehouse
 from sport import sites, NOTICE
 from shops import frontages
+from street_edges import edges
 from street_layout import layout, stone_lanes
 from streets import streets, furniture, rings, parts, parking_sites
 from terminals import station_contact
 from typology import heights, dimensions
 from visits import visits
+from waters import around
+from jump_hills import stadium
+from montgenevre import baths
+from sauze import la_torre
 
 OUT = PROJECT / 'public' / 'towns'
 CREDITS = {
@@ -140,6 +145,15 @@ def fit(town, buildings):
             hut = min(a['huts'], key=lambda h: raw.distance(g.Point(h['p'])))
             row['chalet'] = hut['name']
             shape = g.Polygon()
+        if b.ref=='001259/edifc/188':
+            # A cadastral commercial footprint across the public lane
+            # overlaps the fountain. AGEA 2024 and the street photograph
+            # show a paved opening by the chapel. Retain the source row.
+            from sauze import FRESCO
+            row['positionNote']='Fountain and public paving in front of the chapel, no separate above-ground mass.'
+            row['photoDetail']=FRESCO
+            changes.add('piazza')
+            shape=g.Polygon()
         # Resolve centimetre rounding along shared boundaries. A building
         # across a street must never absorb the narrow yard between them.
         for j in sorted(tree.query(raw, predicate='dwithin', distance=0.6)):
@@ -149,6 +163,15 @@ def fit(town, buildings):
             if shape.intersection(other, grid_size=0.01).area > 0:
                 shape = shape.difference(other, grid_size=0.01)
                 changes.add('join')
+            # A centimetre overlay can treat a vertex on a long
+            # boundary as collinear. The triangles in the client use
+            # the actual coordinates. Preserve the shared vertex on
+            # both walls when omitting it would leave a thin wedge.
+            elif g.set_precision(shape, 0).intersection(g.set_precision(other, 0)).area > 0.01:
+                joined = g.snap(shape, other, 0.008)
+                if joined.is_valid and g.set_precision(joined, 0).intersection(g.set_precision(other, 0)).area < 0.01:
+                    shape = joined
+                    changes.add('join')
         if changes - {'authored'} and not shape.is_empty:
             keep = [
                 p
@@ -171,7 +194,7 @@ def fit(town, buildings):
             if 'custom' in row and q < 0.94:
                 row.pop('custom')
             row['status'] = 'fitted' if q < 0.999 else 'survey'
-            if q < 1 or 'authored' in changes:
+            if q < 1 or changes & {'authored', 'join'}:
                 row['modelPolygons'] = outline(shape)
                 row['overlap'] = round(q, 5)
         shapes[i] = shape
@@ -236,6 +259,7 @@ def compile_town(root, town):
         sources=credits,
         notes=NOTE,
         extent=outline(STUDY[town]),
+        water=around(town),
         buildings=rows,
         parts=observed_parts(town, rows, shapes, towers(root, town)),
         replaces=replaced(town, shapes),
@@ -245,6 +269,9 @@ def compile_town(root, town):
         forecourts=arrival_areas(rows, shapes, road),
         furniture=[r.data() for r in fixtures],
     )
+    la_torre(root,data)
+    stadium(root, data)
+    baths(root, data, shapes)
     shared_roofs(root, data, shapes)
     campsites(root, data, shapes)
     fit_court(data, shapes)
@@ -257,6 +284,7 @@ def compile_town(root, town):
     data['coverage']['parkingGroups'] = parking_sites(data['ways'])
     frontages(data, shapes)
     rehouse(data, shapes)
+    edges(data,shapes)
     plan(data, shapes)
     visits(data, shapes)
     plant(root, data, shapes)

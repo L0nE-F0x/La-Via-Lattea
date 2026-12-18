@@ -13,6 +13,8 @@ export function wallRow(block, side, level, H) {
   if (style === 'garage' || style === 'terrace') return rows.basement
   if (blank) return stone ? rows.basement : undefined
   if (style === 'orologio') return rows.plaster
+  if (style === 'meleze') return level === 0 ? rows.stone : level > 1 ? rows.wood : rows.shutters
+  if (style === 'plan') return level && wide ? rows.wood : rows.shutters
   if (style === 'cabin') return block.i % 3 === 1 ? rows.attic : rows.wood
   if (stone || (!level && !wide)) return rows.stone
   if (style === 'timber' || style === 'loggia') return rows.wood
@@ -31,6 +33,8 @@ const guard = {
   timber: 'RailChestnut',
   loggia: 'RailChestnut',
   savoy: 'RailIron',
+  plan: 'RailChestnut',
+  meleze: 'RailChestnut',
 }
 function gallery(block, side) {
   if (side.open < 2 || side.length < 3.05 || block.n < 2) return
@@ -146,7 +150,7 @@ export function equip(block, H, ground, doors) {
   const result = []
   const add = (limit, p, face) => result.push({ limit, p, face })
   const cabin = block.style === 'cabin'
-  const timber = cabin || ['timber', 'loggia', 'savoy', 'masonry'].includes(block.style)
+  const timber = cabin || ['timber', 'loggia', 'savoy', 'masonry', 'plan', 'meleze'].includes(block.style)
   const garage = block.style === 'garage'
   let access
   const faces = bayLayout(block)

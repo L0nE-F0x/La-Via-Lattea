@@ -86,7 +86,8 @@ def ign(root):
     # Includes all of Montgenèvre's village and the Colletto Verde road.
     for layer in ['batiment', 'troncon_de_route', 'zone_d_activite_ou_d_interet',
                   'toponymie', 'erp', 'transport_par_cable', 'equipement_de_transport',
-                  'construction_surfacique', 'cimetiere', 'terrain_de_sport']:
+                  'construction_surfacique', 'cimetiere', 'terrain_de_sport',
+                  'surface_hydrographique', 'zone_de_vegetation']:
         start = 0
         seen = set()
         while True:

@@ -19,6 +19,7 @@ from compile import OUT
 from sources import write
 from typology import ground
 from valleverde import details
+from jump_hills import sections
 
 
 def piste_board(area, bounds):
@@ -77,8 +78,14 @@ def sculpt(town, script, names):
                 bounds=g.Polygon(ring).bounds,
             )
             chosen[key]['detail'] = details(data, chosen[key])
+            if 'drum' in b:
+                chosen[key]['detail']['drum'] = b['drum']
             if 'deck' in b:
                 chosen[key]['detail']['deck'] = b['deck']
+            if key == 'durancia':
+                chosen[key]['detail']['pools'] = data['baths']
+            if key == 'olimpico':
+                chosen[key]['detail'] = sections(data)
             if key == 'cassabg':
                 chosen[key]['detail']['board'] = piste_board(data['area'], [197, -1210, 3041, 823])
         assert chosen and set(names) <= set(chosen)

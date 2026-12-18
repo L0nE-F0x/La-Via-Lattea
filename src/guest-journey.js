@@ -311,6 +311,8 @@ export function* layout(index, atlas, world, terrain, free) {
       {
         height: H,
         forestClear: terrain.forestClear,
+        woodland: terrain.woodland,
+        towns: terrain.towns,
         land: (X, Z) => (Math.abs(X - x) < reach && Math.abs(Z - z) < reach ? terrain.land(X, Z) : 2),
       },
       false,

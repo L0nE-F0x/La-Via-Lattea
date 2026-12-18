@@ -21,6 +21,8 @@ from coordinates import PROJECT
 from inventory import BUSINESS
 from observations import BANCHETTA, HERMITAGE, PIZZERIA, SCIATORI, SCUOLA, NUBE, SMART_POINTS, CAPRET
 from visits import surface
+from valley_guide import PASSET
+from sauze import TORRE, PIAZZA, LODGE, CAPRICORNO, CHEZ
 
 # Photographic cues for fabric, timber and gold lettering. Original lettering
 # and displays throughout. The position of the sign is still inferred.
@@ -44,7 +46,7 @@ def candidates(data):
         host = q['host']
         b = rows[host]
         m = b.get('model')
-        if not m or m['finish'] in ('garage', 'terrace', 'church', 'cinema', 'piste-side'):
+        if not m or m['finish'] in ('garage', 'terrace', 'church', 'chapel', 'cinema', 'piste-side') or b['use'].startswith(('chiesa','cappella','église','chapelle')):
             continue
         if m.get('landmark') or m.get('annex') or b.get('custom') in ('piste-side', 'church', 'cinema'):
             continue
@@ -287,6 +289,14 @@ def facade_bays(data, hosts, shapes):
 # every name from a matched listing. Failing to match a name requires a
 # new review before rebuilding a sign. Photos only guide its treatment.
 PANELS = {
+    ('assietta','stay'):(2,4,16.76,5.71,PIAZZA,r'Hotel (Assietta)'),
+    ('chabertonlodge','stay'):(9,14,23.96,6.21,LODGE,r'(Chaberton Lodge & SPA)'),
+    ('capricorno','stay'):(8,9,17.8,4.55,CAPRICORNO+'orsa-maggiore-cafe/',r'Chalet (Il Capricorno)'),
+    ('capricorno','bar'):(8,9,13.5,2.45,CAPRICORNO+'orsa-maggiore-cafe/',r'(Orsa Maggiore)'),
+    ('capricorno','restaurant'):(8,9,14.6,3.33,CAPRICORNO+'naskira-restaurant/',r'(Naskira)'),
+    ('cheznous','stay'):(0,1,7.45,3.12,CHEZ+'gallery',r'Hotel (Chalet Chez Nous)'),
+    ('latorre','stay'):(20,26,31.93,12.1,TORRE,r'Grand (Hotel La Torre)'),
+    ('passethotel','stay'): (10,0,9.37,3.55,PASSET,r'Albergo (Passet)'),
     ('capret', 'restaurant'): (5, 6, 14.332, 3.032, CAPRET, r'(Il Capret)'),
     ('cassabg', 'service'): (12, 13, 2.933, 2.01, SMART_POINTS, r'(Cassa Borgata)'),
     ('hermitage', 'stay'): (0, 6, 20.4, 5.86, HERMITAGE, r'Hotel (Hermitage)'),

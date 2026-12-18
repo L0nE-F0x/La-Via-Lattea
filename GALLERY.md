@@ -2,6 +2,12 @@
 
 [Play on Netlify](https://la-via-lattea.netlify.app/) · These browser captures show builds on this branch, which can be ahead of the live game. Open any picture for the full view.
 
+## 42 · From the jump hills to the chapel square
+
+<a href="public/progress/42/jouvenceaux-before.webp"><img width="49%" src="public/progress/42/jouvenceaux-before.webp" alt="Jouvenceaux in checkpoint 41, with a chalet crossing the lane" /></a> <a href="public/progress/42/jouvenceaux.webp"><img width="49%" src="public/progress/42/jouvenceaux.webp" alt="The same view of Jouvenceaux with the fountain and painted chapel of Sant’Antonio Abate" /></a>
+
+[Compare Jouvenceaux, Sauze d’Oulx and Pragelato](https://la-via-lattea.netlify.app/progress/#checkpoint-42) · [Revisit the five towns](docs/VALLEYS.md) · [Check the coverage](docs/TOWN_COVERAGE.md)
+
 ## 41 · Two ways down
 
 <a href="public/progress/41/parallel.webp"><img width="49%" src="public/progress/41/parallel.webp" alt="Skier tucked in the shafts of light between the trees" /></a> <a href="public/progress/41/carve.webp"><img width="49%" src="public/progress/41/carve.webp" alt="Board cutting a line across the pitch" /></a>

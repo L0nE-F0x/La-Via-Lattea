@@ -11,6 +11,7 @@ import shapely as g
 from coordinates import PROJECT
 from observations import SITES, CHISONETTO
 from roofs import frame
+from valley_guide import GOFREE
 
 
 def ground(xz):
@@ -59,7 +60,7 @@ def use_group(b):
         return 'garage'
     if 'edi_min/' in b.ref or kind in ('agricole', 'annexe', 'shed') or b.geometry.area < 31:
         return 'utility'
-    if kind in ('chiesa', 'chapelle', 'église', 'religieux', 'chapel', 'church'):
+    if kind in ('chiesa', 'chapelle', 'église', 'eglise', 'religieux', 'chapel', 'church'):
         return 'church'
     if any(k in kind for k in ['albergh', 'ricettiv', 'hotel', 'hôtel']):
         return 'hotel'
@@ -104,6 +105,13 @@ def style(b, seed, town, storeys):
         return 'hotel'
     # District palettes are artistic reconstructions, not claims about a
     # particular historic building. Street reviews can override any mass.
+    if town == 'montgenevre':
+        x, z = b.geometry.centroid.coords[0]
+        if x > -12050 and z < 3080:
+            return 'meleze' if storeys > 1 else 'timber'
+        if storeys > 3:
+            return ['hotel', 'savoy', 'loggia'][seed % 3]
+        return ['masonry', 'stucco', 'savoy', 'stucco', 'masonry'][seed % 5]
     if town == 'sestriere':
         x, z = b.geometry.centroid.coords[0]
         if b.geometry.area > 470 or storeys >= 4:
@@ -133,7 +141,18 @@ def dimensions(b, candidates, y, town):
         min_levels = 3 if kind == 'hotel' and b.geometry.area > 450 else 2
         if h < min_levels * 2.45:
             n = min_levels
+    if town == 'pragelato' and b.use == 'campeggio' and not b.levels and not view:
+        # Several BDTRE records span an entire row of one-storey cabins.
+        n = 1 if h < 4.7 else 2
+    if town == 'montgenevre' and b.height and not view and kind not in ('church','garage','utility'):
+        # The cadastral count sometimes describes one unit in a multi-
+        # storey building. A 16.7 m hotel should not collapse to a hut.
+        # Keep original attributes and flag any revised visual count.
+        if b.height / n > 4.55:
+            n = max(1, round(b.height / 3.13))
     if view:
+        if town == 'montgenevre':
+            n = view.levels
         h = view.eave or (n * 3.04 if view.finish not in ('church', 'terrace') else h)
     elif kind not in ('church', 'garage', 'utility') and (h < n * 2.45 or b.levels and h > n * 4.25):
         h = n * 3.04
@@ -150,14 +169,18 @@ def dimensions(b, candidates, y, town):
     eave = round(max(high + clearance, datum + h), 2)
     foundation = round(lo - 0.68, 2)
     color = PALETTE.get(finish, STUCCO)[(seed // 7) % len(PALETTE.get(finish, STUCCO))]
+    if finish == 'meleze':
+        color = ['d6bea1','e2cea9','e4d8c8','eee4d0'][seed%4]
     if view:
         color = view.colour
     _, _, halfw, halfd = frame(max(g.get_parts(b.geometry), key=lambda p: p.area))
     flat = finish in ('modern', 'garage') or halfd < 1.75 or halfd > 16 or b.geometry.area > 1360
     guess = 'flat' if flat else 'hipped' if seed % 5 == 2 or halfw < 1.18 * halfd else 'gabled'
+    if finish == 'meleze' and b.geometry.area < 1190 and halfd < 15:
+        guess = 'gabled'
     pattern = None
-    if b.use == 'campeggio':
-        pattern = CHISONETTO
+    if b.use == 'campeggio' and not view:
+        pattern = {'borgata': CHISONETTO, 'pragelato': GOFREE}.get(town)
         finish = 'cabin'
         color = ['67442f', '69442c', '60422e', '593e2a', '886249'][seed % 5]
         guess = 'gabled' if b.geometry.area > 10 else 'flat'
@@ -168,7 +191,7 @@ def dimensions(b, candidates, y, town):
     estimated = ['facade', 'terrainFit']
     if b.height is None or abs(eave - mid - b.height) > 0.07:
         estimated.append('height')
-    if b.levels is None:
+    if b.levels is None or b.levels != n:
         estimated.append('floors')
     if not b.roof:
         estimated.append('roof')
@@ -188,7 +211,7 @@ def dimensions(b, candidates, y, town):
     if basis:
         result['neighbours'] = basis
     if pattern:
-        result.update(groupReference=pattern, checked='2026-12-17')
+        result.update(groupReference=pattern, checked='2026-12-17' if town=='borgata' else '2026-12-18')
     if view:
         result['groupReference' if view.group else 'photo'] = view.url
         result['checked'] = view.checked

@@ -19,7 +19,9 @@ STUDY = {
     'sestriere': g.union_all([g.box(-1160,-665,535,790), g.box(-552,741,-272,1210)]),
     'borgata': g.box(610, -1720, 1680, -695),
     'pragelato': g.union_all([PATTE, PRAG]),
-    'sauze': g.box(-2110, -8440, -620, -6450).difference(JOUE),
+    # Keep the chalets and numbered accesses along Via Richardette together.
+    'sauze': g.union_all([g.box(-2110, -8440, -620, -6450),
+                          g.box(-620, -7975, 220, -6450)]).difference(JOUE),
     'jouvenceaux': JOUE,
     'sansicario': g.box(-6090, -1400, -4550, 495),
     'cesana': g.box(-7520, -165, -6270, 1760),

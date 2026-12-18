@@ -98,23 +98,29 @@ test('each visible outline has a traceable source, no duplicate boxes, no invert
 })
 
 test('terrain and trees share the same sparse cells, including negative world coordinates and padded seams', () => {
-  const { samples, grid, width, slot, stride, pad, bias } = sample
+  const { samples, grid, width, slot, stride, pad, bias, edge } = sample
   assert.equal(sample.sample(1e6, 1e6), 0)
   assert.equal(sample.sample(-1e6, -1e6), 0)
-  let dark = 0
-  for (let i = 0; i < grid.length; i += 2) {
-    if (!grid[i] && !grid[i + 1]) continue
-    const x = (((i / 2) % 256) - bias[0]) * stride,
-      z = (Math.floor(i / 512) - bias[1]) * stride
-    const u = grid[i] * slot + pad,
-      v = grid[i + 1] * slot + pad
-    for (let k = 0; k < stride; k += 5) {
-      assert.equal(samples[(v + k) * width + u - 1], sample.sample(x - 0.05, z + k))
-      assert.equal(samples[(v - 1) * width + u + k], sample.sample(x + k, z - 0.05))
-      if (sample.sample(x + k, z + k) > 72) dark++
+  assert(width <= 4096 && sample.height <= 4096)
+  for (const [offset, read] of [
+    [0, sample.sample],
+    [2, sample.water],
+  ]) {
+    let dark = 0
+    for (let i = 0; i < grid.length; i += 4) {
+      if (!grid[i + offset] && !grid[i + offset + 1]) continue
+      const x = (((i / 4) % edge) - bias[0]) * stride,
+        z = (Math.floor(i / (edge * 4)) - bias[1]) * stride
+      const u = grid[i + offset] * slot + pad,
+        v = grid[i + offset + 1] * slot + pad
+      for (let k = 0; k < stride; k += 5) {
+        assert.equal(samples[(v + k) * width + u - 1], read(x - 0.05, z + k))
+        assert.equal(samples[(v - 1) * width + u + k], read(x + k, z - 0.05))
+        if (read(x + k, z + k) > 72) dark++
+      }
     }
+    assert(dark > 70)
   }
-  assert(dark > 70)
 })
 
 test('Sestriere holiday doors, the promenade and lift exits stay clear after the fitted walls replace the old rectangles', () => {
@@ -458,4 +464,39 @@ test('porphyry surfaces follow the documented internal lanes and stop at the cha
     assert.equal(sample.sample(...p), 255)
   assert.equal(sample.sample(1199, -1355), 10)
   assert.equal(sample.sample(1145, -1258), 136)
+})
+
+test('the five new landmark walks are in the same districts as their source footprints', () => {
+  for (const [id, art] of [
+    ['pragelato', 'olimpico'],
+    ['montgenevre', 'durancia'],
+    ['cesana', 'battista'],
+    ['sauze', 'latorre'],
+    ['jouvenceaux', 'antonio'],
+    ['jouvenceaux', 'cheznous'],
+  ]) {
+    const d = read('towns/' + id + '.json')
+    const packed = sample.districts.find((s) => s.id === id)
+    const host = d.buildings.findIndex((b) => b.model?.landmark === art)
+    assert(host >= 0 && packed.blocks.some((b) => b.art === art && b.i === host), art)
+    const q = d.places.find((q) => q.host === host && q.walk)
+    assert(q && Object.hasOwn(packed.visits, q.walk.key), art)
+  }
+  assert.equal(read('towns/pragelato.json').jumpHills.length, 5)
+  assert.equal(read('towns/montgenevre.json').baths.length, 3)
+  const hotel = read('towns/sauze.json').buildings.find((b) => b.model?.landmark === 'latorre')
+  assert.equal(hotel.drum.levels, 10)
+  assert(hotel.drum.radius > 14 && hotel.drum.radius < 14.5 && hotel.related[hotel.drum.ref])
+})
+
+test('Jouvenceaux keeps the chapel square clear and the inn on the lodging parcel', () => {
+  const d = read('towns/jouvenceaux.json')
+  const plaza = d.buildings.find((b) => b.ref === '001259/edifc/188')
+  assert(plaza.edits.includes('piazza') && !plaza.model && plaza.polygons.length)
+  const fountain = d.decor.find((o) => o.asset === 'Ottagono')
+  assert.equal(fountain.placement, 'mapped')
+  assert.deepEqual(fountain.p, d.furniture.find((o) => o.ref === fountain.source.ref).p)
+  const inn = d.places.find((q) => q.sign?.text === 'CHALET CHEZ NOUS')
+  assert(inn.checks.includes('operator') && inn.precision.length && inn.estimated.includes('host'))
+  assert.match(d.buildings[inn.host].use, /ricettive/)
 })

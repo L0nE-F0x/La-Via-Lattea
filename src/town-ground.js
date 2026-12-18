@@ -46,7 +46,7 @@ export function seat(o, ground) {
   const tilt = car || name === 'terrazza' || (!pad && footings.has(name))
   // Settle wheels by the residual crossfall so even the lightest wheel
   // touches the ground. The planner rejects badly twisted parking sites.
-  const stone = name === 'Fontana' || name === 'Obelisco' || name === 'Acqua' || name === 'Getto'
+  const stone = name === 'Ottagono' || name === 'Napoleon' || name === 'Fontana' || name === 'Obelisco' || name === 'Acqua' || name === 'Getto'
   const y = pad
     ? high + 0.014
     : stone

@@ -60,7 +60,7 @@ def check(name):
             assert clash < 0.15, (row['ref'], kind, clash)
         if not row.get('custom'):
             for p in poly:
-                verts, indices, edges = triangulate(p, model['roof'], model['pitch'])
+                verts, indices, edges = triangulate(p, model['roof'], model['pitch'], model.get('ridges'))
                 assert all(v[2] >= 0 for v in verts)
                 projected = sum(
                     g.Polygon([verts[t][:2] for t in tri]).area
@@ -68,6 +68,15 @@ def check(name):
                 )
                 assert abs(projected - p.area) < max(0.17, 0.002 * p.area)
                 count += 1
+    for bath in data.get('baths',[]):
+        rim = g.Polygon(bath['rim'])
+        slab = g.Polygon(bath.get('deck',bath['rim']))
+        assert slab.is_valid and slab.buffer(0.02).covers(rim)
+        assert data['buildings'][bath['host']]['model']['landmark'] == 'durancia'
+        assert all(slab.disjoint(mask) for mask in areas.values())
+        assert all(slab.disjoint(s) for s in shapes if not s.is_empty)
+        lo,_,hi = heights([slab])[0]
+        assert bath['floor'] < lo and bath['surface'] > hi
     assert not overlaps(shapes)
     for row, y in zip(data['buildings'], heights(shapes)):
         if not y:

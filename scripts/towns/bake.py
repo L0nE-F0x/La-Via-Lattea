@@ -1,7 +1,7 @@
 """Build the small runtime extract of the reviewed town databases.
 
 No live services during play. The street coverage needs no road meshes on
-uneven terrain. Pack only occupied tiles, with adjacent samples in a two-
+uneven terrain. Pack only occupied tiles, with adjacent samples in a one-
 texel gutter. Both the tree mask and the terrain use this same metre grid.
 """
 
@@ -23,15 +23,18 @@ from compile import OUT
 from coordinates import PROJECT
 from districts import NAMES, STUDY
 from furnish import rectangle
-from roofs import frame, triangulate
+from roofs import frame, triangulate, ridge_run
 from streets import rings
 from street_layout import surfaces as pavements
 from terminals import station_index
+from waters import layers as waters
 
-STEP, PAD = 128, 2
+# Small pages leave less unoccupied space inside a mountain bend. One
+# neighbour in each direction is sufficient for bilinear sampling at LOD 0.
+STEP, PAD, EDGE = 24, 1, 896
 SLOT = STEP + PAD * 2
 SUB = 3
-BIAS_X, BIAS_Z = 144, 96
+BIAS_X, BIAS_Z = 630, 400
 
 
 def round2(p):
@@ -43,8 +46,7 @@ def roof_limit(row, shape):
     if 'model' not in row:
         return -math.inf
     m = row['model']
-    factor = 2 if m['roof'] == 'skillion' else 1
-    peak = m['eave'] + (frame(shape.convex_hull)[3] * m['pitch'] * factor if m['pitch'] else 0)
+    peak = m['eave'] + (ridge_run(shape.convex_hull, m) * m['pitch'] if m['pitch'] else 0)
     for wing in row.get('wings', []):
         poly = g.Polygon(wing['rings'][0])
         peak = max(peak, wing['eave'] + frame(poly)[3] * wing['pitch'])
@@ -118,7 +120,7 @@ def parcels(data):
             if row.get('custom'):
                 out['original'] = row['quarter']
             else:
-                out['roof'] = triangulate(p, info['roof'], info['pitch'])
+                out['roof'] = triangulate(p, info['roof'], info['pitch'], info.get('ridges'))
             out.update(open_faces(p, tree, i, shapes, tops, out['y']))
             for upper in row.get('wings', []):
                 poly = g.Polygon(upper['rings'][0], upper['rings'][1:])
@@ -160,6 +162,8 @@ def surfaces(data):
         if row['use'] == 'campeggio'
         for p in polygons(row)
     )
+    aprons.extend((g.Polygon(hill['strip']).buffer(4.6, quad_segs=2), 10)
+                  for hill in data.get('jumpHills', []))
     aprons.extend((footprint(rectangle(o)).buffer(2.12, quad_segs=2), 10) for o in data['decor'])
     # Leave room for individually planted crowns. The generated woods
     # use this raster too, including when moving back into the district.
@@ -174,45 +178,53 @@ def surfaces(data):
             aprons.append((footprint([*centre, f['width'] + 6.5, 9.4, f['yaw']]), 10))
         if stop := q.get('walk'):
             aprons.append((g.Point(stop['p']).buffer(2.22, quad_segs=3), 10))
+    aprons.extend((g.Polygon(pool.get('deck',pool['rim'])).buffer(2.56),10) for pool in data.get('baths',[]))
+    # A separate deck casts a shadow onto the river. Leave the riverbed
+    # visible underneath instead of painting a second lane across it.
+    for edge in data.get('edges',[]):
+        if 'deck' in edge:
+            x,z,w,d,y=edge['deck']
+            layers.append((footprint([x,z,w-0.18,d+0.452,y]),10))
     return aprons + layers + [(shape, 10) for shape in foundations]
 
 
-def raster(data):
-    area = STUDY[data['id']]
-    layers = surfaces(data)
+def raster(area, layers, sub=SUB):
     x0, z0, x1, z1 = area.bounds
     xmin, zmin = math.floor(x0 / STEP), math.floor(z0 / STEP)
     xmax, zmax = math.ceil(x1 / STEP), math.ceil(z1 / STEP)
     w, h = (xmax - xmin) * STEP, (zmax - zmin) * STEP
     # Bound peak RAM even for the two separate Pragelato study polygons.
-    for start in range(0, h, STEP * 4):
-        count = min(STEP * 4, h - start)
+    for start in range(0, h, STEP * 20):
+        count = min(STEP * 20, h - start)
         x, z = xmin * STEP, zmin * STEP + start
-        transform = from_origin(x, z, 1 / SUB, -1 / SUB)
+        transform = from_origin(x, z, 1 / sub, -1 / sub)
         clip = g.box(x, z, x + w, z + count)
         present = [(s, val) for s, val in layers if s.intersects(clip)]
         if not present:
             continue
-        image = rasterize(present, out_shape=(count * SUB, w * SUB), transform=transform, dtype='uint8')
-        pixels = image.reshape(count, SUB, w, SUB).sum(axis=(1, 3), dtype=np.uint16)
-        pixels = ((pixels + SUB * SUB // 2) // (SUB * SUB)).astype('uint8')
-        for i in range(0, w, STEP):
-            for j in range(0, count, STEP):
-                cell = pixels[j : j + STEP, i : i + STEP]
-                if cell.any():
-                    yield ((x + i) // STEP, (z + j) // STEP), cell
+        image = rasterize(present, out_shape=(count * sub, w * sub), transform=transform, dtype='uint8')
+        pixels = image.reshape(count, sub, w, sub).sum(axis=(1, 3), dtype=np.uint16)
+        pixels = ((pixels + sub * sub // 2) // (sub * sub)).astype('uint8')
+        occupied = pixels.reshape(count // STEP, STEP, w // STEP, STEP).any(axis=(1, 3))
+        for j, i in zip(*np.nonzero(occupied)):
+            cell = pixels[j*STEP:(j+1)*STEP, i*STEP:(i+1)*STEP]
+            yield (x // STEP + int(i), z // STEP + int(j)), cell.copy()
 
 
 def bake(books):
     districts = []
-    cells = {}
+    streets, water = {}, {}
     for data in books:
         district = dict(
             id=data['id'],
             area=data['area'],
             hides=data['replaces'],
+            baths=data.get('baths',[]),
+            piers=[pier for hill in data.get('jumpHills', []) for pier in hill['piers']],
             blocks=parcels(data),
             terraces=[b['deck'] for b in data['buildings'] if 'deck' in b],
+            edges=[panel for e in data.get('edges',[]) for panel in e['panels']],
+            bridges=[[*e['deck'],e['surface']] for e in data.get('edges',[]) if 'deck' in e],
             fences=[p for court in data.get('sports', []) for p in court['panels']],
             kiosks=[q['machine']['box'] for q in data['places'] if 'machine' in q],
             rooms=[
@@ -271,9 +283,19 @@ def bake(books):
                 for tower in data['parts']
             ],
         )
-        for key, cell in raster(data):
-            cells[key] = np.maximum(cells.get(key, 0), cell)
+        for key, cell in raster(STUDY[data['id']], surfaces(data)):
+            streets[key] = np.maximum(streets.get(key, 0), cell)
+        # Reserve the lowest band of the ice page for maintained snow on
+        # the stadium hill. The landing follows the terrain mesh exactly.
+        for hill in data.get('jumpHills', []):
+            poly = g.Polygon(hill['strip'])
+            for key, cell in raster(poly, [(poly, 60)]):
+                water[key] = np.maximum(water.get(key, 0), cell)
         districts.append(district)
+    for poly, entry in waters():
+        tone = 255 if entry['kind'] == 'channel' else 166
+        for key, cell in raster(poly, [(poly, tone)], sub=2):
+            water[key] = np.maximum(water.get(key, 0), cell)
     # Fit a single ordinary entrance during the offline bake. Reserve it
     # in the distant paint too, so no lit window shows through the door.
     picks = subprocess.check_output(
@@ -285,28 +307,35 @@ def bake(books):
                 block['door'] = entry
     # One black tile, one central lookup on the GPU. Can also reconstruct
     # an all-snow page without a request when a town file isn't available.
-    columns = math.ceil(math.sqrt(len(cells) + 1))
-    rows = math.ceil((len(cells) + 1) / columns)
-    lookup = np.zeros((256, 256, 2), dtype=np.uint8)
+    # Red/green find the street page, blue/alpha the ice page. Both
+    # use the same atlas, with page zero reserved for undisturbed snow.
+    count = len(streets) + len(water) + 1
+    columns = math.ceil(math.sqrt(count))
+    rows = math.ceil(count / columns)
+    assert max(columns, rows) * SLOT <= 4096, (columns, rows, SLOT)
+    lookup = np.zeros((EDGE, EDGE, 4), dtype=np.uint8)
     atlas = np.zeros((rows * SLOT, columns * SLOT), dtype=np.uint8)
-    for n, ((x, z), cell) in enumerate(sorted(cells.items()), 1):
-        u, v = n % columns, n // columns
-        assert 0 <= x + BIAS_X < 256 and 0 <= z + BIAS_Z < 256
-        lookup[z + BIAS_Z, x + BIAS_X] = u, v
-        for dx in (-1, 0, 1):
-            for dz in (-1, 0, 1):
-                neighbor = cells.get((x + dx, z + dz))
-                if neighbor is None:
-                    continue
-                # Copy the part of this neighbour which reaches the gutter.
-                x0, z0 = u * SLOT + PAD + dx * STEP, v * SLOT + PAD + dz * STEP
-                a, b = max(x0, u * SLOT), min(x0 + STEP, (u + 1) * SLOT)
-                c, d = max(z0, v * SLOT), min(z0 + STEP, (v + 1) * SLOT)
-                atlas[c:d, a:b] = neighbor[c - z0 : d - z0, a - x0 : b - x0]
+    n = 0
+    for channel, cells in ((0, streets), (2, water)):
+        for (x, z), cell in sorted(cells.items()):
+            n += 1
+            u, v = n % columns, n // columns
+            assert 0 < x + BIAS_X < EDGE - 1 and 0 < z + BIAS_Z < EDGE - 1
+            lookup[z + BIAS_Z, x + BIAS_X, channel:channel+2] = u, v
+            for dx in (-1, 0, 1):
+                for dz in (-1, 0, 1):
+                    neighbor = cells.get((x + dx, z + dz))
+                    if neighbor is None:
+                        continue
+                    x0, z0 = u * SLOT + PAD + dx * STEP, v * SLOT + PAD + dz * STEP
+                    a, b = max(x0, u * SLOT), min(x0 + STEP, (u + 1) * SLOT)
+                    c, d = max(z0, v * SLOT), min(z0 + STEP, (v + 1) * SLOT)
+                    atlas[c:d, a:b] = neighbor[c - z0:d - z0, a - x0:b - x0]
     metadata = dict(
         districts=districts,
         width=columns * SLOT,
         height=rows * SLOT,
+        edge=EDGE,
         stride=STEP,
         pad=PAD,
         bias=[BIAS_X, BIAS_Z],
@@ -314,13 +343,12 @@ def bake(books):
     encoded = json.dumps(metadata, ensure_ascii=False, allow_nan=False, separators=(',', ':')).encode(
         'utf8'
     )
-    blob = struct.pack('<4sI', b'TWN1', len(encoded)) + encoded + lookup.tobytes() + atlas.tobytes()
+    blob = struct.pack('<4sI', b'TWN2', len(encoded)) + encoded + lookup.tobytes() + atlas.tobytes()
     payload = gzip.compress(blob, compresslevel=9, mtime=0)
     print(
         len(districts),
         'districts,',
-        len(cells),
-        'tiles,',
+        len(streets), 'street,', len(water), 'water tiles,',
         atlas.shape,
         len(encoded),
         'bytes metadata,',

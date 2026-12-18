@@ -282,6 +282,7 @@ export async function createGame(a, prefs, ui) {
   const walkingFloor = (x, z) =>
     Math.max(
       deck.height(x, z),
+      world.bridgeFloor(x, z),
       town.walk(x, z),
       motor.walk(x, z),
       valley.walk(x, z),
@@ -289,7 +290,7 @@ export async function createGame(a, prefs, ui) {
       districts.floor(x, z),
     )
   // At Ciclabile bassa the piste and SP23 share the same ledge.
-  const boardFloor = (x, z) => Math.max(deck.height(x, z), valley.walk(x, z), districts.floor(x, z))
+  const boardFloor = (x, z) => Math.max(deck.height(x, z), world.bridgeFloor(x, z), valley.walk(x, z), districts.floor(x, z))
   let floorCacheX = NaN,
     floorCacheZ = NaN,
     floorCacheMode = '',
@@ -2777,7 +2778,7 @@ export async function createGame(a, prefs, ui) {
         }
       }
     }
-    if (p[0] < -17300 || p[0] > 5300 || p[1] < -9500 || p[1] > 9400) {
+    if (p[0] < -17300 || p[0] > 6200 || p[1] < -9500 || p[1] > 9400) {
       visit(area)
       toast('Returned to base')
       return

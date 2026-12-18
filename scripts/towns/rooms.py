@@ -37,7 +37,7 @@ def available(data, shapes, requested):
         and not b.get('custom')
         and (m.get('roomBays') or not (m.get('landmark') or m.get('annex')))
         and not b.get('wings')
-        and m['finish'] not in ('garage', 'church', 'cabin', 'terrace', 'cinema', 'piste-side')
+        and m['finish'] not in ('garage', 'church', 'chapel', 'cabin', 'terrace', 'cinema', 'piste-side')
         and shapes[i].area >= 38
         and len(origins.query(shapes[i], predicate='dwithin', distance=125))
     }

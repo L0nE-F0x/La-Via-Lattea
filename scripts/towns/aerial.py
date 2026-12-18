@@ -36,7 +36,7 @@ def photo(cache, tag, frame):
     dx = dz * 16 / 9
     west, north = wgs84(x-dx, z-dz)
     east, south = wgs84(x+dx, z+dz)
-    is_france = tag == 'montgenevre'
+    is_france = tag.split('-')[0] == 'montgenevre'
     fields = dict(SERVICE='WMS', REQUEST='GetMap', VERSION='1.3.0',
                   FORMAT='image/jpeg', WIDTH=2048, HEIGHT=1152, STYLES='')
     if is_france:

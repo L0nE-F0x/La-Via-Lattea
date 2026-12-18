@@ -74,6 +74,11 @@ def surfaces(data):
                     official.append((shape, tone))
         elif 'width' in r:
             s = g.LineString(r.get('aligned', r['p']))
+            # Source identifiers and original surface names are in the
+            # district. Reuse the stone courses for these lanes. The bond,
+            # colour and width between kerbs remain visual estimates.
+            if r.get('surface') in ('sett','paving_stones','pebblestone','cobblestone'):
+                paths.append((s.buffer(r['width']/2,quad_segs=4),255))
             if kind in PATHS:
                 paths.append(
                     (

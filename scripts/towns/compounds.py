@@ -123,7 +123,41 @@ def arrival_areas(rows, shapes, roads):
     for i, row in enumerate(rows):
         m = row.get('model', {})
         key = m.get('landmark')
-        if key == 'pacis':
+        if key=='capricorno':
+            # Access spur in the trees off Via Case Sparse. The civic
+            # trace ends opposite the terrace, there is no mapped width.
+            road=next(r for r in roads if r.ref=='001259/el_str_tp_str/544')
+            assert road.shape.distance(shapes[i])>4
+            side=g.LineString(row['polygons'][0][0][8:10])
+            connector=g.shortest_line(road.shape,side.centroid)
+            shape=g.union_all([road.shape.buffer(1.83),connector.buffer(1.56),side.buffer(3.3)])
+            shape=shape.difference(shapes[i],grid_size=0.01)
+            assert shape.is_valid and shape.area<251
+        elif key=='cheznous':
+            # Narrow, shared approach off the named road by the chapel.
+            road=next(r for r in roads if r.ref.startswith('w956976290v'))
+            face=g.LineString(row['polygons'][0][0][:2])
+            passage=face.offset_curve(2.046)
+            shape=passage.buffer(2.126).union(g.shortest_line(road.shape,passage).buffer(1.38))
+            shape=shape.difference(g.union_all([s for s in shapes if s.intersects(shape)]),grid_size=0.01)
+            assert shape.is_valid and shape.area<97
+        elif key == 'durancia':
+            road = next(r for r in roads if r.ref.startswith('w173434205v'))
+            ring = row['polygons'][0][0]
+            door = g.LineString([ring[42],ring[0]])
+            spur = g.shortest_line(road.shape, door)
+            shape=g.union_all([spur.buffer(4.6),door.buffer(1.41),
+                                road.shape.buffer(3.27).intersection(door.buffer(17.0))])
+            shape=shape.convex_hull.difference(shapes[i],grid_size=0.01)
+            assert shape.is_valid and shape.area < 270
+        elif key == 'battista':
+            face = g.LineString(row['polygons'][0][0][2:4])
+            road = min((r for r in roads if r.ref.startswith(('w196281340v','w196326107v'))),
+                       key=lambda r: r.shape.distance(face.centroid))
+            apron = face.union(face.offset_curve(10.6)).convex_hull
+            shape = apron.difference(shapes[i], grid_size=0.01)
+            assert shape.is_valid and shape.area < 154
+        elif key == 'pacis':
             ring = row['polygons'][0][0]
             # A narrow porch and steps in front of the three arches join
             # the footpath on the hill. The path ends inside the wall.
@@ -221,15 +255,74 @@ def shared_roofs(root, data, shapes):
 def campsites(root, data, shapes):
     """Link the directory to the whole mapped camp, preserving its pin."""
     camps = [i for i, b in enumerate(data['buildings']) if b['use'] == 'campeggio' and 'model' in b]
-    if not camps:
+    if not camps and data['id'] != 'pragelato':
         return
     for ref, _, site, tags in mapped(root, data['id']):
-        if tags.get('tourism') != 'camp_site' or not site.area:
+        plan = ref.split('v')[0] == 'w261131286'
+        if not site.area or not (plan or tags.get('tourism') == 'camp_site'):
             continue
         for place in data['places']:
             if ref not in place['source']:
                 continue
-            group = [i for i in camps if site.intersection(shapes[i]).area > shapes[i].area / 2]
-            if place.get('host') in group:
-                place['siteBuildings'] = group
-                place['estimated'].append('extent')
+            ids = range(len(shapes)) if plan else camps
+            group = [i for i in ids if site.intersection(shapes[i]).area > shapes[i].area / 2]
+            if not group or place.get('host') not in [None, *group]:
+                continue
+            place['siteBuildings'] = group
+            place['estimated'].append('extent')
+            if 'host' not in place:
+                place['grounds'] = 'resort' if plan else 'camp'
+            if plan:
+                plan_chalets(data['buildings'], shapes, group)
+            if ref.startswith('w247116795v'):
+                gofree(data['buildings'], shapes, group)
+
+
+def plan_chalets(rows, shapes, ids):
+    """The two-storey chalets and loggias at Plan have a shared palette.
+
+    Retain individual BDTRE heights and any explicit roof information.
+    Avoid applying the chalet roof to the resort's large gathering spaces.
+    """
+    from roofs import frame
+    from valley_guide import PLAN
+
+    colours = ('f9d698', 'e4b986', 'fbdeb0', 'f5ca94', 'f6dca2')
+    for i in ids:
+        row, shape = rows[i], shapes[i]
+        assert row['use'] == 'strutture ricettive'
+        m = row['model']
+        m.update(groupReference=PLAN, checked='2026-12-18', finish='plan',
+                 color=colours[int(row['ref'].split('/')[-1])%len(colours)])
+        if 'roof' not in m['estimated'] or shape.area <= 42:
+            continue
+        _, _, a, b = frame(max(g.get_parts(shape), key=lambda p: p.area))
+        # Repeated L, Z and paired chalet plans share a polygon. The
+        # clubhouse at the southern bend has longitudinal roof strips.
+        if row['ref'] == '001201/edifc/26':
+            gable_row(m, 5, 0.273, across=False)
+        elif a >= 10.9:
+            gable_row(m, max(2, round(a / 5.0)), 0.48 if a < 22 else 0.342)
+        else:
+            m.update(roof='gabled', pitch=round(min(0.485, 3.8 / max(1, b)), 3))
+            if 'pitch' not in m['estimated']:
+                m['estimated'].append('pitch')
+
+
+def gable_row(m, count, pitch, across=True):
+    m.update(roof='gabled', pitch=pitch, ridges=dict(count=count, across=across))
+    for field in ('pitch', 'ridges'):
+        if field not in m['estimated']:
+            m['estimated'].append(field)
+
+
+def gofree(rows, shapes, ids):
+    from roofs import frame
+    for i in ids:
+        m = rows[i]['model']
+        if m['finish'] != 'cabin' or 'roof' not in m['estimated']:
+            continue
+        _, _, a, b = frame(shapes[i])
+        if a > 7.6:
+            assert b < 3.4 and a / b > 3
+            gable_row(m, round(a / 2.91), 0.559)

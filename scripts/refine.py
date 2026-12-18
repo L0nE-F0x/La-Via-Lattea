@@ -9,10 +9,11 @@ from PIL import Image, ImageDraw
 from pyproj import Transformer
 from rasterio.merge import merge
 from scipy.ndimage import distance_transform_edt, gaussian_filter, map_coordinates
-from regional import ROWS, COLUMNS, X0, Y0
+from regional import ROWS, COLUMNS, ICE
+from towns.districts import STUDY
 import grids
 
-W, H, SCALE = 3840, 3456, 5
+W, H, SCALE = 4224, 3456, 5
 WEST, NORTH = -14720, -8640
 
 
@@ -26,6 +27,10 @@ def coverage(atlas):
     for place in atlas['areas'] + atlas['huts']:
         draw.point(pixel(place['p']), fill=1)
     draw.rectangle([pixel((-2100,-2200)), pixel((2900,4100))], fill=1)
+    # Routes alone miss large parts of each village. In particular the
+    # Pattemouche lift and La Ruà are almost four kilometres apart.
+    for district in STUDY.values():
+        draw.polygon([pixel(p) for p in district.exterior.coords], fill=1)
     # Keep full detail in the woods, village and bowls between pistes,
     # tapering gently back to the broader DEM beyond the resort.
     t = np.clip((108-distance_transform_edt(np.asarray(mask)==0))/52, 0, 1)
@@ -44,7 +49,7 @@ def field(raster):
 
 
 def refine(folder):
-    dem, geo = merge([folder/f'ice-{x}-{y}.tif' for x in (X0,X0+8000) for y in (Y0,Y0+9500)])
+    dem, geo = merge([folder/f'ice-{x}-{y}.tif' for x, y, _ in ICE])
     italy = field(dem[0])
     france = field(np.block([[np.fromfile(folder/f'ign-{x}-{y}.bil', '<f4').reshape(256,256)
                               for x in COLUMNS] for y in ROWS]))

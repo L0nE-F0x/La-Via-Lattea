@@ -36,8 +36,32 @@ def panels(a, b, kind):
     return [[lo, ro, ri, hi]]
 
 
-def triangulate(shape, kind, pitch):
+def ridge_run(shape, model):
+    # A transverse row of cabins can be substantially longer than the
+    # parcel depth. Compute the peak per unit, including the two ends.
+    if layout := model.get('ridges'):
+        length = frame(shape)[2 if layout['across'] else 3] * 2
+        return length / (2 * layout['count'])
+    return frame(shape)[3] * (2 if model['roof'] == 'skillion' else 1)
+
+
+def triangulate(shape, kind, pitch, ridges=None):
     center, basis, a, b = frame(shape)
+    if ridges and ridges['across']:
+        a, b = b, a
+        basis = np.array([-basis[1], basis[0]])
+    if ridges:
+        assert kind == 'gabled' and ridges['count'] >= 2
+        # Clip each half-gable independently before lifting. Adjacent
+        # snow planes share the valley, with no internal vertical wall.
+        step = 2 * b / ridges['count']
+        strips = np.linspace(-b, b, 2 * ridges['count'] + 1)
+        strips[0] -= 0.5
+        strips[-1] += 0.5
+        end = a + 0.5
+        cuts = [[(-end, u), (end, u), (end, v), (-end, v)] for u, v in zip(strips, strips[1:])]
+    else:
+        cuts = panels(a, b, kind)
 
     def world(local):
         return np.asarray(local) @ basis + center
@@ -49,6 +73,8 @@ def triangulate(shape, kind, pitch):
         # The centreline runs along the long axis, so a single slope
         # gains height across both halves of the short dimension.
         delta = b + v if kind == 'skillion' else b - abs(v)
+        if ridges:
+            delta = step / 2 - abs((v+b) % step - step / 2)
         if kind == 'hipped':
             delta = min(delta, a - abs(u))
         return round(max(0, delta) * pitch, 3)
@@ -64,7 +90,7 @@ def triangulate(shape, kind, pitch):
         return vertex_keys[point]
 
     area = 0
-    for panel in panels(a, b, kind):
+    for panel in cuts:
         projection = (
             shape if kind == 'flat' else shape.intersection(g.Polygon(world(panel)), grid_size=0.0001)
         )

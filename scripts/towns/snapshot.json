@@ -328,5 +328,17 @@
     "fetched": "2026-12-18",
     "modified": null,
     "sha256": "60b09d7255ab0cb538fa6d9e60720eaf717a528e9c6e7efa8ddf11a9d91e261a"
+  },
+  "ign-surface_hydrographique-0.json": {
+    "url": "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=BDTOPO_V3%3Asurface_hydrographique&outputFormat=application%2Fjson&SRSNAME=EPSG%3A4326&BBOX=6.692%2C44.914%2C6.750%2C44.946%2CCRS%3A84&count=1000&startIndex=0&sortBy=cleabs",
+    "fetched": "2026-12-18",
+    "modified": null,
+    "sha256": "5d28a95a10ab21a8b519d995929489beb93ff9e709c72512406837b4a1b7dec0"
+  },
+  "ign-zone_de_vegetation-0.json": {
+    "url": "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=BDTOPO_V3%3Azone_de_vegetation&outputFormat=application%2Fjson&SRSNAME=EPSG%3A4326&BBOX=6.692%2C44.914%2C6.750%2C44.946%2CCRS%3A84&count=1000&startIndex=0&sortBy=cleabs",
+    "fetched": "2026-12-18",
+    "modified": null,
+    "sha256": "2d76e93f5e5388b4fcd2e33a80399a0c4da508f4f0ae2d3fdc98301ffeae60ab"
   }
 }

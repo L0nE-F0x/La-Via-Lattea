@@ -1,3 +1,4 @@
+import { decodeWoodland, woodlandBytes, crownShade } from './woodland.js'
 import { loadTowns } from './town-field.js'
 import { townGround } from './town-surface.js'
 import { streetLight } from './village-spill.js'
@@ -30,7 +31,8 @@ import { clamp, mix } from './geometry.js'
 import { prepareGrain, releaseAfterUpload } from './texture-memory.js'
 
 async function gridFile(name, length) {
-  const response = await fetch('./' + name + '.vl')
+  // The eastern extension changes the row length of the cached height grid.
+  const response = await fetch('./' + name + '.vl' + (name === 'detail' ? '?v=42' : ''))
   if (!response.ok) throw Error('Could not load ' + name)
   const stream = response.body.pipeThrough(new DecompressionStream('gzip'))
   const bytes = await new Response(stream).arrayBuffer()
@@ -39,11 +41,15 @@ async function gridFile(name, length) {
 }
 
 export async function mountains(scene, points) {
-  const [raw, grain, cover, fine, towns] = await Promise.all([
+  const [raw, grain, cover, fine, woodland, towns] = await Promise.all([
     gridFile('height', 2048 * 2048 * 2),
     prepareGrain(),
     gridFile('cover', (5600 * 4000) / 4),
     gridFile('detail', detailBytes),
+    gridFile('woodland', woodlandBytes).then(decodeWoodland).catch((error) => {
+      console.warn('Using the base forest map', error)
+      return null
+    }),
     loadTowns().catch((error) => {
       console.warn('Using the base town layout', error)
       return null
@@ -59,6 +65,11 @@ export async function mountains(scene, points) {
     const i = Math.floor((x + 20000) / 5),
       j = Math.floor((z + 9000) / 5)
     return i < 0 || i >= 5600 || j < 0 || j >= 4000 ? 0 : (mask[(i + j * 5600) >>> 2] >>> ((i & 3) * 2)) & 3
+  }
+  function treeCover(x, z, distance, elevation) {
+    if (distance <= 300 || elevation >= 2310) return 0
+    const shade = crownShade(land(x, z), woodland?.(x, z) ?? -1)
+    return shade * clamp((distance - 300) / 480) * clamp((2310 - elevation) / 150)
   }
   // Layer rock strata, wind-packed snow and fine loose powder in world metres.
   const w = positionWorld,
@@ -479,8 +490,7 @@ export async function mountains(scene, points) {
             f[k] = f[oldK]
           }
           if (hasForestBand && Math.min(oldDist, dist) < 780 && Math.max(oldDist, dist) > 300) {
-            const vegetation = land(x, z)
-            f[k] = vegetation === 1 ? clamp((dist - 300) / 480) * clamp((2310 - p[k * 3 + 1]) / 150) : 0
+            f[k] = treeCover(x, z, dist, p[k * 3 + 1])
           }
           dirty[k] = 0
         } else {
@@ -497,8 +507,7 @@ export async function mountains(scene, points) {
           p[k3] = x
           p[k3 + 1] = h
           p[k3 + 2] = z
-          const vegetation = land(x, z)
-          f[k] = vegetation === 1 ? clamp((dist - 300) / 480) * clamp((2310 - h) / 150) : 0
+          f[k] = treeCover(x, z, dist, h)
           dirty[k] = 1
         }
       }
@@ -644,6 +653,7 @@ export async function mountains(scene, points) {
     forestClear: null,
     road,
     nearStep,
+    woodland,
     land,
     move,
     ...lighting,

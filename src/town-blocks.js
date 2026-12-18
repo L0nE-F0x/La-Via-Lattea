@@ -31,7 +31,7 @@ function triangle(batch, A, B, C, color) {
 // The ordered perimeter is also used for infill at hips and gable ends.
 function roof(batch, block) {
   const [v, indices, rim] = block.roof
-  const tint = new T.Color(block.color)
+  const tint = new T.Color(['plan', 'meleze'].includes(block.style) ? 0x865b3f : block.color)
   const y = block.y + 0.17
   function top(p, i) {
     const [x, z, h] = v[i]
@@ -113,7 +113,7 @@ function buildCell(scene, items, H) {
   return object
 }
 
-export function townBlocks(scene, plan, H, surface, doors, compact) {
+export function townBlocks(scene, plan, H, surface, doors, compact, calm) {
   const fit = joinery(scene, plan, H, surface, doors, compact)
   const tiles = new Map()
   const size = 148
@@ -146,7 +146,7 @@ export function townBlocks(scene, plan, H, surface, doors, compact) {
       const d = Math.hypot(tile.x - x, tile.z - z) - tile.reach
       if (!tile.object && d < 1880) {
         tile.object = buildCell(scene, tile.items, H)
-        if (tile.art) tile.model = landmark(scene, tile.art, tile.object, compact, tile.reach)
+        if (tile.art) tile.model = landmark(scene, tile.art, tile.object, compact, tile.reach, calm)
       }
       const object = tile.object
       if (!object) continue

@@ -1331,7 +1331,7 @@ function buildMontgenevre(ctx) {
   ctx.addWallLantern(bx - 3.05, y0 + 2.5, 1.76, 0, 1.0)
   ctx.addWallLantern(bx + 3.05, y0 + 2.5, 1.76, 0, 1.0)
 
-  // Signature Right Monument: Tapering Carved Limestone Pass Obelisk (honouring Montgenèvre's iconic pass!)
+  // Pass elevation marker on the existing café plinth.
   const ox = 3.45,
     oz = 0.55,
     ogy = ctx.ground(ox, oz)
@@ -1345,19 +1345,11 @@ function buildMontgenevre(ctx) {
   // Front & back carved Pass Obelisk inscriptions
   signs.panel('obelisk', ox, ogy + 1.48, oz + 0.65, 1.02, 0.88, 0, 0.52)
   signs.panel('obelisk', ox, ogy + 1.48, oz - 0.65, 1.02, 0.88, Math.PI, 0.35)
-  // Tapering 4-sided obelisk shaft + pyramidion apex + antique bronze orb finial!
-  const shaftQ = new T.Quaternion().setFromAxisAngle(_qAxis, Math.PI / 4)
-  const shaftG = new T.CylinderGeometry(0.32, 0.58, 3.65, 4)
-  stucco.add(shaftG, 0xe4dccb, ox, ogy + 4.18, oz, 1, 1, 1, shaftQ)
-  shaftG.dispose()
-  const apexG = new T.CylinderGeometry(0.02, 0.32, 0.72, 4)
-  stucco.add(apexG, 0xd8cebc, ox, ogy + 6.36, oz, 1, 1, 1, shaftQ)
-  apexG.dispose()
-  metal.ball(BRONZE, ox, ogy + 6.84, oz, 0.13, 0.13, 0.13)
-  // Warm low bronze uplight strips on obelisk pedestal
+  // Keep a low pass marker at the playable café. The historical
+  // obelisk has its own surveyed position by the roundabout.
   lanterns.boxGlow(0xffe09c, 0xffc663, ox, ogy + 2.4, oz + 0.68, 0.78, 0.045, 0.05)
 
-  // Parisian-alpine dark green double streetlamp, French marble bistro table, chalkboard & ski rack clear of the Pass Obelisk!
+  // Parisian-alpine dark green double streetlamp, French marble bistro table, chalkboard & ski rack clear of the stone marker.
   ctx.addLampPost(2.1, 2.02, 3.3, 0x1c3a32, true)
   ctx.addBistroTable(-2.95, 2.08, 0xf2ece2, 0x1c3a32, true)
   ctx.addChalkboard(-1.68, 2.15, 0.2)

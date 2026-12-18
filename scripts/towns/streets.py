@@ -209,6 +209,7 @@ def furniture(root, town):
             'charging_station',
             'bicycle_parking',
             'flagpole',
+            'obelisk',
             'post_box',
             'fountain',
         ):

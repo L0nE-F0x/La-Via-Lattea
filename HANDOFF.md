@@ -1,6 +1,18 @@
 # Via Lattea handoff · 18 December 2026
 
-## Start here · Checkpoint 41
+## Start here · Checkpoint 42
+
+[Play Via Lattea](https://la-via-lattea.netlify.app/) · [Compare the villages](https://la-via-lattea.netlify.app/progress/#checkpoint-42) · [Field notes and rebuild](docs/VALLEYS.md) · [Coverage by town](docs/TOWN_COVERAGE.md)
+
+Choose **Plan a trip → Streets → Jouvenceaux**, search for **Antonio** and select **Walk nearby**. The stone fountain faces the painted walls of Sant’Antonio Abate. Repeat with **Chez Nous** to see the chalet around the corner. Both searches work from a fresh trip.
+
+The owner asked to stop after Jouvenceaux. This pass added 18 individual landmark models across Pragelato, Montgenèvre, Cesana Torinese, Sauze d’Oulx and Jouvenceaux. Sestriere and Borgata had their first passes in checkpoint 40. All nine towns now have surveyed building outlines and streets. Keep the existing save and door identifiers, access to lifts and parking, and the distinction between a guide listing and a playable room.
+
+**For a future session** the two remaining detailed passes are Claviere and Sansicario. Claviere needs a check of the border overlap and campsite buildings. In Sansicario, distinguish the numbered addresses of the older hamlet from the businesses at Sansicario Alto. See [the starting evidence and limitations](docs/VALLEYS.md#remaining-towns). No follow-on work is scheduled.
+
+Publish completed checkpoints to `origin/main`. Verify the production deploy matches the Git commit and check the game and gallery on the live Netlify domain before handing back.
+
+## Riding · Checkpoint 41
 
 [Play Via Lattea](https://la-via-lattea.netlify.app/) · [Watch both runs and compare the snow](https://la-via-lattea.netlify.app/progress/#checkpoint-41) · [Handling, graphics and verification](docs/RIDING.md)
 
@@ -10,7 +22,7 @@ Choose **Skis → Quick run** and alternate left and right through the late ligh
 
 [Play Via Lattea](https://la-via-lattea.netlify.app/) · [Before and after](https://la-via-lattea.netlify.app/progress/#checkpoint-40) · [Playtest report](docs/OVERNIGHT_REPORT.md) · [Survey coverage](docs/TOWN_COVERAGE.md) · [Data and rebuild notes](docs/TOWN_SURVEY.md)
 
-The owner asked to pause here for playtesting. Checkpoints 38 and 39 brought mobile performance work and the installable game. Checkpoint 40 keeps both, adds the faster board in `1aae27f` and completes the first survey passes in Sestriere and Borgata. Seven other towns have an audit and baseline pictures only. Pragelato would come next when work resumes. Keep business estimates separate from playable rooms and preserve existing trip and save identifiers.
+Checkpoints 38 and 39 brought mobile performance work and the installable game. Checkpoint 40 kept both, added the faster board in `1aae27f` and completed the first survey passes in Sestriere and Borgata. At that point the other seven towns had an audit and baseline pictures only.
 
 Try **Plan a trip → Streets → Borgata → Visitazione → Walk nearby**, then use the same search for **Il Capret**. From **Piste map → Pistes** ride the longer **Kandahar Agnelli**. Tuck down the steep section and check the runout. Use **Settings → Ride motion → Reduced** for a steady field of view.
 

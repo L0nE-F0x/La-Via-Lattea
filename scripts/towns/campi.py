@@ -1,4 +1,4 @@
-"""Galvanised sports enclosures, winter guards and court floodlights.
+"""Sports enclosures, bridge railings, traffic islands and court floodlights.
 
 2.5 m modules. Separate close wire and glass keep both sides transparent.
 blender -b -t 6 --python-exit-code 1 -P scripts/towns/campi.py
@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from blender_mesh import IRON, GLASS, Part, dark, tin, silver, steel, snow, export, reset
+from blender_mesh import IRON, GLASS, Part, rock, walnut, dark, tin, silver, steel, snow, export, reset
 
 pine = IRON, 0x286551
 wire = IRON, 0x184938
@@ -79,7 +79,41 @@ def lights():
     p.finish()
 
 
+
+def street(name):
+    p = Part(name)
+    kerb = name=='Cordolo'
+    timber = name=='Passerella'
+    material = walnut if timber else frame
+    thickness = 0.258 if kerb else 0.208 if timber else 0.335
+    p.box(rock,0,-0.153,0,2.515,0.608,thickness,0.026)
+    if not kerb:
+        for x in (-1.198,1.198):
+            p.box(material,x,0.634,0,0.102,1.182,0.119)
+        p.box(material,0,0.332,0,2.486,0.09,0.083)
+        p.box(material,0,1.216,0,2.509,0.117,0.147,0.018)
+    p.finish()
+    p = Part(name+'Close')
+    if kerb:
+        p.box(snow,0,0.158,0,2.501,0.064,0.246,0.019)
+        for i in (-1,1):
+            p.box(tin,0,0.067,i*0.129,0.016,0.146,0.008)
+    else:
+        if timber:
+            for i in (-1,1):
+                p.rod(walnut,(-1.177,0.768+i*0.408,0),(1.177,0.768-i*0.408,0),0.062,count=7)
+        else:
+            for i in range(-7,8):
+                p.box(frame,0.146*i,0.763,0,0.035,0.831,0.036)
+                if i%3==0:
+                    p.box(steel,0.146*i,0.979,0,0.071,0.124,0.061,0.012)
+        p.box(snow,0,1.297,0,2.497,0.062,0.14,0.024)
+    p.finish()
+
+
 reset()
+for model in ('Parapetto','Passerella','Cordolo'):
+    street(model)
 panel('Rete', 4.27, pine, wire)
 panel('Campo', 2.924, pine, wire)
 panel('Vetro', 3.97, frame, steel, True)

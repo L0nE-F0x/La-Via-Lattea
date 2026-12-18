@@ -48,11 +48,15 @@ export function larchMix(x, z, h) {
 // The species depends only on where the tree stands and its own seed. The
 // first roll of that seed is spent here whatever the answer, so size, lean
 // and collision radius stay the same when the mix is tuned.
-export function species(x, z, h, id) {
+export function species(x, z, h, id, group = 0) {
   const roll = (((Math.imul(id, 1664525) + 1013904223) | 0) >>> 0) / 4294967296
   const { larch, golden } = larchMix(x, z, h)
-  const evergreen = 1 - larch
-  if (roll >= evergreen) return (roll - evergreen) / larch < golden ? 2 : 3
+  // The Italian bosco polygons describe dominant groups. Keep scattered
+  // mixed trees and represent broadleaf stands with the leafless winter mesh.
+  if (group === 3) return 3
+  const share = group === 1 ? 0.78 + larch * 0.18 : group === 2 ? larch * 0.18 : larch
+  const evergreen = 1 - share
+  if (roll >= evergreen) return (roll - evergreen) / share < golden ? 2 : 3
   return roll / evergreen < clamp(0.48 + (h - 2000) * 0.00047, 0.33, 0.63) ? 1 : 0
 }
 
@@ -61,7 +65,7 @@ export function nearStructure(land, x, z) {
   return around(land, x, z, 4, 2)
 }
 
-function stand(tx, tz, { land, height, forestClear }, garden) {
+function stand(tx, tz, { land, height, forestClear, woodland }, garden) {
   const trees = []
   const rocks = []
   // Individual sites have already been checked against the surveyed
@@ -86,8 +90,11 @@ function stand(tx, tz, { land, height, forestClear }, garden) {
       // Within the mapped timber boundary vary age in groves. Open
       // meadows get small copses along the edges rather than a uniform fill.
       const grove = Math.sin(0.045 * x + 0.018 * z) * Math.sin(0.028 * z - 0.025 * x)
+      const crowns = woodland?.(x, z) ?? -1
       const limit =
-        mask === 1
+        crowns >= 0
+          ? (crowns & 7) * (0.116 + grove * 0.012)
+          : mask === 1
           ? 0.91 + 0.08 * grove
           : edge
             ? 0.33 + 0.16 * grove
@@ -112,13 +119,16 @@ function stand(tx, tz, { land, height, forestClear }, garden) {
         const rMat = (s >>> 0) / 4294967296
         s = (Math.imul(s, 1664525) + 1013904223) | 0
         const rScale = (s >>> 0) / 4294967296
-        const scale =
-          (rMat < maturity ? 0.87 + 0.66 * rScale : 0.32 + 0.53 * rScale) * clamp((2420 - h) / 210, 0.42, 1)
+        // A unit tree is twelve metres high. Shade, collisions and both
+        // drawing distances use the same local height with modest jitter.
+        const scale = crowns < 0
+          ? (rMat < maturity ? 0.87 + 0.66 * rScale : 0.32 + 0.53 * rScale) * clamp((2420 - h) / 210, 0.42, 1)
+          : (1 + ((crowns >> 3) & 7)) * 0.25 * (0.81 + rScale * 0.25) * (rMat < 0.14 ? 0.61 : 1)
         // Dither the horizon in depth. Large crowns survive a little
         // farther, with no abrupt circular boundary on a distant hillside.
         s = (Math.imul(s, 1664525) + 1013904223) | 0
         const distance = 0.25 + (0.66 * (s >>> 0)) / 4294967296 + 0.09 * clamp(scale - 0.36)
-        trees.push(x, z, h, scale, distance, species(x, z, h, seed(x * 100, z * 100)))
+        trees.push(x, z, h, scale, distance, species(x, z, h, seed(x * 100, z * 100), crowns > 0 ? crowns >> 6 : 0))
       } else {
         s = (Math.imul(s, 1664525) + 1013904223) | 0
         if ((s >>> 0) / 4294967296 < (edge ? 0.66 : h > 2200 ? 0.27 : 0.09)) {

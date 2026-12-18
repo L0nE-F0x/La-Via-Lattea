@@ -16,6 +16,10 @@ IGN = 'https://data.geopf.fr/wmts'
 TOWN = ('https://www.datigeo-piem-download.it/static/regp01/BDTRE2026_VECTOR/'
         'BDTRE_DATABASE_GEOTOPOGRAFICO_2026-LIMI_COMUNI_10_GAIMSDWL-001263-EPSG32632-GPKG.zip')
 X0, Y0 = 321748, 4971671
+# Keep the original four requests reproducible. An overlapping fifth
+# window covers the upper Chisone valley east of the original mosaic.
+ICE = [(x, y, 8000) for x in (X0, X0+8000) for y in (Y0, Y0+9500)]
+ICE.append((333748, 4981171, 7000))
 COLUMNS, ROWS = range(16993,17003), range(4098,4106)
 
 
@@ -41,12 +45,11 @@ def retrieve(folder):
         return path
 
     # ICE WCS in native UTM zone 32, aligned on the source cell edges.
-    for x in (X0,X0+8000):
-        for y in (Y0,Y0+9500):
-            fetch(f'ice-{x}-{y}.tif', WCS, dict(
-                service='WCS',request='GetCoverage',version='1.0.0',coverage='DTM',
-                crs='EPSG:32632',bbox=f'{x},{y},{x+8000},{y+9500}',resx=5,resy=5,
-                format='GEOTIFF_16'),lambda data:data[:2] in (b'II',b'MM'))
+    for x, y, span in ICE:
+        fetch(f'ice-{x}-{y}.tif', WCS, dict(
+            service='WCS',request='GetCoverage',version='1.0.0',coverage='DTM',
+            crs='EPSG:32632',bbox=f'{x},{y},{x+span},{y+9500}',resx=5,resy=5,
+            format='GEOTIFF_16'),lambda data:data[:2] in (b'II',b'MM'))
 
     town = fetch('ses26.zip',TOWN,{},lambda data:data[:2]==b'PK')
     with ZipFile(town) as archive:

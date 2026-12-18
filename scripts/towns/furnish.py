@@ -37,12 +37,14 @@ SIZE = {
     'Lampione': (0.36, 0.36),
     'Acqua': (1.06, 0.81),
     'Getto': (1.04, 1.04),
+    'Ottagono': (2.23,2.23),
     'Raccolta': (1.43, 1.29),
     'Fermata': (0.38, 0.35),
     'Presa': (0.56, 0.46),
     'Bandiera': (0.42, 0.42),
     'Fontana': (7.62, 7.62),
     'Obelisco': (2.75, 2.83),
+    'Napoleon': (3.37, 3.37),
     'Archetto': (1.52, 0.73),
     'Posta': (0.51, 0.36),
 }
@@ -129,7 +131,9 @@ def restrictions(data, shapes, walking=False):
     _, old, _ = game()
     aux = extras()
     # Game doors, marked walking tour, driveways and chair exits take priority.
-    keep = [*shapes]
+    keep = [*shapes, *(g.Polygon(pool.get('deck',pool['rim'])) for pool in data.get('baths', []))]
+    for edge in data.get('edges', []):
+        keep.extend(footprint(panel) for panel in edge['panels'])
     for court in data.get('sports', []):
         keep.append(g.Polygon(court['rings'][0]))
         keep.extend(footprint(panel) for panel in court['panels'])
@@ -241,7 +245,7 @@ def plan(data, shapes, extra_people=True):
             return None
         if (
             origin == 'mapped'
-            and asset not in ('Lampione', 'Fermata', 'Bandiera', 'Fontana')
+            and asset not in ('Lampione', 'Fermata', 'Bandiera', 'Fontana','Ottagono')
             and len(transit.query(p, predicate='intersects'))
             and not len(squares.query(p, predicate='within'))
         ):
@@ -295,6 +299,15 @@ def plan(data, shapes, extra_people=True):
             source.update(
                 photo='https://www.komoot.com/highlight/2101649', site=OBELISK, checked='2026-12-17'
             )
+        if data['id']=='jouvenceaux' and key=='n8297204188':
+            from sauze import FRESCO
+            model='Ottagono'
+            source.update(photo=FRESCO,checked='2026-12-18')
+        if data['id'] == 'montgenevre' and key == 'n3469636074':
+            from montgenevre import PAGES
+            model = 'Napoleon'
+            source.update(photo=PAGES['obelisk'], checked='2026-12-18')
+            yaw = -0.531
         if not model:
             r['fit'] = 'no model'
             continue
@@ -306,7 +319,7 @@ def plan(data, shapes, extra_people=True):
             r['fit'] = 'existing'
             continue
         search = [p]
-        if model not in ('Obelisco', 'Fontana'):
+        if model not in ('Napoleon', 'Obelisco', 'Fontana'):
             for dz, dx in [
                 (-0.52, 0),
                 (-1.06, 0),
@@ -336,6 +349,15 @@ def plan(data, shapes, extra_people=True):
                 for angle in range(8)
             )
         job([add(model, q, yaw, source, 'mapped') for q in search], r)
+    if data['id']=='sauze':
+        from sauze import FONTE
+        # The description and village guide place this beside the parish,
+        # while the page's map points to Piazza Assietta. No measured pin.
+        i=next(i for i,r in enumerate(data['places']) if 'w593497750v5' in r['source'])
+        src={'place':i, 'photo':FONTE, 'checked':'2026-12-18',
+             'note':'Estimated beside San Giovanni, municipal map points to Piazza Assietta.'}
+        corner=[[-1845.71,-7409.47],[-1846.29,-7409.65],[-1843.95,-7409.89],[-1837.26,-7413.85],[-1859.1,-7419.13]]
+        job([add('Ottagono',pt,-0.61,src,'estimated')for pt in corner])
     # Tables, gear and temporary planting are inferred beside a confirmed
     # use only. They do not turn a postal estimate into a signed shopfront.
     for i, r in enumerate(data['places']):
@@ -367,7 +389,14 @@ def plan(data, shapes, extra_people=True):
                     )
             job(choices)
 
-        trading = r['kind'] in ('restaurant', 'bar')
+        landmark=data['buildings'][r['host']].get('model',{}).get('landmark')
+        trading = r['kind'] in ('restaurant', 'bar') or landmark in ('chabertonlodge','assietta')
+        if landmark=='chabertonlodge':
+            for distance in (3.34,6.34):
+                for lateral in (-15.1,-12.4,-8.31,-5.68,6.1,9.32,12.928,16.43):
+                    opts=[offset((-1875.2,-7196.12),-1.124,distance+delta,lateral)
+                          for delta in (0,0.43,-0.46)]
+                    job([add('terrazza',pt,-1.124+0.012*lateral,source,'estimated')for pt in opts])
         if trading:
             fittings('terrazza', [-1.78, 1.78, -3.9, 3.9], 2.27, 0.036)
             fittings('terrazza', [1.83, -1.83, 4.03, -4.03], 2.25, -0.066)

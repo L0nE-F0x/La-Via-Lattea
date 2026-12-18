@@ -1,5 +1,6 @@
 import { atKiosk, districtPlan } from './town-massing.js'
 import { agnelli } from './agnelli.js'
+import { riverCrossings } from './town-bridges.js'
 import { townObjects } from './town-objects.js'
 import { townBlocks } from './town-blocks.js'
 import { asphalt, equipment } from './surface-detail.js'
@@ -278,7 +279,8 @@ export function scenery(view, a, snow, calm = () => false) {
   const signs = pisteSigns(a, snow, lines, H)
   const surfaceAt = villageSurface(H, snow, view.terrain.nearStep)
   a.doors = entrances(a, lines, H, view.terrain.towns?.districts).map((door) => fitDoor(door, surfaceAt))
-  const survey = townBlocks(scene, plan, H, surfaceAt, a.doors, view.terrain.nearStep >= 2)
+  const survey = townBlocks(scene, plan, H, surfaceAt, a.doors, view.terrain.nearStep >= 2, calm)
+  const bridges = riverCrossings(scene, view.terrain.towns, surfaceAt)
   const streetGround = (x, z) => Math.max(surfaceAt(x, z), view.terrain.walkHeight?.(x, z) ?? -Infinity)
   const objects = townObjects(scene, view.terrain.towns, streetGround, view.terrain.nearStep >= 2, calm)
   const entries = new Map(a.doors.map((d) => [d.building, d]))
@@ -287,7 +289,7 @@ export function scenery(view, a, snow, calm = () => false) {
   const spill = streetMap({ buildings: plan.oldUnits }, plan.contacts, lights)
   const showDoors = storefronts(scene, a.doors)
   view.terrain.forestClear = (x, z) =>
-    lines.liftClear(x, z) || inTown(x, z) || view.terrain.towns?.sample(x, z) > 2 || snow?.contains(x, z) || atDoor(x, z) || signs.clear(x, z)
+    lines.liftClear(x, z) || inTown(x, z) || view.terrain.towns?.sample(x, z) > 2 || view.terrain.towns?.water(x, z) > 0 || snow?.contains(x, z) || atDoor(x, z) || signs.clear(x, z)
   view.terrain.temporaryClear = (x, z) =>
     (Math.abs(x - hut.position.x) < 14 && Math.abs(z - hut.position.z) < 14) ||
     (Math.abs(x - counter.position.x) < 10 && Math.abs(z - counter.position.z) < 10)
@@ -585,6 +587,7 @@ export function scenery(view, a, snow, calm = () => false) {
     if (officeDistance < 65) office.animate(time)
     hut.visible = mode === 'meal' || Math.hypot(p[0] - hut.position.x, p[1] - hut.position.z) < 185
     if (mode === 'drive') vehicle.visible = true
+    bridges.focus(px, pz)
     spill(p)
     piazzale(px, pz, clock.hour)
     town(p, time)
@@ -607,6 +610,7 @@ export function scenery(view, a, snow, calm = () => false) {
     buildings: plan.oldUnits,
     roadSurvey: lines.buildings,
     footprints: plan.footprints.concat(objects.boxes),
+    bridgeFloor: bridges.floor,
     survey: { ...survey, inspect: () => ({ ...survey.inspect(), street: objects.inspect() }) },
     towers: a.towers.concat(plan.supports),
     laneBoxes: lines.lanes,

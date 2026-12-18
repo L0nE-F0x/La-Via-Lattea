@@ -1,4 +1,4 @@
-"""Street hardware, cut stone and Sestriere's two pass monuments in metres.
+"""Street hardware, cut stone and monuments at the passes in metres.
 
 The disk spire at the roundabout and the stone drinking fountain near the
 church have separate OSM positions and photo references in furnish.py.
@@ -58,6 +58,31 @@ def turned(m, profile, material, n=24, x=0, z=0, close=True):
         for h, r in profile
     ]
     m.rings(material, levels, close)
+
+
+def napoleon():
+    # The rebuilt Montgenèvre marker has a flat cap, a subtle taper,
+    # dressed stone joints and inset tablets visible above the snow.
+    m = Part('Napoleon')
+    for y, w, h, finish in [
+        (-0.617,3.37,1.647,rock),(0.29,3.24,0.214,plinth),(0.467,3.051,0.159,light_granite),
+        (1.211,2.876,1.358,light_granite),(1.945,3.117,0.16,rock),(2.067,3.125,0.112,snow)
+    ]:
+        m.box(finish,0,y,0,w,h,w,0.035)
+    for j in range(4):
+        m.at(yaw=pi*j/2)
+        m.box(brass,0,1.215,1.437,2.318,1.009,0.037)
+        m.box(marble,0,1.217,1.461,2.212,0.937,0.035)
+    m.at()
+    def corners(t, margin=0):
+        r = 1.08 - t*0.449 - margin
+        return [(x*r,2.093+12.428*t,z*r) for x,z in ((-1,1),(1,1),(1,-1),(-1,-1))]
+    for j in range(21):
+        m.rings(light_granite if j%4 else (STONE,0xCDC8BD), [
+            corners(j/21,0.017),corners((j+0.035)/21),corners((j+0.98)/21),corners((j+1)/21,0.017)
+        ])
+    m.box(snow,0,14.572,0,1.238,0.143,1.238,0.049)
+    m.finish()
 
 
 def ornament():
@@ -164,6 +189,30 @@ def lights():
 
 
 def water():
+    # Eight carved faces, a small central pier with two draw-off spouts
+    # and snow sitting on the rim. No contemporary inscriptions.
+    m=Part('Ottagono')
+    turned(m,[(-0.84,1.094),(0.073,1.094),(0.138,1.058),(0.61,1.058),(0.652,1.111),
+              (0.723,1.111),(0.743,1.096),(0.743,0.92),(0.571,0.92)],marble,8)
+    turned(m,[(0.566,0.924),(0.606,0.924)],ice,8)
+    turned(m,[(0.742,1.09),(0.779,1.098),(0.788,0.976),(0.732,0.942)],snow,8,close=False)
+    turned(m,[(0.532,0.219),(0.673,0.211),(0.72,0.186),(1.469,0.186),(1.499,0.229),
+              (1.608,0.229),(1.845,0.032)],light_granite,8)
+    turned(m,[(1.575,0.231),(1.625,0.232),(1.894,0.027)],snow,8)
+    for a in range(8):
+        m.at(yaw=(a+0.5)*pi/4)
+        for x in (-0.214,0.214):
+            for j in range(7):
+                def side(i):
+                    return (x+0.159*cos(i*pi/7),0.405+0.159*sin(i*pi/7),0.977)
+                m.rod(plinth,side(j),side(j+1),0.02,count=5)
+            for t in (-1,1):
+                m.box(plinth,x+t*0.159,0.274,0.977,0.038,0.257,0.031)
+        if not a%4:
+            m.rod(tin,(0,1.102,0.163),(0,1.078,0.642),0.037)
+            m.rod(brass,(0,1.092,0.642),(0,1.015,0.642),0.041)
+    m.finish()
+
     m = Part("Acqua")
     m.box(rock, 0, 0.035, 0, 1.06, 0.425, 0.804, 0.042)
     m.box(marble, 0, 0.76, -0.224, 0.322, 1.165, 0.305, 0.055)
@@ -330,6 +379,7 @@ def supports():
 
 reset()
 ornament()
+napoleon()
 lights()
 water()
 signs()

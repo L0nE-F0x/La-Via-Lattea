@@ -41,7 +41,7 @@ function idle(part, clock) {
 }
 
 function reach(o, compact) {
-  if (o.name === 'Fontana') return compact ? 330 : 570
+  if (o.name === 'Fontana' || o.name === 'Napoleon') return compact ? 330 : 570
   if (o.name === 'Obelisco' || o.name === 'Lampione' || o.name === 'Bandiera' || o.name === 'Drapeau')
     return compact ? 162 : 251
   if (o.car) return compact ? 154 : 224
@@ -54,7 +54,7 @@ export function townObjects(scene, towns, ground, compact, calm) {
     fences = [],
     crossings = []
   for (const d of towns?.districts ?? []) {
-    fences.push(...courtRuns(d))
+    fences.push(...courtRuns(d), ...courtRuns({ fences: d.edges }))
     for (const row of d.decor ?? []) {
       const o = objectAt(row, d.id)
       objects.push({ ...o, asset: /^[A-Z]/.test(o.name) ? 'arredo' : o.name, range: reach(o, compact) })

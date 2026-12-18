@@ -19,6 +19,23 @@ from furnish import restrictions, rectangle
 
 MARGIN = 1.12
 
+# View the entrance from the public ground opposite its surveyed wall.
+# Each tuple gives vertex indices, preferred distance and camera aim in m.
+FACADES = {
+    'antonio': (9,11,9.82,3.01),
+    'sauzeparish': (0,1,13.5,6.42),
+    'battista': (2, 3, 24.2, 10.2),
+    'palazzocesana': (20, 23, 18.7, 5.73),
+    'durancia': (42, 0, 19.03, 4.87),
+    'maurice': (1, 2, 27.1, 10.63),
+    'saintroch': (9, 0, 7.82, 2.48),
+    'douleurs': (0, 1, 6.7, 2.91),
+    'sainteanne': (3, 0, 7.85, 2.2),
+    'passethotel': (0, 2, 14.8, 4.83),
+    'gofree': (14, 0, 22.95, 5.13),
+    'assunta': (1, 2, 19.5, 8.25),
+}
+
 
 def pavements(data, *, courts=True):
     segments = []
@@ -128,9 +145,14 @@ def visits(data, shapes):
         front = place.get('front')
         sign = place.get('sign')
         garden_view = ref == 'valledue' and place.get('siteBuildings')
-        camp = row and row.get('use') == 'campeggio' and place.get('siteBuildings')
+        camp = place.get('siteBuildings') if place.get('grounds') or row and row.get('use') == 'campeggio' else None
         club = ref == 'valledue' and not garden_view
         station = not building and place['kind'] == 'lift' and data['id'] == 'borgata'
+        marker = 'n3469636074v4' in place['source']
+        olympic = 'Stadio del Trampolino' in place.get('aliases', [])
+        if ref in FACADES and not sign:
+            a, b, depth, above = FACADES[ref]
+            sign = {'wall': [a, b], 'distance': depth, 'aim': above}
         if garden_view:
             # Retain the registered civic pin on the west block. The
             # opposite pavement looks up at the shared courtyard instead.
@@ -172,6 +194,15 @@ def visits(data, shapes):
             show = 21
         if club or station:
             show = 24
+        if place.get('grounds'):
+            show = 17 if place['grounds'] == 'resort' else 10
+        if marker:
+            show = 17.1
+        if olympic:
+            # Frame both jumps from beside the lower access road, facing
+            # up the two landing slopes. Avoid a visit on the inrun itself.
+            pin = g.Point(4636,-5286)
+            show = 85
         best = None
         # Prefer the actual street side for a point, a visible broad side
         # for a mapped complex. Do not offer an arrival through another roof.
@@ -179,11 +210,15 @@ def visits(data, shapes):
         if camp:
             # A street view of the outer cabins. Never place the guest
             # inside the private rows just to get close to the map pin.
-            sample = g.union_all([shapes[i] for i in camp])
+            sample = g.union_all([shapes[i] for i in camp if not data['buildings'][i]['model'].get('landmark')])
         candidates = stops.query(sample, predicate='dwithin', distance=show + 13)
         for n in candidates:
             q = stops.geometries[n]
-            if sign:
+            if olympic:
+                target = pin
+                if q.x > 4620 or q.y > -5330 or abs((pin.x-q.x)-(pin.y-q.y)) > 36:
+                    continue
+            elif sign:
                 target = pin
                 cosine = ((q.x - pin.x) * face[0] + (q.y - pin.y) * face[1]) / max(0.01, q.distance(pin))
                 if cosine < 0.35:
@@ -262,6 +297,17 @@ def visits(data, shapes):
             if ref == 'nest' and q.x > -362:
                 continue
             cost = abs(reach - show) * 0.72 + high[n] * 11 + target.distance(pin) * (0.21 if wide else 1.0)
+            if sign and data['id'] != 'sestriere' and data['id'] != 'borgata':
+                # An unobstructed eye line at the stop can still put the
+                # chase camera inside a building on the opposite corner.
+                camera = offset((q.x, q.y), math.atan2(target.x - q.x, target.y - q.y), -4.36)
+                corridor = g.LineString([q, camera]).buffer(0.51)
+                if len(sites.query(corridor, predicate='intersects')):
+                    cost += 32
+                if len(objects.query(corridor, predicate='intersects')):
+                    cost += 5
+            if place.get('grounds'):
+                cost -= target.distance(pin) * 0.94
             if sign:
                 cost += 12.5 * (1 - cosine)
             elif not street[n] and place['kind'] != 'church':
@@ -279,7 +325,13 @@ def visits(data, shapes):
             if best is not None and cost >= best[0]:
                 continue
             aim = max(2.25, min(14, m.get('eave', 0) - levels[n]) * 0.49) if wide else 2.35
-            if sign:
+            if place.get('grounds') == 'resort':
+                aim = 3.83
+            if marker:
+                aim = 6.7
+            if olympic:
+                aim = 29.7
+            elif sign:
                 aim = sign['aim']
             elif towers:
                 aim = min(21, towers[0]['floors'] * towers[0]['pitch'] * 0.47)

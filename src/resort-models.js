@@ -62,6 +62,7 @@ function disposeTransientScene(scene) {
 // and texture restoration must request the rebuilt forest on a return visit.
 const winterTrees = new Set(['spruce.glb', 'fir.glb', 'peccio.glb', 'cembra.glb', 'larice.glb'])
 export function modelURL(file) {
+  if (file === 'towns/arredo.glb' || file === 'towns/campi.glb') return './' + file + '?v=42'
   return './' + file + (winterTrees.has(file) ? '?v=40' : '')
 }
 

@@ -486,7 +486,9 @@ export function woodland(scene, terrain, houses = [], contacts = [], art = {}) {
             if (Math.abs(X - x) > 1470 || Math.abs(Z - z) > 1470 || terrain.liftClear?.(X, Z)) continue
             let hs = (Math.imul(X * 10, 434281) ^ Math.imul(Z * 10, 224957)) | 0
             hs = (Math.imul(hs, 1664525) + 1013904223) | 0
-            if ((hs >>> 0) / 4294967296 > 0.18) {
+            // In the surveyed region the gardens and canopy grid already
+            // supply trees, including their physical contacts.
+            if ((terrain.woodland?.(X, Z) ?? -1) < 0 && (hs >>> 0) / 4294967296 > 0.18) {
               hs = (Math.imul(hs, 1664525) + 1013904223) | 0
               const a = ((hs >>> 0) / 4294967296) * Math.PI * 2,
                 r = 5 + Math.max(w, d) * 0.57

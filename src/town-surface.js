@@ -38,8 +38,8 @@ function setts() {
 // squares, parking aprons, ski paths and the side of a steep bank.
 // Fitted driving lanes still have their own grade, rails and tyre tracks.
 export function townGround(towns, detail, powder) {
-  const { grid, samples, width, height, bias, stride, pad, slot } = towns
-  const lookup = new T.DataTexture(grid, 256, 256, T.RGFormat)
+  const { grid, samples, width, height, bias, stride, pad, slot, edge } = towns
+  const lookup = new T.DataTexture(grid, edge, edge, T.RGBAFormat)
   const mask = new T.DataTexture(samples, width, height, T.RedFormat)
   mask.minFilter = mask.magFilter = T.LinearFilter
   lookup.needsUpdate = mask.needsUpdate = true
@@ -48,10 +48,12 @@ export function townGround(towns, detail, powder) {
     .floor()
     .add(vec2(...bias))
     .add(0.5)
-    .div(256)
-  const origin = texture(lookup, cell).rg.mul(255).round().mul(slot)
-  const uv = origin.add(q.fract().mul(stride)).add(pad).div(vec2(width, height))
-  const amount = texture(mask, uv).r
+    .div(edge)
+  const pages = texture(lookup, cell).mul(255).round().mul(slot)
+  const offset = q.fract().mul(stride).add(pad)
+  const read = (page) => texture(mask, page.add(offset).div(vec2(width, height))).r
+  const amount = read(pages.rg)
+  const water = read(pages.ba)
   const path = amount.smoothstep(0.13, 0.43)
   const grit = detail.r.mul(0.21).add(powder.g.mul(0.235)).sub(0.21)
   const cleared = amount.add(grit).smoothstep(0.36, 0.86)
@@ -63,5 +65,17 @@ export function townGround(towns, detail, powder) {
   const frost = grit.add(detail.b.mul(0.12)).smoothstep(0.15, 0.31)
   const laid = mix(stone, vec3(0.56, 0.585, 0.61), frost)
   const road = mix(tone, laid, amount.smoothstep(0.919, 0.985))
-  return (floor) => mix(floor, road, path.mul(0.91))
+  // The bed follows the relief, including valley bends, without a
+  // second surface floating above the snow. Use blue ice on reservoirs,
+  // darker cobbles and broken shelf ice on the narrower river channels.
+  // Road and bridge decking always takes precedence.
+  const bed = mix(vec3(0.048, 0.113, 0.138), vec3(0.08, 0.125, 0.14), detail.g)
+  const still = mix(vec3(0.18, 0.31, 0.38), vec3(0.44, 0.59, 0.66), powder.b)
+  const shards = powder.g.mul(0.53).add(detail.g.mul(0.35)).add(detail.r.mul(0.12))
+  const ice = mix(still, bed, water.smoothstep(0.75, 0.96))
+  const ripple = mix(ice, vec3(0.62, 0.73, 0.77), shards.smoothstep(0.58, 0.74))
+  const margin = water.add(grit.mul(0.25)).smoothstep(0.04, 0.225)
+  const groomed = vec3(0.8, 0.867, 0.92).mul(powder.g.mul(0.21).add(0.83))
+  const valley = mix(groomed, ripple, water.add(grit.mul(0.42)).smoothstep(0.335, 0.629))
+  return (floor) => mix(mix(floor, valley, margin), road, path.mul(0.91))
 }

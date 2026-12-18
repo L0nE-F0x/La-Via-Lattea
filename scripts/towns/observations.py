@@ -9,8 +9,12 @@ import math
 
 import numpy as np
 from operators import UAPPALA, NEST, PRINCIPI, GRAND
-from references import DIOCESE
+from cesana import MUNICIPIO, PARISH, FRAITEVE, CHABERTON
+from references import DIOCESE, ASSUNTA, OLYMPIC_GROUND
 from inventory import number, mapped
+from sauze import TORRE, PARISH as SAUZE_PARISH, FRESCO, PIAZZA as ASSIETTA, LODGE, K2, CAPRICORNO, CHEZ, MARTIN
+from valley_guide import PASSET, GOFREE_DINING
+from montgenevre import PAGES as MONTGENEVRE, SOHO
 
 
 @dataclass(frozen=True)
@@ -69,6 +73,90 @@ CHISONETTO = 'https://www.jetcamp.com/nl/italie/camping-chisonetto/'
 # Estimated visible storeys of the street wing and roof above that wing.
 # The tall drums at three complexes have their own massing and survey.
 SITES = {
+    '001259/edifc/969': Observation(
+        FRESCO, 1, 'gabled', 'chapel', 'f0dbb6', '2026-12-18','antonio',eave=4.62,pitch=0.463
+    ),
+    '001259/edifc/966': Observation(
+        CHEZ+'gallery', 2, 'gabled', 'masonry', 'd0a676', '2026-12-18','cheznous',eave=5.42,pitch=0.49
+    ),
+    '001259/edifc/691': Observation(
+        MARTIN, 3, 'gabled', 'hotel', 'edc777', '2026-12-18',eave=8.71,pitch=0.464
+    ),
+    '001259/edifc/198': Observation(
+        ASSIETTA, 4, 'gabled', 'hotel', 'f7f0da', '2026-12-18','assietta',eave=12.76,pitch=0.471
+    ),
+    '001259/edifc/192': Observation(
+        K2, 6, 'flat', 'modern', 'c7b6a4', '2026-12-18',eave=17.99
+    ),
+    '001259/edifc/925': Observation(
+        LODGE, 4, 'flat', 'modern', 'fbefe5', '2026-12-18','chabertonlodge',eave=13.96
+    ),
+    '001259/edifc/956': Observation(
+        CAPRICORNO+'orsa-maggiore-cafe/', 3, 'gabled', 'timber', '643622', '2026-12-18','capricorno',eave=7.03,pitch=0.48
+    ),
+    '001259/edifc/924': Observation(
+        TORRE, 10, 'flat', 'modern', 'fcfaf6', '2026-12-18','latorre',eave=31.82
+    ),
+    '001259/edifc/951': Observation(
+        SAUZE_PARISH, 2, 'gabled', 'chapel', 'edd7ad', '2026-12-18','sauzeparish',eave=6.36,pitch=0.531
+    ),
+    '001074/edifc/1738': Observation(
+        PARISH, 3, 'gabled', 'chapel', 'e3c69b', '2026-12-18','battista',eave=8.07,pitch=0.49
+    ),
+    '001074/edifc/1750': Observation(
+        MUNICIPIO, 3, 'hipped', 'stucco', 'f0daae', '2026-12-18','palazzocesana',eave=10.74,pitch=0.45
+    ),
+    '001074/edifc/1734': Observation(
+        FRAITEVE, 5, 'gabled', 'hotel', 'e9dfd4', '2026-12-18', eave=13.53, pitch=0.38
+    ),
+    '001074/edifc/1742': Observation(
+        CHABERTON, 4, 'hipped', 'hotel', 'dbbc97', '2026-12-18', eave=12.32,pitch=0.32
+    ),
+    'BATIMENT0000000315090587': Observation(
+        MONTGENEVRE['church'], 3, 'gabled', 'chapel', 'd9c8a3', '2026-12-18','maurice',eave=8.85,pitch=0.56
+    ),
+    'BATIMENT0000000315091205': Observation(
+        MONTGENEVRE['793684'], 1, 'gabled', 'chapel', 'c8b298', '2026-12-18','saintroch',eave=4.18,pitch=0.58
+    ),
+    'BATIMENT0000000315090678': Observation(
+        MONTGENEVRE['793531'], 1, 'gabled', 'chapel', 'f2ebdc', '2026-12-18','douleurs',eave=4.02,pitch=0.66
+    ),
+    'BATIMENT0000000075664137': Observation(
+        MONTGENEVRE['791886'], 1, 'gabled', 'chapel', 'edded0', '2026-12-18','sainteanne',eave=3.68,pitch=0.58
+    ),
+    'BATIMENT0000000351626304': Observation(
+        SOHO, 2, 'flat', 'modern', 'be956b', '2026-12-18', 'durancia',eave=8.86
+    ),
+    'BATIMENT0000002000461237': Observation(
+        SOHO, 1, 'flat', 'modern', 'ccc3b2', '2026-12-18',eave=3.27
+    ),
+    'BATIMENT0000000332442597': Observation(
+        MONTGENEVRE['226275'],5,'gabled','meleze','e6d1b6','2026-12-18',eave=15.77,pitch=0.355
+    ),
+    '001201/edifc/175': Observation(
+        PASSET, 3, 'gabled', 'hotel', 'fae6c7', '2026-12-18', 'passethotel', eave=8.07, pitch=0.39
+    ),
+    '001201/edifc/81': Observation(
+        GOFREE_DINING, 2, 'gabled', 'stucco', 'f4d790', '2026-12-18', 'gofree', eave=5.76, pitch=0.56
+    ),
+    '001201/edifc/22': Observation(
+        OLYMPIC_GROUND, 3, 'flat','modern','cbc4b4','2026-12-18','olimpico',eave=8.6
+    ),
+    'w972829256v1': Observation(
+        OLYMPIC_GROUND, 4,'flat','modern','9c7146','2026-12-18',eave=13.1
+    ),
+    '001201/edi_min/41': Observation(
+        OLYMPIC_GROUND, 2, 'flat','modern','936e49','2026-12-18',eave=6.5
+    ),
+    '001201/edi_min/31': Observation(
+        OLYMPIC_GROUND, 3, 'flat','modern','936e49','2026-12-18',eave=9.6
+    ),
+    '001201/edi_min/30': Observation(
+        OLYMPIC_GROUND, 2,'flat','modern','a68a72','2026-12-18',eave=5.7
+    ),
+    '001201/edifc/1167': Observation(
+        ASSUNTA, 3, 'gabled', 'chapel', 'f5efe1', '2026-12-18', 'assunta', eave=8.27, pitch=0.46
+    ),
     '001263/edifc/143': Observation(
         CAPRET, 1, 'gabled', 'stucco', 'f9f7ef', '2026-12-18', 'capret', eave=3.887, pitch=0.367
     ),

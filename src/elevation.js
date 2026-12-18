@@ -1,5 +1,5 @@
 // The atlas uses local metres east and south of 6.88 E, 44.96 N.
-const width = 3840,
+const width = 4224,
   rows = 3456
 export const detailBytes = width * rows * 2
 const west = -14720,
@@ -12,7 +12,7 @@ export function decodeElevationBuffers(grid, fine) {
   if (grid.length !== 2048 * 2048 || fine.byteLength !== detailBytes)
     throw Error('Invalid terrain dimensions')
   for (let i = 1; i < grid.length; i++) grid[i] += grid[i - 1]
-  // Precompute x-axis 24 m grid indices & fractions once (hoisted from 13.27M cells).
+  // Reuse the 24 m grid indices and fractions across every row.
   const xIdx = new Int32Array(width)
   const xFrac = new Float64Array(width)
   for (let i = 0; i < width; i++) {

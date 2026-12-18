@@ -24,10 +24,12 @@ function path(lines, closed = false) {
 }
 
 function geometry(data) {
+  const water = path((data.water ?? []).flatMap(w => w.rings), true)
   const blocks = new Path2D(),
     garages = new Path2D(),
     sports = new Path2D(),
     stations = new Path2D()
+  for (const hill of data.jumpHills ?? []) sports.addPath(path([hill.strip], true))
   for (const site of data.sports ?? []) sports.addPath(path(site.court, true))
   for (const b of data.buildings) {
     if (!b.model && !b.station) continue
@@ -64,6 +66,7 @@ function geometry(data) {
   }
   for (const court of data.forecourts ?? []) squares.addPath(path(court.rings, true))
   return {
+    water,
     blocks,
     garages,
     sports,
@@ -106,6 +109,7 @@ function plan(c, shapes, selected, scale) {
   const line = (p, col, w) => shape(c, p, null, col, w)
   const min = (n, w = 1.5) => Math.max(n, w * pixel)
   c.lineJoin = c.lineCap = 'round'
+  shape(c, shapes.water, '#12658f', '#49accc', 0.75 * pixel)
   shape(c, shapes.asphalt, '#627f92')
   shape(c, shapes.squares, '#42716f')
   shape(c, shapes.sports, '#166d8d', '#72c8d7', 0.85 * pixel)

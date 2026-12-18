@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs'
 import { Vector3, Matrix4 } from 'three'
 import { decodeTowns } from '../src/town-field.js'
 import { placement } from '../src/town-kits.js'
+import { riverCrossings } from '../src/town-bridges.js'
 import { courtRuns, courtFence } from '../src/town-courts.js'
 import { slideBox } from '../src/contacts.js'
 import { onFace } from '../src/town-massing.js'
@@ -123,7 +124,15 @@ test('sports gates admit a walker to the fitted padel court and every wire panel
   const walk = data.places.find((q) => q.sports)
   const used = new Set()
   const ground = (x, z) => 1800 + x * 0.02 - z * 0.03
-  for (const f of fences) {
+  const edges = atlas.districts.flatMap((d) => {
+    const district = JSON.parse(readFileSync('public/towns/' + d.id + '.json'))
+    assert.deepEqual(
+      d.edges,
+      (district.edges ?? []).flatMap((e) => e.panels),
+    )
+    return courtRuns({ fences: d.edges })
+  })
+  for (const f of fences.concat(edges)) {
     assert(!slideBox([...walk.walk.p], f.box, 0.55))
     const draw = {
       show({ name, matrix }, asset) {
@@ -145,4 +154,62 @@ test('sports gates admit a walker to the fitted padel court and every wire panel
   assert.deepEqual(used, files)
   for (let u = 0; u <= 9; u += 0.25) assert(!fences.some((f) => slideBox([X + u, Z], f.box, 0.62)))
   assert(fences.some((f) => slideBox([Math.max(...ax), Z + 5], f.box, 0.48)))
+})
+
+test('a stone deck carries the walker across the Via Roma channel on the visible surface', () => {
+  const data = JSON.parse(readFileSync('public/towns/cesana.json'))
+  const town = atlas.districts.find((d) => d.id === 'cesana')
+  const spans = data.edges.filter((e) => e.kind === 'bridge')
+  assert.deepEqual(
+    town.bridges,
+    spans.map((e) => [...e.deck, e.surface]),
+  )
+  const bridge = spans.find((e) => Object.keys(e.source).some((k) => k.startsWith('w197666035v')))
+  const [cx, cz, w, d, a] = bridge.deck
+  const at = (u, v = 0) => [cx + Math.cos(a) * u + Math.sin(a) * v, cz - Math.sin(a) * u + Math.cos(a) * v]
+  const bank = (x, z) => 1338 + Math.min(4, Math.hypot(x - cx, z - cz) * 0.4)
+  const result = riverCrossings(null, { districts: [town] }, bank)
+  const center = result.floor(cx, cz)
+  assert(center > 1342 && center < 1342.15)
+  assert.equal(result.floor(...at(0, d)), -Infinity)
+  for (let i = -w / 2; i <= w / 2; i += 0.3) {
+    const q = at(i)
+    assert(Math.abs(result.floor(...q) - center) < 0.001)
+    assert(!bridge.panels.some((p) => slideBox([...q], p, 0.52)))
+  }
+  const drawn = []
+  const decks = riverCrossings(
+    {
+      add(m) {
+        drawn.push(m)
+      },
+    },
+    { districts: [town] },
+    bank,
+  )
+  decks.focus(cx, cz)
+  const surface = drawn.find((m) => m.position.x === cx && m.position.z === cz)
+  assert(surface?.visible && surface.castShadow)
+  assert(atlas.water(cx, cz) > 0 && atlas.sample(cx, cz) < 32)
+  assert(surface.geometry.attributes.position.count > 100)
+  decks.focus(cx + 1000, cz)
+  assert(!surface.visible)
+  surface.geometry.dispose()
+})
+
+test('the stand grid shares mountain coordinates and keeps ski clearances at every density', async () => {
+  const { decodeWoodland, crownShade, woodlandBytes } = await import('../src/woodland.js')
+  const data = new Uint8Array(gunzipSync(readFileSync('public/woodland.vl')))
+  assert.equal(data.byteLength, woodlandBytes)
+  const stand = decodeWoodland(data.buffer)
+  assert.throws(() => decodeWoodland(data.subarray(1)))
+  assert.equal(stand(-15000.01, 0), -1)
+  assert.equal(stand(6504, 0), -1)
+  assert.equal(stand(-14996, -9596), data[0])
+  const i = data.findIndex((v, i) => i > 400000 && (v & 7) > 4)
+  assert(i > 0)
+  assert.equal(stand((i % 2688) * 8 - 14996, Math.floor(i / 2688) * 8 - 9596), data[i])
+  assert(crownShade(0, data[i]) > 0)
+  for (let byte = 0; byte < 256; byte++) assert.equal(crownShade(2, byte), 0)
+  assert.equal(crownShade(0.5, -1), 0.5)
 })

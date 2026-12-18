@@ -5,17 +5,30 @@ unnamed map shape. The expressions are assertions on archived sources.
 If the name or the address disappears, stop instead of placing a stale sign.
 """
 
-from dataclasses import dataclass
 from functools import lru_cache
 import re
 from urllib.parse import urlparse
 
 from operators import EATING
+import valley_guide
+import cesana
+import sauze
+from valley_guide import Record
 
 DIOCESE = 'https://chieseitaliane.chiesacattolica.it/chieseitaliane/AccessoEsterno.do?codice=83064&mode=daPortaleOA&tipo=auto'
 TICKETS = 'https://www.trenitalia.com/it/i-partner/comprensorio-sciistico-vialattea.html'
 TORINO = 'https://turismotorino.org/it/visita/'
+ASSUNTA = (
+    'https://www.comune.pragelato.to.it/it-it/vivere-il-comune/cosa-vedere/'
+    'chiesa-di-santa-maria-assunta-42989-1-abeab113f2bcca81d3230ade8d6a0bfe'
+)
+OLYMPIC_GROUND = 'https://www.promozioneacciaio.it/realizzazioni/trampolini-to-2006/'
 PAGES = {
+    **valley_guide.PAGES,
+    **cesana.PAGES,
+    **sauze.PAGES,
+    'pr-olympic': OLYMPIC_GROUND,
+    'pr-church': ASSUNTA,
     'ses-stay': 'https://sestriere.it/dove-dormire/',
     'ses-eat': EATING,
     'bg-valle': 'https://www.casadaprivato.it/case-vacanza/condominio-valleverde-torino-384773',
@@ -29,17 +42,6 @@ PAGES = {
     'visitazione': DIOCESE,
     'vl-casse': TICKETS,
 }
-
-
-@dataclass(frozen=True)
-class Record:
-    page: str
-    name: str
-    kind: str
-    address: str = ''
-    site: str = ''
-    note: str = ''
-    preferred: bool = False
 
 
 BORGATA = (
@@ -90,7 +92,14 @@ BORGATA = (
     ),
 )
 
-BY_TOWN = {'borgata': BORGATA}
+PRAGELATO = (
+    *valley_guide.PRAGELATO,
+    Record('pr-olympic','Trampolini olimpici','landmark',site='w247121452',
+           note='Torino 2006 stadium, historic jumps shown as scenery only'),
+    Record('pr-church', 'Chiesa di Santa Maria Assunta', 'church', site='w144008725'),
+)
+
+BY_TOWN = {'sauze':sauze.SAUZE,'jouvenceaux':sauze.JOUVENCEAUX, 'cesana': cesana.CESANA, 'borgata': BORGATA, 'pragelato': PRAGELATO}
 
 
 def facts(root, town, html):
@@ -99,12 +108,26 @@ def facts(root, town, html):
         doc, day = html(root, page, PAGES[page])
         return ' '.join(doc.get_text(' ', strip=True).split()), day
 
+    if town in ('sauze','jouvenceaux'):
+        yield from sauze.listings(root,town,html)
     for entry in BY_TOWN.get(town, ()):
         url = PAGES[entry.page]
         text, day = read(entry.page)
         title = re.search(entry.name, text, re.I)
         addr = re.search(entry.address + r'\b', text, re.I) if entry.address else None
+        if entry.span and entry.address:
+            pair = re.search(
+                rf'(?:{entry.name}).{{0,{entry.span}}}?(?P<address>{entry.address})\b', text, re.I
+            )
+            if not pair:
+                raise ValueError(f'Recheck {entry.label} and {entry.address} on {url}')
+            address = pair['address']
+        else:
+            address = addr[0] if addr else ''
         if not title or (entry.address and not addr):
             raise ValueError('Recheck ' + entry.name + ' on ' + url)
         slug = urlparse(url).hostname.removeprefix('www.') + '/' + entry.page
-        yield entry, title[0], addr[0] if addr else '', url, slug, day
+        address = re.sub(r'^V\. ', 'Via ', address)
+        if entry.operator:
+            slug = 'operator/' + entry.page.removeprefix('operator-')
+        yield entry, entry.label or title[0], address, url, slug, day
