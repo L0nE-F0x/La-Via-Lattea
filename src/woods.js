@@ -1,6 +1,6 @@
 import * as T from 'three/webgpu'
 import { grainTile, relief } from './surface-detail.js'
-import { loadModel } from './resort-models.js'
+import { loadModel, modelURL } from './resort-models.js'
 import { playerRadius } from './contacts.js'
 import { forest, kinds, nearStructure, species } from './forest.js'
 import { conifer, trunk } from './conifers.js'
@@ -304,7 +304,7 @@ export function woodland(scene, terrain, houses = [], contacts = [], art = {}) {
       const restore = () => {
         if (!restoring) {
           restoring = getLoader()
-            .then((loader) => loader.loadAsync('./' + file))
+            .then((loader) => loader.loadAsync(modelURL(file)))
             .then(({ scene: fresh }) => {
               const freshMat = fresh?.getObjectByProperty('isMesh', true)?.material
               if (!freshMat) return
@@ -328,7 +328,7 @@ export function woodland(scene, terrain, houses = [], contacts = [], art = {}) {
     const treeTask = (file) => async () => {
       if (!available.has(file)) return
       const loader = await getLoader()
-      const { scene: model } = await loader.loadAsync('./' + file)
+      const { scene: model } = await loader.loadAsync(modelURL(file))
       releaseTreeMaps(file, model)
       sculpt(artMap[file.replace('.glb', '')], model)
     }

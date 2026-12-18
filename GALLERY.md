@@ -2,6 +2,12 @@
 
 [Play on Netlify](https://la-via-lattea.netlify.app/) · These browser captures show builds on this branch, which can be ahead of the live game. Open any picture for the full view.
 
+## 40 · Down to Borgata
+
+<a href="public/progress/40/borgata-aerial-before.webp"><img width="49%" src="public/progress/40/borgata-aerial-before.webp" alt="Borgata before the new survey" /></a> <a href="public/progress/40/borgata-aerial.webp"><img width="49%" src="public/progress/40/borgata-aerial.webp" alt="Borgata from the same camera with the village, campsite and Valleverde" /></a>
+
+[Drag the dividers](https://la-via-lattea.netlify.app/progress/#checkpoint-40) to compare the towns and the descent on Kandahar Agnelli. For more, see the [playtest notes](docs/OVERNIGHT_REPORT.md).
+
 ## 37 · Timber, snow and stone
 
 <a href="public/progress/37/before.webp"><img width="49%" src="public/progress/37/before.webp" alt="Before · Flat brown stair ends at La Tana della Volpe" /></a> <a href="public/progress/37/timber.webp"><img width="49%" src="public/progress/37/timber.webp" alt="After · Larch boards, grain and bolted bracing from the same spot" /></a>

@@ -58,10 +58,17 @@ function disposeTransientScene(scene) {
   for (const m of materials) m.dispose()
 }
 
+// Netlify caches unversioned models for a week. Both the original loader
+// and texture restoration must request the rebuilt forest on a return visit.
+const winterTrees = new Set(['spruce.glb', 'fir.glb', 'peccio.glb', 'cembra.glb', 'larice.glb'])
+export function modelURL(file) {
+  return './' + file + (winterTrees.has(file) ? '?v=40' : '')
+}
+
 // A .vlm is a self-contained GLB with lossless compression. These are
 // local assets. A failed fetch leaves the same game shell as a missing GLB.
 export async function readModel(asset) {
-  if (!asset.endsWith('.vlm')) return (await getGLTFLoader()).loadAsync('./' + asset + '.glb')
+  if (!asset.endsWith('.vlm')) return (await getGLTFLoader()).loadAsync(modelURL(asset + '.glb'))
   const [loader, file] = await Promise.all([getGLTFLoader(), fetch('./' + asset)])
   if (!file.ok) throw Error('Missing ' + asset)
   const data = await new Response(file.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()

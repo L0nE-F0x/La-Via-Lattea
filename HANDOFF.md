@@ -1,6 +1,14 @@
-# Via Lattea handoff · 17 December 2026
+# Via Lattea handoff · 18 December 2026
 
-## Start here · Checkpoint 37
+## Start here · Checkpoint 40
+
+[Play Via Lattea](https://la-via-lattea.netlify.app/) · [Before and after](https://la-via-lattea.netlify.app/progress/#checkpoint-40) · [Playtest report](docs/OVERNIGHT_REPORT.md) · [Survey coverage](docs/TOWN_COVERAGE.md) · [Data and rebuild notes](docs/TOWN_SURVEY.md)
+
+The owner asked to pause here for playtesting. Checkpoints 38 and 39 brought mobile performance work and the installable game. Checkpoint 40 keeps both, adds the faster board in `1aae27f` and completes the first survey passes in Sestriere and Borgata. Seven other towns have an audit and baseline pictures only. Pragelato would come next when work resumes. Keep business estimates separate from playable rooms and preserve existing trip and save identifiers.
+
+Try **Plan a trip → Streets → Borgata → Visitazione → Walk nearby**, then use the same search for **Il Capret**. From **Piste map → Pistes** ride the longer **Kandahar Agnelli**. Tuck down the steep section and check the runout. Use **Settings → Ride motion → Reduced** for a steady field of view.
+
+## Earlier stops · Checkpoint 37
 
 [Play Via Lattea](https://la-via-lattea.netlify.app/) · [Latest gameplay gallery](https://la-via-lattea.netlify.app/progress/#checkpoint-37) · [Phase 7 walkthrough](docs/phase7/README.md)
 
@@ -30,7 +38,7 @@ The goal is a browser-playable ski holiday across all nine Via Lattea bases, fro
 | 4 · A living resort | **Live** · checkpoint 28 | Follow a guest on foot, in line, on the lift and down to a café at each of nine bases. Visit each village’s landmark, pass cars and shuttles on the road and follow an evening grooming shift. |
 | 5 · A ski holiday that carries over | **Pilot live** · checkpoint 29 | Sestriere trip planner, real provider links, model forecast, nine street maps, guided town drive, playable rentals and lesson, hotel, energy, wallet and journal. Remaining work is in the [pilot notes](docs/phase5/README.md). |
 | 6 · Multiplayer | **Deferred** | Once the solo holiday works, explore a small private group riding together. Prove joining, leaving and reconnecting on one run before expanding. |
-| 7 · Digital resort | **Surface detail** · checkpoint 37 | Mountain arrivals, free driving and parking, a walk to Cit Roc, homes and apartments in Sestriere and Pragelato, groceries and picnics. Extend the playable streets and ground surveys town by town. |
+| 7 · Digital resort | **Two town surveys** · checkpoint 40 | Mountain arrivals, free driving and parking, a walk to Cit Roc, homes and apartments in Sestriere and Pragelato, groceries and picnics. Extend the playable streets and ground surveys town by town. |
 
 ### Geographic detail and commercial integrations
 
