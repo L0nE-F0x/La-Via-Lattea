@@ -21,6 +21,27 @@ from typology import ground
 from valleverde import details
 
 
+def piste_board(area, bounds):
+    """Small local trail diagram. Draw from the same OSM lines the player skis."""
+    atlas = json.loads((OUT.parent / 'atlas.json').read_text())
+    clip = g.box(*bounds)
+    x, z, x1, z1 = bounds
+    layers = []
+    for key in ('runs', 'lifts'):
+        for route in atlas[key]:
+            if route['area'] != area or route['name'] == 'Link':
+                continue
+            for line in g.get_parts(g.LineString(route['p']).intersection(clip)):
+                if line.length < 95:
+                    continue
+                path = [
+                    (round((u - x) / (x1 - x), 4), round((v - z) / (z1 - z), 4))
+                    for u, v in line.simplify(64).coords
+                ]
+                layers.append([route.get('diff', 4), path])
+    return layers
+
+
 def sculpt(town, script, names):
     quantize = runpy.run_path('scripts/quantize-glbs.py')['quantize_glb']
     data = json.loads((OUT / (town + '.json')).read_text())
@@ -56,6 +77,8 @@ def sculpt(town, script, names):
                 bounds=g.Polygon(ring).bounds,
             )
             chosen[key]['detail'] = details(data, chosen[key])
+            if key == 'cassabg':
+                chosen[key]['detail']['board'] = piste_board(data['area'], [197, -1210, 3041, 823])
         assert chosen and set(names) <= set(chosen)
         write(folder / 'sites.json', chosen)
         subprocess.run(

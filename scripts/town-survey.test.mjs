@@ -13,7 +13,7 @@ import { createSnowSurface } from '../src/snow-surface.js'
 import { point, prepare } from '../src/routes.js'
 import { promenade } from '../src/sestriere-centre.js'
 import { decodeTowns } from '../src/town-field.js'
-import { bayLayout, bounds, districtPlan, onFace } from '../src/town-massing.js'
+import { atKiosk, bayLayout, bounds, districtPlan, onFace } from '../src/town-massing.js'
 
 const read = (path) => JSON.parse(readFileSync('public/' + path, 'utf8'))
 const atlas = read('atlas.json')
@@ -23,6 +23,24 @@ const lines = liftLines(atlas, ground)
 const bytes = new Uint8Array(gunzipSync(readFileSync('public/towns/districts.vl')))
 const sample = decodeTowns(bytes.buffer)
 const plan = districtPlan(sample, atlas.quarter, lines)
+
+test('the smart point accepts a walk-up sale only from the front of the covered recess', () => {
+  const q = read('towns/borgata.json').places.find((q) => q.name === 'Cassa Borgata')
+  assert.equal(q.machine.announced, '2024-01-12')
+  assert(q.machine.estimated.includes('position'))
+  const box = plan.kiosks.find((b) => b[0] === q.machine.box[0])
+  assert.deepEqual(box, q.machine.box)
+  assert(plan.footprints.includes(box))
+  assert(atKiosk(plan.kiosks, q.walk.p))
+  assert(!plan.walls.some((b) => slideBox([...q.walk.p], b, 0.47)))
+  const [x, z, , , yaw] = box
+  const c = Math.cos(yaw),
+    s = Math.sin(yaw)
+  assert(atKiosk(plan.kiosks, [x + s, z + c]))
+  assert(!atKiosk(plan.kiosks, [x - s, z - c]))
+  assert(!atKiosk(plan.kiosks, [x + s - c * 2, z + c + s * 2]))
+  assert(!atKiosk([], q.walk.p))
+})
 
 test('truncated towns cannot create phantom collisions, the base town still works offline', () => {
   assert.throws(() => decodeTowns(bytes.buffer.slice(0, -4)), /Incomplete/)

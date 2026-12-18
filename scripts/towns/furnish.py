@@ -143,6 +143,8 @@ def restrictions(data, shapes, walking=False):
             d = rooms.get(index, d)
             keep.append(g.LineString([d['wall'], offset(d['wall'], d['yaw'], 4.2)]).buffer(1.74))
     for q in data['places']:
+        if q.get('machine'):
+            keep.append(footprint(q['machine']['box']))
         f = q.get('front')
         if not f:
             continue
@@ -451,14 +453,20 @@ def plan(data, shapes, extra_people=True):
                 continue
             obj, poly, pad, _ = candidates[i]
             p = obj['p']
-            if any(pad.intersects(overlaps[j]) for j in occupied.get((int(p[0] // 8), int(p[1] // 8)), ())):
+            if any(
+                pad.intersects(overlaps[j]) for j in occupied.get((int(p[0] // 8), int(p[1] // 8)), ())
+            ):
                 continue
             model = obj['asset']
             car = model in CARS
             heights = terrain[i]
             slope = max(0.4, math.hypot(*SIZE[model]))
             if (heights.max() - heights.min()) / slope > (
-                0.117 if car else 0.41 if model in ('Lampione', 'Fermata', 'panchina', 'Bandiera') else 0.19
+                0.117
+                if car
+                else 0.41
+                if model in ('Lampione', 'Fermata', 'panchina', 'Bandiera')
+                else 0.19
             ):
                 continue
             a, b, c, d, h = heights

@@ -190,7 +190,7 @@ def dimensions(b, candidates, y, town):
     if pattern:
         result.update(groupReference=pattern, checked='2026-12-17')
     if view:
-        result['photo'] = view.url
+        result['groupReference' if view.group else 'photo'] = view.url
         result['checked'] = view.checked
         if view.landmark:
             result['landmark'] = view.landmark

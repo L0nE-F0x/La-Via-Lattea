@@ -1,4 +1,4 @@
-import { districtPlan } from './town-massing.js'
+import { atKiosk, districtPlan } from './town-massing.js'
 import { agnelli } from './agnelli.js'
 import { townObjects } from './town-objects.js'
 import { townBlocks } from './town-blocks.js'
@@ -595,6 +595,7 @@ export function scenery(view, a, snow, calm = () => false) {
     addCafes,
     lanterns,
     stations: lines.stations,
+    ticketMachine: (p) => atKiosk(plan.kiosks, p),
     traffic,
     buildings: plan.oldUnits,
     roadSurvey: lines.buildings,

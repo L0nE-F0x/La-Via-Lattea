@@ -8,7 +8,9 @@ export function districtPlan(towns, quarter, lines) {
   const blocks = []
   const rings = []
   const parts = []
+  const kiosks = []
   for (const district of towns?.districts ?? []) {
+    kiosks.push(...(district.kiosks ?? []))
     for (const i of district.hides) replaces.add(i)
     const shops = new Map()
     for (const [i, x, z] of district.shops ?? []) {
@@ -39,7 +41,9 @@ export function districtPlan(towns, quarter, lines) {
       for (const wall of elevations(ring)) if (wall[2] > 0.025) walls.push(wall)
     }
   }
+  walls.push(...kiosks)
   return {
+    kiosks,
     original: sestriere ? original : null,
     replaces,
     oldUnits,
@@ -52,6 +56,21 @@ export function districtPlan(towns, quarter, lines) {
     footprints: reserved.concat(walls),
     contacts: sestriere ? rings : rings.concat(quarter),
   }
+}
+
+// The reader faces out of its recess. A player beside or behind a wall
+// should never be offered a sale through it.
+export function atKiosk(kiosks, [x, z]) {
+  return kiosks.some(([a, b, width, depth, yaw]) => {
+    const dx = x - a,
+      dz = z - b
+    if (dx * dx + dz * dz > 16) return false
+    const c = Math.cos(yaw),
+      s = Math.sin(yaw)
+    const u = c * dx - s * dz,
+      v = s * dx + c * dz - depth / 2
+    return Math.abs(u) < width / 2 + 1.24 && v > 0 && v < 2.86
+  })
 }
 
 export function bounds(block) {

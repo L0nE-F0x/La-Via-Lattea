@@ -16,9 +16,10 @@ import numpy as np
 import shapely as g
 
 from audit import footprint, game, normal
+from clearance import offset
 from coordinates import PROJECT
 from inventory import BUSINESS
-from observations import BANCHETTA, HERMITAGE, PIZZERIA, SCIATORI, SCUOLA, NUBE
+from observations import BANCHETTA, HERMITAGE, PIZZERIA, SCIATORI, SCUOLA, NUBE, SMART_POINTS
 from visits import surface
 
 # Photographic cues for fabric, timber and gold lettering. Original lettering
@@ -286,6 +287,7 @@ def facade_bays(data, hosts, shapes):
 # every name from a matched listing. Failing to match a name requires a
 # new review before rebuilding a sign. Photos only guide its treatment.
 PANELS = {
+    ('cassabg', 'service'): (12, 13, 2.933, 2.01, SMART_POINTS, r'(Cassa Borgata)'),
     ('hermitage', 'stay'): (0, 6, 20.4, 5.86, HERMITAGE, r'Hotel (Hermitage)'),
     ('scuolabg', 'service'): (4, 6, 13.59, 3.546, SCUOLA, r'(Scuola Sci) Sestriere Borgata'),
     ('scuolabg', 'bar'): (4, 6, 10.7, 3.723, SCUOLA, r'(Bar) Scuola Sci Borgata'),
@@ -324,6 +326,25 @@ def signboards(data):
         )
         if (site, q['kind']) in FRAMING:
             q['sign']['frame'] = FRAMING[site, q['kind']]
+        if site == 'cassabg':
+            # Operating service confirmed in the resort announcement of
+            # 12 January 2024. The individual machine position is inferred.
+            row = data['buildings'][q['host']]
+            assert row['ref'] == '001263/edifc/141'
+            r = row.get('modelPolygons', row['polygons'])[0][0]
+            left, right = r[a], r[b]
+            yaw = math.atan2(left[1] - right[1], right[0] - left[0])
+            x, z = [(l + r) / 2 for l, r in zip(left, right)]
+            origin = offset([x, z], yaw, 0.384, -1.714)
+            q['machine'] = dict(
+                box=[*[round(n, 4) for n in origin], 1.197, 0.768, round(yaw, 7)],
+                source=SMART_POINTS,
+                day=model['checked'],
+                announced='2024-01-12',
+                estimated=['position', 'appearance', 'dimensions'],
+            )
+            q['links'].append(SMART_POINTS)
+            q['sign']['frame'] = 0.361
         q['estimated'].extend(('frontage', 'lettering'))
 
 

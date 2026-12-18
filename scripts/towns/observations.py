@@ -24,6 +24,7 @@ class Observation:
     landmark: str = ''
     eave: float = 0
     pitch: float = 0
+    group: bool = False
 
 
 PACIS = (
@@ -61,11 +62,42 @@ TEIT = 'https://teit.it/'
 PIZZERIA = 'https://www.pizzeriaristoranteteit.com/'
 NUBE = 'https://hoescape.com/hotels/nube-d-argento'
 RESIDENCE = 'https://www.dltviaggi.it/it/montagna/piemonte/borgata-sestriere/residence-nube-dargento'
+SMART_POINTS = 'https://www.vialattea.it/news/scopri-i-nuovi-smart-points-vialattea/'
 CHISONETTO = 'https://www.jetcamp.com/nl/italie/camping-chisonetto/'
 
 # Estimated visible storeys of the street wing and roof above that wing.
 # The tall drums at three complexes have their own massing and survey.
 SITES = {
+    # The terminal canopies and individual structures have separate
+    # records. The photographs give only the style of this group. The
+    # service in the recess at the ticket office has a resort source.
+    '001263/edifc/141': Observation(
+        SMART_POINTS, 1, 'flat', 'stucco', 'e7dcca', '2026-12-18', 'cassabg', eave=3.803, group=True
+    ),
+    '001263/edifc/13': Observation(
+        'https://gpsnetwork.it/wp-content/uploads/2018/03/Ski-Passion-2017-2018.pdf#page=58',
+        1,
+        'gabled',
+        'timber',
+        '523527',
+        '2026-12-18',
+        'gabbiotto',
+        eave=2.623,
+        pitch=0.373,
+        group=True,
+    ),
+    '001263/edifc/187': Observation(
+        'https://turismotorino.org/it/visita/cosa-fare-e-vedere/outdoor/seggiovia-nube-dargento/',
+        1,
+        'gabled',
+        'timber',
+        '5f3c2e',
+        '2026-12-18',
+        'casello',
+        eave=3.0,
+        pitch=0.391,
+        group=True,
+    ),
     # Via del Colle. The camping pitches and adjoining amber apartments
     # are district patterns rather than 125 individual photo matches.
     # Three balcony tiers sit between the partly exposed ground floor

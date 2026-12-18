@@ -14,6 +14,8 @@ from sources import digest
 
 
 def overlaps(shapes):
+    if len(shapes) < 2:
+        return []
     indices = g.STRtree(shapes).query(shapes, predicate='intersects').T
     return [(i, j) for i, j in indices if i < j and shapes[i].intersection(shapes[j]).area > 0.01]
 

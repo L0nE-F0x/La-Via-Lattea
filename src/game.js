@@ -2871,6 +2871,9 @@ export async function createGame(a, prefs, ui) {
       } else if (door) {
         interact = 'enter'
         prompt = 'Enter ' + door.name
+      } else if (walking && !pass && world.ticketMachine(p)) {
+        interact = 'pass'
+        prompt = 'Buy a day pass · €65'
       } else if (diner && distance(diner.contact, p) < 2.05) {
         guest = diner
         interact = 'chat'

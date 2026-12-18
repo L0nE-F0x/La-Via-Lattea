@@ -90,6 +90,14 @@ def check(name):
                 assert not len(sites.query(shade, predicate='intersects')), place['name']
             faces.append(panel)
     assert len(faces) == sum(data['coverage']['fronts'].values())
+    for place in data['places']:
+        if machine := place.get('machine'):
+            assert machine['source'] in place['links'] and machine['day'] and machine['estimated']
+            assert place['walk'] and place['sign']
+            pad = footprint(machine['box'])
+            assert pad.distance(shapes[place['host']]) < 0.006
+            assert all(pad.intersection(s).area < 0.001 for s in shapes)
+            faces.append(pad)
     assert not overlaps(faces)
     stops = [q['walk'] for q in data['places'] if 'walk' in q]
     if stops:

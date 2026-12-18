@@ -166,6 +166,19 @@ async function visit(device) {
           await shot('steps')
         }
       }
+      if (expected.machine) {
+        assert.equal(state.pass, false)
+        assert.equal(state.interact, 'pass')
+        if (mobile) await action('interact')
+        else await page.keyboard.press('e')
+        await page.locator('[data-act=purchase]:visible').waitFor({ timeout: 4500 })
+        await shot('offer')
+        await action('purchase')
+        await page.waitForFunction(() => window.viaLattea.state().pass, null, { timeout: 4500 })
+        const paid = await page.evaluate(() => window.viaLattea.state())
+        assert.equal(paid.money, state.money - 65)
+        await shot('paid')
+      }
     }
     assert.deepEqual(fail, [])
   } catch (e) {

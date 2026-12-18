@@ -211,9 +211,9 @@ def bake(books):
             area=data['area'],
             hides=data['replaces'],
             blocks=parcels(data),
+            kiosks=[q['machine']['box'] for q in data['places'] if 'machine' in q],
             rooms=[
-                [r['index'], r['building'], r['host'], *r['wall'], r['yaw']]
-                for r in data.get('rooms', [])
+                [r['index'], r['building'], r['host'], *r['wall'], r['yaw']] for r in data.get('rooms', [])
             ],
             shops=[
                 [

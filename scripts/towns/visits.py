@@ -51,6 +51,14 @@ def pavements(data, *, courts=True):
     # a street or path. These are estimated viewpoints like all the others.
     network = g.STRtree(segments)
     for q in data['places']:
+        if q.get('machine'):
+            # Sample the covered counter recess just inside the building
+            # line. Keep the ordinary grade, slope and exclusion checks.
+            x, z, w, h, yaw = q['machine']['box']
+            for reach in (2.108, 2.309, 2.577, 2.762):
+                segments.append(
+                    g.LineString([offset((x, z), yaw, reach, t) for t in (-0.926, 0.8, 2.309)])
+                )
         if f := q.get('front'):
             for d in (3.97, 5.6, 7.2):
                 line = g.LineString([offset(f['p'], f['yaw'], d, s) for s in (-2.4, 2.4)])
@@ -202,7 +210,7 @@ def visits(data, shapes):
             else:
                 target = pin
             reach = target.distance(q)
-            if reach < 3 or reach > show + 13:
+            if reach < (2.442 if place.get('machine') else 3) or reach > show + 13:
                 continue
             view = g.LineString([q, target])
             hits = [j for j in sites.query(view, predicate='intersects') if j != host]
