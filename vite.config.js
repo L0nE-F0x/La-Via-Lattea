@@ -44,6 +44,7 @@ export default defineConfig({
     assetsInlineLimit: 0,
     chunkSizeWarningLimit: 1300,
     rolldownOptions: {
+      input: { index: 'index.html', trailer: 'trailer/index.html' },
       output: {
         codeSplitting: {
           groups: [

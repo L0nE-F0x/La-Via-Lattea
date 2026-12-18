@@ -1,0 +1,232 @@
+@import '@fontsource/anton/latin-400.css';
+@import '@fontsource/barlow-condensed/latin-700.css';
+@import '@fontsource/barlow/latin-600.css';
+
+* {
+  box-sizing: border-box;
+}
+:root {
+  color-scheme: dark;
+  font:
+    600 16px Barlow,
+    sans-serif;
+  --fire: #ff5722;
+  --light: #ff8658;
+  background: #081321;
+  color: #fff;
+}
+body {
+  display: grid;
+  place-items: center;
+  min-height: 100svh;
+  margin: 0;
+  background: radial-gradient(ellipse at 60% 0, #1b3149, transparent 75%);
+}
+main {
+  width: min(94vw, max(64vw, calc((100svh - 154px) * 16 / 9)), 1536px);
+}
+header,
+footer,
+a,
+button,
+h1,
+.label,
+.watch {
+  display: flex;
+  align-items: center;
+}
+header,
+footer {
+  gap: clamp(14px, 2vw, 32px);
+  padding: 20px 2px;
+}
+header {
+  justify-content: space-between;
+}
+h1,
+.title {
+  font:
+    400 clamp(22px, 2.2vw, 32px)/1 Anton,
+    sans-serif;
+  text-transform: uppercase;
+  transform: skewX(-10deg);
+  gap: 0.45em;
+  margin: 0;
+}
+h1 img {
+  width: 1.85em;
+  transform: skewX(10deg);
+}
+a,
+button {
+  color: inherit;
+  text-decoration: none;
+  gap: 0.44em;
+}
+button {
+  font: inherit;
+  cursor: pointer;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+[hidden] {
+  display: none;
+}
+:focus-visible {
+  outline: 3px solid white;
+  outline-offset: 4px;
+}
+.play {
+  font:
+    700 clamp(16px, 1.5vw, 20px)/1 'Barlow Condensed',
+    sans-serif;
+  text-transform: uppercase;
+  letter-spacing: 0.025em;
+  padding: 0.7em 1.1em;
+  background: #d9410d;
+  transform: skewX(-9deg);
+  border-radius: 3px;
+}
+.play span,
+footer a span {
+  font-family: system-ui;
+  line-height: 1;
+}
+.play:hover {
+  background: #ea4a13;
+}
+.screen {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  container-type: inline-size;
+  box-shadow: 0 12px 40px #02081047;
+}
+video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: #050b12;
+}
+#watch {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  background:
+    linear-gradient(90deg, #030f26b0, #08173650 43%, transparent 65%),
+    url('/trailer/poster.jpg') center / cover;
+  flex-direction: column;
+  align-items: start;
+  justify-content: center;
+  padding-left: 7%;
+  gap: 2.4cqw;
+  text-align: left;
+  text-transform: uppercase;
+}
+.label {
+  font:
+    700 max(11px, 1.65cqw)/1 'Barlow Condensed',
+    sans-serif;
+  gap: 0.65em;
+  letter-spacing: 0.13em;
+}
+.label i {
+  height: 0.85em;
+  width: 1.65em;
+  transform: skewX(-10deg);
+  background: repeating-linear-gradient(90deg, var(--fire) 0 23%, transparent 23% 38.5%);
+}
+.title {
+  display: block;
+  font-size: 13.7cqw;
+  line-height: 0.98;
+  letter-spacing: -0.018em;
+  margin-left: 0.085em;
+  text-shadow: 0 0.03em 0.16em #08183238;
+}
+.watch {
+  gap: 0.65em;
+  font:
+    700 max(13px, 2.1cqw)/1 'Barlow Condensed',
+    sans-serif;
+  letter-spacing: 0.035em;
+}
+.watch svg {
+  width: 2.25em;
+  background: var(--fire);
+  border-radius: 50%;
+  padding: 0.43em;
+  fill: white;
+}
+#watch:hover svg {
+  background: white;
+  fill: var(--fire);
+}
+time {
+  font:
+    600 0.76em Barlow,
+    sans-serif;
+  letter-spacing: 0.03em;
+  color: #fff;
+  border-left: 1px solid #ffffff80;
+  padding-left: 0.85em;
+}
+footer {
+  font-size: clamp(14px, 1.35vw, 17px);
+  color: #d1dfef;
+}
+footer svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  stroke-width: 1.8;
+  width: 1.15em;
+}
+footer a:first-child {
+  margin-right: auto;
+}
+footer a:hover,
+footer button:hover {
+  color: var(--light);
+}
+@media (max-width: 760px) {
+  main {
+    width: 100%;
+  }
+  header,
+  footer {
+    padding: 18px 4%;
+  }
+  footer {
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  main {
+    width: min(100%, 177.78svh);
+  }
+  body:has(#watch[hidden]) header {
+    display: none;
+  }
+  header {
+    padding: 12px 4%;
+  }
+  footer {
+    padding: 14px;
+  }
+}
+@media (max-width: 385px) {
+  h1 {
+    font-size: 18px;
+  }
+  .play {
+    font-size: 15px;
+    padding: 0.65em 0.8em;
+  }
+  footer {
+    font-size: 12px;
+    gap: 8px;
+  }
+}

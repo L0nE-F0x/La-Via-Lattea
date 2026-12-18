@@ -6,7 +6,7 @@ A work-in-progress Three.js snowboard game in the Cottian Alps. Start in Sestrie
 
 ## Play
 
-[Play Via Lattea on Netlify](https://la-via-lattea.netlify.app/) · [Browse the checkpoint gallery](https://la-via-lattea.netlify.app/progress/)
+[Play Via Lattea on Netlify](https://la-via-lattea.netlify.app/) · [Watch the gameplay teaser](https://la-via-lattea.netlify.app/trailer/) · [Browse the checkpoint gallery](https://la-via-lattea.netlify.app/progress/)
 
 **Checkpoint 40** brings faster riding and rebuilt streets in Sestriere and Borgata. In **Plan a trip → Streets → Borgata**, search for **Visitazione**, **Cassa Borgata** or **Il Capret** and choose **Walk nearby**. For a fast descent choose the longer **Kandahar Agnelli** from **Piste map → Pistes**. Hold **W** to tuck or push the stick forward. [Compare the rides and towns](https://la-via-lattea.netlify.app/progress/#checkpoint-40) · [Read the measurements and limits](docs/OVERNIGHT_REPORT.md).
 

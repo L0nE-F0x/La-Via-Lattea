@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Via Lattea · Gameplay teaser</title>
+    <meta name="theme-color" content="#081321" />
+    <meta
+      name="description"
+      content="From the chairlift to a sunset frontflip. Watch 33 seconds of Via Lattea and play the latest build in your browser."
+    />
+    <link rel="canonical" href="https://la-via-lattea.netlify.app/trailer/" />
+    <link rel="icon" href="/icons/icon-192.png" />
+    <meta property="og:type" content="video.other" />
+    <meta property="og:title" content="Via Lattea · Gameplay teaser" />
+    <meta
+      property="og:description"
+      content="See you at the bottom! Watch the trailer, then try the snowpark in your browser."
+    />
+    <meta property="og:url" content="https://la-via-lattea.netlify.app/trailer/" />
+    <meta property="og:image" content="https://la-via-lattea.netlify.app/trailer/card.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Via Lattea. A snowboarder grabs the board over the trees at sunset." />
+    <meta property="og:video" content="https://la-via-lattea.netlify.app/trailer/via-lattea.mp4" />
+    <meta property="og:video:type" content="video/mp4" />
+    <meta property="og:video:width" content="1920" />
+    <meta property="og:video:height" content="1080" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:image" content="https://la-via-lattea.netlify.app/trailer/card.jpg" />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1><img src="/summit.svg" alt="" /> Via Lattea</h1>
+        <a class="play" href="/">Play the game <span aria-hidden="true">↗</span></a>
+      </header>
+      <div class="screen">
+        <video
+          controls
+          playsinline
+          preload="none"
+          poster="/trailer/poster.jpg"
+          width="1920"
+          height="1080"
+          aria-label="Via Lattea gameplay teaser"
+        >
+          <source src="/trailer/via-lattea.mp4" type="video/mp4" />
+          <track kind="captions" srclang="en" label="English" src="/trailer/en.vtt" />
+        </video>
+        <button id="watch" hidden aria-label="Watch gameplay teaser, 33 seconds">
+          <span class="label"><i></i> Gameplay teaser</span>
+          <span class="title">Via<br />Lattea</span>
+          <span class="watch"
+            ><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4L20 12 7 20Z" /></svg>Watch trailer
+            <time datetime="PT33S">0:33</time></span
+          >
+        </button>
+      </div>
+      <footer>
+        <a href="/progress/">Gallery <span aria-hidden="true">↗</span></a>
+        <a href="/trailer/via-lattea-720p.mp4" download="Via-Lattea-Teaser.mp4" title="720p · 15 MB">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" /></svg>
+          Download MP4
+        </a>
+        <button hidden id="share">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m-5 5 5-5 5 5M5 12v9h14v-9" /></svg
+          ><span aria-live="polite">Share</span>
+        </button>
+      </footer>
+    </main>
+    <script type="module">
+      const video = document.querySelector('video')
+      const watch = document.querySelector('#watch')
+      const share = document.querySelector('#share')
+      watch.hidden = false
+      video.controls = false
+      watch.onclick = () => {
+        video.controls = true
+        watch.hidden = true
+        video.focus()
+        video.play().catch(() => {
+          // Keep the native controls available if the browser needs another gesture.
+          if (video.error) location.href = '/trailer/via-lattea-720p.mp4'
+        })
+      }
+      video.onended = () => {
+        video.controls = false
+        watch.hidden = false
+      }
+      if (navigator.share || navigator.clipboard?.writeText) share.hidden = false
+      share.onclick = async () => {
+        const url = location.origin + '/trailer/'
+        if (navigator.share) {
+          try {
+            await navigator.share({ title: document.title, url })
+            return
+          } catch (error) {
+            if (error.name === 'AbortError') return
+          }
+        }
+        try {
+          await navigator.clipboard.writeText(url)
+          const label = share.querySelector('span')
+          label.textContent = 'Link copied'
+          setTimeout(() => {
+            label.textContent = 'Share'
+          }, 2200)
+        } catch {
+          window.prompt('Copy this link to share the trailer', url)
+        }
+      }
+    </script>
+  </body>
+</html>
