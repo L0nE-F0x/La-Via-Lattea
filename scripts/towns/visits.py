@@ -115,6 +115,14 @@ def visits(data, shapes):
         ref = m.get('landmark')
         front = place.get('front')
         sign = place.get('sign')
+        garden_view = ref == 'valledue' and place.get('siteBuildings')
+        if garden_view:
+            # Retain the registered civic pin on the west block. The
+            # opposite pavement looks up at the shared courtyard instead.
+            host = next(i for i in garden_view if data['buildings'][i]['ref'] == '001263/edifc/382')
+            row = data['buildings'][host]
+            m = row['model']
+            sign = {'wall': [10, 11], 'distance': 23.34, 'aim': 12.24}
         if ref == 'teit' and place['kind'] == 'stay':
             sign = {'wall': [18, 0], 'distance': 11.1, 'aim': 4.1}
         if ref == 'hermitage' and place['kind'] == 'restaurant':
@@ -197,7 +205,22 @@ def visits(data, shapes):
             if reach < 3 or reach > show + 13:
                 continue
             view = g.LineString([q, target])
-            if any(j != host for j in sites.query(view, predicate='intersects')):
+            hits = [j for j in sites.query(view, predicate='intersects') if j != host]
+            if garden_view:
+                if any(data['buildings'][j]['model'].get('landmark') != 'prato' for j in hits):
+                    continue
+                # Allow the low garage only below the sight line to the
+                # gallery, with an allowance for its snow cap and rails.
+                if any(
+                    levels[n] + 1.696 + (sign['aim'] - 1.696) * shapes[j].distance(q) / reach
+                    < data['buildings'][j]['model']['eave'] + 1.31
+                    for j in hits
+                ):
+                    continue
+                camera = offset((q.x, q.y), math.atan2(target.x - q.x, target.y - q.y), -4.36)
+                if len(sites.query(g.LineString([q, camera]).buffer(0.58), predicate='intersects')):
+                    continue
+            elif hits:
                 continue
             # Stay on the observed approach to Principi and on the entrance
             # side of Grand Hotel. The broad fan at Nest faces west.

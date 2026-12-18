@@ -18,6 +18,7 @@ TORINO = 'https://turismotorino.org/it/visita/'
 PAGES = {
     'ses-stay': 'https://sestriere.it/dove-dormire/',
     'ses-eat': EATING,
+    'bg-valle': 'https://www.casadaprivato.it/case-vacanza/condominio-valleverde-torino-384773',
     'bg-food': 'https://sestriere.it/servizi/market-and-food/',
     'bg-spel': TORINO + 'dove-mangiare/ristorante-la-spelonca/',
     'bg-pizza': TORINO + 'dove-mangiare/lteit-pizzeria-ristorante/',
@@ -42,6 +43,7 @@ class Record:
 
 
 BORGATA = (
+    Record('bg-valle', 'Condominio Valleverde', 'building', 'Via del Colle 58'),
     Record(
         'bg-centro',
         'Centro sportivo Borgata',

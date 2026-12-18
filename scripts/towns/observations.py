@@ -53,6 +53,7 @@ FRAITEVE = (
 CRISTALLO = 'https://www.hotelcristallosestriere.com/it/'
 MUSEUM = 'https://www.museotorino2006.com/foto-gallery.html'
 HERMITAGE = 'https://www.eurospin-viaggi.it/hotel_hermitage_6'
+VALLEVERDE = 'https://www.happy.rentals/vacation-rental/12665-studio-valleverde-26b'
 BANCHETTA = 'https://www.sestriere2000.com/index.htm'
 SCUOLA = 'https://www.scuolasciborgata.com/it/scuola-sci-sestriere-borgata-chi-siamo'
 SCIATORI = 'https://www.sciatorihotel.it/'
@@ -70,7 +71,7 @@ SITES = {
     # Three balcony tiers sit between the partly exposed ground floor
     # and the upper gallery. The photograph shows a very shallow roof.
     '001263/edifc/221': Observation(
-        HERMITAGE, 5, 'flat', 'modern', 'fffaf2', landmark='hermitage', eave=13.62
+        HERMITAGE, 5, 'gabled', 'modern', 'fffaf2', landmark='hermitage', eave=13.62, pitch=0.14
     ),
     '001263/edifc/624': Observation(
         BANCHETTA, 3, 'gabled', 'savoy', 'f1e4d2', landmark='banchetta', pitch=0.377

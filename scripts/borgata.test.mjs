@@ -89,3 +89,29 @@ test('the paved court connects both chapel lanes and the walk looks through the 
     assert(way && (!way.traces || way.traces.length > 0))
   }
 })
+
+test('Valleverde preserves the civic pin, all fifteen source footprints and five distinct roofs', () => {
+  const [q] = matches(entries, 'Valleverde')
+  assert.equal(q.kind, 'building')
+  assert.equal(q.address, 'Via del Colle 58')
+  assert.equal(q.accuracy, 'address')
+  assert(q.estimated.includes('extent'))
+  assert(Object.keys(q.source).some((k) => k.startsWith('anncsu/')))
+  assert.equal(q.polys.length, 15)
+  const parcels = q.siteBuildings.map((i) => district.buildings[i])
+  const roots = parcels.filter((b) => b.model.landmark)
+  assert.equal(roots.length, 5)
+  assert.equal(new Set(parcels.map((b) => b.ref)).size, 15)
+  for (const b of parcels) {
+    assert(b.model.groupReference && b.model.checked && !b.model.photo)
+    for (const key of ['sharedRoof', 'courtDatum', 'floors', 'height', 'facade']) {
+      assert(b.model.estimated.includes(key))
+    }
+    const root = roots.find((a) => a.model.landmark === (b.model.landmark ?? b.model.annex))
+    assert.equal(b.model.eave, root.model.eave)
+    assert.equal(b.model.floors, 4)
+    assert.equal(b.model.roomBays, true)
+  }
+  assert.equal(district.rooms.filter((r) => q.siteBuildings.includes(r.host)).length, 5)
+  assert(!district.buildings.find((b) => b.ref === '001263/edifc/371').model.groupReference)
+})

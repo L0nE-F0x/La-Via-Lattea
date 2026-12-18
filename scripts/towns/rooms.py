@@ -35,8 +35,7 @@ def available(data, shapes, requested):
         for i, b in enumerate(rows)
         if (m := b.get('model'))
         and not b.get('custom')
-        and not m.get('landmark')
-        and not m.get('annex')
+        and (m.get('roomBays') or not (m.get('landmark') or m.get('annex')))
         and not b.get('wings')
         and m['finish'] not in ('garage', 'church', 'cabin', 'terrace', 'cinema', 'piste-side')
         and shapes[i].area >= 38

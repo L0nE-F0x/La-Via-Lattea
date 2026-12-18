@@ -149,7 +149,8 @@ test('playable rooms keep their identities and have a clear walk to a real wall 
         (q) =>
           q.i === r.host && q.shops?.some(([x, z]) => Math.hypot(x - door.wall[0], z - door.wall[1]) < 0.002),
       )
-      assert(block && !block.art && !block.annex)
+      assert(block)
+      if (block.art || block.annex) assert.equal(b.model.roomBays, true)
       const side = bayLayout(block).find((w) => {
         if (w.ring || w.edge !== r.module[0]) return false
         const [x, z] = onFace(w, (r.module[1] + 0.5 - w.count / 2) * w.width)
@@ -334,7 +335,11 @@ test('landmark GLBs have two aligned LODs on the same survey footing, with no ph
       assert.equal(wings.length, row.model.joined?.length ?? 0)
       const center = bounds(b)
       assert.equal(row.model.landmark, b.art)
-      assert(row.model.photo && row.model.checked && row.model.estimated.includes('facade'))
+      assert(
+        (row.model.photo || row.model.groupReference) &&
+          row.model.checked &&
+          row.model.estimated.includes('facade'),
+      )
       assert(!files.has(b.art))
       files.add(b.art)
       const file = readFileSync('public/towns/' + b.art + '.vlm')
@@ -367,4 +372,52 @@ test('landmark GLBs have two aligned LODs on the same survey footing, with no ph
     }
   }
   assert(files.has('nest') && files.has('principi') && files.has('grand'))
+})
+
+test('both Blender meshes leave the walk-in room frames clear of trim, glazing and balconies', async () => {
+  const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js')
+  const { Box3, Vector3, Triangle } = await import('three')
+  const doors = entrances(atlas, lines, ground, sample.districts)
+  const loader = new GLTFLoader()
+  let checked = 0
+  for (const district of sample.districts) {
+    for (const [index, , site] of district.rooms ?? []) {
+      const host = district.blocks.find((q) => q.i === site)
+      const art = host.art ?? host.annex
+      if (!art) continue
+      const block = district.blocks.find((q) => q.art === art)
+      const center = bounds(block)
+      const { wall, yaw, h } = doors[index]
+      const bytes = gunzipSync(readFileSync('public/towns/' + art + '.vlm'))
+      const { scene } = await loader.parseAsync(
+        bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length),
+        '',
+      )
+      const keep = new Box3(new Vector3(-1.326, 0.04, 0.031), new Vector3(1.326, 2.863, 1.549))
+      // Same anchor and axis order as the production model and room frame.
+      for (const name of ['Street', 'Ridge']) {
+        const { geometry: g } = scene.getObjectByName(name)
+        const coords = new Array(g.attributes.position.count)
+        for (let i = 0; i < coords.length; i++) {
+          const p = new Vector3().fromBufferAttribute(g.attributes.position, i)
+          const dx = center.x + p.x - wall[0],
+            dz = center.z + p.z - wall[1]
+          coords[i] = p.set(
+            Math.cos(yaw) * dx - Math.sin(yaw) * dz,
+            p.y + block.base - h,
+            Math.sin(yaw) * dx + Math.cos(yaw) * dz,
+          )
+        }
+        const idx = g.index.array
+        const tri = new Triangle()
+        for (let j = 0; j < idx.length; j += 3) {
+          tri.set(coords[idx[j]], coords[idx[j + 1]], coords[idx[j + 2]])
+          if (keep.intersectsTriangle(tri))
+            assert.fail(art + ' ' + name + ' obstructs door ' + index + ' at ' + JSON.stringify(tri.a))
+        }
+      }
+      checked++
+    }
+  }
+  assert(checked >= 5)
 })

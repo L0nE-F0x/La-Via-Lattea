@@ -18,6 +18,7 @@ import shapely as g
 from compile import OUT
 from sources import write
 from typology import ground
+from valleverde import details
 
 
 def sculpt(town, script, names):
@@ -54,6 +55,7 @@ def sculpt(town, script, names):
                 grade=(ground(ring) - m['terrain'][1]).round(3).tolist(),
                 bounds=g.Polygon(ring).bounds,
             )
+            chosen[key]['detail'] = details(data, chosen[key])
         assert chosen and set(names) <= set(chosen)
         write(folder / 'sites.json', chosen)
         subprocess.run(

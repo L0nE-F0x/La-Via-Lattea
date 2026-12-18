@@ -84,6 +84,16 @@ def mapped_trees(root, town):
 
 
 def observed(data):
+    # One further spruce in the yard beyond the raised lawn, visible
+    # against the back of Hermitage. Estimate its offset from the wall.
+    for site in data['buildings']:
+        m = site.get('model', {})
+        if m.get('landmark') == 'prato':
+            a, b = site['polygons'][0][0][8:10]
+            angle = atan2(a[1] - b[1], b[0] - a[0])
+            q = g.Point(offset(b, angle, 7.16, -0.65))
+            src = dict(ref=site['ref'], day=m['checked'], photo=m['groupReference'])
+            yield q, src, 9.41
     # The two stands flanking the Banchetta drive appear in the operator's
     # summer and winter views. The regional survey describes the entire
     # drive as a single surface. Estimate the two margins from its edges.

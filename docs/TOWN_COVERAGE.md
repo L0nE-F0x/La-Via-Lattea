@@ -19,8 +19,8 @@ Estimated attributes are counted independently. Even a photo may show only one w
 | Base | Height estimates | Floor estimates | Roof estimates | Facade estimates | Photo references by building | Individual landmark files |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | [Sestriere](../public/towns/sestriere.json) | 146 | 333 | 334 | 334 | 30 | 5 |
-| [Borgata](../public/towns/borgata.json) | 135 | 247 | 247 | 247 | 10 | 8 |
-| **Total** | 281 | 580 | 581 | 581 | 40 | 13 |
+| [Borgata](../public/towns/borgata.json) | 140 | 247 | 247 | 247 | 10 | 15 |
+| **Total** | 286 | 580 | 581 | 581 | 40 | 20 |
 
 ## Business locations
 
@@ -47,8 +47,8 @@ The directory also lists named landmarks, parking groups and mapped streets. Wal
 | Base | Results | Walks | Parking groups | Named roads and paths | Surface lines, m | Under buildings, m | Under pistes, m |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | [Sestriere](../public/towns/sestriere.json) | 262 | 151 | 54 | 33 | 29881 | 51 | 2073 |
-| [Borgata](../public/towns/borgata.json) | 32 | 18 | 3 | 5 | 7480 | 4 | 1717 |
-| **Total** | 294 | 169 | 57 | 38 | 37361 | 55 | 3790 |
+| [Borgata](../public/towns/borgata.json) | 33 | 19 | 3 | 5 | 7480 | 4 | 1717 |
+| **Total** | 295 | 170 | 57 | 38 | 37361 | 55 | 3790 |
 
 ## Trees near buildings
 
@@ -57,8 +57,8 @@ A mapped point comes from OpenStreetMap. Canopy peaks come from [WRI and Meta CH
 | Base | OSM points | Points used | Canopy estimates | Photo estimates | Total in game |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | [Sestriere](../public/towns/sestriere.json) | 15 | 10 | 393 | 0 | 403 |
-| [Borgata](../public/towns/borgata.json) | 0 | 0 | 61 | 7 | 68 |
-| **Total** | 15 | 10 | 454 | 7 | 471 |
+| [Borgata](../public/towns/borgata.json) | 0 | 0 | 61 | 8 | 69 |
+| **Total** | 15 | 10 | 454 | 8 | 472 |
 
 ## Gaps to check
 

@@ -351,13 +351,39 @@ def hermitage(p):
     # metal edge and snow line are separate from the solid parapet.
     for y in (10.843, 13.423):
         p.box(white, -0.122, y, -7.489, 38.916, 0.306, 18.324)
-    p.box(slate, -0.119, p.eave - 0.033, -7.466, 39.127, 0.155, 18.578)
-    p.box(snow, -0.119, p.eave + 0.126, -7.461, 39.225, 0.186, 18.651, 0.049)
+    # The courtyard photograph shows the low ridge, a timber attic and
+    # a little row of vents. The end walls rise above the lower parapet.
+    axis = Axis(p, 0, 6, pi / 2)
+    slope = p.model['pitch']
+    ridge = p.eave + 9.3 * slope
+    axis.gables(range(len(r)), 13.51, ridge, slope, p.paint, 7.47)
+    axis.roof(ridge, slope, 9.32, 19.46, -19.692, 7.47, white)
+    for s in (-1, 1):
+        f(-0.113 + s * 19.3, 0, -7.47, s * pi / 2)
+        for k in (-1, 1):
+            p.polygon(
+                bruno,
+                [
+                    (0, 11.994, 0),
+                    (k * 9.02, 11.994, 0),
+                    (k * 9.02, p.eave - 0.029, 0),
+                    (0, ridge - 0.087, 0),
+                ][::k],
+            )
+            p.box(white, k * 8.941, 12.757, 0, 0.297, 1.658, 0.198)
+        for j, x in enumerate((-4.939, -2.5, 0.312)):
+            blind(p, x, 12.189, 1.063, 1.184, 0.079 if j else 0.74, j)
+        if p.close:
+            for x in bays(4.135, 9):
+                p.box(white, 4.618 + x, 12.993, 0.037, 0.359, 0.509, 0.067)
+                p.panel(ferro, 4.618 + x, 12.993, 0.076, 0.237, 0.401)
+    f()
     for x, z in ((-15.41, -11.81), (6.38, -10.294), (8.443, -10.294)):
-        p.box(warm, x, 13.94, z, 0.711, 0.639, 0.577)
-        p.box(ferro, x, 14.259, z, 0.687, 0.196, 0.552)
-        p.box(tin, x, 14.398, z, 0.855, 0.095, 0.769)
-        p.box(snow, x, 14.486, z, 0.847, 0.107, 0.773)
+        h = ridge - slope * abs(z + 7.47)
+        p.box(warm, x, h + 0.324, z, 0.711, 0.787, 0.577)
+        p.box(ferro, x, h + 0.686, z, 0.687, 0.196, 0.552)
+        p.box(tin, x, h + 0.829, z, 0.855, 0.095, 0.769)
+        p.box(snow, x, h + 0.924, z, 0.847, 0.107, 0.773)
     lower(p, f)
     upper(p, f)
     # The two ends are not parallel. Keep the deck backs and frames
@@ -365,19 +391,38 @@ def hermitage(p):
     for a, b in ((6, 7), (9, 0)):
         p.face(r[a], r[b])
         length = dist(r[a], r[b])
+        if a == 9:
+            for k in range(3):
+                y = 2.819 + 2.739 * k
+                for i, (x, w) in enumerate(
+                    ((-5.07, 1.318), (-2.96, 0.717), (-1.64, 0.741), (0.429, 1.23), (2.17, 0.826))
+                ):
+                    blind(
+                        p,
+                        x,
+                        y + (0.795 if w > 1 else 1.165),
+                        w,
+                        1.218 if w > 1 else 0.825,
+                        1.025 if not k and w > 1 else 0.124,
+                        k + i,
+                        0.061,
+                    )
+                p.box(white, 5.357, y - 0.102, 0.684, 4.165, 0.217, 1.552)
+                rails(p, 5.357, y, 4.128, 1.371)
+                blind(p, 4.914, y + 0.092, 1.638, 2.044, 0.089, k, 0.064, True)
+            for x in (-5.07, 0.429, 4.919):
+                p.room(x, 1.89, 1.676, 0.531, deep, out=0.08)
+            continue
         for i, x in enumerate(bays(length, 4, 0.242)):
-            for floor in range(4):
+            for floor in range(3):
                 y = 2.819 + 2.739 * floor
-                if i in (0, 3) and floor < 3:
+                if i in (0, 3):
                     p.box(white, x, y - 0.102, 0.626, 3.268, 0.217, 1.368)
                     rails(p, x, y, 3.139, 1.251)
                     blind(p, x, y + 0.092, 1.566, 2.04, 0.089, i + floor, 0.064, True)
                 else:
                     blind(p, x, y + 0.676, 1.382, 1.337, 1.125 if i + floor == 3 else 0.151, i, 0.064)
-            if a == 6:
-                p.room(x, 0.427, 1.892, 1.362, deep, i == 1)
-            elif i != 1:
-                p.room(x, 1.89, 1.676, 0.531, deep, out=0.08)
+            p.room(x, 0.427, 1.892, 1.362, deep, i == 1)
     p.face(r[7], r[9])
     # Rear hotel rooms and service windows are inferred.
     for j, x in enumerate(bays(dist(r[7], r[9]), 13, 0.332)):

@@ -226,5 +226,95 @@
     "fetched": "2026-12-17",
     "modified": null,
     "sha256": "78579916fe765fcef89ff1b579eabc386d173424c6877d52446475642cd38730"
+  },
+  "operator-banchetta.html": {
+    "url": "https://www.sestriere2000.com/index.htm",
+    "fetched": "2026-12-17",
+    "modified": null,
+    "sha256": "cdd3e15ee32dd4cbb90beb275641ec72e4d9a72e96f0391dbcf6cf1ff7df0282"
+  },
+  "operator-sciatoritel.html": {
+    "url": "https://www.sciatorihotel.it/contatti/",
+    "fetched": "2026-12-17",
+    "modified": null,
+    "sha256": "7fc658b0012a18ff6a8c5fdea36fe971179cdd180fcf645d3828e84f2eff698d"
+  },
+  "operator-teit.html": {
+    "url": "https://teit.it/",
+    "fetched": "2026-12-17",
+    "modified": "Thu, 17 Dec 2026 22:32:56 GMT",
+    "sha256": "93bc431a66c4ee22ad6d6eddb0202b57a172f388954e8ebf4a0796cbcce90b91"
+  },
+  "operator-scuolaborgata.html": {
+    "url": "https://www.scuolasciborgata.com/",
+    "fetched": "2026-12-17",
+    "modified": "Wed, 09 Dec 2026 21:13:13 GMT",
+    "sha256": "031713835cd024f0fd3f609606d3175a4273fba875f11d2258d2604c5c36ec61"
+  },
+  "operator-sciclub.html": {
+    "url": "https://sciclubborgata.it/info/",
+    "fetched": "2026-12-17",
+    "modified": null,
+    "sha256": "2bff0924ee9f807b3ad5c623b5427530a4ef432473e39ea2bc32a08bb13c0226"
+  },
+  "bg-valle.html": {
+    "url": "https://www.casadaprivato.it/case-vacanza/condominio-valleverde-torino-384773",
+    "fetched": "2026-12-17",
+    "modified": null,
+    "sha256": "245501eafb05eca436d07ea63423882fcfda5fcbe21166da435d3fb59e7ac2bd"
+  },
+  "bg-food.html": {
+    "url": "https://sestriere.it/servizi/market-and-food/",
+    "fetched": "2026-12-17",
+    "modified": null,
+    "sha256": "b0444b7bd4796cc09e6f51e43b0e93f8b21461bedcb08b81600428bfa69fd316"
+  },
+  "bg-spel.html": {
+    "url": "https://turismotorino.org/it/visita/dove-mangiare/ristorante-la-spelonca/",
+    "fetched": "2026-12-17",
+    "modified": "Thu, 17 Dec 2026 22:34:36 GMT",
+    "sha256": "ce378b58a2cb338c96454dfd62e27b57a015646e1c42741740061dcd9fdf3033"
+  },
+  "bg-pizza.html": {
+    "url": "https://turismotorino.org/it/visita/dove-mangiare/lteit-pizzeria-ristorante/",
+    "fetched": "2026-12-17",
+    "modified": "Thu, 17 Dec 2026 22:33:45 GMT",
+    "sha256": "ac28ef3d2291f85ea3f048be54b6be9440962e8584181b89349cb5e68095df5f"
+  },
+  "bg-iaya.html": {
+    "url": "https://turismotorino.org/it/visita/cosa-fare-e-vedere/montagna-in-inverno/iaya-sport",
+    "fetched": "2026-12-17",
+    "modified": "Thu, 17 Dec 2026 22:34:35 GMT",
+    "sha256": "799cbf24703013c987c2e08b4eadfcab8c2c0918e2c1e5a4872bcedafd75b55c"
+  },
+  "bg-res.html": {
+    "url": "https://turismotorino.org/it/visita/dove-dormire/nube-d%27argento",
+    "fetched": "2026-12-17",
+    "modified": "Thu, 17 Dec 2026 22:34:36 GMT",
+    "sha256": "cfcb475ff4447eb08e1b68a27213f7fd7a5fa27745d538a44f3f11426f6c18bc"
+  },
+  "bg-hr.html": {
+    "url": "https://turismotorino.org/it/visita/dove-dormire/hermitage-2",
+    "fetched": "2026-12-17",
+    "modified": "Thu, 17 Dec 2026 23:33:45 GMT",
+    "sha256": "04efd28096bc0a1300db048ce88b7325ab8073c1a63808fa4c99534568f1a45c"
+  },
+  "bg-centro.html": {
+    "url": "https://sestriere.it/estate-a-sestriere/centro_sportivo_borgata/",
+    "fetched": "2026-12-17",
+    "modified": null,
+    "sha256": "21e18236a056fba7130de6c76f6cea25f7df9180acd8639928fd95a0d2bc0a61"
+  },
+  "visitazione.html": {
+    "url": "https://chieseitaliane.chiesacattolica.it/chieseitaliane/AccessoEsterno.do?codice=83064&mode=daPortaleOA&tipo=auto",
+    "fetched": "2026-12-17",
+    "modified": null,
+    "sha256": "98ed732ea3d861d9e73cb13109ce0a4cb15f1a76fa3924ece411ef037754264d"
+  },
+  "vl-casse.html": {
+    "url": "https://www.trenitalia.com/it/i-partner/comprensorio-sciistico-vialattea.html",
+    "fetched": "2026-12-17",
+    "modified": null,
+    "sha256": "792ec1a1053b9ba40eebe5a752e4691a215a78eee7a04edd2ee276c8989e20e2"
   }
 }

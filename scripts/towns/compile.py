@@ -13,6 +13,7 @@ import shapely as g
 
 from audit import game
 from clearance import extras, original_shapes, spaces
+from valleverde import fit_court
 from compounds import observed_parts, arrival_areas, shared_roofs
 from coordinates import PROJECT
 from districts import STUDY, NAMES
@@ -243,6 +244,7 @@ def compile_town(root, town):
         furniture=[r.data() for r in fixtures],
     )
     shared_roofs(root, data, shapes)
+    fit_court(data, shapes)
     compare_positions(data)
     data['coverage'] = summary(rows, poi, rejected, road)
     layout(data, shapes)
