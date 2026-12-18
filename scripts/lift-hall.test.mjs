@@ -98,11 +98,14 @@ test('lift terminals clear both tracks and wrap the rope around the return wheel
           sight.ray.origin.set(x, node.h + (node.design === 'Fraiteve' ? 1.68 : 1.33), z)
           assert.equal(sight.intersectObjects(scene.children)[0]?.object.geometry.type, 'PlaneGeometry', name)
         }
-        if (node.design === 'Fraiteve') {
+        // Follow each chair's outer grip all the way through the
+        // housing. The cable rises over two metres under Trebials.
+        const covered = { Fraiteve: 15.61, Trebials: 16.79, Nuova: 13.28 }[node.design]
+        if (covered) {
           for (const side of [-1, 1])
-            for (const z of [6.7, 8.34, 10.1, 12.4, 14.3]) {
+            for (let z = 6.39; z <= covered; z += 0.29) {
               const h = overhead(at(side * (l.gauge + 0.173), z), cable(l, node.s + dir * z, side).h)
-              assert(h > 0.285, name + ' enclosure touches the grip')
+              assert(h > 0.285, name + ' enclosure touches the grip at ' + z)
             }
         }
       }

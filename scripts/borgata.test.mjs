@@ -115,3 +115,26 @@ test('Valleverde preserves the civic pin, all fifteen source footprints and five
   assert.equal(district.rooms.filter((r) => q.siteBuildings.includes(r.host)).length, 5)
   assert(!district.buildings.find((b) => b.ref === '001263/edifc/371').model.groupReference)
 })
+
+test('all five mapped stations have both a cable and a dated equipment reference', async () => {
+  const { surveyedLifts } = await import('../src/surveyed-lifts.js')
+  const atlas = JSON.parse(readFileSync('public/atlas.json'))
+  const rows = district.buildings.filter((b) => b.status === 'station')
+  assert.equal(rows.length, 5)
+  for (const row of rows) {
+    const it = row.installation
+    const line = atlas.lifts.find((q) => q.id === it.way)
+    assert.equal(line.name, row.station)
+    assert.equal(surveyedLifts.get(it.way)[it.end === 'valley' ? 0 : 1], it.design)
+    assert(it.reviewed && it.reference && it.estimated.includes('finish'))
+    if (!it.coupling) continue
+    assert(it.estimated.includes('oppositeTerminal'))
+    if (it.coupling === 'detachable') {
+      const [a, z, b, v] = it.envelope
+      assert(a < -2.55 && b > 2.55 && v - z > 19)
+    } else {
+      assert(it.envelope[0] > 2.55)
+      assert(it.estimated.includes('canopy'))
+    }
+  }
+})

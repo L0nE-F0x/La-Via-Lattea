@@ -17,6 +17,8 @@ FRAMES = {
     'sestriere-garnel': (-433, 686, 87), 'sestriere-municipio': (-249, 253, 89),
     'borgata-centre': (1202, -1350, 106), 'borgata-sport': (1060, -1216, 85),
     'borgata-amber': (880, -1084, 105),
+    'borgata-nuova': (839, -945, 45), 'borgata-trebials': (810, -867, 42),
+    'borgata-argento': (1014, -1091, 38), 'borgata-cassa': (870, -962, 51),
     'borgata-front': (852, -1018, 118),
     'borgata-colle': (899, -1069, 63),
     'borgata-sciatori': (1238, -1442, 46), 'borgata-nube': (1054, -1136, 48),

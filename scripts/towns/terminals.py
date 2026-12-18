@@ -13,7 +13,13 @@ from coordinates import PROJECT
 
 PLAN = 'https://www.vialattea.it/wp-content/uploads/2026/10/Skimap-26-27-TOT_V12_21.10.26-1.pdf#page=2'
 PHOTOS = 'https://www.skiresort.info/ski-resort/via-lattea-sestriere-sauze-doulx-san-sicario-claviere-montgenevre/ski-lifts/'
+LIFTS = 'https://www.skiresort.com/en/ski-resort/via-lattea-sestriere-sauze-doulx-san-sicario-claviere-montgenevre/ski-lifts/'
+NUBE = 'https://turismotorino.org/it/visita/cosa-fare-e-vedere/outdoor/seggiovia-nube-dargento/'
+NUOVA = 'https://gpsnetwork.it/wp-content/uploads/2018/03/Ski-Passion-2017-2018.pdf#page=53'
 INSTALLATIONS = {
+    'Trebials': ('Trebials', LIFTS + 'l2043/'),
+    'Nuova Nube': ('Nuova', LIFTS + 'l2052/'),
+    "Nube d'Argento": ('Argento', LIFTS + 'l2053/'),
     'Sestriere - Fraiteve': ('Fraiteve', PHOTOS + 'l2023/'),
     'Garnel': ('Garnel', PHOTOS + 'l2042/'),
     'Capret': ('Capret', PHOTOS + 'l2049/'),
@@ -53,6 +59,21 @@ def station_contact(row, site, name):
         return
     kit, ref = INSTALLATIONS[name]
     contact.update(design=kit, reference=ref, reviewed='2026-12-17')
+    if kit in ('Trebials', 'Nuova', 'Argento'):
+        assert lift['type'] == 'chair_lift'
+        contact.update(
+            reviewed='2026-12-18',
+            coupling='fixed' if kit == 'Argento' else 'detachable',
+            seats=4,
+            photo={'Trebials': PHOTOS + 'l2043/', 'Nuova': NUOVA, 'Argento': NUBE}[kit],
+        )
+        if kit == 'Argento':
+            # The 2.37 m strip next to the line describes a hut, well
+            # short of the rope gauge. The portal is inferred separately.
+            assert contact['envelope'][0] > 2.55
+            contact['estimated'].extend(['appearance', 'canopy'])
+        else:
+            assert contact['envelope'][0] < -2.55 and contact['envelope'][2] > 2.55
     if kit in ('Baby', 'Combetta'):
         contact['estimated'].append('appearance')
     else:

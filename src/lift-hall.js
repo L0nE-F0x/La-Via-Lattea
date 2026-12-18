@@ -828,7 +828,8 @@ function drive(parent, l, node, H, detail, rope) {
     support.position.y = 0.84 * (1 - support.scale.y)
   } else b.box(metal, 0, (ground + 0.38) / 2, 3.8, 0.9, 1.38 - ground, 1.6)
   const gondola = node.design === 'Fraiteve'
-  const z = gondola ? -5.626 : -3.47
+  // Keep each nameplate in front of its own rounded or bevelled nose.
+  const z = { Fraiteve: -5.626, Trebials: -4.636, Nuova: -5.751 }[node.design] ?? -3.47
   const ceiling = gondola ? 1.066 : 1.29
   if (!stationPart(model, node.design, detail)) {
     // Keep the same single pier, running gear, sign and collision layout

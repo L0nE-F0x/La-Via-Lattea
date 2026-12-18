@@ -206,13 +206,165 @@ def pier(detail):
     t.finish()
 
 
+# The Borgata survey spans 8.72 x 22.76 m at Trebials and 8.02 x
+# 19.58 m at Nuova Nube. Centre the nose on the moving cable. At the
+# far end, follow the upward trajectory of the departing chair grip.
+def detachable(key, detail):
+    t = Part(key + ('' if detail else 'Far'))
+    tre = key == 'Trebials'
+    side, back, front = (4.361, -4.53, 18.23) if tre else (4.01, -5.7, 13.88)
+    rate = 0.151 if tre else 0.108
+    r = 3.53 if tre else 1.46
+    n = (10 if tre else 5) if detail else (3 if tre else 1)
+    enamel = paint if tre else (IRON, 0x17554F)
+    rim = marine if tre else (IRON, 0x083735)
+    clear = 5.9
+
+    def station(finish, levels, end=False):
+        # The height adjustment tapers toward the crown. Split each
+        # long side on the same cross-section as the running gear.
+        rings = []
+        for h, inset, rake in levels:
+            w = side - inset
+            corner = min(r, w - 0.08)
+            loop = []
+            for j in range(4):
+                s = 1 if j < 2 else -1
+                x = (w - corner) * s
+                z = front - inset - corner if j in (0, 3) else back + inset + corner
+                for i in range(n + 1):
+                    a = (j + i / n) * pi / 2
+                    zz = z + corner * cos(a)
+                    loop.append((x + corner * sin(a), h + rake * max(0, zz - clear) * rate, zz))
+                if j in (0, 2):
+                    loop.append((w * s, h, clear))
+            rings.append(loop)
+        t.rings(finish, rings, close=False)
+        if end:
+            t.polygon(finish, rings[-1])
+        return rings
+
+    # Tapered steel belly. The two halves meet at the point where the
+    # overhead tyre train ends. No face crosses that change in pitch.
+    lower = station(steel, [(1.198, 0.529, 1), (1.251, 0.394, 1), (1.289, 0.193, 1)])[0]
+    split = [j for j, q in enumerate(lower) if q[2] == clear]
+    a, b = split
+    t.polygon(tin, lower[a : b + 1][::-1])
+    t.polygon(tin, (lower[b:] + lower[: a + 1])[::-1])
+    # The plate sits clear of both the glazing and service ribs.
+    t.box(
+        marine if tre else rim, 0, 1.33, back - 0.006 if tre else back + 0.067, 4.633, 0.862, 0.177, 0.059
+    )
+    t.box(silver, 0, 0.907, back - 0.012 if tre else back + 0.05, 4.649, 0.058, 0.168)
+    t.extrude_x(rail, -0.581, 0.581, [(0.643, 2.93), (1.224, 1.76), (1.235, 6.412), (0.646, 4.823)])
+    if tre:
+        # White flared shell and curved blue-black polycarbonate. Use
+        # service strips across the nose in place of brand lettering.
+        station(enamel, [(1.284, 0.196, 1), (1.376, 0.13, 1), (1.676, 0.041, 0.966), (2.219, 0, 0.821)])
+        station(rubber, [(2.211, 0, 0.821), (2.286, 0.003, 0.815)])
+        glazing = [
+            (2.275, 0.025, 0.815),
+            (2.916, 0.162, 0.65),
+            (3.54, 0.448, 0.447),
+            (3.968, 0.856, 0.253),
+            (4.264, 1.319, 0.099),
+            (4.318, 1.624, 0.0),
+        ]
+        panes = station((GLASS, 0x15202E, 0.124), glazing)
+        station(steel, [(4.315, 1.619, 0), (4.402, 1.742, 0)], True)
+        station(snow, [(4.389, 1.692, 0), (4.493, 1.661, 0), (4.604, 2.001, 0), (4.642, 2.62, 0)], True)
+        for j in range(n + 1, len(panes[0]) - n - 1):
+            if j % 2 and j not in (2 * n + 2, 2 * n + 3):
+                continue
+            rear = j in (2 * n + 2, 2 * n + 3)
+            if not detail and not rear:
+                continue
+            for a, b in zip(panes, panes[1:]):
+                trim(t, a[j], b[j], 0.12 if rear else 0.036, silver if rear else marine)
+        if detail:
+            for s in both:
+                for i in range(11):
+                    z = -0.45 + 1.413 * i
+
+                    def pt(v):
+                        h, inset, factor = v
+                        return (s * (side - inset + 0.012), h + factor * max(0, z - clear) * rate, z)
+
+                    for a, b in zip(glazing, glazing[1:]):
+                        trim(t, pt(a), pt(b), 0.033, marine)
+                    rise = max(0, z - clear) * rate
+                    trim(t, (s * 4.274, 1.379 + rise, z), (s * 4.371, 2.23 + rise * 0.821, z), 0.018, tin)
+                for k in range(2):
+                    x = s * (0.86 + 0.39 * k)
+                    trim(t, (x, 4.632, -1.48), (x, 4.635, 14.67), 0.038, silver)
+    else:
+        # Nuova Nube. Long, straight petrol green ribbed sheet housing,
+        # squared-off end and an overhanging metal cap under the snow.
+        station(
+            enamel, [(1.283, 0.188, 1), (1.629, 0.043, 0.893), (1.784, 0.009, 0.84), (3.39, 0.009, 0.322)]
+        )
+        station(rim, [(3.385, 0, 0.322), (3.466, 0, 0.297)])
+        station(
+            enamel, [(3.46, 0.003, 0.297), (3.67, 0.093, 0.21), (3.791, 0.187, 0.139), (3.92, 0.424, 0.0)]
+        )
+        station(rail, [(3.908, 0.387, 0), (4.027, 0.453, 0)])
+        station(snow, [(4.013, 0.409, 0), (4.143, 0.371, 0), (4.271, 0.682, 0), (4.39, 1.835, 0)], True)
+        if detail:
+            for j in range(6):
+                y = 1.855 + 0.241 * j
+                q = 0.81 - j * 0.075
+                station((IRON, 0x21625B), [(y, -0.006, q), (y + 0.044, -0.057, q), (y + 0.082, -0.006, q)])
+            for s in both:
+                for k in range(6):
+                    z = -3.501 + k * 3.063
+                    t.box(rim, s * 4.069, 2.556 + max(0, z - clear) * rate * 0.6, z, 0.03, 1.551, 0.072)
+                # Inspection hatch in the roof.
+                t.box(steel, s * 1.167, 4.316, 3.456, 0.961, 0.385, 3.681)
+                t.box(snow, s * 1.167, 4.587, 3.456, 1.096, 0.157, 3.787)
+    if detail:
+        # Paired strip lights above each platform, central girder,
+        # conduits, access hatches and a pitched guide beyond the tyres.
+        for s in both:
+            for k in range(6):
+                z = -1.617 + k * 1.295
+                t.box(marine, s * 3.381, 1.157, z, 0.291, 0.131, 1.167)
+                t.box(lamp, s * 3.381, 1.085, z, 0.116, 0.047, 1.015)
+                t.box(rail, s * 1.396, 1.177, z, 0.843, 0.056, 1.227)
+            for k in range(3):
+                x = s * (0.747 + k * 0.221)
+                trim(t, (x, 1.123, -2.462), (x, 1.123, 5.923), 0.055, tin)
+            for k in range(1, int((front - 7.3) / 1.31) + 1):
+                z = clear + k * 1.31
+                h = 1.198 + (z - clear) * rate
+                t.box(rail, s * 1.714, h - 0.133, z, 2.707, 0.204, 0.161)
+                t.box(tin, s * 1.719, h - 0.211, z, 2.703, 0.046, 0.273)
+            trim(t, (s * 0.466, 0.959, 4.395), (s * 0.466, 0.993, 6.01), 0.108, steel)
+            trim(
+                t,
+                (s * 0.466, 0.992, 6.0),
+                (s * 0.466, 1.004 + rate * (front - 7.76), front - 1.86),
+                0.108,
+                steel,
+            )
+            for x in (1.743, 2.667):
+                trim(
+                    t,
+                    (s * x, 1.201, 5.966),
+                    (s * x, 1.174 + rate * (front - 8.0), front - 2.068),
+                    0.031,
+                    silver,
+                )
+    t.finish()
+
+
 def fixed(name, detail):
     # The chair stations have exposed return wheels. The mapped polygon
     # includes the platform. Keep the carrier paths open under the frame.
     t = Part(name + ('' if detail else 'Far'))
     drive = name == 'Capret'
-    enamel = sage if drive else green
-    railcoat = steel if drive else marine
+    short = name == 'Argento'
+    enamel = sage if drive else rail if short else green
+    railcoat = steel if drive else dark if short else marine
     t.box(railcoat, 0, 0.864, 3.8, 1.256, 0.27, 1.961, 0.043)
     t.box(enamel, 0, 1.199, 1.411, 1.26, 0.54, 8.73, 0.085)
     for s in both:
@@ -272,7 +424,28 @@ def fixed(name, detail):
     t.rod(railcoat, (0, 1.411, 0), (0, 1.92, 0), 0.759, 0.684, 20 if detail else 8)
     t.rod(silver, (0, 1.92, 0), (0, 2.06, 0), 0.595, 0.565, 18 if detail else 8)
     # The drive end has a ribbed machinery hood and inspection hatches.
-    if drive:
+    if short:
+        # Nube d'Argento. Estimate a short, exposed steel return with
+        # a raised brake unit and twin cable channels beside it.
+        for s in both:
+            t.box(silver, s * 1.66, 1.71, 0.49, 0.26, 0.341, 6.311)
+            t.box(steel, s * 1.66, 1.932, 0.49, 0.42, 0.081, 6.315)
+            for z in (-1.472, 1.36):
+                t.box(railcoat, s * 1.034, 2.166, z, 0.298, 1.253, 0.31)
+                trim(t, (s * 1.08, 2.176, z), (s * 2.33, 1.574, z), 0.113, tin)
+            if detail:
+                for k in range(7):
+                    z = -2.39 + k * 0.868
+                    t.box(tin, s * 1.666, 1.99, z, 0.439, 0.097, 0.125)
+                    trim(t, (s * 1.745, 1.402, z), (s * 1.745, 2.076, z), 0.033, dark)
+        t.box(railcoat, 0, 2.114, -0.058, 2.017, 1.204, 3.521, 0.126)
+        t.box(rail, 0, 2.731, -0.058, 2.352, 0.132, 3.685)
+        t.box(snow, 0, 2.884, -0.058, 2.355, 0.176, 3.691)
+        if detail:
+            for k in range(6):
+                t.box(steel, 0, 1.862 + k * 0.121, -1.829, 1.66, 0.067, 0.143)
+        t.box(tin, 0, 1.897, 3.3, 3.17, 0.389, 0.374)
+    elif drive:
         t.extrude_x(
             enamel,
             -1.59,
@@ -387,7 +560,9 @@ reset()
 for detail in [False, True]:
     fraiteve(detail)
     pier(detail)
-    for key in ('Garnel', 'Capret'):
+    for key in ('Trebials', 'Nuova'):
+        detachable(key, detail)
+    for key in ('Garnel', 'Capret', 'Argento'):
         fixed(key, detail)
     for key in ('Baby', 'Combetta'):
         winch(key, detail)
