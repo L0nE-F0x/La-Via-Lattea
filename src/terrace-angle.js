@@ -5,9 +5,9 @@ import { fallLine } from './motion.js'
 // the offline building survey. The lift and restaurant points are separate.
 export function terraceAngle(h, H, approach) {
   if (h.front != null) return h.front
-  // The Il Capret pin is in the east wing of Piemonte 001263/edifc/143.
-  // Face the forecourt. The uphill-facing layout instead puts the back
-  // of the lodge through the chair queue. The 69° heading is estimated.
+  // If the survey is unavailable, the old mobile lodge still needs
+  // to face the forecourt to leave the chair queue open. A loaded
+  // survey attaches the deck directly to the south wall instead.
   if (h.name === 'Il Capret') return (69 * Math.PI) / 180
   const uphill = fallLine(H, h.p, 5).yaw + Math.PI
   if (!approach) return uphill

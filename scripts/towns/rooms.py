@@ -42,7 +42,7 @@ def available(data, shapes, requested):
         and len(origins.query(shapes[i], predicate='dwithin', distance=125))
     }
     users = set(i for i, _ in requested)
-    barriers = [*shapes, *spaces(data['id']).values()]
+    barriers = [*shapes, *spaces(data['id'], data['buildings']).values()]
     # Keep the shop windows, playable services, signs and garage lanes clear.
     for q in data['places']:
         if f := q.get('front'):

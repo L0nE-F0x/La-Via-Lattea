@@ -81,6 +81,49 @@ try {
       assert.deepEqual(after.p, before.p)
       console.log(town, index, before.p, after.interact)
     }
+    if (process.env.TERRACES) {
+      const atlas = JSON.parse(await readFile('public/atlas.json', 'utf8'))
+      for (const { deck } of data.buildings.filter((r) => r.deck)) {
+        const index = atlas.huts.findIndex((h) => h.name === deck.name && h.area === data.area)
+        assert(index >= 0)
+        if (mobile) await select('#radar')
+        else await page.keyboard.press('m')
+        await select('[data-tab="huts"]')
+        await select('.list [data-index="' + index + '"]')
+        await act('travel:huts' + index)
+        await act('close')
+        await until('onDeck', true)
+        await until('interact', 'hut')
+        await page.waitForTimeout(2200)
+        const start = await state()
+        const check = (s, v) => {
+          const dx = deck.p[0] + Math.sin(deck.yaw) * v - s.p[0]
+          const dz = deck.p[1] + Math.cos(deck.yaw) * v - s.p[1]
+          assert(Math.hypot(dx, dz) < 0.04, deck.name + ' missed the table')
+        }
+        await shot(town + '-arrival')
+        check(start, 3.25)
+        await act('interact')
+        await act('order:0')
+        await until('mode', 'meal')
+        await until('interact', 'eat')
+        check(await state(), 0.85)
+        for (let n = 0; n < 3; n++) {
+          await page.waitForTimeout(940)
+          if (n === 0) await shot(town + '-lunch')
+          await act('interact')
+        }
+        await until('interact', 'leave')
+        assert.equal((await state()).score - start.score, 100)
+        await act('interact')
+        await until('mode', 'walk')
+        await until('onDeck', true)
+        check(await state(), 3.25)
+        await page.waitForTimeout(490)
+        await shot(town + '-leave')
+        console.log(town, index, start.p, deck.name, 'ate lunch and left the table')
+      }
+    }
   }
   assert.deepEqual(errors, [])
 } catch (e) {

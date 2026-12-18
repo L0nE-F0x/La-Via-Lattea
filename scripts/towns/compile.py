@@ -12,7 +12,7 @@ import sys
 import shapely as g
 
 from audit import game
-from clearance import extras, original_shapes, spaces
+from clearance import attach, extras, original_shapes, spaces
 from valleverde import fit_court
 from compounds import observed_parts, arrival_areas, shared_roofs
 from coordinates import PROJECT
@@ -93,10 +93,11 @@ def station(b, town):
 
 
 def fit(town, buildings):
-    masks = spaces(town)
     original = original_shapes(town, buildings)
     aux, a = extras(), game()[0]
     rows = [attribute(b) for b in buildings]
+    attach(rows)
+    masks = spaces(town, rows)
     shapes = [g.Polygon()] * len(rows)
     # Prefer the precise existing arcade-bay layout at fitted storefronts,
     # then official outlines. Rejoin on a common centimetre precision grid.

@@ -145,7 +145,7 @@ def parcels(data):
 
 def surfaces(data):
     layers = pavements(data)
-    masks = spaces(data['id'])
+    masks = spaces(data['id'], data['buildings'])
     if 'piste' in masks:
         layers.append((masks['piste'], 0))
     foundations = [shape for row in data['buildings'] for shape in polygons(row)]
@@ -211,6 +211,7 @@ def bake(books):
             area=data['area'],
             hides=data['replaces'],
             blocks=parcels(data),
+            terraces=[b['deck'] for b in data['buildings'] if 'deck' in b],
             kiosks=[q['machine']['box'] for q in data['places'] if 'machine' in q],
             rooms=[
                 [r['index'], r['building'], r['host'], *r['wall'], r['yaw']] for r in data.get('rooms', [])

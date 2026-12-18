@@ -19,7 +19,7 @@ from audit import footprint, game, normal
 from clearance import offset
 from coordinates import PROJECT
 from inventory import BUSINESS
-from observations import BANCHETTA, HERMITAGE, PIZZERIA, SCIATORI, SCUOLA, NUBE, SMART_POINTS
+from observations import BANCHETTA, HERMITAGE, PIZZERIA, SCIATORI, SCUOLA, NUBE, SMART_POINTS, CAPRET
 from visits import surface
 
 # Photographic cues for fabric, timber and gold lettering. Original lettering
@@ -287,6 +287,7 @@ def facade_bays(data, hosts, shapes):
 # every name from a matched listing. Failing to match a name requires a
 # new review before rebuilding a sign. Photos only guide its treatment.
 PANELS = {
+    ('capret', 'restaurant'): (5, 6, 14.332, 3.032, CAPRET, r'(Il Capret)'),
     ('cassabg', 'service'): (12, 13, 2.933, 2.01, SMART_POINTS, r'(Cassa Borgata)'),
     ('hermitage', 'stay'): (0, 6, 20.4, 5.86, HERMITAGE, r'Hotel (Hermitage)'),
     ('scuolabg', 'service'): (4, 6, 13.59, 3.546, SCUOLA, r'(Scuola Sci) Sestriere Borgata'),
@@ -300,6 +301,7 @@ PANELS = {
 # Fraction of the frontage to centre in portrait as well as landscape.
 # Nube's tall sign is on the left side of the covered gallery.
 FRAMING = {
+    ('capret', 'restaurant'): 0.342,
     ('nube', 'stay'): 0.225,
     ('hermitage', 'stay'): 0.21,
     ('scuolabg', 'service'): 0.577,

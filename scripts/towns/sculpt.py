@@ -77,6 +77,8 @@ def sculpt(town, script, names):
                 bounds=g.Polygon(ring).bounds,
             )
             chosen[key]['detail'] = details(data, chosen[key])
+            if 'deck' in b:
+                chosen[key]['detail']['deck'] = b['deck']
             if key == 'cassabg':
                 chosen[key]['detail']['board'] = piste_board(data['area'], [197, -1210, 3041, 823])
         assert chosen and set(names) <= set(chosen)

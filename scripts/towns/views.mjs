@@ -76,7 +76,11 @@ function angles(i) {
 const observer = `
   let survey = null
   globalThis.townCamera = (i, spec) => {
-    if (!survey || survey.i !== i) visit(a.areas[i])
+    if (!survey || survey.i !== i) {
+      visit(a.areas[i])
+      const terrace = ${JSON.stringify(process.env.TERRACE || '')}
+      if (terrace) placeHut(a.huts.find(h => h.name === terrace && h.area === i))
+    }
     const [x,z,above,tx,tz,look,fov,hour=11] = spec
     const ground = view.terrain.walkHeight ?? H
     const h = ground(x,z)
@@ -98,6 +102,7 @@ const observer = `
       const start=performance.now()
       view.surveyStats.reset()
       surround(q)
+      if (hut.visible) world.dine(time, 0, 3)
       view.moveTrees(x,z)
       view.draw(centre,'none',aim,eye,yaw,time,0,0,0,0,0)
       cpu.push(performance.now()-start)

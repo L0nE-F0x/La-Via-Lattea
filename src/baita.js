@@ -32,7 +32,8 @@ const TOP = 0.8125
 // where a walker cannot stand. The front (z = 4) and right side (x = 7) stay
 // open for steps and railings.
 export function terrace(hut) {
-  const house = facade(hut)
+  const shell = hut.userData.shell ?? hut
+  const house = facade(shell)
   const wood = new Craft(71),
     rock = new Craft(37),
     snow = new Craft(9),
@@ -126,12 +127,19 @@ export function terrace(hut) {
   snow.bake(hut, powder)
   misc.bake(hut)
   const { pan, dishes } = meals(hut)
-  vapour(hut, [
+  const food = [
     ...tables.map((x) => [x - 0.366, 0.95, 0.176, 0.022, 0.36, 0.085, 0.3, 7]),
     [0, 0.9, 0, 0.09, 0.4, 0.12, 0.2, 6],
     [...house.steam, 0.05, 0.5, 0.16, 0.26, 7],
-    [...house.flue, 0.16, 5.4, 1.05, 0.34, 18],
-  ])
+  ]
+  const steam = vapour(hut, [...food, [...house.flue, 0.16, 5.4, 1.05, 0.34, 18]])
+  const foodIndices = food.reduce((n, source) => n + 6 * source[7], 0)
+  hut.userData.localBuilding = (fixed) => {
+    shell.visible = !fixed
+    // Keep the seated server's knees behind the narrower stone counter.
+    clerk.root.position.z = house.clerk[2] - (fixed ? 0.39 : 0)
+    steam.geometry.setDrawRange(0, fixed ? foodIndices : Infinity)
+  }
   return (time, bites, item) => {
     guests.forEach((guest, i) =>
       guest.pose(0, time * 2 + i * 18, 0.41, Math.max(0, Math.sin(time * 1.28 + i * 2.37)) ** 4),

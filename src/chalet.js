@@ -7,6 +7,7 @@ import { grainTile, relief } from './surface-detail.js'
 // Reusable carved timber nameboard, a balcony planter, table settings
 // and a rail on the downhill edge of the deck.
 export function dressChalet(hut) {
+  const shell = hut.userData.shell ?? hut
   const canvas = document.createElement('canvas')
   canvas.width = 1536
   canvas.height = 220
@@ -22,7 +23,7 @@ export function dressChalet(hut) {
       grainTile.timber,
       0.69,
     ),
-    hut,
+    shell,
     0,
     3.575,
     -2.305,
@@ -49,14 +50,17 @@ export function dressChalet(hut) {
       b.ball(i % 4 ? wine : brass, x, 3.505, -2.14, 0.054, 0.055, 0.044)
     }
   }
+  // The planter and board prefix each batch. A building with its own
+  // frontage still needs the rail, rail snow and table settings.
+  const trim = [posts, caps, b].map((part) => part.i.length)
   for (let i = 0; i <= 7; i++) {
     posts.box(larch, 6.8, 0.51, -3.53 + i * 1.04, 0.184, 1.06, 0.185)
     posts.box(dark, 6.8, 0.15, -3.53 + i * 1.04, 0.196, 0.305, 0.196)
   }
   posts.box(larch, 6.8, 1, 0, 0.24, 0.145, 7.94)
   caps.box(0xf6f8ff, 6.8, 1.107, 0, 0.251, 0.095, 7.94)
-  posts.bake(hut)
-  mesh(caps.geom(), powder, hut)
+  const rail = posts.bake(hut)
+  const snow = mesh(caps.geom(), powder, hut)
   function setTable(x) {
     // Woven bread basket, striped napkin, bread rolls and crust scoring.
     for (let i = 0; i < 6; i++)
@@ -96,11 +100,14 @@ export function dressChalet(hut) {
     }
   }
   setTable(0)
-  b.bake(hut)
-  return (name, seed) => {
+  const table = b.bake(hut)
+  return (name, seed, fixed = false) => {
+    for (const [i, part] of [rail, snow, table].entries())
+      part.geometry.setDrawRange(fixed ? trim[i] : 0, Infinity)
+    if (fixed) return
     const palette = [0x6d301e, 0x1e574c, 0x1c3f68, 0x922e32, 0xb35921, 0x59365b]
     const color = palette[seed % palette.length]
-    hut.userData.paintShutters(color)
+    shell.userData.paintShutters(color)
     ink.fillStyle = '#' + color.toString(16).padStart(6, '0')
     ink.fillRect(0, 0, 1536, 220)
     ink.fillStyle = '#ffebbe'

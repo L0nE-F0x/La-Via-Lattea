@@ -27,7 +27,11 @@ def polygons(row):
 
 def check(name):
     data = json.loads((OUT / (name + '.json')).read_text())
-    areas = spaces(name)
+    areas = spaces(name, data['buildings'])
+    if 'terrace' in areas:
+        for kind, mask in areas.items():
+            if kind != 'terrace':
+                assert areas['terrace'].disjoint(mask), kind
     shapes = []
     count = 0
     for row in data['buildings']:

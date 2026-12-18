@@ -30,6 +30,7 @@ def offset(p, yaw, forward, right=0):
     return p[0] + s * forward + c * right, p[1] + c * forward - s * right
 
 
+@lru_cache
 def fixed_areas(town):
     window = STUDY[town].buffer(75)
     a, old, _ = game()
@@ -76,6 +77,8 @@ def fixed_areas(town):
         circle('arrival', p, 2.4)
 
     for h in aux['huts']:
+        if h['name'] in ATTACHED.values():
+            continue
         box('chalet', h['deck'])
         box('chalet', h['stairs'])
 
@@ -128,9 +131,43 @@ def fixed_areas(town):
     return {name: g.union_all(items, grid_size=0.005) for name, items in groups.items() if items}
 
 
-@lru_cache
-def spaces(town):
-    return fixed_areas(town)
+# The existing 14 x 8 m dinner scene can use a registered building as its
+# backdrop. Keep the named point on the original building, and the player,
+# guests and furniture on a separate, terrain-fitted platform outside it.
+ATTACHED = {'001263/edifc/143': 'Il Capret'}
+
+
+def attach(rows):
+    for row in rows:
+        name = ATTACHED.get(row['ref'])
+        if not name:
+            continue
+        ring = row['polygons'][0][0]
+        left, right = ring[5:7]
+        assert 10 < math.dist(left, right) < 10.21 and right[0] < left[0]
+        middle = [(a + b) / 2 for a, b in zip(left, right)]
+        yaw = math.atan2(left[1] - right[1], right[0] - left[0])
+        origin = offset(middle, yaw, 3.19, -2.246)
+        row['deck'] = dict(
+            name=name,
+            p=[round(n, 4) for n in origin],
+            yaw=round(yaw, 8),
+            wall=[5, 6],
+            estimated=['position', 'orientation', 'stairs'],
+            checked='2026-12-18',
+        )
+
+
+def spaces(town, rows=()):
+    fixed = fixed_areas(town)
+    platforms = []
+    for b in rows:
+        if d := b.get('deck'):
+            # Top deck reaches from the counter (-3.14) to the stair lip
+            # (+4). Retain most of the original margin along the open edges.
+            center = offset(d['p'], d['yaw'], 1.995)
+            platforms.append(footprint([*center, 14.24, 10.27, d['yaw']]))
+    return {**fixed, 'terrace': g.union_all(platforms)} if platforms else fixed
 
 
 def intersections(town, b):

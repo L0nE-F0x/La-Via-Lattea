@@ -69,6 +69,8 @@ export function terraceAccess(hut, H) {
   const boxes = [],
     diners = []
   const nameboard = dressChalet(hut)
+  const anchor = (h) => hut.userData.terraces?.get(h.name)
+  const spot = (h) => anchor(h)?.p ?? h.p
   const local = ([X, Z]) => [c * (X - x) - s * (Z - z), s * (X - x) + c * (Z - z)]
   const ground = (u, v) => H(x + u * c + v * s, z - u * s + v * c)
   const stepHeight = (u, v) =>
@@ -77,10 +79,12 @@ export function terraceAccess(hut, H) {
       hut.position.y - clamp((v - 4) / run) * Math.max(0, hut.position.y - ground(u, 4 + run)),
     )
   function place(h, approach) {
-    ;[x, z] = h.p
-    const seed = Math.abs(Math.round(x * 10 + z * 7))
-    nameboard(h.name, seed)
-    const r = terraceAngle(h, H, approach)
+    const deck = anchor(h)
+    ;[x, z] = spot(h)
+    const seed = Math.abs(Math.round(h.p[0] * 10 + h.p[1] * 7))
+    hut.userData.localBuilding?.(!!deck)
+    nameboard(h.name, seed, !!deck)
+    const r = deck?.yaw ?? terraceAngle(h, H, approach)
     // A shop terrace faces the street below. Allow a longer stair flight
     // and retain the full height of the sheltered side under the deck.
     const street = h.front != null
@@ -89,7 +93,7 @@ export function terraceAccess(hut, H) {
     s = Math.sin(r)
     let floor = H(x, z)
     for (const u of [-7, 0, 7]) for (const v of [-4, 0, 4]) floor = Math.max(floor, ground(u, v))
-    if (h.name === 'Il Capret') {
+    if (!deck && h.name === 'Il Capret') {
       // The back wall reaches the uphill bank behind the east entrance.
       for (const u of [-6, 0, 6]) floor = Math.max(floor, ground(u, -11.75))
     }
@@ -123,13 +127,16 @@ export function terraceAccess(hut, H) {
     steps = stairFlight(hut, ground, stepHeight, run)
     if (street) {
       new Craft().box(0x736b63, 0, -4.48, 0, 13.72, 1.72, 7.72).bake(steps, stone)
-    } else {
+    } else if (!deck) {
       const base = foundations(ground, hut.position.y)
       if (base) mesh(base, stone, steps)
     }
     boxes.length = 0
     const add = (u, v, w, d) => boxes.push([x + u * c + v * s, z - u * s + v * c, w, d, r])
-    add(0, -7.44, 12, 8.6)
+    // Surveyed walls already collide. Close only the hatch and the short
+    // return behind the terrace so the gate behind the building stays free.
+    if (deck) add(0, -3.278, 13.84, 0.276)
+    else add(0, -7.44, 12, 8.6)
     add(-2.12, -2.16, 1.8, 0.55)
     add(2.54, -2.16, 1.8, 0.55)
     for (const u of [-4, 0, 4]) add(u, 0, 2.49, 2.57)
@@ -142,5 +149,5 @@ export function terraceAccess(hut, H) {
     if (Math.abs(u) > 7 || v > 4 + run || v < -4) return H(X, Z)
     return v <= 4 ? hut.position.y : stepHeight(u, v)
   }
-  return { place, local, height, boxes, diners }
+  return { place, local, height, boxes, diners, spot }
 }

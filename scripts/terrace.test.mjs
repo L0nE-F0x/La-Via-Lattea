@@ -135,3 +135,61 @@ test('travelling to a chair or tow near a mountain restaurant leaves the rider a
   }
   assert(capret)
 })
+
+test('the surveyed Il Capret deck meets its counter and clears both lifts and all snow grids', async (t) => {
+  mockTerrace(t)
+  const { terraceAccess } = await import('../src/terrace.js')
+  const { slideBox } = await import('../src/contacts.js')
+  const atlas = JSON.parse(readFileSync('public/atlas.json'))
+  const district = JSON.parse(readFileSync('public/towns/borgata.json'))
+  const site = atlas.huts.find((h) => h.name === 'Il Capret')
+  const source = district.buildings.find((b) => b.deck?.name === site.name)
+  assert.equal(source.status, 'survey')
+  assert.equal(source.model.landmark, 'capret')
+  assert(source.deck.estimated.includes('position'))
+  const raw = [...site.p]
+  const H = mountainRoad(atlas.road, height).terrain
+  const snow = createSnowSurface(atlas.runs)
+  const hut = new Group()
+  const anchored = []
+  hut.userData = {
+    diners: [],
+    paintShutters() {},
+    terraces: new Map([[site.name, source.deck]]),
+    localBuilding(flag) {
+      anchored.push(flag)
+    },
+  }
+  const deck = terraceAccess(hut, H)
+  deck.place(site)
+  assert.deepEqual(site.p, raw)
+  assert.notDeepEqual(deck.spot(site), raw)
+  assert.deepEqual(deck.spot(site), source.deck.p)
+  const [a, b] = source.deck.wall.map((i) => deck.local(source.polygons[0][0][i]))
+  for (const v of [a, b]) assert(Math.abs(v[1] + 3.19) < 0.001)
+  assert(a[0] < -1.5 && b[0] > 6.8)
+  const { stations } = liftLines(atlas, H)
+  for (const name of ['Nuova Nube', 'Capret']) {
+    const st = stations.find((st) => st.l.name === name)
+    for (const p of [st.gate, st.entrance, st.lane]) {
+      assert(!deck.boxes.some((b) => slideBox([...p], b, 0.76)), name)
+    }
+  }
+  const toWorld = (x, z) => hut.localToWorld(new Vector3(x, 0, z))
+  for (const step of [1.5, 2]) {
+    const ground = villageSurface(H, snow, step)
+    for (let u = -6.75; u <= 6.75; u += 0.45) {
+      for (let v = -2.9; v <= 3.96; v += 0.22) {
+        const { x, y, z } = toWorld(u, v)
+        assert(Math.abs(deck.height(x, z) - y) < 0.002)
+        assert(ground(x, z) < y - 0.06, 'snow breaks through the deck')
+      }
+      const end = toWorld(u, 6.994)
+      assert(Math.abs(deck.height(end.x, end.z) - ground(end.x, end.z)) < 0.17)
+    }
+  }
+  const fallback = atlas.huts.find((h) => h.name === 'Baita Gimont')
+  deck.place(fallback)
+  assert.deepEqual(deck.spot(fallback), fallback.p)
+  assert.deepEqual(anchored, [true, false])
+})

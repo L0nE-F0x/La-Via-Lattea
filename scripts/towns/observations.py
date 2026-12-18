@@ -62,12 +62,16 @@ TEIT = 'https://teit.it/'
 PIZZERIA = 'https://www.pizzeriaristoranteteit.com/'
 NUBE = 'https://hoescape.com/hotels/nube-d-argento'
 RESIDENCE = 'https://www.dltviaggi.it/it/montagna/piemonte/borgata-sestriere/residence-nube-dargento'
+CAPRET = 'https://www.mycia.it/menu/sestriere/bar-ristorante-il-capret-jX7HZhD0R'
 SMART_POINTS = 'https://www.vialattea.it/news/scopri-i-nuovi-smart-points-vialattea/'
 CHISONETTO = 'https://www.jetcamp.com/nl/italie/camping-chisonetto/'
 
 # Estimated visible storeys of the street wing and roof above that wing.
 # The tall drums at three complexes have their own massing and survey.
 SITES = {
+    '001263/edifc/143': Observation(
+        CAPRET, 1, 'gabled', 'stucco', 'f9f7ef', '2026-12-18', 'capret', eave=3.887, pitch=0.367
+    ),
     # The terminal canopies and individual structures have separate
     # records. The photographs give only the style of this group. The
     # service in the recess at the ticket office has a resort source.

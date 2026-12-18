@@ -353,7 +353,14 @@ export function scenery(view, a, snow, calm = () => false) {
   }
   const office = ticketDetails(counter)
   const marks = villageSnow(scene, counter, office.skis, vehicle, surfaceAt)
-  mesh(baitaShell(), solid, hut, 0, -0.2, -7.58)
+  // The serving hatch and lodge move with the dining scene, except for
+  // decks attached to actual surveyed buildings. The tables always move.
+  const shell = group(hut)
+  hut.userData.shell = shell
+  hut.userData.terraces = new Map(
+    (view.terrain.towns?.districts ?? []).flatMap((d) => (d.terraces ?? []).map((t) => [t.name, t])),
+  )
+  mesh(baitaShell(), solid, shell, 0, -0.2, -7.58)
   const dine = terrace(hut)
   function base(p, angle, fr) {
     placeOffice(counter, office, p, angle, fr, surfaceAt)

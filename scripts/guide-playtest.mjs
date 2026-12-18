@@ -179,6 +179,19 @@ async function visit(device) {
         assert.equal(paid.money, state.money - 65)
         await shot('paid')
       }
+      if (!mobile && expected.host != null && data.buildings[expected.host].deck?.name === expected.name) {
+        await page.keyboard.down('w')
+        try {
+          await page.waitForFunction(() => window.viaLattea.state().onDeck, null, { timeout: 5700 })
+        } finally {
+          await page.keyboard.up('w')
+        }
+        await page.waitForFunction(() => window.viaLattea.state().interact === 'hut', null, { timeout: 2500 })
+        await shot('terrace')
+        await page.keyboard.press('e')
+        await page.locator('[data-act="order:0"]:visible').waitFor({ timeout: 4000 })
+        await shot('menu')
+      }
     }
     assert.deepEqual(fail, [])
   } catch (e) {

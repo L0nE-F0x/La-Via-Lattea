@@ -9,8 +9,8 @@ Source counts include outbuildings. A shape is one source building represented b
 | Base | Source | Shapes | High overlap | Stations | Terraces | Skipped |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | [Sestriere](../public/towns/sestriere.json) | 344 | 334 | 330 | 6 | 1 | 3 |
-| [Borgata](../public/towns/borgata.json) | 255 | 247 | 244 | 5 | 1 | 2 |
-| **Total** | 599 | 581 | 574 | 11 | 2 | 5 |
+| [Borgata](../public/towns/borgata.json) | 255 | 248 | 245 | 5 | 0 | 2 |
+| **Total** | 599 | 582 | 575 | 11 | 1 | 5 |
 
 ## Model detail
 
@@ -19,8 +19,8 @@ Estimated attributes are counted independently. Even a photo may show only one w
 | Base | Height estimates | Floor estimates | Roof estimates | Facade estimates | Photo references by building | Individual landmark files |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | [Sestriere](../public/towns/sestriere.json) | 146 | 333 | 334 | 334 | 30 | 5 |
-| [Borgata](../public/towns/borgata.json) | 140 | 247 | 247 | 247 | 10 | 18 |
-| **Total** | 286 | 580 | 581 | 581 | 40 | 23 |
+| [Borgata](../public/towns/borgata.json) | 141 | 248 | 248 | 248 | 11 | 19 |
+| **Total** | 287 | 581 | 582 | 582 | 41 | 24 |
 
 ## Business locations
 
@@ -29,8 +29,8 @@ Counted after matching repeated records and checking for conflicting names and a
 | Base | In guide | Operator checks | Linked to shape | Signs | Partner doors | Unresolved records |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | [Sestriere](../public/towns/sestriere.json) | 154 | 14 | 141 | 75 | 2 | 10 |
-| [Borgata](../public/towns/borgata.json) | 17 | 5 | 15 | 8 | 0 | 0 |
-| **Total** | 171 | 19 | 156 | 83 | 2 | 10 |
+| [Borgata](../public/towns/borgata.json) | 17 | 5 | 17 | 9 | 0 | 0 |
+| **Total** | 171 | 19 | 158 | 84 | 2 | 10 |
 
 An address estimate uses the location of a street number. A site or point comes from the map. These figures describe location evidence and include no claim about the exact entrance.
 
@@ -57,8 +57,8 @@ A mapped point comes from OpenStreetMap. Canopy peaks come from [WRI and Meta CH
 | Base | OSM points | Points used | Canopy estimates | Photo estimates | Total in game |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | [Sestriere](../public/towns/sestriere.json) | 15 | 10 | 393 | 0 | 403 |
-| [Borgata](../public/towns/borgata.json) | 0 | 0 | 61 | 8 | 69 |
-| **Total** | 15 | 10 | 454 | 8 | 472 |
+| [Borgata](../public/towns/borgata.json) | 0 | 0 | 62 | 8 | 70 |
+| **Total** | 15 | 10 | 455 | 8 | 473 |
 
 ## Gaps to check
 

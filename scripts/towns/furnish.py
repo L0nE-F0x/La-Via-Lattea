@@ -130,7 +130,7 @@ def restrictions(data, shapes, walking=False):
     aux = extras()
     # Game doors, marked walking tour, driveways and chair exits take priority.
     keep = [*shapes]
-    for kind, area in spaces(study).items():
+    for kind, area in spaces(study,data['buildings']).items():
         # The walking tour is clear of fixtures so pedestrians can use it.
         if not (walking and kind == 'promenade'):
             keep.append(area)

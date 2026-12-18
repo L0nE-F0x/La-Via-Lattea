@@ -51,6 +51,10 @@ def pavements(data, *, courts=True):
     # a street or path. These are estimated viewpoints like all the others.
     network = g.STRtree(segments)
     for q in data['places']:
+        if 'host' in q and (deck := data['buildings'][q['host']].get('deck')):
+            # Step-free side of the forecourt, beyond the lowest stair.
+            for t in (8.6, 10.5, 12.2):
+                segments.append(g.LineString([offset(deck['p'], deck['yaw'], t, x) for x in (-8, 8)]))
         if q.get('machine'):
             # Sample the covered counter recess just inside the building
             # line. Keep the ordinary grade, slope and exclusion checks.

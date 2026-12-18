@@ -1196,6 +1196,7 @@ export async function createGame(a, prefs, ui) {
   }
   function landmark(key, item) {
     if (key === 'summits') return { p: item.p.at(-1), name: item.name + ' · Upper station' }
+    if (key === 'huts') return { p: deck.spot(item), name: item.name }
     return {
       p: Array.isArray(item.p[0]) ? item.p[0] : item.p,
       name: key === 'runs' ? routeName(item) : item.name,
@@ -1570,7 +1571,7 @@ export async function createGame(a, prefs, ui) {
   function restaurant(h, travel = false) {
     if (h !== localHut) placeHut(h)
     const r = hut.rotation.y
-    if (travel) reset('walk', point(h.p, r, 3.25), r + Math.PI)
+    if (travel) reset('walk', point(deck.spot(h), r, 3.25), r + Math.PI)
     selectedLift = null
     const menu = cafes[+fr]
     show(
@@ -1599,11 +1600,11 @@ export async function createGame(a, prefs, ui) {
     dish = i === 2 ? 3 : i === 1 && fr ? 2 : i
     bites = 3
     dismiss()
-    reset('meal', point(localHut.p, hut.rotation.y, 0.85), hut.rotation.y + Math.PI)
+    reset('meal', point(deck.spot(localHut), hut.rotation.y, 0.85), hut.rotation.y + Math.PI)
     say('food')
   }
   function leaveTable() {
-    reset('walk', point(localHut.p, hut.rotation.y, 3.25), hut.rotation.y)
+    reset('walk', point(deck.spot(localHut), hut.rotation.y, 3.25), hut.rotation.y)
   }
   function go(dest) {
     sound.stopVoice()
@@ -2677,7 +2678,7 @@ export async function createGame(a, prefs, ui) {
       riding = mode === 'ride',
       near = closest(a.areas, p),
       cafe = closest(a.huts, p)
-    const d = distance(cafe.p, p),
+    const d = distance(deck.spot(cafe), p),
       station = closest(a.lifts, p, (l) => l.p[0]),
       liftDistance = distance(station.p[0], p)
     const summit = closest(a.lifts, p, (l) => l.p.at(-1))
