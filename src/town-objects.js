@@ -4,6 +4,7 @@ import { instanceLayer, placement } from './town-kits.js'
 import { objectAt, seat } from './town-ground.js'
 import { streetInk } from './town-ink.js'
 import { streetWindows } from './town-shops.js'
+import { courtFence, courtRuns } from './town-courts.js'
 import { peekModel } from './resort-models.js'
 
 const paints = [0xa83026, 0x2e474d, 0xd3d8d6, 0x475b78, 0xd2d5de, 0x35353b, 0x8d908e, 0x76665e, 0x31516b].map(
@@ -50,8 +51,10 @@ function reach(o, compact) {
 export function townObjects(scene, towns, ground, compact, calm) {
   const windows = streetWindows(scene, towns, ground, compact)
   const objects = [],
+    fences = [],
     crossings = []
   for (const d of towns?.districts ?? []) {
+    fences.push(...courtRuns(d))
     for (const row of d.decor ?? []) {
       const o = objectAt(row, d.id)
       objects.push({ ...o, asset: /^[A-Z]/.test(o.name) ? 'arredo' : o.name, range: reach(o, compact) })
@@ -119,6 +122,10 @@ export function townObjects(scene, towns, ground, compact, calm) {
     stale = false
     props.start()
     windows(x, z, props)
+    for (const f of fences) {
+      const d = Math.hypot(x - f.x, z - f.z)
+      if (d < (compact ? 197 : 280)) courtFence(f, props, ground, d < (compact ? 51 : 92))
+    }
     for (const o of objects) {
       const d2 = (x - o.x) ** 2 + (z - o.z) ** 2
       if (d2 < o.range * o.range) dress(o, Math.sqrt(d2))
@@ -129,9 +136,11 @@ export function townObjects(scene, towns, ground, compact, calm) {
     return true
   }
   function solid(x, z, into) {
+    if (fences.length && peekModel('towns/campi'))
+      for (const f of fences) if (Math.hypot(x - f.x, z - f.z) < 108) into.push(f.box)
     for (const o of objects)
       if ((x - o.x) ** 2 + (z - o.z) ** 2 < o.range * o.range && peekModel('towns/' + o.asset))
         into.push(o.box)
   }
-  return { focus, solid, boxes: objects.map((o) => o.box), inspect: props.inspect }
+  return { focus, solid, boxes: objects.concat(fences).map((o) => o.box), inspect: props.inspect }
 }

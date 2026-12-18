@@ -151,6 +151,7 @@ def surfaces(data):
     foundations = [shape for row in data['buildings'] for shape in polygons(row)]
     foundations.extend(g.Point(p['x'], p['z']).buffer(p['radius']) for p in data['parts'] if 'radius' in p)
     aprons = [(shape.buffer(1.9, quad_segs=2), 20) for shape in foundations]
+    aprons.extend((g.Polygon(c['rings'][0]).buffer(2.5), 10) for c in data.get('sports', []))
     # Clear the gaps between the rows of cabins. Random boulders must
     # not close the narrow snow lanes on the way to the campsite.
     aprons.extend(
@@ -212,6 +213,7 @@ def bake(books):
             hides=data['replaces'],
             blocks=parcels(data),
             terraces=[b['deck'] for b in data['buildings'] if 'deck' in b],
+            fences=[p for court in data.get('sports', []) for p in court['panels']],
             kiosks=[q['machine']['box'] for q in data['places'] if 'machine' in q],
             rooms=[
                 [r['index'], r['building'], r['host'], *r['wall'], r['yaw']] for r in data.get('rooms', [])

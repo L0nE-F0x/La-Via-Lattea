@@ -110,6 +110,7 @@ export async function streetGuide(root, player, data) {
           map = tool.explore(panel, controls, town, place, player)
           credit.textContent = [
             town.sources.piemonte && 'Regione Piemonte',
+            town.sources.agea && '© AGEA',
             town.sources.ign && 'IGN',
             town.sources.anncsu && 'ANNCSU',
           ]

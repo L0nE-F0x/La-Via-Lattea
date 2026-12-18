@@ -26,7 +26,9 @@ function path(lines, closed = false) {
 function geometry(data) {
   const blocks = new Path2D(),
     garages = new Path2D(),
+    sports = new Path2D(),
     stations = new Path2D()
+  for (const site of data.sports ?? []) sports.addPath(path(site.court, true))
   for (const b of data.buildings) {
     if (!b.model && !b.station) continue
     const layer = b.station ? stations : ['garage', 'terrace'].includes(b.model?.finish) ? garages : blocks
@@ -64,6 +66,7 @@ function geometry(data) {
   return {
     blocks,
     garages,
+    sports,
     stations,
     lanes,
     drive,
@@ -105,6 +108,7 @@ function plan(c, shapes, selected, scale) {
   c.lineJoin = c.lineCap = 'round'
   shape(c, shapes.asphalt, '#627f92')
   shape(c, shapes.squares, '#42716f')
+  shape(c, shapes.sports, '#166d8d', '#72c8d7', 0.85 * pixel)
   shape(c, shapes.lot, '#3e6185', '#80aadb', 0.58 * pixel)
   line(shapes.osm, '#688698', min(3.2))
   line(shapes.ways, '#829aaa', min(2.03, 1.37))

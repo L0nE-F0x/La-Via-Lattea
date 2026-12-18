@@ -5,6 +5,8 @@ import { readFileSync } from 'node:fs'
 import { Vector3, Matrix4 } from 'three'
 import { decodeTowns } from '../src/town-field.js'
 import { placement } from '../src/town-kits.js'
+import { courtRuns, courtFence } from '../src/town-courts.js'
+import { slideBox } from '../src/contacts.js'
 import { onFace } from '../src/town-massing.js'
 import { contacts, objectAt, seat } from '../src/town-ground.js'
 import { kandaharDetails } from '../src/kandahar.js'
@@ -39,7 +41,8 @@ test('the furniture and parked vehicles in the binary keep the recorded origins 
         assert(hardware.has(o.name), o.name)
         continue
       }
-      if (o.car) for (const b of lot) assert(boxDistance(b, o.x, o.z) > 0, o.box + ' inside a protected booth')
+      if (o.car)
+        for (const b of lot) assert(boxDistance(b, o.x, o.z) > 0, o.box + ' inside a protected booth')
       if (checked.has(o.name)) continue
       const model = gltf(o.name)
       const parts = ['Street', 'District'].map((label) => {
@@ -94,4 +97,52 @@ test('hillside benches stand level on a footing and resting pedestrians never le
   const { w, front, rear } = contacts(guide)
   const feet = [-w, w].flatMap((x) => [front, rear].map((z) => hill(...onFace(guide, x, z))))
   assert(Math.abs(person.y + 0.002 - Math.min(...feet)) < 0.0001)
+})
+
+test('sports gates admit a walker to the fitted padel court and every wire panel has a source', () => {
+  const files = new Set(gltf('campi').nodes.map((n) => n.name))
+  const data = JSON.parse(readFileSync('public/towns/borgata.json'))
+  const d = atlas.districts.find((d) => d.id === 'borgata')
+  const fences = courtRuns(d)
+  assert.equal(data.sports.length, 2)
+  assert.deepEqual(
+    data.sports.flatMap((s) => s.panels),
+    d.fences,
+  )
+  const padel = data.sports.find((s) => s.sport === 'padel')
+  assert(data.sources.agea && Object.values(padel.imagery).every(Boolean))
+  assert(padel.estimated.includes('courtEdges'))
+  assert.equal(padel.original, 'campo tennis')
+  const ring = padel.court[0]
+  const ax = ring.map((p) => p[0]),
+    az = ring.map((p) => p[1])
+  assert(Math.abs(Math.max(...ax) - Math.min(...ax) - 10) < 0.6)
+  assert(Math.abs(Math.max(...az) - Math.min(...az) - 20) < 1.2)
+  const X = (Math.max(...ax) + Math.min(...ax)) / 2,
+    Z = (Math.max(...az) + Math.min(...az)) / 2
+  const walk = data.places.find((q) => q.sports)
+  const used = new Set()
+  const ground = (x, z) => 1800 + x * 0.02 - z * 0.03
+  for (const f of fences) {
+    assert(!slideBox([...walk.walk.p], f.box, 0.55))
+    const draw = {
+      show({ name, matrix }, asset) {
+        assert.equal(asset, 'campi')
+        assert(files.has(name), name)
+        assert(matrix.every(Number.isFinite))
+        used.add(name)
+      },
+    }
+    courtFence(f, draw, ground, true)
+    for (const { frame } of f.panels) {
+      const m = new Matrix4().fromArray(frame.matrix)
+      for (const sign of [-1, 1]) {
+        const { x, y, z } = new Vector3(1.25 * sign, 0, 0).applyMatrix4(m)
+        assert(Math.abs(ground(x, z) - y) < 0.001)
+      }
+    }
+  }
+  assert.deepEqual(used, files)
+  for (let u = 0; u <= 9; u += 0.25) assert(!fences.some((f) => slideBox([X + u, Z], f.box, 0.62)))
+  assert(fences.some((f) => slideBox([Math.max(...ax), Z + 5], f.box, 0.48)))
 })

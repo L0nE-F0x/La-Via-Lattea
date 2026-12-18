@@ -316,5 +316,17 @@
     "fetched": "2026-12-17",
     "modified": null,
     "sha256": "792ec1a1053b9ba40eebe5a752e4691a215a78eee7a04edd2ee276c8989e20e2"
+  },
+  "bg-padel.html": {
+    "url": "https://www.comune.sestriere.to.it/it-it/novita/avvisi/2024/news-comunicati-stampa/borgata-sestriere-inaugurato-il-nuovo-campo-da-padel-la-frazione-sempre-piu-accogliente-grazie-ai-lavori-del-psr-324061-1-aaad7ed8fecb9272246ff036d00d3605",
+    "fetched": "2026-12-17",
+    "modified": null,
+    "sha256": "0e1b4ce7c1a934ab3e5684fe02d6a23b0be1af8e11032ca82d8e900557709df8"
+  },
+  "agea24-18-94329-136091.jpg": {
+    "url": "https://geoportale.agea.gov.it/image/rest/services/AgEA/Ortofoto_AgEA_2024/ImageServer/WMTS/tile/1.0.0/AgEA_Ortofoto_AgEA_2024/default/GoogleMapsCompatible/18/94329/136091",
+    "fetched": "2026-12-18",
+    "modified": null,
+    "sha256": "60b09d7255ab0cb538fa6d9e60720eaf717a528e9c6e7efa8ddf11a9d91e261a"
   }
 }

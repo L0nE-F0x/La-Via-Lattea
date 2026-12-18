@@ -23,6 +23,7 @@ from inventory import inventory, polygonal, BUSINESS, iou
 from observations import compare_positions, towers
 from places import places
 from rooms import rehouse
+from sport import sites
 from shops import frontages
 from street_layout import layout
 from streets import streets, furniture, rings, parts, parking_sites
@@ -250,6 +251,7 @@ def compile_town(root, town):
     data['coverage'] = summary(rows, poi, rejected, road)
     layout(data, shapes)
     data['coverage']['parkingGroups'] = parking_sites(data['ways'])
+    sites(root, data, shapes)
     frontages(data, shapes)
     rehouse(data, shapes)
     plan(data, shapes)

@@ -101,6 +101,7 @@ export function streetsIndex(town) {
     const parts = [q.name, q.address, type, category, ...(q.aliases ?? [])].filter(Boolean)
     const text = spelling(parts.join(' '))
     const item = { ...q, category, type, color, index: entries.length, text, flat: text.replaceAll(' ', '') }
+    if (q.sports) item.polys = town.sports.filter((s) => q.sports.includes(s.ref)).map((s) => s.court)
     if (q.partner) item.destination = 'pilot' + q.partner
     else if (q.walk) item.destination = 'visit' + town.area + '-' + q.walk.key
     if (q.host != null) {

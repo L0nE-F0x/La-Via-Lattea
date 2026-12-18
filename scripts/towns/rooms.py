@@ -43,6 +43,7 @@ def available(data, shapes, requested):
     }
     users = set(i for i, _ in requested)
     barriers = [*shapes, *spaces(data['id'], data['buildings']).values()]
+    barriers.extend(g.Polygon(c['rings'][0]) for c in data.get('sports', []))
     # Keep the shop windows, playable services, signs and garage lanes clear.
     for q in data['places']:
         if f := q.get('front'):
